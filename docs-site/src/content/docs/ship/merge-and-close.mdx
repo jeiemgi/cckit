@@ -94,14 +94,14 @@ deleted and its working folder removed.
 </Outcomes>
 
 **How to check it worked:** the verb prints `✓ PR #<pr> merged`, one `✓ Closed issue` line per
-linked issue and `✓ Removed worktree`. `gh issue view <issue>` shows the issue closed. Read the
+linked issue and `✓ Removed worktree`, or `⚠ Kept worktree` when the working folder holds untracked
+files. `gh issue view <issue>` shows the issue closed. Read the
 issue's state there; do not infer it from the merged pull request.
 
 What `cckit merge` does, in order:
 
 - It refuses to start when tracked files in the folder it is run from have uncommitted changes,
-  staged or not, and lists them. Untracked files do not stop it. A working folder the merge
-  removes is removed with every untracked file in it.
+  staged or not, and lists them. Untracked files do not stop it.
 - It refuses a pull request whose head is an `effort/*` branch and names `cckit effort close`.
   `KIT_FORCE=1` merges anyway, with a warning that no per-sub-issue record was taken.
 - When GitHub reports the pull request as conflicting, and you ran the verb from that pull
@@ -111,6 +111,11 @@ What `cckit merge` does, in order:
 - It closes every open issue the pull request links.
 - It removes the branch and its worktree. The base branch, the pull request's own base, `main`,
   `master` and `develop` are never merged into, pushed to or deleted.
+- It keeps a worktree that holds untracked files git does not ignore, with its local branch, and
+  still exits 0. The branch on GitHub is deleted. The output names the worktree, lists up to 20 of
+  the files and prints the command that removes it: `git worktree remove --force <worktree> &&
+  git branch -D <branch>`. Ignored files (`node_modules`, a copied `.env.local`) do not keep a
+  worktree; they are deleted with it.
 
 After every merge, the other open pull requests are behind again. Repeat from step 1 for the next
 one; do not merge a batch that was current only before the first of them landed.

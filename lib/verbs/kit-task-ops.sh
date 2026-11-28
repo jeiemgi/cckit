@@ -608,8 +608,10 @@ _kto_local_merge() {
 
 # _kto_merge_cleanup <head> <pr-base> <base> — remove the merged branch's worktree and branches,
 # then bring the PR's base up to date where it lives. Shared by the forge and the git-only merge.
+# A worktree holding files git does not track (ignored files aside) is kept, with its local branch,
+# and named with those files (#653): `git worktree remove --force` would delete them.
 _kto_merge_cleanup() {
-  local head="$1" pr_base="$2" base="$3" wt base_wt common main_wt
+  local head="$1" pr_base="$2" base="$3" wt base_wt common main_wt stray="" stray_n=0 cleaned="merged branch + worktree cleaned"
   _kto_protected() { case "$1" in "$base"|"$pr_base"|main|master|develop|HEAD) return 0 ;; esac; return 1; }
   # Clean up FROM the main checkout (#371): run from the PR's own worktree, removing it deletes our
   # cwd. Main checkout = parent of the shared git dir; fall back to the first `worktree list` entry.
@@ -622,13 +624,24 @@ _kto_merge_cleanup() {
   cd "$main_wt" || { echo "✗ cannot reach the main checkout $main_wt for cleanup" >&2; return 1; }
 
   if [[ -n "$wt" && "$wt" != "$main_wt" ]] && ! _kto_protected "$head"; then
-    git -C "$main_wt" worktree remove "$wt" --force && echo "✓ Removed worktree $wt"
+    stray="$(git -C "$wt" ls-files --others --exclude-standard 2>/dev/null)"
+    if [[ -n "$stray" ]]; then
+      stray_n="$(printf '%s\n' "$stray" | grep -c .)"
+      cleaned="merged branch deleted on origin; its worktree and local branch are kept"
+      echo "⚠ Kept worktree $wt: it holds $stray_n file(s) git does not track, and removing it would delete them:"
+      printf '%s\n' "$stray" | sed -n '1,20s/^/    /p'
+      [[ "$stray_n" -le 20 ]] || echo "    … and $((stray_n - 20)) more (git -C $wt ls-files --others --exclude-standard)"
+      echo "  Move out what you need, then: git worktree remove --force $wt && git branch -D $head"
+    else
+      git -C "$main_wt" worktree remove "$wt" --force && echo "✓ Removed worktree $wt"
+    fi
   fi
   # -D, not -d: a squash merge leaves the branch "not fully merged" by ancestry.
   if _kto_protected "$head"; then
     echo "  ($head is protected — no branch cleanup)"
   else
-    git -C "$main_wt" branch -D "$head" 2>/dev/null && echo "✓ Deleted local branch $head"
+    # A branch checked out in a kept worktree cannot be deleted; the notice above names the command.
+    [[ -n "$stray" ]] || { git -C "$main_wt" branch -D "$head" 2>/dev/null && echo "✓ Deleted local branch $head"; }
     if cckit_in_cloud; then
       # The cloud proxy rejects branch deletion (#396): keep it and say so.
       echo "  (remote branch $head kept — branch deletion is unavailable here; delete it on GitHub)"
@@ -644,13 +657,13 @@ _kto_merge_cleanup() {
   if [[ "$pr_base" == "$base" ]]; then
     git -C "$main_wt" checkout "$pr_base" 2>/dev/null || true
     git -C "$main_wt" pull --ff-only origin "$pr_base" 2>/dev/null || true
-    echo "✓ On $pr_base in $main_wt, up to date — merged branch + worktree cleaned"
+    echo "✓ On $pr_base in $main_wt, up to date — $cleaned"
   elif [[ -n "$base_wt" ]]; then
     git -C "$base_wt" pull --ff-only origin "$pr_base" 2>/dev/null || true
-    echo "✓ $pr_base updated in $base_wt — continue there (merged branch + worktree cleaned)"
+    echo "✓ $pr_base updated in $base_wt — continue there ($cleaned)"
   else
     git -C "$main_wt" fetch origin "$pr_base:$pr_base" 2>/dev/null || git -C "$main_wt" fetch origin "$pr_base" 2>/dev/null || true
-    echo "✓ $pr_base fetched (no worktree has it checked out) — merged branch + worktree cleaned"
+    echo "✓ $pr_base fetched (no worktree has it checked out) — $cleaned"
   fi
 }
 
