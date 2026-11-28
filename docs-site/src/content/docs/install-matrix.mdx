@@ -142,6 +142,7 @@ the upgrade changes and what it never touches.
 
    | Output | Meaning | Exit |
    | --- | --- | --- |
+   | `install behind · <installed> -> <release> · update it: <command>` | the install is behind the latest `vX.Y.Z` tag; `<command>` follows the route table above, read off the install root's path (a git checkout, Homebrew's `libexec`, a `node_modules`, `~/.claude/plugins/`). The project is not compared until the install is current | 11 |
    | `up to date` | the two strings are equal | 0 |
    | `update available · <have> -> <latest> · run: cckit init --upgrade (in Claude Code: /kit-update)` | the install is newer than the project | 10 |
    | `ahead of plugin <latest>` | the project records a **newer** version than the install it is being compared with | 0 |
@@ -149,7 +150,9 @@ the upgrade changes and what it never touches.
    Which install it compares with is resolved in order (lines 26-46): `--plugin-root` or
    `CLAUDE_PLUGIN_ROOT`; then the install the script itself sits in; then the most recently
    modified match in `~/.claude/plugins/`. With no config or no `plugin.json` found it prints
-   nothing and exits 0.
+   nothing and exits 0. The release tag is read with `git ls-remote` at most once every four hours
+   (`CCKIT_RELEASE_CHECK_THROTTLE`), cached under `$XDG_CACHE_HOME/cckit/latest-release`; offline,
+   or with `CCKIT_RELEASE_CHECK=0`, the install check is skipped and only the project is compared.
 
 2. **`cckit init --upgrade` writes.** It adds the files the project is missing, preserves every
    file that exists, and sets `kitVersion` to the installed version. `--dry-run` runs the same
