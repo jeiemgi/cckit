@@ -4,6 +4,16 @@
 # Safe no-op when it can't determine either side. Used by the SessionStart hook and /kit-update.
 #
 # Usage: kit-version-check.sh [--target DIR] [--plugin-root DIR] [--quiet]
+#
+# Two comparisons, in this order (#674):
+#   1. the INSTALL against the latest released tag of cckit — a stale install used to pass as
+#      "up to date" whenever the project was scaffolded by that same stale install. When the install
+#      is behind, the notice names the update command for its install route and exits 11; the
+#      project comparison is skipped, since its answer would be against an old install.
+#   2. the PROJECT (kitVersion) against the install (exit 10 when behind, 0 otherwise).
+# The tag lookup is best-effort: one `git ls-remote` per CCKIT_RELEASE_CHECK_THROTTLE seconds
+# (default 4h, cached under $XDG_CACHE_HOME/cckit), skipped silently offline or when
+# CCKIT_RELEASE_CHECK=0. CCKIT_LATEST_VERSION=<x.y.z> bypasses the lookup (tests, air-gapped CI).
 # This script ships to projects as scripts/kit-version-check.sh, beside scripts/lib/; in the cckit repo it lives in
 # lib/verbs/, beside lib/core/ and lib/forge/ (#602). _kit_lib finds a helper in either layout.
 _kit_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -59,6 +69,59 @@ if [[ -z "$pj" ]]; then
 fi
 [[ -n "$pj" && -f "$pj" ]] || exit 0
 
+install_root="$(cd -- "$(dirname -- "$pj")/.." >/dev/null 2>&1 && pwd)"
+
+# ── 1. the install against the latest release (#674) ──────────────────────────────────────────
+# release_latest — prints the highest stable `vX.Y.Z` tag of the cckit repository, or nothing.
+# Cached: the tag list is read at most once per CCKIT_RELEASE_CHECK_THROTTLE seconds, so the
+# SessionStart hook that runs this script costs no network on most sessions (the same shape as
+# kit-self-update.sh's pull throttle). A failed lookup writes nothing and prints nothing.
+release_latest() {
+  [[ "${CCKIT_RELEASE_CHECK:-1}" == "0" ]] && return 0
+  [[ -n "${CCKIT_LATEST_VERSION:-}" ]] && { printf '%s\n' "$CCKIT_LATEST_VERSION"; return 0; }
+  command -v git >/dev/null 2>&1 || return 0
+  local repo="${CCKIT_RELEASE_REPO:-https://github.com/jeiemgi/cckit}"
+  local throttle="${CCKIT_RELEASE_CHECK_THROTTLE:-14400}"
+  local dir="${XDG_CACHE_HOME:-$HOME/.cache}/cckit" cache now last v
+  cache="$dir/latest-release"
+  if [[ -f "$cache" ]]; then
+    now=$(date +%s)
+    last=$(stat -c %Y "$cache" 2>/dev/null || stat -f %m "$cache" 2>/dev/null || echo 0)
+    if (( now - last < throttle )); then
+      v="$(head -1 "$cache" 2>/dev/null)"
+      [[ -n "$v" ]] && { printf '%s\n' "$v"; return 0; }
+    fi
+  fi
+  # Short timeouts: a dead network must not hang a hook. Stable tags only — a pre-release is
+  # never what "update your install" points at.
+  v="$(GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=5 GIT_TERMINAL_PROMPT=0 \
+       git ls-remote --tags --refs "$repo" 'v*' 2>/dev/null \
+       | sed -n 's|.*refs/tags/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p' \
+       | sort -V | tail -1)"
+  [[ -n "$v" ]] || return 0
+  mkdir -p "$dir" 2>/dev/null && printf '%s\n' "$v" > "$cache" 2>/dev/null
+  printf '%s\n' "$v"
+}
+
+# install_update_cmd <install-root> — the command that moves THIS install forward, by route
+# (docs-site/src/content/docs/install-matrix.mdx § Install routes). The route is read off the
+# install root's path and shape; the one-liner and a source clone are both a git checkout.
+install_update_cmd() {
+  local root="$1"
+  case "$root" in
+    "$HOME"/.claude/plugins/*)
+      echo "in Claude Code: /plugin marketplace update <marketplace>, then /plugin update cckit@<marketplace>"; return ;;
+    */Cellar/*|*/homebrew/*|*/Homebrew/*|*/libexec*)
+      echo "brew upgrade cckit"; return ;;
+    */node_modules/*)
+      echo "npm install -g @jeiemgi/cckit@latest"; return ;;
+  esac
+  if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "git -C $root pull --ff-only"; return
+  fi
+  echo "reinstall cckit (https://cckit.dev/install-matrix/)"
+}
+
 have="$(jq -r '.kitVersion // "0.0.0"' "$cfg" 2>/dev/null || echo 0.0.0)"
 latest="$(jq -r '.version // "0.0.0"' "$pj" 2>/dev/null || echo 0.0.0)"
 
@@ -74,12 +137,6 @@ banner() {  # banner <skill-slot> <note>
     echo "claude-kit${1:+ · $1}${2:+ · $2}"
   fi
 }
-
-# Up to date — still announce it (no longer a silent no-op).
-if [[ "$have" == "$latest" ]]; then
-  banner "v$latest" "al día · up to date"
-  exit 0
-fi
 
 # Is `latest` strictly newer than `have`? We can't lean on `sort -V` for the whole string:
 # neither GNU nor BSD `sort -V` implements SemVer pre-release precedence (both rank
@@ -108,6 +165,21 @@ ver_is_newer() {  # ver_is_newer HAVE LATEST → exit 0 if LATEST strictly newer
   top="$(printf '%s\n%s\n' "$hpre" "$lpre" | sort -V | tail -1)"
   [[ "$top" == "$lpre" && "$hpre" != "$lpre" ]]
 }
+
+release="$(release_latest)"
+if [[ -n "$release" ]] && ver_is_newer "$latest" "$release"; then
+  # The install is behind the latest release. Comparing the project against this install would
+  # answer "up to date" for a project the install scaffolded — the misreport #674 is about — so the
+  # project line is not printed; the next run after the update prints it.
+  banner "install behind" "$latest -> $release · update it: $(install_update_cmd "$install_root") · then run cckit update again"
+  exit 11  # signal: the install itself is behind
+fi
+
+# Up to date — still announce it (no longer a silent no-op).
+if [[ "$have" == "$latest" ]]; then
+  banner "v$latest" "al día · up to date"
+  exit 0
+fi
 
 if ver_is_newer "$have" "$latest"; then
   # Both entry points are named: `cckit init --upgrade` is what a terminal user or any agent runs;

@@ -43,14 +43,18 @@ This page is about the project. Moving the install itself forward is in the
 </Chat>
 
 The same line is printed at the start of every Claude Code session by the `kit_version_check.sh`
-hook.
+hook. The install check behind the first row reads the repository's tags at most once every four
+hours (`CCKIT_RELEASE_CHECK_THROTTLE` seconds, cached under `$XDG_CACHE_HOME/cckit`), so the hook
+costs no network on most sessions. Before this check, an install parked on an old version reported
+a project it had scaffolded as up to date, with no sign that both were behind.
 
 <Outcomes of="cckit update">
 
 | Output | Meaning | Exit |
 | --- | --- | --- |
+| `install behind · <installed> -> <release> · update it: <command>` | the cckit install on this machine is behind the latest release. `<command>` is the one for its install route (a git pull for the one-liner and a source clone, `brew upgrade cckit`, `npm install -g @jeiemgi/cckit@latest`, `/plugin update` for a marketplace plugin). Run it, then check again: the project is not compared until the install is current | 11 |
 | `update available · <have> -> <latest> · run: cckit init --upgrade (in Claude Code: /kit-update)` | the project is behind the install | 10 |
-| `up to date` | `kitVersion` equals the installed version | 0 |
+| `up to date` | `kitVersion` equals the installed version, and the install is the latest release (or the release could not be read: offline, or `CCKIT_RELEASE_CHECK=0`) | 0 |
 | `ahead of plugin <latest>` | the project records a newer version than the install it is compared with. Do not downgrade — see [the matrix](/install-matrix/#a-kitversion-that-is-not-a-released-tag) | 0 |
 
 </Outcomes>

@@ -376,7 +376,7 @@ if [[ $UPGRADE -eq 1 ]]; then
     codex_hooks_registered "$UP_TARGET/.codex/hooks.json" guard-base-branch-commit.sh || _cx_unregistered=1
   fi
   if [[ "$_have_kv" == "$PLUGIN_VERSION" && $ADAPTER_ADDED -eq 0 && $_cx_unregistered -eq 0 ]]; then
-    echo "x already at $PLUGIN_VERSION -- nothing to upgrade. (To pull a newer release, refresh the plugin cache: claude plugin update.)"
+    echo "x already at $PLUGIN_VERSION -- nothing to upgrade. (A newer release? Update the cckit install first: cckit update prints the command for your install route.)"
     exit 0
   fi
 
