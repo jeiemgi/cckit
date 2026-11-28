@@ -99,7 +99,9 @@ issue's state there; do not infer it from the merged pull request.
 
 What `cckit merge` does, in order:
 
-- It refuses to start with uncommitted changes in the folder it is run from.
+- It refuses to start when tracked files in the folder it is run from have uncommitted changes,
+  staged or not, and lists them. Untracked files do not stop it. A working folder the merge
+  removes is removed with every untracked file in it.
 - It refuses a pull request whose head is an `effort/*` branch and names `cckit effort close`.
   `KIT_FORCE=1` merges anyway, with a warning that no per-sub-issue record was taken.
 - When GitHub reports the pull request as conflicting, and you ran the verb from that pull

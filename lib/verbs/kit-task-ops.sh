@@ -445,6 +445,8 @@ kto_task_pr() {
 # the PR's base first, close its linked issues (GitHub native auto-close only fires on the default
 # branch), then clean up the PR's head branch + worktree and bring the PR's base up to date.
 # Args: [<pr-num>] [--squash|--merge|--rebase]   (the PR defaults to the open PR for the current branch)
+# Refuses while tracked files in the current checkout have uncommitted changes; untracked files are
+# ignored (#653).
 #
 # The PR's base and head come from GitHub, never from the current checkout (#376): the base may be an
 # effort/<N> branch, and a sub PR merged from the effort worktree must not GC the effort branch.
@@ -471,8 +473,13 @@ kto_task_pr_merge() {
   base="$(kto_base_branch)"
   branch="$(git rev-parse --abbrev-ref HEAD)"
 
-  if [[ -n "$(git status --porcelain)" ]]; then
-    echo "✗ Working tree is dirty — commit or stash changes first" >&2; return 1
+  # Only changes to tracked files refuse (#653): staged or unstaged, they are listed. A file git does
+  # not track is not part of the branch being merged, so it is ignored.
+  local tracked_changes; tracked_changes="$(git status --porcelain --untracked-files=no)"
+  if [[ -n "$tracked_changes" ]]; then
+    echo "✗ cckit merge: tracked files have uncommitted changes — commit or stash them first:" >&2
+    printf '%s\n' "$tracked_changes" | sed 's/^/  /' >&2
+    return 1
   fi
 
   if ! forge_available; then

@@ -2,6 +2,7 @@
 # kto-task-pr-merge-test.sh — kto_task_pr_merge never acts on the base branch (#366), cleans up from
 # the PR's own worktree (#371), and merges by squash, merge commit or rebase into develop or an
 # effort branch (#376). An effort/* HEAD is refused — its PR merges with `cckit effort close` (#379).
+# Uncommitted changes to tracked files refuse the merge and are listed; untracked files do not (#653).
 # A flag taken as the PR number used to "merge" (gh pr merge --help exits 0) and then run the branch
 # cleanup on the base branch; a conflicting PR merged from the hub would rebase + force-push it.
 # Hermetic: the forge shim (REST over a curl stand-in; the merge is PUT repos/o/r/pulls/<n>/merge
@@ -194,6 +195,32 @@ t "nothing was merged"                                   "$(merged "")" "0"
 t "the merge was aborted (no MERGE_HEAD)"                "$(git -C "$cwt2" rev-parse -q --verify MERGE_HEAD >/dev/null && echo present || echo gone)" "gone"
 t "the user is told to merge the base in"                "$(grep -c 'git merge origin/develop' "$tmp/err31")" "1"
 t "the branch on origin was not rewritten"               "$(git ls-remote origin fix/31-x | cut -f1)" "$(git -C "$cwt2" rev-parse HEAD)"
+
+# ── #653: only changes to tracked files refuse the merge; a file git does not track is ignored ───
+git checkout -q develop
+git pull -q origin develop 2>/dev/null
+git branch -q fix/40-x develop; git push -q origin fix/40-x
+echo scratch > "$tmp/work/stray.txt"
+: > "$GH_LOG"; GH_MERGEABLE="true"; GH_HEAD="fix/40-x"
+kto_task_pr_merge 40 >/dev/null 2>"$tmp/err40"; rc=$?
+t "a checkout holding only an untracked file merges (rc 0)" "$rc" "0"
+t "the PR was merged past the untracked file"            "$(merged 40)" "1"
+t "the untracked file is left in place"                  "$(cat "$tmp/work/stray.txt" 2>/dev/null)" "scratch"
+
+git branch -q fix/41-x develop; git push -q origin fix/41-x
+echo edit >> "$tmp/work/clash.txt"
+: > "$GH_LOG"; GH_HEAD="fix/41-x"
+kto_task_pr_merge 41 >/dev/null 2>"$tmp/err41"; rc=$?
+t "a modified tracked file refuses the merge (rc 1)"     "$rc" "1"
+t "nothing was merged on the tracked-change refusal"     "$(merged "")" "0"
+t "the refusal lists the modified file"                  "$(grep -c 'clash\.txt' "$tmp/err41")" "1"
+t "the refusal does not list the untracked file"         "$(grep -c 'stray\.txt' "$tmp/err41")" "0"
+git add clash.txt
+kto_task_pr_merge 41 >/dev/null 2>"$tmp/err41s"; rc=$?
+t "a staged change to a tracked file refuses too (rc 1)" "$rc" "1"
+t "the refusal lists the staged file"                    "$(grep -c 'clash\.txt' "$tmp/err41s")" "1"
+t "still nothing merged"                                 "$(merged "")" "0"
+git reset -q --hard HEAD; rm -f "$tmp/work/stray.txt"
 
 [ "$fail" -eq 0 ] && echo "kto-task-pr-merge: all passed" || echo "kto-task-pr-merge: FAILURES"
 exit "$fail"
