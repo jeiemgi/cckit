@@ -2,6 +2,8 @@
 # kto-task-pr-merge-test.sh — kto_task_pr_merge never acts on the base branch (#366), cleans up from
 # the PR's own worktree (#371), and merges by squash, merge commit or rebase into develop or an
 # effort branch (#376). An effort/* HEAD is refused — its PR merges with `cckit effort close` (#379).
+# Uncommitted changes to tracked files refuse the merge and are listed; untracked files do not (#653).
+# The cleanup keeps a worktree that holds untracked, non-ignored files, and names it (#653).
 # A flag taken as the PR number used to "merge" (gh pr merge --help exits 0) and then run the branch
 # cleanup on the base branch; a conflicting PR merged from the hub would rebase + force-push it.
 # Hermetic: the forge shim (REST over a curl stand-in; the merge is PUT repos/o/r/pulls/<n>/merge
@@ -194,6 +196,69 @@ t "nothing was merged"                                   "$(merged "")" "0"
 t "the merge was aborted (no MERGE_HEAD)"                "$(git -C "$cwt2" rev-parse -q --verify MERGE_HEAD >/dev/null && echo present || echo gone)" "gone"
 t "the user is told to merge the base in"                "$(grep -c 'git merge origin/develop' "$tmp/err31")" "1"
 t "the branch on origin was not rewritten"               "$(git ls-remote origin fix/31-x | cut -f1)" "$(git -C "$cwt2" rev-parse HEAD)"
+
+# ── #653: only changes to tracked files refuse the merge; a file git does not track is ignored ───
+git checkout -q develop
+git pull -q origin develop 2>/dev/null
+git branch -q fix/40-x develop; git push -q origin fix/40-x
+echo scratch > "$tmp/work/stray.txt"
+: > "$GH_LOG"; GH_MERGEABLE="true"; GH_HEAD="fix/40-x"
+kto_task_pr_merge 40 >/dev/null 2>"$tmp/err40"; rc=$?
+t "a checkout holding only an untracked file merges (rc 0)" "$rc" "0"
+t "the PR was merged past the untracked file"            "$(merged 40)" "1"
+t "the untracked file is left in place"                  "$(cat "$tmp/work/stray.txt" 2>/dev/null)" "scratch"
+
+git branch -q fix/41-x develop; git push -q origin fix/41-x
+echo edit >> "$tmp/work/clash.txt"
+: > "$GH_LOG"; GH_HEAD="fix/41-x"
+kto_task_pr_merge 41 >/dev/null 2>"$tmp/err41"; rc=$?
+t "a modified tracked file refuses the merge (rc 1)"     "$rc" "1"
+t "nothing was merged on the tracked-change refusal"     "$(merged "")" "0"
+t "the refusal lists the modified file"                  "$(grep -c 'clash\.txt' "$tmp/err41")" "1"
+t "the refusal does not list the untracked file"         "$(grep -c 'stray\.txt' "$tmp/err41")" "0"
+git add clash.txt
+kto_task_pr_merge 41 >/dev/null 2>"$tmp/err41s"; rc=$?
+t "a staged change to a tracked file refuses too (rc 1)" "$rc" "1"
+t "the refusal lists the staged file"                    "$(grep -c 'clash\.txt' "$tmp/err41s")" "1"
+t "still nothing merged"                                 "$(merged "")" "0"
+git reset -q --hard HEAD; rm -f "$tmp/work/stray.txt"
+
+# ── #653: the cleanup never deletes a file git does not track ────────────────────────────────────
+# The merged branch has its own worktree. With an untracked, non-ignored file in it the merge still
+# lands, and the worktree and its local branch are kept and named; with only ignored files it is
+# removed as before.
+kwt="$tmp/work/.claude/worktrees/fix+42-x"
+git worktree add -q -b fix/42-x "$kwt" develop
+git -C "$kwt" commit -q --allow-empty -m "the fix"
+git -C "$kwt" push -q origin fix/42-x
+kwt_git="$(cd "$kwt" && pwd -P)"   # the path as git prints it (macOS resolves /var to /private/var)
+echo keep > "$kwt/notes.txt"; mkdir -p "$kwt/scratch"; echo deep > "$kwt/scratch/draft.md"
+: > "$GH_LOG"; GH_HEAD="fix/42-x"
+( cd "$kwt" && kto_task_pr_merge 42 ) >"$tmp/out42" 2>&1; rc=$?
+t "a worktree holding untracked files: the merge exits 0"   "$rc" "0"
+t "its PR was merged"                                       "$(merged 42)" "1"
+t "the worktree holding untracked files is kept"            "$([ -d "$kwt" ] && echo present || echo gone)" "present"
+t "the untracked file is still there"                       "$(cat "$kwt/notes.txt" 2>/dev/null)" "keep"
+t "the untracked file in a subfolder is still there"        "$(cat "$kwt/scratch/draft.md" 2>/dev/null)" "deep"
+t "the output names the kept worktree"                      "$(grep -c "Kept worktree $kwt_git" "$tmp/out42")" "1"
+t "the output lists each untracked file"                    "$(grep -cE '^    (notes\.txt|scratch/draft\.md)$' "$tmp/out42")" "2"
+t "the output says how to remove the worktree"              "$(grep -c "git worktree remove --force $kwt_git " "$tmp/out42")" "1"
+t "the kept worktree keeps its local branch"                "$(git branch --list fix/42-x | wc -l | tr -d ' ')" "1"
+t "the merged branch is still deleted on origin"            "$(git ls-remote --heads origin fix/42-x | wc -l | tr -d ' ')" "0"
+t "the closing line does not claim the worktree was cleaned" "$(grep -c 'worktree cleaned' "$tmp/out42")" "0"
+
+iwt="$tmp/work/.claude/worktrees/fix+43-x"
+git worktree add -q -b fix/43-x "$iwt" develop
+echo '*.log' > "$iwt/.gitignore"; git -C "$iwt" add .gitignore; git -C "$iwt" commit -q -m "ignore logs"
+git -C "$iwt" push -q origin fix/43-x
+echo noise > "$iwt/build.log"
+: > "$GH_LOG"; GH_HEAD="fix/43-x"
+( cd "$iwt" && kto_task_pr_merge 43 ) >"$tmp/out43" 2>&1; rc=$?
+t "a worktree holding only ignored files: the merge exits 0" "$rc" "0"
+t "the worktree holding only ignored files is removed"      "$([ -d "$iwt" ] && echo present || echo gone)" "gone"
+t "its local branch is deleted"                             "$(git branch --list fix/43-x | wc -l | tr -d ' ')" "0"
+t "no worktree is reported as kept"                         "$(grep -c 'Kept worktree' "$tmp/out43")" "0"
+git worktree remove --force "$kwt" 2>/dev/null; git branch -q -D fix/42-x 2>/dev/null
 
 [ "$fail" -eq 0 ] && echo "kto-task-pr-merge: all passed" || echo "kto-task-pr-merge: FAILURES"
 exit "$fail"
