@@ -4,9 +4,9 @@ Every advisor stage ends with one report file and one trail comment.
 
 ## Where
 
-`.cckit/reports/<YYYY-MM-DD-HHMM>-<effort>-<stage>.md`, for example
-`.cckit/reports/2026-11-24-1430-E547-plan.md`. `.cckit/` is local and not committed unless the
-effort asks for its report in the PR.
+`.cckit/reports/<YYYY-MM-DD-HHMM>-<goal>-<stage>.md`, for example
+`.cckit/reports/2026-11-24-1430-547-plan.md`. `.cckit/` is local and not committed unless the
+issue asks for its report in the PR.
 
 ## The order
 
@@ -15,7 +15,7 @@ Failing or risky · Open questions · Next step. A section with nothing to say s
 never dropped, because an absent section reads like a passing one.
 
 ```markdown
-# <effort> · <stage>
+# <goal> · <stage>
 
 ## Status
 One to three lines: what is true now. The trail comment quotes this section.
@@ -58,8 +58,8 @@ repo.
   Failing or risky.
 - Waiting for a yes lists decisions, not mechanics. Merging a PR whose content was decided is
   mechanics.
-- A Spec item a person must accept ends `(needs a yes)` (`rules/effort-model.md`). Every such item
-  in the effort's Spec gets its own line under Waiting for a yes until the person says yes, for
+- A Spec item a person must accept ends `(needs a yes)` (`rules/authoring.md` § 3). Every such item
+  in the issue's Spec gets its own line under Waiting for a yes until the person says yes, for
   example `- Spec: the new sign-in page reads well on a phone — open the preview on a phone`. An
   item that is missing reads as accepted.
 - One report per stage run. A re-run of the same stage rewrites its file, and the trail comment is

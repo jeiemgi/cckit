@@ -3,7 +3,7 @@
 When an issue is open, who merges, what closes it, and who files new work. §§ 1–3 are corrections
 the maintainer repeated across projects, recorded as cckit effort `E231` on 2026-09-07.
 
-Complements `task-management.md`, `effort-model.md`, `plan-output-format.md` and
+Complements `task-management.md`, `ticket-model.md`, `plan-output-format.md` and
 `risk-tiered-review.md`; each precedence below applies to whichever of them a profile installs.
 
 ## 1. A deliverable is a native sub-issue, never a body checkbox
@@ -16,8 +16,8 @@ the parent.** A `- [ ]` list in an issue body is not tracking.
 - **Why a sub-issue fixes it:** an open sub-issue stays in every open-issue list and on the board
   after its parent closes, and the parent shows a count GitHub computes (`2/5`). A checkbox has no
   state outside its body.
-- **How:** `cckit effort new "<name>" "sub :: desc" …` creates the parent and links each sub
-  natively. `cckit effort close` closes the parent and every native sub-issue in one op.
+- **How:** `cckit new "<title>"` files each deliverable; link it as a native sub-issue of the parent
+  on GitHub. Each one lands as its own PR (`ticket-model.md`); the parent closes with its last child.
 - **Not covered:** a checklist that is not a deliverable — the `## Verification` checklist in a PR
   body, review steps, a reproduction recipe. Those describe one change and die with it.
 
@@ -34,8 +34,8 @@ pings the human only on a genuine blocker.** The captain is whoever drives the p
 
 - **Origin:** an approved plan stalled because the agent asked "merge or review?" for a routine
   planned merge, which the owner had answered by approving the plan.
-- **An approved plan is** an explicit instruction to run named efforts, an approved
-  `cckit effort plan`, or a wave the owner told the captain to drive. A plan the agent proposed and
+- **An approved plan is** an explicit instruction to run named issues, an approved
+  `cckit plan --wave`, or a wave the owner told the captain to drive. A plan the agent proposed and
   nobody approved is not one.
 - **Execution means** build a wave → merge its PRs once the gate is green → close subs and parent →
   clean up → start the next wave, with a report at the end rather than a question in the middle.
@@ -71,7 +71,6 @@ the GitHub default branch, a merged PR leaves its issue open, and nothing report
   | Merged with | What closes the issue |
   | --- | --- |
   | `cckit merge` / `/kit-task-pr-merge` | the op closes every issue the PR links, after the merge |
-  | `cckit effort close` | the op closes the parent and every native sub-issue |
   | the GitHub UI, or a raw `gh pr merge` | nothing, off the default branch — run `cckit close <N> "<summary>"` |
 
 - **Check:** `cckit doctor` warns when `github.baseBranch` differs from the GitHub default branch.
@@ -89,12 +88,11 @@ link, the close is an explicit op.
 not on the § 2 blocker list.
 
 - **Origin:** captains stopped a wave to ask the owner whether to file work they had found.
-- **Needed for the sprint goal:** it joins the sprint backlog — a sub-issue of the effort
-  (`cckit effort sub <effort> "<name>"`) or an issue on the sprint milestone
+- **Needed for the sprint goal:** it joins the sprint backlog — an issue on the sprint milestone
   (`cckit new --milestone <sprint> "<title>"`).
 - **Otherwise:** a new backlog item (`cckit new "<title>"`) with a `flow:` label and a
-  `## Relations` line naming the effort it came from (`Extends #<effort>`).
-- **Parked for later:** an open issue under no effort, with no relation, goes in Backlog so
+  `## Relations` line naming the issue it came from (`Extends #<issue>`).
+- **Parked for later:** an open issue under no parent, with no relation, goes in Backlog so
   `cckit doctor --loose` skips it: board Status, or the `backlog` label when there is no board.
 - **Ask only** when it needs a product, legal, cost or secrets decision: file it, link it, then ask
   that one question.

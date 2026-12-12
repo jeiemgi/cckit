@@ -238,7 +238,7 @@ if [ -n "${KS_TEST_INNER:-}" ]; then
     eq "JSON carries next_efforts"              "$(printf '%s' "$js" | jq -r 'has("next_efforts")')" "true"
     eq "next_efforts is null when its lib is not loaded" "$(printf '%s' "$js" | jq -c '.next_efforts')" "null"
     has "markdown says the efforts could not be read" "$(status_next_efforts_md o/r)" "Could not read the open efforts"
-    # With the lib loaded, the rows come through the same pick `cckit effort plan` reads from.
+    # With the lib loaded, the rows come through the same pick the effort plan view reads from.
     # shellcheck source=/dev/null
     . "$dir/effort-plan.sh"
     effort_next_rows() { printf 'core\t10\tM\tfirst thing\t1\ndocs\t-\t-\t-\t2\n'; }

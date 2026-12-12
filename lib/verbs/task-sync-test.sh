@@ -147,10 +147,10 @@ t "a healthy watch iteration refreshes the cache" "$([ "$(jq -r '.generatedEpoch
 
 # ── (6) --plan inlines `effort plan` ────────────────────────────────────────────────────────────
 ENVV=""; pout="$(sync --plan 2>/dev/null)"
-has "--plan output contains the effort plan header" "$pout" "kit effort plan"
+has "--plan output contains the effort plan header" "$pout" "kit plan"
 has "--plan still prints the board" "$pout" "Merge Queue"
 has "--plan lists the effort" "$pout" "demo effort"
-has "--json --plan carries the plan text" "$(sync --json --plan 2>/dev/null | jq -r '.plan')" "kit effort plan"
+has "--json --plan carries the plan text" "$(sync --json --plan 2>/dev/null | jq -r '.plan')" "kit plan"
 t "--json without --plan has no plan key" "$(printf '%s' "$doc" | jq -r 'has("plan")')" "false"
 
 # ── (7) the local board snapshot (E546.9): one greppable line per open issue ─────────────────────

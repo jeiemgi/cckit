@@ -44,7 +44,7 @@ when an agent rediscovers something it should have been handed, add it here.
   `KIT_BASE_BRANCH` / `KIT_PROJECT_NUMBER` for you.
 - **Read the board from the local snapshot.** After `cckit status --board`, grep `.cckit/board.md` (the
   primary checkout's, shared by every worktree; sync prints its absolute path) with
-  `rg '#572' <path>`: one line per open issue — status, kind, effort token, labels, title. `.cckit/`
+  `rg '#572' <path>`: one line per open issue — status, kind, token, labels, title. `.cckit/`
   is gitignored, so give `rg` the path.
 - **Project IDs are worktree-durable.** `source scripts/lib/gh-project.sh; load_project_ids` reads
   the captured IDs from the shared git-common-dir, so worktrees see them too.
@@ -92,8 +92,8 @@ The constraints, so this block is self-sufficient when the skill file is not in 
   Commit subject — PRs are squash-merged, so the title becomes the commit.
 - There is no build and no typecheck. `docs-site/` builds on Vercel from its own package.
 
-## Effort flow (the unit of work)
+## The unit of work
 
-- 1 effort = parent issue + native sub-issues + `effort/<N>` branch + **1 PR** (+ a `## For agents`
-  section listing touched files). See `effort-model.md`. Sub-agents **don't merge** — implement,
+- 1 issue = 1 branch = **1 small PR** (+ a `## For agents` section listing touched files). See
+  `ticket-model.md`; efforts are retired. Sub-agents **don't merge** — implement,
   push, open the PR, and report the PR URL + a short summary + risks.

@@ -3,9 +3,7 @@
 # file not listed here must have zero hits. Fix a file and re-run --update to tighten.
 #
 # <RULE>\t<path>\t<count>   (TAB-separated: a path may contain a space)
-refs-word-splitting	lib/verbs/effort-ops-test.sh	1
 fence-missing-language	.claude/rules/branch-naming.md	1
-fence-missing-language	.claude/rules/effort-model.md	1
 fence-missing-language	.claude/skills/karpathy-guidelines/SKILL.md	1
 fence-missing-language	CONTRIBUTING.md	1
 fence-missing-language	README.md	1
@@ -19,7 +17,6 @@ fence-missing-language	kit/skills/kit-ux-audit/references/heuristics.md	1
 fence-missing-language	kit/templates/agents/security.md	1
 fence-missing-language	kit/templates/agents/ux.md	1
 fence-missing-language	kit/templates/rules/branch-naming.md	1
-fence-missing-language	kit/templates/rules/effort-model.md	1
 fence-missing-language	kit/templates/rules/plan-next.md	1
 fence-missing-language	kit/templates/rules/plan-output-format.md	1
 fence-missing-language	kit/templates/skills/copywriting/references/copy-frameworks.md	5

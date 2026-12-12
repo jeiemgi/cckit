@@ -34,7 +34,6 @@ lib/verbs/kit-routines.sh
 lib/verbs/kit-self-update.sh
 lib/verbs/kit-version-check.sh
 lib/verbs/kit-wire.sh
-lib/verbs/night-grant.sh
 lib/verbs/orchestrate.sh
 lib/verbs/publish.sh
 lib/verbs/setup-labels.sh

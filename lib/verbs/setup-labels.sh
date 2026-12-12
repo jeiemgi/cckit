@@ -8,10 +8,10 @@
 #   flow:     EFFORT_FLOWS, lowercased       effort.sh (config effort.flows[] overrides)
 #   role:     KIT_ROLES                      the project config
 #   agent:    agents.profiles                the project config
-# and every description from kit_label_desc (kinds.sh), the one `cckit effort new|sub` uses too.
+# and every description from kit_label_desc (kinds.sh), the one `cckit new` uses too.
 # Usage: setup-labels.sh [--dry-run]   --dry-run prints `name<TAB>color<TAB>description` per label
 #        and writes nothing (the same list KIT_LABELS_LIST=1 gives `cckit init`).
-# These are exactly the labels `cckit effort new` / /kit-effort-new apply — provision them here so a
+# These are the labels the kit's issue verbs apply — provision them here so a
 # fresh repo can create a fully-labeled effort with no manual label creation. Run from project root.
 # The families are the ones rules/naming-and-ids.md § Labels documents, each with a reader; `slug:`
 # is per-effort and created by `effort new`.
@@ -72,7 +72,7 @@ ensure_label() { # name color description
 
 say "→ Labels on $KIT_REPO"
 # The one label that marks a parent AS an effort, and the one `effort_plan` queries. It was read
-# and never provisioned, so `cckit effort plan` found nothing on every repo.
+# and never provisioned, so `cckit plan` found nothing on every repo.
 say "effort:"
 ensure_label "effort" "$(kit_label_color effort)" "$(kit_label_desc effort)"
 # `backlog` marks a standalone issue parked on purpose (#647): loose_issues_list skips it when the

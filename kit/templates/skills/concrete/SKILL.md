@@ -38,7 +38,7 @@ Cut only what matches a named offense. Name the offense in the diagnosis so the 
 | O7 | **Unearned adjective** | robust, significant, dramatic, seamless, powerful — with no number behind it | replace with the datum, or delete the adjective |
 | O8 | **Triad padding** | three adjectives or nouns where one carries the meaning ("clean, maintainable and scalable") | keep the one that is load-bearing |
 | O9 | **The escalation frame** | "not just X, but Y" · "more than X — it's Y" | state Y; drop the frame |
-| O10 | **Jargon shield** | internal jargon standing in for the thing: wiring, seam, chrome, surface, leverage | name the thing (the same list `effort_title_lint` bans in effort titles) |
+| O10 | **Jargon shield** | internal jargon standing in for the thing: wiring, seam, chrome, surface, leverage | name the thing (the same list `naming_title_lint` bans in titles) |
 | O11 | **Decorative punctuation** | an em-dash used for rhythm rather than a real aside; a colon that introduces nothing | delete |
 | O12 | **Enumerated nothing** | "there are several considerations" followed by none that matter | delete, or list the ones that do |
 | O13 | **Unverifiable claim** | a statement nobody could check: "this improves quality", "this is more secure" | → **Q1**. Never rewrite it into fluency |

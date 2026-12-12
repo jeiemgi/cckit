@@ -2,7 +2,7 @@
 name: campaign
 description: >
   Turn one marketing goal into a campaign plan, get it approved, then break it into pieces of work
-  the team can take one at a time — light tasks or an effort's sub-issues.
+  the team can take one at a time — light tasks or GitHub issues.
 when_to_use: >
   "plan a campaign", "we're launching X", "we need a launch plan", "what should we publish for",
   "break this campaign into tasks", "content plan for next month". SKIP to write one piece (use
@@ -93,21 +93,20 @@ list as not started; `cckit task next` names the first one.
 
 ### `issues` — GitHub issues
 
-One effort, one sub-issue per piece:
+One parent issue for the campaign, one issue per piece, each piece its own PR:
 
 ```bash
-cckit effort new "<name>" "<piece title> :: <channel · the one action>" "<piece title> :: <…>" --kind campaign --goal "<the goal line>" --spec "<the number and its date>" --scope "<the Pieces table, one line each>" --verification "<the number and its date>"
-cckit effort start <effort>
+cckit new --kind campaign --body "<the goal line> · <the number and its date>" "<name>"
+cckit new --kind campaign --blocked-by "#<parent>" --body "<channel · the one action>" "<piece title>"
 ```
 
-A title is at most six plain words, with no punctuation clauses; `effort new` refuses the whole
-effort when one title fails, and creates nothing. Commit the plan file on the effort branch.
-`cckit effort pr <effort>` opens the one review when the pieces are done.
+A title is at most six plain words, with no punctuation clauses; `cckit new` refuses a title that
+fails and creates nothing. Commit the plan file with the first piece's PR.
 
 ## 6 · After
 
 - Each piece is taken, drafted and sent for review on its own (`cckit task start <id>` …
-  `cckit task finish <id> "<summary>" --all`, or the sub-issue flow). `--all` includes the draft
+  `cckit task finish <id> "<summary>" --all`, or `cckit start <issue>` … `cckit pr`). `--all` includes the draft
   file the piece created; without it the review opens without the draft. Fill the plan's
   `## Deliverables` row when a piece's review opens.
 - When the goal's date passes, add the measured number to `## Result`. A campaign with no measured

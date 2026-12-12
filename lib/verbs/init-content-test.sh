@@ -7,7 +7,7 @@
 #   - `--plain-language on|off`: the rule and `plainLanguage.enabled` follow the switch on any
 #     profile, and `--upgrade` keeps a switch the project turned off;
 #   - the marketing profile: content plus light tasks as the default list, plain language on, the
-#     brand-voice and campaign skills and the effort-model rule; selectable with `--profile
+#     brand-voice and campaign skills and the ticket-model rule; selectable with `--profile
 #     marketing` and through the guided setup's `profile` answer; nothing rendered with a leftover
 #     placeholder; `--upgrade` keeps a stored tasks.default;
 #   - the software profile gains none of the content keys;
@@ -52,7 +52,7 @@ t "content: no project.path key"          "$(cfg "$c" '.project | has("path")')"
 cfgtxt="$(cat "$c/.claude/kit.config.json")"
 t "content: the config names no absolute path of the project" "$(case "$cfgtxt" in *"$c"*) echo yes ;; *) echo no ;; esac)" "no"
 t "content: no plain-language rule"       "$([ -e "$c/.claude/rules/plain-language.md" ] && echo yes || echo no)" "no"
-t "content: no effort-model rule"         "$([ -e "$c/.claude/rules/effort-model.md" ] && echo yes || echo no)" "no"
+t "content: no ticket-model rule"         "$([ -e "$c/.claude/rules/ticket-model.md" ] && echo yes || echo no)" "no"
 t "content: the editor agent lists copywriting" "$(sed -n '/^skills:/,/^---/p' "$c/.claude/agents/editor/AGENT.md" | grep -c '^  - copywriting$')" "1"
 t "content: the copywriting skill is installed" "$([ -f "$c/.claude/skills/copywriting/SKILL.md" ] && echo yes)" "yes"
 t "content: roles are unchanged"          "$(cfg "$c" '.roles')" '["PM","Editor","Designer","Researcher"]'
@@ -115,7 +115,7 @@ t "marketing: the four roles"             "$(cfg "$m" '.roles')" '["PM","Editor"
 for a in pm editor designer researcher; do
   t "marketing: agent $a" "$([ -f "$m/.claude/agents/$a/AGENT.md" ] && echo yes)" "yes"
 done
-for r in plain-language effort-model task-management review-pages plan-output-format; do
+for r in plain-language ticket-model task-management review-pages plan-output-format; do
   t "marketing: rule $r" "$([ -f "$m/.claude/rules/$r.md" ] && echo yes)" "yes"
 done
 for s in copywriting brand-voice campaign page-design concrete; do
@@ -166,7 +166,7 @@ t "marketing: the installed cckit reads the default" "$(cd "$m" && "$ROOT/bin/cc
 
 dry="$(init "$tmp/marketing-dry" --profile marketing --dry-run 2>&1)"
 for line in "Profile : marketing" "Tasks   : light tasks are the default list" "Wording : plain language" \
-            ".claude/rules/plain-language.md" ".claude/rules/effort-model.md" \
+            ".claude/rules/plain-language.md" ".claude/rules/ticket-model.md" \
             ".claude/skills/brand-voice/SKILL.md" ".claude/skills/campaign/SKILL.md" ".claude/skills/copywriting/SKILL.md" \
             ".claude/agents/pm/AGENT.md" ".claude/agents/editor/AGENT.md" ".claude/agents/designer/AGENT.md" ".claude/agents/researcher/AGENT.md"; do
   has "marketing dry run: $line" "$dry" "$line"
@@ -202,8 +202,8 @@ t "marketing has the same top-level keys as content" "$(keys marketing)" "$(keys
 t "marketing agents == content agents" "$(jq -c .agents "$ROOT/kit/profiles/marketing.json")" "$(jq -c .agents "$ROOT/kit/profiles/content.json")"
 t "marketing skills = content + brand-voice + campaign + page-design" \
   "$(jq -c '.skills - ["brand-voice","campaign","page-design"]' "$ROOT/kit/profiles/marketing.json")" "$(jq -c '.skills' "$ROOT/kit/profiles/content.json")"
-t "marketing rules = content + plain-language + effort-model" \
-  "$(jq -c '.rules - ["plain-language","effort-model"]' "$ROOT/kit/profiles/marketing.json")" "$(jq -c '.rules' "$ROOT/kit/profiles/content.json")"
+t "marketing rules = content + plain-language + ticket-model" \
+  "$(jq -c '.rules - ["plain-language","ticket-model"]' "$ROOT/kit/profiles/marketing.json")" "$(jq -c '.rules' "$ROOT/kit/profiles/content.json")"
 for f in "$ROOT"/kit/profiles/*.json; do
   n="$(basename "$f" .json)"
   miss=""

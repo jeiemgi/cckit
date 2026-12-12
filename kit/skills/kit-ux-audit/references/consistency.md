@@ -122,7 +122,7 @@ on how it *looks* rendered (re-skin vs coincidence).
 
 - Design DECISIONS (a new visual value, which of two treatments wins) → **designer** agent.
   IMPLEMENTATION with existing tokens → **frontend** agent.
-- Whole app → `/kit-effort-new`: a foundation sub first, sweeps parallel, a variant-adoption sweep
+- Whole app → `/kit-task-new`: a foundation sub first, sweeps parallel, a variant-adoption sweep
   last. One component/page → the quick lane, still in a worktree.
 - Every new shared primitive/variant lands with its inventory row in the project's UI-conventions
   rule + its barrel export, same PR.

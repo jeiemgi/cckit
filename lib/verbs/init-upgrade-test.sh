@@ -61,11 +61,11 @@ t "scaffold copied effort-plan.sh"       "$([ -f scripts/lib/effort-plan.sh ] &&
 
 
 # #357: the instruction-budget lint ships with the scaffold, its baseline is seeded once, and the
-# scaffold starts green — the two shipped rules over 200 lines are grandfathered, not failures.
+# scaffold starts green — a shipped rule over 200 lines is grandfathered, not a failure.
 t "scaffold copied instruction-budget-lint.sh" "$([ -x scripts/instruction-budget-lint.sh ] && echo yes || echo no)" "yes"
 IB_BASELINE="$(bash scripts/instruction-budget-lint.sh --baseline-path 2>/dev/null)"
 t "instruction-budget baseline seeded"   "$([ -f "$IB_BASELINE" ] && echo yes || echo no)" "yes"
-t "seeded baseline grandfathers effort-model.md" "$(grep -c '^\.claude/rules/effort-model\.md [0-9]*$' "$IB_BASELINE")" "1"
+t "seeded baseline does not grandfather the short ticket-model.md" "$(grep -c '^\.claude/rules/ticket-model\.md [0-9]*$' "$IB_BASELINE")" "0"
 t "scaffolded project passes the instruction-budget lint" "$(bash scripts/instruction-budget-lint.sh >/dev/null 2>&1; echo $?)" "0"
 IB_MARKER="# LOCAL-BASELINE-MARKER-#357 (a second init run must not rewrite the baseline)"
 printf '%s\n' "$IB_MARKER" >> "$IB_BASELINE"

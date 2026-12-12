@@ -71,11 +71,11 @@ paths:
 ```
 
 `kit/templates/rules/react-annotate.md` is the shipped example. A cross-cutting rule (branch naming, the
-effort model) stays unscoped, and a behavioural routing rule must: scoped, it would not load until a
+ticket model) stays unscoped, and a behavioural routing rule must: scoped, it would not load until a
 matching file had already been read. A rule that outgrows 200 lines splits into a short rule plus a
 `knowledge/` doc it points at. `lib/core/instruction-budget-lint.sh` is the gate — `--report` lists
-every file's cost; `lib/core/instruction-budget-baseline.txt` grandfathers `effort-model.md` (209
-lines) and `naming-and-ids.md` (208), which may shrink but not grow.
+every file's cost; `lib/core/instruction-budget-baseline.txt` grandfathers `naming-and-ids.md` (208
+lines), which may shrink but not grow.
 
 ## Durable prose goes through `concrete`
 
@@ -120,8 +120,8 @@ on. No agents are installed — `AGENTS.md` plus `cckit brief` is this repo's de
 
 Edit a template and the installed copy in the same commit, or the test fails.
 
-**A template must never hard-code a value the project can override.** `kit/templates/rules/effort-model.md`
-named `main` as the branch efforts cut from and open their PR against; this repo integrates on
+**A template must never hard-code a value the project can override.** The retired
+`kit/templates/rules/effort-model.md` named `main` as the branch efforts cut from and open their PR against; this repo integrates on
 `develop`, so the installed copy told agents to target a releases-only branch — and it passed the
 byte-identical check, because byte-identical to a wrong template is exactly the bug. The integration
 branch is `{{BASE_BRANCH}}` now, resolved by `init.sh` from `github.baseBranch` (falling back to

@@ -23,7 +23,7 @@
 #                             a content kind -> docs; anything else (kind:task included) -> feat
 #   KIT_PRIORITIES            space-separated closed set of `priority:` values, most urgent first
 #   kit_label_desc <family> [value]   echo the ONE description a kit label carries (#639). Both
-#                             writers of kit labels — setup-labels.sh and `cckit effort new|sub` —
+#                             writers of kit labels — setup-labels.sh and `cckit new` —
 #                             call it, so a label reads the same whichever created it. Families:
 #                             effort backlog kind priority ctx flow role agent.
 #   kit_label_color <family> [value]  echo the hex colour setup-labels.sh gives that label.

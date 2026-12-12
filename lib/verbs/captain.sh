@@ -466,8 +466,8 @@ captain_wave_close() {
   esac
   echo "captain: the wave stays open — it left new loose issues:"
   printf '%s\n' "$out"
-  echo "         file each one before the next wave: under an effort as a sub-issue (cckit effort sub),"
-  echo "         as a new issue with its relation (cckit new), or in Backlog on the board."
+  echo "         file each one before the next wave: as a new issue with its relation (cckit new),"
+  echo "         or in Backlog on the board."
   return 1
 }
 

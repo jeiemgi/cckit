@@ -21,7 +21,7 @@
 #   kto_compose_issue_body <user-body> <plan> <blocked> <role-slug>   echo an issue body
 #   kto_closing_issue_numbers <pr-num>                echo the issue #s a merged PR closes
 #   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>]   commit+push+open PR (board → In Review)
-#   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base; refuses an effort/* head
+#   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base
 #   kto_task_new  <title> <role> <kind> <prio> [ms] [plan] [blocked] <body>   lint the title and the body's effort relations (KIT_FORCE=1 skips the latter), create issue + board fields (ms may be empty)
 #   kto_task_close <num> <summary> [pr-num] [--reason R] [--duplicate-of N] [--superseded-by N] [--carried-by N]   close + reason + board → Done; open subs close with it as not planned (#650, #663)
 # errors: mixed — git/gh ops propagate; board + label side effects are best-effort
@@ -202,7 +202,7 @@ _kto_pr_title_subject() {
 
 # kto_pr_body_style — `content` or `code`: which wording a generated PR body uses (#418).
 # pr.bodyStyle in the config (KIT_PR_BODY_STYLE); anything but `content` is `code`. The content and
-# marketing profiles set `content`. Shared by `cckit pr`, `cckit effort pr` and `cckit task finish`.
+# marketing profiles set `content`. Shared by `cckit pr` and `cckit task finish`.
 kto_pr_body_style() {
   if [ "${KIT_PR_BODY_STYLE:-code}" = "content" ]; then printf 'content'; else printf 'code'; fi
 }
@@ -468,7 +468,7 @@ kto_task_pr_merge() {
     esac
   done
 
-  local repo branch base pr_num meta merge_state pr_base head issues n state wt main_wt base_wt common effort_n
+  local repo branch base pr_num meta merge_state pr_base head issues n state wt main_wt base_wt common
   repo="$(kto_repo)"
   base="$(kto_base_branch)"
   branch="$(git rev-parse --abbrev-ref HEAD)"
@@ -500,20 +500,6 @@ kto_task_pr_merge() {
   head=$(printf '%s' "$meta" | jq -r '.headRefName // empty'); head="${head:-$branch}"
   echo "→ PR #$pr_num: $head → $pr_base ($method)"
   echo "  mergeable=$merge_state status=$(printf '%s' "$meta" | jq -r '.mergeStateStatus // ""')"
-
-  # An effort's PR merges with `cckit effort close` (#379): that op snapshots each sub-issue's diff
-  # before the squash destroys the per-sub commits. Refused before the rebase and the merge, so a
-  # refusal writes nothing. KIT_FORCE=1 merges anyway.
-  if [[ "$head" == effort/* ]]; then
-    effort_n="${head#effort/}"; effort_n="${effort_n%%-*}"
-    if [[ "${KIT_FORCE:-0}" == "1" ]]; then
-      echo "⚠ KIT_FORCE=1: merging effort branch $head with cckit merge — no per-sub trace snapshot is taken (cckit effort close $effort_n takes it)" >&2
-    else
-      echo "✗ PR #$pr_num is an effort branch ($head) — merge it with: cckit effort close $effort_n" >&2
-      echo "  cckit merge would skip the per-sub trace snapshot effort close takes before the squash. KIT_FORCE=1 merges anyway." >&2
-      return 1
-    fi
-  fi
 
   # Branches that are never merged into, pushed to or deleted here: the repo base, the PR's base
   # (it may be an effort branch), and the release branches (#366). A pushed branch is brought onto
@@ -571,9 +557,6 @@ EOF
 _kto_local_merge() {
   local head="$1" base="$2" method="$3" main_wt common subject rc=0
   forge_note_none merge "the branch lands on $base through git; no pull request is merged and no issue is closed"
-  if [[ "$head" == effort/* ]]; then
-    echo "✗ $head is an effort branch — merge it with: cckit effort close ${head#effort/}" >&2; return 1
-  fi
   case "$head" in "$base"|main|master|develop|HEAD) echo "✗ cckit merge: run it from the branch to merge, not from $head" >&2; return 1 ;; esac
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
   main_wt=""
@@ -703,7 +686,7 @@ kto_task_new() {
     echo "✗ kto_task_new: title, role, kind, priority are required" >&2; return 1; }
 
   # The naming rule (E546.1): a standalone issue is a plain outcome of at most six words, no prefix.
-  # Checked before any forge read or write; multi-part work is `cckit effort new`.
+  # Checked before any forge read or write; multi-part work is several issues (#678).
   if type naming_title_lint >/dev/null 2>&1; then
     naming_title_lint issue "$title" || { echo "✗ kto_task_new: fix the title and retry — nothing was filed" >&2; return 1; }
   fi
@@ -829,7 +812,7 @@ kto_task_close() {
   # Its open native sub-issues close with it (#650), as not planned whatever the parent's reason
   # (#663): a delivered sub closes through its own PR, so one still open here was delivered by no
   # commit. The comment names the issue that carries what is left: --carried-by, else the parent's
-  # successor or original. One shared step, also called by `cckit effort close`. Runs on an
+  # successor or original. One shared step. Runs on an
   # already-closed parent too, so a re-run finishes a close that left subs.
   local closed_subs sub
   [[ -n "$carry" ]] || carry="${sup:-$dup}"

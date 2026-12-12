@@ -1,7 +1,11 @@
 # Naming & IDs
 
-Canonical tokens for efforts, sub-issues, chains, tasks and PRs, so a reference always says
-**what kind of thing it points at**.
+Canonical tokens for issues and PRs, so a reference always says **what kind of thing it points
+at**.
+
+> **Efforts are retired** (cckit #678, `ticket-model.md`): one issue is one PR. New work is a
+> standalone issue, `#<n>`. The `E<n>` and `E<n>.<step>` tokens below still describe issues filed
+> as efforts before then; `cckit start E<n>.<step>` still resolves them.
 
 ## The problem this solves
 
@@ -66,8 +70,8 @@ resolving `#243`: `cckit start E241.2` takes effort 241's sub titled `[E241.2]` 
 
 ## Issue titles
 
-Effort `[E<n>] <name>` (`cckit effort new`) · sub `[E<n>.<step>] <name>` (`cckit effort new`,
-`cckit effort sub`) · standalone issue `<name>`, no prefix (`cckit new`). `<name>` is a plain
+An issue is `<name>`, no prefix (`cckit new`). Legacy effort titles `[E<n>] <name>` and
+`[E<n>.<step>] <name>` stay valid. `<name>` is a plain
 outcome of at most 6 words: no parentheses, glyphs, ` — ` sub-clauses, code identifiers or jargon.
 The flow lives in the `flow:` label; no verb writes a `[Flow]` tag.
 
@@ -90,15 +94,13 @@ chore(security): update docs-site deps to clear Dependabot alerts [#249]
 ### Enforced
 
 `naming_title_lint <effort|sub|issue|pr> <title>` (`scripts/lib/naming.sh`) runs in `cckit new`,
-`effort new`, `effort sub`, `pr`, `effort pr` and `task share` before any forge write. A bad title
+`pr` and `task share` before any forge write. A bad title
 is refused: reasons on stderr, non-zero exit, nothing filed, committed or pushed.
 
-- **PR rule:** `commitlint_check` plus a trailing token, which `cckit pr` and `cckit effort pr`
-  append. `[share-<digits>]` (`cckit task share`) is the one exception. `pr.titleStyle:
+- **PR rule:** `commitlint_check` plus a trailing token, which `cckit pr` appends. `[share-<digits>]` (`cckit task share`) is the one exception. `pr.titleStyle:
   issue-title` is exempt.
 - **Legacy titles stay valid:** `[Effort] N · ` and `[Effort N] M · `, with an optional `[Flow] `
   tag, parse and lint; `effort_pr_title_check` accepts `[E<n>]` or `[#<n>]`.
-  `cckit effort retitle [<N>]` lists their new form (a dry run); `--apply` renames them.
 
 **Brackets, never parentheses — this is load-bearing.** GitHub's squash-merge appends the PR
 number in parentheses when it writes the commit subject, so the trailing-parens slot is already
@@ -172,7 +174,7 @@ nobody consumes.
 - **A label must vary.** `kind:task` on every issue tells you nothing. `kind:` is a closed set
   (`KIT_KINDS`, `scripts/lib/kinds.sh`), the same one `rules/branch-naming.md` allows as a branch
   prefix, because `cckit start` cuts `<kind>/<N>-<slug>` from the label. Set it with
-  `cckit new --kind` or `cckit effort new --kind`; a label outside the set starts on `task/`. A content kind (`KIT_CONTENT_KINDS`) is a label only: it starts on the prefix `kit_kind_branch` maps it to and titles its PR `docs:`.
+  `cckit new --kind`; a label outside the set starts on `task/`. A content kind (`KIT_CONTENT_KINDS`) is a label only: it starts on the prefix `kit_kind_branch` maps it to and titles its PR `docs:`.
 - **A label must be read.** If nothing consumes it, delete the label *and* the code that writes
   it. `par:seq|wide|<n>` was written by `effort_new` and read by nothing, so both were removed.
 - **Every value in a scale needs a label.** `scripts/setup-labels.sh` provisions all four `ctx:`

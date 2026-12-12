@@ -60,8 +60,8 @@ object — there's nothing to tabulate.
 | --- | --- | --- |
 | Read the board | `cckit status --board --json` | **JSON** (one document) |
 | Find the next unblocked issue | `cckit next --json` | **TOON** |
-| Get the wave plan | `cckit effort plan --issues --json` | **TOON** |
-| Get the fan-out brief | `cckit effort plan --wave --json` | **TOON** |
+| Get the wave plan | `cckit plan --issues --json` | **TOON** |
+| Get the fan-out brief | `cckit plan --wave --json` | **TOON** |
 | Collect a wave's results | `cckit orchestrate --results --json` | JSON (one array) |
 | Start an issue | `cckit start <issue>` | JSON (one object) |
 | Open the PR | `cckit pr <issue> "<summary>" [--base <branch>]` | JSON (one object) |
@@ -94,8 +94,7 @@ name or whose `description:` is empty, the two fields Codex refuses a custom age
 
 ### Role identity
 
-An issue's `role:<slug>` label names the role the work is written for. `cckit pr` and
-`cckit effort pr` turn that slug into three things: a `Co-authored-by` trailer on the commit
+An issue's `role:<slug>` label names the role the work is written for. `cckit pr` turns that slug into three things: a `Co-authored-by` trailer on the commit
 (`Editor (agent) <editor@agents.local>` — a synthetic address, not an inbox), a signature line at
 the end of the pull request body, and the board's Role option when Projects v2 is on.
 

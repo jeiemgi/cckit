@@ -195,7 +195,7 @@ widths/paddings, anything with a visual value). Label assumed vs decided.
 ## 6. Route + hand off
 
 - Findings are analysis, not tickets — this skill does not file GitHub issues. Whole app / many
-  files → `/kit-effort-new` (in the consistency lane: a foundation sub first, sweeps parallel, a
+  files → `/kit-task-new` (in the consistency lane: a foundation sub first, sweeps parallel, a
   variant-adoption sweep last). One screen/component → the quick lane, still in a worktree.
 - **Consistency lane:** design DECISIONS (a new visual value, which of two treatments wins, a new
   variant's look) → the **designer** agent. IMPLEMENTATION with existing tokens → the **frontend**

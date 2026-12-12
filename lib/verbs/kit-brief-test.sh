@@ -283,10 +283,10 @@ EOF
 
     # ── --skills / --verbs: the worker's toolset, exactly as named (#582) ──────────────────────
     : > "$GH_LOG"
-    tool_out="$(cd "$repo" && export PATH="$ghstub:$PATH" && ( set -eu; kit_brief 5 --skills kit-advisor --verbs 'effort start, cckit brief' ) 2>&1)"
+    tool_out="$(cd "$repo" && export PATH="$ghstub:$PATH" && ( set -eu; kit_brief 5 --skills kit-advisor --verbs 'plan sprint, cckit brief' ) 2>&1)"
     has "toolset: the section is there"        "$tool_out" "## Your toolset"
     has "toolset: the skill is listed"         "$tool_out" '- skill `kit-advisor`'
-    has "toolset: a two-word verb is listed"   "$tool_out" '- verb `cckit effort start`'
+    has "toolset: a two-word verb is listed"   "$tool_out" '- verb `cckit plan sprint`'
     has "toolset: a leading cckit is dropped"  "$tool_out" '- verb `cckit brief`'
     eq  "toolset: lists exactly what was named" "$(printf '%s\n' "$tool_out" | grep -c '^- \(skill\|verb\) `')" "3"
     has "toolset: the brief still renders"     "$tool_out" "## Standing gotchas"
@@ -331,12 +331,13 @@ EOF
   out="$(kit_brief 5 --bogus 2>&1)"; rc=$?
   eq  "an unknown flag is rc 2" "$rc" "2"
   eq  "verb_ok: an alias row counts" "$(kit_brief_verb_ok status && echo y)" "y"
-  eq  "verb_ok: effort with no sub counts" "$(kit_brief_verb_ok effort && echo y)" "y"
+  eq  "verb_ok: plan with no sub counts" "$(kit_brief_verb_ok plan && echo y)" "y"
+  eq  "verb_ok: a retired effort sub-verb does not" "$(kit_brief_verb_ok 'effort start' || echo n)" "n"
   eq  "skill_ok: a path is never a skill" "$(kit_brief_skill_ok ../x || echo n)" "n"
   # The sub-verbs a brief accepts are the ones the dispatcher routes.
-  usage_line="$(grep -o 'cckit effort <[a-z|]*>' "$dir/../../bin/cckit" | sed -n 1p)"
-  for s in $(printf '%s' "$KB_EFFORT_SUBS" | tr ' ' '\n'); do
-    has "effort sub-verb '$s' is in the dispatcher" "$usage_line" "$s"
+  usage_line="$(grep -o 'cckit plan \[--issues[^·]*· cckit plan sprint' "$dir/../../bin/cckit" | sed -n 1p)"
+  for s in $(printf '%s' "$KB_PLAN_SUBS" | tr ' ' '\n'); do
+    has "plan sub-verb '$s' is in the dispatcher" "$usage_line" "${s#--}"
   done
 
   rm -rf "$tmp"

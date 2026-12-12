@@ -3,14 +3,14 @@
 #
 # A PR should carry the proof that its gates passed (the log, the rendered screen), not just a
 # prose claim — the "evidence" half of a no-mistakes agentic workflow. This is the sourceable
-# helper the kit-effort-pr / kit-task-pr flow calls after the PR is open.
+# helper the kit-task-pr flow calls after the PR is open.
 #
 # Source it:  source scripts/lib/pr-evidence.sh
 #
 # Functions:
 #   pr_attach_evidence [--strict|--best-effort] <pr-number> <evidence-file> [caption]
 #                                                              upsert the evidence into the PR
-#   pr_evidence_usage                                          print how kit-effort-pr should call it
+#   pr_evidence_usage                                          print how kit-task-pr should call it
 #
 # UPSERT, not append (#224). Each comment carries an invisible HTML-comment marker keyed on the
 # caption — `<!-- cckit:pr-evidence key=<slug> -->` — so a re-run finds this helper's own previous
@@ -323,7 +323,7 @@ pr_attach_evidence() {
   return 0
 }
 
-# pr_evidence_usage — how kit-effort-pr / kit-task-pr should call this helper.
+# pr_evidence_usage — how kit-task-pr should call this helper.
 pr_evidence_usage() {
   cat <<'USAGE'
 pr-evidence.sh — upsert PR evidence (build/typecheck logs, screenshots) as a PR comment.
@@ -331,7 +331,7 @@ pr-evidence.sh — upsert PR evidence (build/typecheck logs, screenshots) as a P
   source scripts/lib/pr-evidence.sh
   pr_attach_evidence [--strict|--best-effort] <pr-number> <evidence-file> [caption]
 
-kit-effort-pr should call it AFTER the PR is opened, once per gate artifact:
+kit-task-pr should call it AFTER the PR is opened, once per gate artifact:
 
   pr_num=$(gh_rest_pr_for_head "$repo" "$branch")
   pr_attach_evidence "$pr_num" build.log     "build"                    || true

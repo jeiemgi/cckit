@@ -151,7 +151,6 @@ Who sets `CCKIT_HEADLESS`:
 | --- | --- |
 | `cckit autopilot run` | exported before each round's agent process starts |
 | `cckit orchestrate` and `cckit autopilot` on tmux | exported by the wave worker that runs each pane's agent |
-| night mode | the executor prompt tells the agent to run every `cckit page` command with `CCKIT_HEADLESS=1` |
 | `cckit orchestrate --runtime herdr` | not set by cckit — Herdr starts the agent process. Set `CCKIT_PAGES=terminal` in the Herdr environment |
 
 <Aside type="caution" title="Codex and other agents">
@@ -192,11 +191,11 @@ cckit add lavish                    # writes reviewPages.enabled: true, and the 
 CCKIT_PAGES=terminal cckit page open .lavish/<name>.html   # off for one command
 ```
 
-## A plan page before an effort starts
+## A plan page before work starts
 
-Recommended, not required. `/kit-effort-new` shows the plan as a page before it creates anything
-and records the approval on the parent issue, but `cckit effort start` reads no page and no answer:
-it starts the effort either way.
+Recommended, not required. A plan can be shown as a page before any issue is filed, with the
+approval recorded on the parent issue, but `cckit start` reads no page and no answer: it starts the
+issue either way.
 
 ## What tells the agent
 
@@ -204,7 +203,7 @@ it starts the effort either way.
 | --- | --- | --- |
 | the `review-pages` rule | every profile; `.claude/rules/review-pages.md` (and `.agents/rules/` under Codex) | the three kinds, the four commands, the limits |
 | the `kit-page` skill | the Claude Code plugin | the full procedure, with the page tool's playbook per kind |
-| `kit-plan-next`, `kit-effort-new` | the Claude Code plugin | present the choice or the plan as a page, then record the answer |
+| `kit-plan-next`, `kit-advisor` | the Claude Code plugin | present the choice or the plan as a page, then record the answer |
 
 A project scaffolded before this rule shipped gets it from `cckit init --upgrade`.
 

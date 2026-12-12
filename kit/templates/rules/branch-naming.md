@@ -8,28 +8,19 @@ Canonical naming + merge-order rules so you're never confused about *what a bran
 <kind>/<issue-number>-<slug>
 ```
 
-- `<kind>` — one of the closed set below, one of the two effort prefixes, or `light` (a light task). No others.
+- `<kind>` — one of the closed set below, `light` (a light task), or a legacy effort prefix (below). No others.
 - `<issue-number>` — the issue this branch closes. **Always required** for human work.
 - `<slug>` — short kebab-case description (≤ 5 words).
 
-### Effort prefixes (the two exceptions to the closed set)
+### Legacy effort prefixes
 
-An effort's integration branch and its sub-branches are **not** in the kind table — they are named
-after the effort, not after a kind of change:
-
-| Pattern | What | `N` |
-| --- | --- | --- |
-| `effort/<N>-<slug>` | the effort's ONE integration branch, cut from the base; its ONE PR opens from here. `effort-model.md` writes it `effort/<N>` — same branch, slug elided | the **parent effort issue's** GitHub issue number |
-| `sub/<N><letter>-<slug>` | one sub-issue of that effort, cut from `effort/<N>` and merged back into it | the same parent effort issue number, plus one lowercase letter |
-
-`effort-start` creates the first and `orchestrate` the second; do not hand-roll either.
-
-**Effort sub-branches** add one lowercase letter to the number — `sub/<N><letter>-<slug>`
-(`sub/1604a-parser`), branched from `effort/<N>` and merged back into it (`rules/effort-model.md`).
-Tooling derives the parent effort **#N** from that form, so `gc` protects a live sub the same way
-it protects any branch whose issue is still open. One trailing letter only — `16a04` or `1604a4`
-is not an issue number and gets no protection. (The parser honors the suffix for any kind, not
-just `sub` — it errs toward protection rather than risk deleting a misnamed live branch.)
+Efforts were retired (#678, RIP Efforts): one issue is one PR, see `ticket-model.md`. No verb
+creates `effort/<N>-<slug>` or `sub/<N><letter>-<slug>` any more. Both forms still parse, so
+`gc` protects a branch left over from an effort while its issue is open: `effort/<N>` yields
+issue #N, and `sub/<N><letter>` yields #N for one trailing lowercase letter (`sub/1604a-parser`).
+`16a04` or `1604a4` is not an issue number and gets no protection. The parser honors the suffix
+for any kind; it errs toward protection rather than risk deleting a misnamed live branch.
+`cckit merge` merges such a branch like any other.
 
 ### Hotfix branches (created by `cckit hotfix`, not by hand)
 
@@ -92,11 +83,9 @@ The integration branch is decided by, in priority:
 3. **Lockfile-touching PRs last, one at a time** (see below).
 4. **Smaller before larger.** Merging the moving base into a big diff is cleaner than the reverse.
 
-**Effort relations & session-fit.** At the **effort** level (above PRs), cross-effort dependencies
-are declared as a native GitHub `blocked_by` edge + a `## Relations` line (the board-visible chain) —
-the analogue of the PR-level `Depends on #N` above. A `[Flow]` title tag + `flow:<flow>` label group
-an effort's thread, and a `ctx:*` label drives `kit effort plan`'s session batching. Full spec:
-`rules/effort-model.md` § *Title rule, flow tags, relations, session-fit*.
+**Ordering issues.** A dependency between issues is a native GitHub `blocked_by` edge: file the
+later issue with `cckit new --blocked-by "#N"`, and `cckit plan --wave` lists the issues whose
+blockers are closed. See `ticket-model.md`.
 
 ## The lockfile rule
 

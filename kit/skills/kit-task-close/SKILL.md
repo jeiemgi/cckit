@@ -44,7 +44,7 @@ delivered by no commit (#650, #663). Each gets one comment, `Closed as not plann
 #N: no commit delivered it.` followed by `#M carries what is left.` or `Nothing is left to carry.`;
 M is `--carried-by M`, else the `--superseded-by` / `--duplicate-of` issue. The op prints
 `✓ Closed sub #M with its parent` per sub. A sub already closed is not written to. The step is `gh_rest_close_open_subs`
-(`lib/forge/gh-rest.sh`), shared with `cckit effort close`.
+(`lib/forge/gh-rest.sh`).
 
 If a plan file is linked and all its deliverable PRs are merged, flip its status badge on a
 worktree branch + PR (a repo change — never the main checkout; no archive folder, completed plans
