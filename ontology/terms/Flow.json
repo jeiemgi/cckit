@@ -9,8 +9,8 @@
   ],
   "avoid": ["workstream", "track", "lane", "sprint"],
   "home": {
-    "cli": "effort",
-    "rule": ".claude/rules/effort-model.md"
+    "cli": "plan",
+    "rule": ".claude/rules/ticket-model.md"
   },
   "status": "sapling"
 }

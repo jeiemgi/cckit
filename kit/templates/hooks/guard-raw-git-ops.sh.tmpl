@@ -5,12 +5,12 @@
 # Role/Status fields, labels, milestone, the worktree claim, the trace. A raw `gh issue create`
 # skips every one of them, silently. This hook blocks the raw form and prints the verb to run:
 #
-#   gh issue create                      -> cckit new --role <role> "<title>"   (multi-part: cckit effort new)
-#   gh pr create                         -> cckit pr <issue> "<summary>"        (effort: cckit effort pr <N>)
-#   gh pr merge                          -> cckit merge [<pr>]                  (effort: cckit effort close <N>)
+#   gh issue create                      -> cckit new --role <role> "<title>"
+#   gh pr create                         -> cckit pr <issue> "<summary>"
+#   gh pr merge                          -> cckit merge [<pr>]
 #   gh issue close                       -> cckit close <issue> "<summary>"
 #   git checkout -b / switch -c / worktree add, on the base branch
-#                                        -> cckit start <issue>                 (effort: cckit effort start <N>)
+#                                        -> cckit start <issue>
 #
 # Only the agent's OWN command is inspected. The gh/git calls the verbs make internally run in a
 # child process, which this hook never sees, so the verbs cannot trip it.
@@ -66,19 +66,19 @@ _grg_classify() {
 _grg_hint() {  # <key> [segment] — the segment's flags pick the matching verb flag (#376/#377)
   local seg="${2:-}" n
   case "$1" in
-    issue-create) echo 'cckit new --role <role> [--kind K --priority P --body-file F] "<title>"   (multi-part work: cckit effort new)' ;;
+    issue-create) echo 'cckit new --role <role> [--kind K --priority P --body-file F] "<title>"   (multi-part work: several issues)' ;;
     issue-close)
       n="$(printf '%s' "$seg" | sed -nE 's/.*--duplicate-of[= ]+#?([0-9]+).*/\1/p')"
       if [ -n "$n" ]; then echo "cckit close <issue> --duplicate-of $n   (state_reason duplicate, board Done)"
       elif grep -qiE -- '(--reason|-r)[= ]+.?not[ _-]?planned' <<<"$seg"; then
         echo 'cckit close <issue> "<why>" --reason not-planned   (superseded: --superseded-by <N>)'
-      else echo 'cckit close <issue> "<summary>" [--reason completed|not-planned|duplicate]   (an effort: cckit effort close <N>)'; fi ;;
-    pr-create)    echo 'cckit pr <issue> "<summary>"   (an effort: cckit effort pr <N> --summary-file F --for-agents-file F)' ;;
+      else echo 'cckit close <issue> "<summary>" [--reason completed|not-planned|duplicate]'; fi ;;
+    pr-create)    echo 'cckit pr <issue> "<summary>"' ;;
     pr-merge)
-      if grep -qE -- '(--merge|-m)([[:space:]]|$)' <<<"$seg"; then echo 'cckit merge [<pr>] --merge   (a merge commit; also into an effort/<N> base)'
+      if grep -qE -- '(--merge|-m)([[:space:]]|$)' <<<"$seg"; then echo 'cckit merge [<pr>] --merge   (a merge commit)'
       elif grep -qE -- '(--rebase|-r)([[:space:]]|$)' <<<"$seg"; then echo 'cckit merge [<pr>] --rebase'
-      else echo 'cckit merge [<pr>] [--merge|--rebase]   (an effort: cckit effort close <N>)'; fi ;;
-    branch)       echo 'cckit start <issue>   (an effort: cckit effort start <N>)' ;;
+      else echo 'cckit merge [<pr>] [--merge|--rebase]'; fi ;;
+    branch)       echo 'cckit start <issue>' ;;
   esac
 }
 

@@ -127,7 +127,7 @@ out="$(CAPTAIN_LOOSE_BASELINE="$tmp/at0" close)"; rc=$?
 t   "wave close: over the baseline -> rc 1, the wave stays open" "$rc" "1"
 has "wave close: over -> says the wave stays open" "$out" "the wave stays open"
 has "wave close: over -> lists the loose issue" "$out" "#12 Fix the login"
-has "wave close: over -> says how to file it" "$out" "cckit effort sub"
+has "wave close: over -> says how to file it" "$out" "cckit new"
 out="$(CAPTAIN_LOOSE_BASELINE="$tmp/at1" close)"; rc=$?
 t   "wave close: at the baseline -> rc 0, advances" "$rc" "0"
 hasnt "wave close: at -> silent" "$out" "stays open"

@@ -6,14 +6,13 @@ projects before it was written down; they were recorded as cckit effort `E231` o
 
 Complements `communication-style.md` (format, length, the `concrete` pass on durable prose),
 `naming-and-ids.md` (the `E241` / `#209` / `PR 268` tokens), `plan-next.md` (the docs step in a
-forward plan) and `effort-model.md` (efforts render as `slug #N`). A profile may install only some
+forward plan) and `ticket-model.md` (one issue, one PR). A profile may install only some
 of those; the precedence stated under each convention applies to whichever are present.
 
 ## 1. Docs and README are acceptance criteria, never a follow-up
 
 **A unit of work is not done until the docs it makes untrue are corrected, in the same change.**
-The unit is whatever lands as one reviewed diff: a task PR, or one sub-issue's commit on an effort
-branch.
+The unit is whatever lands as one reviewed diff: one issue's PR.
 
 - **Origin:** a stated rule, not an incident — the maintainer made it mandatory that every unit of
   work updates the docs and the README, small changes included. Until this rule
@@ -33,10 +32,10 @@ branch.
   reads a decision and not an omission.
 
 **Precedence — `plan-next.md` § *The mandatory docs + README step*.** That section puts a docs +
-README step at rank 1 of every forward plan and requires the effort scoped from it to keep a docs
-sub-issue. This rule wins on where a sub's own docs go: each sub-issue updates the docs its change
-alters, in its own commit, and does not defer them to the docs sub-issue. The docs sub-issue stays
-for what no single sub owns — an overview, a tutorial, an index page. `plan-next.md` still wins on
+README step at rank 1 of every forward plan and requires one of the issues split from it to be the
+docs update. This rule wins on where an issue's own docs go: each issue updates the docs its change
+alters, in its own PR, and does not defer them to the docs issue. The docs issue stays for what no
+single issue owns — an overview, a tutorial, an index page. `plan-next.md` still wins on
 the plan's shape: the step is in every plan it emits.
 
 **Precedence — `communication-style.md` § *Durable prose*.** That section governs how a doc is
@@ -53,7 +52,7 @@ number.
   page was written; in the reader's repository they are other issues, closed ones, or nothing.
 - **Write instead:** *read the board, show me what is ready, and I will pick.* The agent runs
   `cckit status --board`, presents what is unblocked, and the person chooses. What the choice starts —
-  one issue, an effort, a wave, an unattended run — depends on what was picked, so the prompt does
+  one issue, a wave, an unattended run — depends on what was picked, so the prompt does
   not fix that either.
 - **In a command line:** a placeholder (`cckit start <issue>`, `cckit orchestrate <issues…>`) or a
   form that selects for itself (`cckit next`, `cckit autopilot --cap 2`).
@@ -78,12 +77,11 @@ the name of the work and its outcome.** Two parts:
 - **No machine-flag decoration.** Do not attach an output-mode variant to a verb you are only
   mentioning: `cckit status --board --json`, `--output=json`, `--porcelain`. The flag tells the reader how a
   program would parse the output, which is not something they asked.
-- **Name the work, with its number.** An effort is written `slug #N` — `auth-hardening #42` — the
-  form `effort_display` prints in the kit's own listings. A bare `#42` makes the reader look the
-  issue up to learn what it is.
+- **Name the work, with its number.** An issue is written with its name — `#42 auth hardening`. A
+  bare `#42` makes the reader look the issue up to learn what it is.
 
 - **Origin:** a correction. Recaps carried `cckit … --json` beside each verb they mentioned; the
-  maintainer said the tags told him nothing, and asked for efforts named `slug #N`, not by number.
+  maintainer said the tags told him nothing, and asked for work named, not numbered.
 - **A command still belongs in a summary when the reader runs it next.** Then it is written
   exactly as it should be typed, flags included. The test is whether the reader will execute the
   line; a command listed to show what the agent ran is decoration.

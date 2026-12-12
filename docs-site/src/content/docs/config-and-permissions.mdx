@@ -41,12 +41,12 @@ Codex-only. Neither file moves when the second adapter is enabled later.
 environment wins over it:
 
 ```bash
-KIT_BASE_BRANCH=effort/<N>-<slug> cckit orchestrate <sub>
+KIT_BASE_BRANCH=<branch> cckit orchestrate <issue>
 ```
 
 ```text
-orchestrate: repo owner/repo (base effort/42-auth), cap 4, runtime 'tmux', agent 'claude'
-orchestrate: base 'effort/42-auth' comes from KIT_BASE_BRANCH in the environment (the config says 'develop')
+orchestrate: repo owner/repo (base release/1.x), cap 4, runtime 'tmux', agent 'claude'
+orchestrate: base 'release/1.x' comes from KIT_BASE_BRANCH in the environment (the config says 'develop')
 ```
 
 The second line appears only when the two differ. An empty `KIT_BASE_BRANCH` counts as unset.
@@ -163,9 +163,9 @@ scripts/skill-frontmatter-lint.sh --baseline-path  # lib/core/skill-frontmatter-
 scripts/instruction-budget-lint.sh --baseline-path # lib/core/instruction-budget-baseline.txt
 ```
 
-A freshly scaffolded project's instruction-budget baseline already lists two rules: the shipped
-`effort-model.md` (209 lines) and `naming-and-ids.md` (208) are over the 200-line limit, so they are
-grandfathered and may shrink but not grow.
+A freshly scaffolded project's instruction-budget baseline already lists one rule: the shipped
+`naming-and-ids.md` (208 lines) is over the 200-line limit, so it is grandfathered and may shrink
+but not grow.
 
 ### The review-lint baseline is TAB-separated
 
@@ -443,9 +443,9 @@ does not guess a boot command and does not write a boot script. The walkthrough 
 
 ## Worktree bootstrap
 
-`cckit start <issue>` and `cckit effort start <N>` make a fresh worktree runnable before you touch it:
-they copy the gitignored `.env.local*` files and project ids a new checkout can't inherit, assign a
-per-worktree dev `PORT` per app, and install dependencies — `node_modules` is per-worktree, never
+`cckit start <issue>` makes a fresh worktree runnable before you touch it:
+it copies the gitignored `.env.local*` files and project ids a new checkout can't inherit, assigns a
+per-worktree dev `PORT` per app, and installs dependencies — `node_modules` is per-worktree, never
 shared. Every step is best-effort: a hiccup prints and moves on, it never fails the start.
 
 ### Where the install runs
@@ -564,9 +564,9 @@ in a shared checkout — writing `node_modules` and a lockfile into another sess
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `pr.titleStyle` | `conventional` | `conventional`: a Conventional Commits title derived from the issue's kind label, which release-please and a commitlint gate read. `issue-title`: the issue title, verbatim. `cckit effort pr` follows the same key: `conventional` gives `type(scope): name [E<n>]` and refuses a title that fails the naming lint (commitlint plus a trailing token); `issue-title` gives `[Role] [#N] name`, unchecked. |
+| `pr.titleStyle` | `conventional` | `conventional`: a Conventional Commits title derived from the issue's kind label, which release-please and a commitlint gate read. `issue-title`: the issue title, verbatim. |
 | `pr.orchestratorSection` | `false` | `true` opens the PR body with a two-line `## For the orchestrator` section: the issue number and what to review. |
-| `pr.bodyStyle` | `code` | The wording of the body `cckit pr`, `cckit effort pr` and `cckit task finish` generate. `code`: a `## Verification` checklist that names the diff. `content`: a `## Review` checklist for a draft — see [Content work](#content-work). |
+| `pr.bodyStyle` | `code` | The wording of the body `cckit pr` and `cckit task finish` generate. `code`: a `## Verification` checklist that names the diff. `content`: a `## Review` checklist for a draft — see [Content work](#content-work). |
 
 ### Evidence on the pull request
 
@@ -654,44 +654,9 @@ signature are the same in both styles; the checklist and two headings differ:
 | Other headings | `## Notes for review` · `## Out of scope` | `## Notes for the reviewer` · `## Not in this piece` |
 | `cckit task finish` body | "its diff carries the task record with `status: done`" | the same checklist, then "Approving and merging this pull request marks the task done" |
 
-`cckit effort pr` keeps `## For agents` in both styles and, under `content`, replaces its
-`## Verification` list (which ends in "Local lint/typecheck pass") with a `## Review` list.
-
 The branch set `cckit gc` and the SessionStart hygiene hook parse is unchanged, so a live branch of
 a content-kind issue keeps the same issue-open protection as any other
 (`lib/verbs/content-kinds-gc-test.sh`).
-
-## Effort WIP limit
-
-`cckit effort start` refuses to start a **new** effort once too many are already in progress. The
-counted set is the efforts whose `effort/<N>-<slug>` branch exists — a local head **or** a branch
-origin has right now, read with `git ls-remote` rather than the cached `refs/remotes`. Set the
-ceiling in the config file resolved above:
-
-```json
-{
-  "effort": {
-    "wipLimit": 3
-  }
-}
-```
-
-| Key | Default | What it does | Env override |
-| --- | --- | --- | --- |
-| `effort.wipLimit` | `2` | How many efforts may be in progress before `cckit effort start` refuses a *new* one. **At** the limit refuses; only strictly under it starts. `0` refuses every *ordinary* start — a forced one still runs. A value that is not a non-negative integer is ignored with a warning and the default `2` is used. | `EFFORT_WIP_LIMIT` |
-| — | gate on | Start anyway, past the limit. Flag or env — either alone is enough. | `--force`, or `KIT_FORCE=1` |
-| — | origin queried | Skip the `git ls-remote` origin query; count local heads + cached `refs/remotes` instead. An unreachable origin falls back to the same cached refs, warns once on stderr, and the start proceeds. | `EFFORT_WIP_REMOTE=0` |
-
-Resolution order, first non-empty wins: `EFFORT_WIP_LIMIT` in the environment →
-`KIT_EFFORT_WIP_LIMIT` (what `load_kit_config` exports from `effort.wipLimit`) → `effort.wipLimit`
-read straight from the config file → the built-in default `2`.
-
-The check runs before the base-branch fetch, the branch, the worktree and the bootstrap, so a
-refusal leaves no branch, no worktree and no board change. It is not read-free: the gate queries
-origin, and a `<slug>` argument was resolved before it, which can read the issue list from GitHub. Re-running
-`cckit effort start` on an effort that is *already* in progress is never gated — it adds no WIP.
-`cckit start <issue>` (a plain task worktree) has no WIP limit. Full behaviour:
-[Only so many efforts at once](/effort-reference/#the-wip-limit).
 
 ## The forge
 
@@ -719,7 +684,7 @@ What runs on git alone, with one line saying what was skipped: `cckit start` (th
 no pull request is opened), `cckit merge` (the branch lands on the base through git and is pushed;
 no issue is closed), `cckit hotfix <sha>` (cherry-pick and push, no pull request), `cckit gc` (every
 issue branch is UNKNOWN and kept). The verbs that only read or write the forge — `new`, `close`,
-`status --board`, `plan`, `next`, `status`'s board section, the effort verbs, `watch` — refuse by name. The
+`status --board`, `plan`, `next`, `status`'s board section, `plan`, `watch` — refuse by name. The
 note for a skipped step is printed once per verb and process: `cckit <verb>: no forge — <what>`.
 
 `lib/core/forge-report.sh` prints which files and which verbs need a forge today.
@@ -962,8 +927,9 @@ An upgrade (`/kit-update`, which runs `lib/verbs/init.sh --upgrade`) over a conf
 
 ## Model endpoint for the effort judge
 
-`cckit effort close` asks a model to grade the closed effort (a difficulty and a score written into
-the local metrics record). The hosted path is an OpenAI-compatible endpoint read from three
+The effort judge graded a closed effort (a difficulty and a score written into the local metrics
+record). Its caller, `cckit effort close`, was retired with efforts (#678); the keys below stay
+until the judge itself is removed. The hosted path is an OpenAI-compatible endpoint read from three
 environment variables. cckit stores none of the values; the config can only **name** the variables,
 so a project that already exports its own does not have to rename them:
 
@@ -990,7 +956,7 @@ stderr and the default name is used.
 
 ## Effort plan source
 
-`cckit effort plan` reads the open efforts from GitHub: one listing call, then one `blocked_by` call
+`cckit plan` reads the open efforts from GitHub: one listing call, then one `blocked_by` call
 per effort. A project that already keeps a local snapshot of that data can name an executable that
 prints it, and the plan calls that instead:
 
@@ -1031,95 +997,6 @@ Every plan prints a `source:` line under its header:
 
 Resolution order, first non-empty wins: `EFFORT_PLAN_SOURCE` in the environment →
 `KIT_EFFORT_PLAN_SOURCE` (what `load_kit_config` exports from `effort.planSource`) → GitHub.
-
-## Effort close hooks
-
-`cckit effort close` runs two optional project hooks. Both are paths to an executable; a relative
-path resolves against the main checkout. cckit ships neither.
-
-```json
-{
-  "effort": {
-    "preCloseHook": "scripts/pre-close.sh",
-    "knowledgeIngestHook": "scripts/ingest-effort.sh"
-  }
-}
-```
-
-| Key | Called as | When | On failure | Env override |
-| --- | --- | --- | --- | --- |
-| `effort.preCloseHook` | `<hook> <effort#> <sub#…>`, cwd = the effort worktree | Before the snapshot and the merge | A non-zero exit refuses the close; the hook's output is printed and nothing is written. A configured hook that is missing or not executable refuses too. | `KIT_EFFORT_PRE_CLOSE_HOOK` |
-| `effort.knowledgeIngestHook` | `<hook> <effort#> <trace-dir>`, cwd = the main checkout | After the merge, the closes and the worktree cleanup | Non-fatal: the close has already landed. A missing or non-executable hook is skipped with a notice. The hook's output goes to stderr. | `KIT_EFFORT_KNOWLEDGE_HOOK` |
-
-`KIT_FORCE=1` skips the pre-close hook — it is not run — and prints
-`pre-close hook '<path>' skipped (KIT_FORCE=1)` on stderr. The same variable overrides the
-no-work-trace refusal, so a forced close bypasses both gates.
-
-The sub numbers are the effort's native sub-issues. On a wave-style close (no `effort/<N>` branch
-anywhere) there is no effort worktree: the pre-close hook runs from the checkout the close was
-invoked in, after every sub is verified closed with a merged PR and before the trace is written.
-
-## Night mode
-
-Night mode runs approved effort waves unattended. The `kit-autopilot` skill reads the owner's
-**night grant** with `lib/verbs/night-grant.sh`, then launches the Workflow script
-`lib/verbs/night-run.mjs`; the Workflow runtime enforces the grant's token budget. In a project that
-installed cckit as a plugin both scripts live under `${CLAUDE_PLUGIN_ROOT}/scripts/`.
-
-The grant is one comment on the plan parent issue:
-
-````markdown
-<!-- night-grant -->
-Tonight: run the two approved waves. I accept the lockfile floor.
-
-```json
-{ "budget": "+2000k", "waves": [[<effort>], [<effort>]], "waivers": ["lockfile"], "stopCommand": null }
-```
-````
-
-Replace each `<effort>` with the number of an effort from your own board; each inner list is one
-wave.
-
-**Only the owner's grant counts.** A grant sets the budget, the waivers and a shell `stopCommand`,
-and anyone can comment on a public repository. `night-grant.sh read` therefore keeps a marker
-comment only when GitHub reports its `author_association` as `OWNER`, or its author is
-`github.owner` or a login in `night.grantors`. The latest of those wins; a marker comment from any
-other author is ignored and named on stderr. With no owner grant the read exits 1.
-
-The optional `night` object in the config file resolved above adds to the grant:
-
-```json
-{
-  "night": {
-    "floors": { "auth-dep": "the auth library version" },
-    "neverWaivable": ["auth-dep"],
-    "gate": "pnpm typecheck && pnpm lint",
-    "grantors": ["a-maintainer"],
-    "refuseLabels": ["hold"]
-  }
-}
-```
-
-| Key | Default | What it does |
-| --- | --- | --- |
-| `night.floors` | none | Extra always-human floors, name → what a diff must touch to trip it. Added to the base floors `lockfile`, `auth`, `security-code`, `security-prose`, `workflows`, `cost`, `secret`. A tripped floor parks the effort unless the grant waives it by its exact name. |
-| `night.neverWaivable` | none | Floor names no grant may waive, added to the base list `workflows`, `cost`, `secret`. |
-| `night.gate` | the delegation brief's gate commands | The gate executors and verifiers run, and the final check on the base branch. |
-| `night.grantors` | none | Logins allowed to write the grant besides `github.owner` and an `OWNER` commenter. Needed on an organization repository, where no commenter is `OWNER` and `github.owner` is the org. |
-| `night.refuseLabels` | none | Labels that hold an effort out of a night run. cckit applies no such label itself. |
-
-What the engine holds in code:
-
-| Rule | Behaviour |
-| --- | --- |
-| Approval | An effort runs because the owner named its number in the grant's `waves`. No label or body section is required; preflight refuses only a closed issue, an issue without the `effort` label, or one carrying a `night.refuseLabels` label. |
-| Width | `effort.wipLimit` efforts at once (default `2`), never more than 4. Every executor runs `cckit effort start`, which refuses a new effort at that limit, so a wider run would only park efforts. Executors are told never to pass `--force`. A parked effort keeps its branch and takes a slot from the rest of its wave; efforts already in progress before the night take slots too. A limit of `0` refuses the grant. |
-| Wave order | Waves are dependency-ordered. A wave with any effort parked, refused or skipped ends the run `blocked`, and no later wave starts. |
-| Final check | Once every wave merged, the gate runs on the base branch and decides `done` or `blocked`. A `stopCommand` is a separate check after each wave that ends the night early when it exits 0. |
-| Waivers | Each waiver must equal one floor name. `"lockfile auth"` and `"*"` are refused when the grant is read. |
-
-`night-grant.sh` finds the config the way every verb does — `$KIT_CONFIG`, else a walk up from the
-current directory — so a project's floors and gate apply from any subdirectory.
 
 ## Agent profiles
 
@@ -1267,7 +1144,7 @@ cckit agent receipt show <issue> build    # the latest attempt's JSON
 ```
 
 **Every receipt is also posted as a comment on its issue.** `.cckit/` is gitignored and
-per-machine, so a receipt that lived only there dies with the clone — and `effort-model.md` opens
+per-machine, so a receipt that lived only there dies with the clone — and `ticket-model.md` opens
 with "GitHub is the single source of truth". The local file stays: it is what lets `receipt list`
 and `receipt show` answer offline, with no network round trip per read. The comment is the second
 copy, not a relocation.

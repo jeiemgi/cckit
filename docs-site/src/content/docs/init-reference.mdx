@@ -137,7 +137,7 @@ It is the `content` profile plus what a team that does not use git needs:
 | the `plain-language` rule, `plainLanguage.enabled: true` | The agent says draft, review and approve, and names worktree, branch and pull request only when asked. `cckit task` words its progress lines the same way. See [plain-language](/rules/#plain-language). |
 | the `brand-voice` skill | Records the voice, key messages and banned phrasings in `brand/voice.md`. |
 | the `campaign` skill | Turns one goal into a plan file and its pieces. |
-| the `effort-model` rule | For a campaign tracked as an effort with sub-issues, when the team uses GitHub issues for it. |
+| the `ticket-model` rule | One issue lands as one pull request; a campaign on GitHub issues is a parent issue over its pieces. |
 
 Like `content`, it sets `kinds.content: true` (the `kind:post`, `kind:campaign`, `kind:brand` and
 `kind:research` labels) and `pr.bodyStyle: "content"` (a review checklist for a draft in generated

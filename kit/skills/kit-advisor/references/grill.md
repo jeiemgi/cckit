@@ -1,7 +1,6 @@
 # Stage: grill — one interview, a playback, a record
 
-Input: a goal with open decisions. Output: a confirmed `## Grilling` record that
-`cckit effort new` accepts.
+Input: a goal with open decisions. Output: a confirmed `## Grilling` record in the parent issue.
 
 ## 1. Look the facts up first
 
@@ -48,14 +47,8 @@ Grilled: <who>, <YYYY-MM-DD>, <where>.
 - Nothing to decide: the single line `waived: <reason>`.
 - An unattended run writes `Grilled: <agent> (assumed), <date>` and lists what it assumed.
 
-Then file it with the effort (the plan stage does this):
-
-```bash
-cckit effort new --spec-file spec.md --grilling-file grilling.md "<name>"
-```
-
-`effort new` lints the record before any forge write (`scripts/lib/grill-record.sh`) and refuses
-one that names nobody, carries no date or holds fewer than 3 decisions.
+The plan stage puts it in the parent issue's body under `## Grilling`. When the parent already
+exists, write the answer back with `cckit page answer --kind grill --issue <parent> --body-file grilling.md`.
 
 ## 5. Report
 

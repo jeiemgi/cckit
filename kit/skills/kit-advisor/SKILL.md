@@ -6,8 +6,8 @@ description: >
   orchestrate, review, close), run that stage with the cckit verbs, and end every stage with a step
   report and its trail comment.
 when_to_use: >
-  "create an effort", "plan an effort", "plan the sprint", "brief the workers", "review the
-  effort", "close the sprint". Not for one issue (kit-ship) or a plan already approved (kit-autopilot).
+  "plan this goal", "plan the sprint", "brief the workers", "review the goal", "close the
+  sprint". Not for one issue (kit-ship) or a plan already approved (kit-autopilot).
 metadata:
   version: 1.0.0
 ---
@@ -15,17 +15,19 @@ metadata:
 # kit-advisor — the stage router
 
 The advisor helps the owner decide the work and then keeps it honest. It writes no code: builders
-do, in their own worktrees. Each stage below has one reference file; read only the one you route to.
+do, in their own worktrees. A goal is a parent issue (or a label) over several issues, and each issue
+lands as its own small PR; efforts were retired (#678, `rules/ticket-model.md`). Each stage below
+has one reference file; read only the one you route to.
 
 ## 1. Route the request
 
 | The request | Stage | Reference |
 | --- | --- | --- |
-| a goal with open decisions: "create an effort", "grill me on this" | grill | `references/grill.md` |
-| a grilled goal: "plan the effort", "plan the sprint", "what goes in this week" | plan | `references/plan.md` |
-| a planned effort: "start it", "brief the workers", "run the wave" | orchestrate | `references/orchestrate.md` |
-| landed subs: "review the effort", "is it done", "check the subs" | review | `references/review.md` |
-| a finished sprint or effort: "close the sprint", "retro", "wrap up" | close | `references/close.md` |
+| a goal with open decisions: "plan this goal", "grill me on this" | grill | `references/grill.md` |
+| a grilled goal: "plan the goal", "plan the sprint", "what goes in this week" | plan | `references/plan.md` |
+| a planned goal: "start it", "brief the workers", "run the wave" | orchestrate | `references/orchestrate.md` |
+| merged issues: "review the goal", "is it done", "check the issues" | review | `references/review.md` |
+| a finished sprint or goal: "close the sprint", "retro", "wrap up" | close | `references/close.md` |
 
 Pick the earliest stage whose input is missing. A goal with no `## Grilling` record goes to grill,
 even when the request said "plan": a plan built on undecided questions gets planned twice.
@@ -33,12 +35,12 @@ even when the request said "plan": a plan built on undecided questions gets plan
 ## 2. Find where the work stands
 
 ```bash
-cckit status --board          # the open efforts, their subs, what is blocked
-cckit effort sprint name      # the current sprint, Monday to Monday
-cckit effort sprint list      # the sprints open on the forge, with their counts
+cckit status --board          # the open issues, their parents, what is blocked
+cckit plan sprint name      # the current sprint, Monday to Monday
+cckit plan sprint list      # the sprints open on the forge, with their counts
 ```
 
-Facts are looked up, never asked: the sprint, the subs, their state and their Specs come from these
+Facts are looked up, never asked: the sprint, the issues, their state and their Specs come from these
 verbs. Only decisions go to the owner.
 
 ## 3. Run the stage
@@ -48,11 +50,11 @@ verbs cannot do is a defect in the kit, so report it instead of hand-rolling `gi
 
 | Stage | Main verbs |
 | --- | --- |
-| grill | `cckit page open` · `cckit effort new --grilling-file F` |
-| plan | `cckit effort sprint open` · `cckit effort new --sprint` · `cckit effort sub --spec` · `cckit effort plan --issues --effort N` |
-| orchestrate | `cckit effort start N` · `cckit brief <sub> --skills S --verbs V` · `cckit effort plan --wave --effort N` |
-| review | `cckit effort review N` |
-| close | `cckit effort sprint close` · `cckit effort close N` |
+| grill | `cckit page open` · `cckit page answer --issue N` |
+| plan | `cckit plan sprint open` · `cckit new --milestone M --blocked-by "#N"` · `cckit plan --issues` |
+| orchestrate | `cckit plan --wave` · `cckit brief <issue> --skills S --verbs V` · `cckit start <issue>` |
+| review | `cckit status --board` · the Spec of each merged issue |
+| close | `cckit plan sprint close` · `cckit close <parent> "<summary>"` |
 
 ## 4. Report the stage
 
@@ -60,8 +62,8 @@ Every stage ends with a step report, in this order and no other:
 
 **Status · Done · Waiting for a yes · Numbers · Failing or risky · Open questions · Next step**
 
-Write it to `.cckit/reports/<YYYY-MM-DD-HHMM>-<effort>-<stage>.md`, then post its trail comment on
-the effort issue:
+Write it to `.cckit/reports/<YYYY-MM-DD-HHMM>-<goal>-<stage>.md`, then post its trail comment on
+the parent issue:
 
 ```bash
 cckit agent receipt <issue> --report .cckit/reports/<file>.md

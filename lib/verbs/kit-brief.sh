@@ -59,7 +59,7 @@ kit_brief_section() {
 
 # kit_brief_files — stdin is any issue text; echo one repo-relative path per line, sorted, unique.
 # Recognises both shapes the kit's own issues use: an `## For agents` prose section that names
-# paths, and the `Files: a, b, c` line `cckit effort new` writes into a sub-issue. A token counts
+# paths, and a `Files: a, b, c` line in an issue body. A token counts
 # as a path when it has a known source/doc extension, ends in `/` (a directory the issue owns), or
 # is a slash-bearing extensionless token — `bin/cckit`, the kit's own entry point, has no extension.
 # Being permissive here is safe because the verb resolves every token against the repo and drops an
@@ -217,9 +217,9 @@ _kb_rows() {
 
 # ── the worker's toolset (#582): --skills / --verbs ─────────────────────────────────────────────
 
-# The effort sub-verbs a brief may name as `effort <sub>`. Kept beside the dispatcher's own list
-# in bin/cckit; kit-brief-test.sh fails when the two drift.
-KB_EFFORT_SUBS="new sub retitle chain start pr close plan sprint review"
+# The plan sub-verbs a brief may name as `plan <sub>`. Kept beside the dispatcher's own list in
+# bin/cckit; kit-brief-test.sh fails when the two drift. The effort sub-verbs were retired (#678).
+KB_PLAN_SUBS="--issues --wave --next sprint"
 
 # kit_brief_skill_ok <name> [root] — rc 0 when a skill of that name ships: the project's
 # `.claude/skills/<name>/SKILL.md`, its `skills/<name>/SKILL.md`, or the kit's own skills/.
@@ -231,16 +231,17 @@ kit_brief_skill_ok() {
 }
 
 # kit_brief_verb_ok <verb words> — rc 0 when the first word is a row of verbs.tsv (a verb or an
-# alias) and, for `effort`, the second word is one of its sub-verbs.
+# alias) and, for `plan`, the second word is one of its sub-verbs. `effort <sub>` is retired.
 kit_brief_verb_ok() {
   local v="$1" first rest tsv="$_KB_LIB/../core/verbs.tsv"
   first="${v%% *}"; rest=""
   [ "$first" = "$v" ] || rest="${v#* }"; rest="${rest%% *}"
   [ -n "$first" ] && [ -f "$tsv" ] || return 1
   awk -F'\t' -v n="$first" '$1 == n { f = 1 } END { exit !f }' "$tsv" || return 1
-  if [ "$first" = "effort" ] && [ -n "$rest" ]; then
-    case " $KB_EFFORT_SUBS " in *" $rest "*) return 0 ;; *) return 1 ;; esac
+  if [ "$first" = "plan" ] && [ -n "$rest" ]; then
+    case " $KB_PLAN_SUBS " in *" $rest "*) return 0 ;; *) return 1 ;; esac
   fi
+  [ "$first" = "effort" ] && [ -n "$rest" ] && return 1
   return 0
 }
 
@@ -290,7 +291,7 @@ kit_brief() {
   local n="${1:-}" root base repo body title state labels foragents files files_from wt wtpath wtbranch
   local seed gotchas prose libdir row f gate qaroute want_skills="" want_verbs="" toolset=""
   case "$n" in
-    ''|--*) echo "usage: cckit brief <issue> [--skills a,b] [--verbs 'x,effort start']" >&2; return 2 ;;
+    ''|--*) echo "usage: cckit brief <issue> [--skills a,b] [--verbs 'x,plan sprint']" >&2; return 2 ;;
   esac
   shift
   while [ $# -gt 0 ]; do

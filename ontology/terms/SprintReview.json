@@ -9,7 +9,7 @@
   ],
   "avoid": ["demo", "showcase", "sprint demo"],
   "home": {
-    "cli": "effort sprint"
+    "cli": "plan sprint"
   },
   "status": "seed"
 }

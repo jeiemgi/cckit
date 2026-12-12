@@ -9,14 +9,8 @@ per-agent adapters are described in [the Adapters page](docs-site/src/content/do
 - **Read state before acting.** `cckit status --board --json` returns the board as one JSON object. Decide from data.
 - **One issue = one branch = one worktree = one PR.** `cckit start <issue>` creates the isolated
   worktree; do all work there; `cckit pr <issue>` opens the PR. Never commit to the base branch.
-  **The effort flow is the one exception, and it is deliberate:** an effort is *1 parent issue = 1
-  `effort/<N>` branch = 1 PR* covering **N sub-issues**. Sequential sub-issues commit straight onto
-  `effort/<N>` (one commit per sub-issue — that commit's diff is the sub's patch); parallel ones get
-  their own file-disjoint `sub/<N><letter>` worktree and merge back into `effort/<N>`. Either way
-  exactly one PR opens, from `effort/<N>` — never one per sub-issue. That PR merges with
-  `cckit effort close <N>`: `cckit merge` refuses an `effort/*` head, because its squash skips the
-  per-sub trace snapshot (`KIT_FORCE=1` merges anyway, with a warning). Full spec:
-  `.claude/rules/effort-model.md`.
+  A goal too big for one PR is several issues under a parent issue or a label; efforts were retired
+  (#678, RIP Efforts). Full spec: `.claude/rules/ticket-model.md`.
 - **Structured output, TOON-first.** Append `--json` to any verb for machine-readable output. List
   reads (next, plan, wave) come back as **TOON** (token-cheap), the board (`status --board`) as one JSON document; single-result action verbs
   (start, pr, close) return one JSON object. Human (pretty) output is the default; agents prefer `--json`.
@@ -53,10 +47,6 @@ copy; `bash lib/core/terms-check.sh` names a drift between the two). A term is a
 | open and land the PR in one step | `kit-task-pr-auto` | Task |
 | close an issue whose PR merged | `kit-task-close` | Task |
 | take one issue from code to merged | `kit-ship` | Task |
-| scope a goal into an effort · record the deliverables as sub-issues | `kit-effort-new` | Effort, SubIssue |
-| start building an effort | `kit-effort-start` | Effort |
-| open the one PR of an effort | `kit-effort-pr` | Effort |
-| land and close an effort | `kit-effort-close` | Effort |
 | see which branches and worktrees can go | `kit-gc` | Worktree |
 | delete the merged branches and worktrees | `kit-cleanup` | Worktree |
 | audit the project for security findings | `kit-security-sweep` | Check |
@@ -90,4 +80,4 @@ Read the file for the task at hand; none of these loads by itself.
 | The kit payload (`kit/`) | `kit/PROMPTS.md` |
 | The forwarding stubs under `scripts/` | `scripts/PROMPTS.md` |
 | A prompt to paste into an agent that drives cckit | [the Agents page](docs-site/src/content/docs/agents.mdx#paste-ready-agent-prompt) |
-| Effort, branch, merge and close rules | `.claude/rules/` |
+| Ticket, branch, merge and close rules | `.claude/rules/` |

@@ -24,9 +24,9 @@ branch's remote** (orphan work is surfaced, never auto-deleted).
 
 > **Worktree↔issue association.** A branch `<kind>/<N>-<slug>` (or worktree dir
 > `<kind>+<N>-<slug>`) belongs to issue **#N** — derived from the name, not registered.
-> The effort **sub** form counts too: `sub/<N><letter>-<slug>` / `sub+<N><letter>-<slug>`
-> (`rules/effort-model.md`) resolves to the parent effort **#N**, so live subs of an open
-> effort are protected. Exactly ONE trailing lowercase letter is a suffix — anything else
+> The legacy effort **sub** form counts too (efforts were retired in #678; old branches remain):
+> `sub/<N><letter>-<slug>` / `sub+<N><letter>-<slug>` resolves to the parent issue **#N**, so a
+> leftover sub of an open parent is protected. Exactly ONE trailing lowercase letter is a suffix — anything else
 > (`16a04`, `1604a4`, `1604A`) is not an issue number and yields no association at all.
 > The suffix is honored for **any** lowercase kind, not only `sub` (`feat/1604a-x` → #1604).
 > That is deliberate: a spurious association can only ever *add* protection — an unrelated

@@ -62,7 +62,6 @@ stays: it is how GitHub links the two and how cckit finds which issues to close.
 | Merged with | What closes the issue |
 | --- | --- |
 | `cckit merge` | The verb closes every issue the pull request links |
-| `cckit effort close` | The verb closes the parent issue and every sub-issue |
 | The GitHub page, or `gh pr merge` typed by hand | Nothing, off the default branch. Run `cckit close <issue> "<summary>"` |
 
 `cckit doctor` warns when your base branch is not the GitHub default branch.
@@ -94,7 +93,6 @@ Bakery site, and the command your agent runs for each.
 | What you say | What runs |
 | --- | --- |
 | "Merge the menu page pull request." (merges one pull request, closes its issues, removes its branch and working folder) | `cckit merge [<pr>]` |
-| "The launch effort is reviewed. Land it." (merges an effort's one pull request and closes the parent and every sub-issue) | `cckit effort close <slug\|N>` |
 | "Merge every pull request that is ready." (the captain reads every open pull request and merges the ones that are ready) | `cckit watch [--merge] [--loop]` |
 | "That issue ended without code. Close it." (closes an issue that no merge closed) | `cckit close <issue> "<summary>"` |
 | "What branches and working folders can go?" (reports; deletes nothing) | `cckit gc` |

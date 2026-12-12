@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # kto-task-pr-merge-test.sh — kto_task_pr_merge never acts on the base branch (#366), cleans up from
 # the PR's own worktree (#371), and merges by squash, merge commit or rebase into develop or an
-# effort branch (#376). An effort/* HEAD is refused — its PR merges with `cckit effort close` (#379).
+# effort branch (#376). An effort/* HEAD merges like any branch: efforts are retired (#678).
 # Uncommitted changes to tracked files refuse the merge and are listed; untracked files do not (#653).
 # The cleanup keeps a worktree that holds untracked, non-ignored files, and names it (#653).
 # A flag taken as the PR number used to "merge" (gh pr merge --help exits 0) and then run the branch
@@ -136,21 +136,12 @@ t "issue 43 is closed on its own"                "$(grep -c '^PATCH repos/o/r/is
 t "exactly two issue close calls"                "$(grep -c '^PATCH repos/o/r/issues/[0-9]* {"state":"closed"' "$GH_LOG")" "2"
 t "a bare mention (#44) is not closed"           "$(grep -c 'issues/44' "$GH_LOG")" "0"
 
-# ── #379: an effort/* head is refused — the squash would destroy the per-sub trace ───────────────
+# ── #678: efforts are retired; an effort/* head left over merges like any other branch ─────────
 : > "$GH_LOG"; GH_BASE="develop"; GH_HEAD="effort/5-e"
 kto_task_pr_merge 14 >/dev/null 2>"$tmp/err14"; rc=$?
-t "an effort head is refused (rc 1)"             "$rc" "1"
-t "the refusal names cckit effort close 5"       "$(grep -c 'cckit effort close 5' "$tmp/err14")" "1"
-t "nothing was merged on the effort refusal"     "$(merged "")" "0"
-t "the refused effort branch survives"           "$(git branch --list effort/5-e | tr -d ' *+')" "effort/5-e"
-( cd "$ewt" && kto_task_pr_merge ) >/dev/null 2>&1; rc=$?
-t "refused from the effort worktree too (rc 1)"  "$rc" "1"
-t "still nothing merged"                         "$(merged "")" "0"
-: > "$GH_LOG"
-KIT_FORCE=1 kto_task_pr_merge 14 >/dev/null 2>"$tmp/err14f"; rc=$?
-t "KIT_FORCE=1 merges the effort head (rc 0)"    "$rc" "0"
-t "KIT_FORCE=1 warns about the lost trace"       "$(grep -c 'KIT_FORCE=1' "$tmp/err14f")" "1"
-t "KIT_FORCE=1 reaches the merge"                "$(merged 14)" "1"
+t "an effort head merges (rc 0)"                 "$rc" "0"
+t "no effort-close refusal is printed"           "$(grep -c 'effort close' "$tmp/err14")" "0"
+t "the effort head reaches the merge"            "$(merged 14)" "1"
 t "no gh subcommand ran"                         "$(grep -c '^GH-SUBCOMMAND' "$GH_LOG")" "0"
 
 # ── #592: a CONFLICTING PR is brought onto its base by merge and pushed plain, never rebased ─────

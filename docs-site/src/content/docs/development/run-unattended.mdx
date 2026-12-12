@@ -1,6 +1,6 @@
 ---
 title: "Run agents unattended overnight"
-description: "Step by step: clear an unblocked backlog with nobody watching, under a concurrency cap, including night mode."
+description: "Step by step: clear an unblocked backlog with nobody watching, under a concurrency cap."
 tutorial:
   job: run Claude Code unattended overnight
   difficulty: advanced
@@ -124,31 +124,6 @@ branch, so you approve it before anything runs.
 Unattended runs create real branches, worktrees, and PRs. Seeing the plan first is how you (and the
 agent) catch a wrong issue or a bad cap before it fans out.
 </Aside>
-
-## Night mode: approved waves under a token budget
-
-`cckit autopilot` caps concurrency; it does not cap spend. Night mode does: the `kit-autopilot`
-skill launches a Workflow script, and the Workflow runtime stops the run when the token budget is
-spent. You approve the night with one comment on the plan parent issue — the budget, the effort
-waves, and the review floors you waive:
-
-````markdown
-<!-- night-grant -->
-Tonight: run the two approved waves. I accept the lockfile floor.
-
-```json
-{ "budget": "+2000k", "waves": [[<effort>], [<effort>]], "waivers": ["lockfile"], "stopCommand": null }
-```
-````
-
-Replace each `<effort>` with the number of an effort from your own board; each inner list is one
-wave. Only a grant written by the repository owner, or by a login in `night.grantors`, is read. The run
-is no wider than `effort.wipLimit`, ends at the first wave that did not fully merge, and reports
-`done` only when the gate is green on the base branch. A wave that merged closes only through
-`cckit doctor --loose --ratchet`: when it left more loose issues than the baseline, the run ends
-`blocked` with the list, and you file each one (under an effort, as a sub-issue, or in Backlog:
-board Status, or the `backlog` label with no board) before the next night. A ratchet that cannot judge (no forge) is logged and does not block. Every rule and config key:
-[Night mode](/config-and-permissions/#night-mode).
 
 ## Troubleshooting
 

@@ -2,7 +2,7 @@
 # plan-machine.sh — the wave plan: turn the board into a deps-ordered, file-disjoint, session-fit
 # execution plan the copilot fans out over (Effort 75 · #76).
 #
-# `cckit effort plan --issues` reads the open board (or one effort's sub-issues), resolves the native GitHub
+# `cckit plan --issues` reads the open board (or one effort's sub-issues), resolves the native GitHub
 # `blocked_by` edges, and layers the issues into WAVES: wave 0 is everything unblocked, wave N is
 # everything whose blockers all landed in earlier waves. Every issue in a wave is independent of the
 # others in that wave, so a wave is exactly "what N agents can run in parallel right now". Within a
@@ -10,20 +10,18 @@
 # under a session ctx budget, starting a new batch when the budget would overflow or two issues
 # declare overlapping files (so parallel subagents don't collide).
 #
-#   cckit effort plan --issues                 human wave plan for the open board
-#   cckit effort plan --issues --llm           TOON wave plan (rows: wave,batch,number,ctx,blockers,title,priority)
-#   cckit effort plan --issues --effort <N>    plan only effort #N's sub-issues
-#   cckit effort plan --issues --milestone <M> filter to milestone M
-#   cckit effort plan --issues --cap <N>       session ctx budget per batch (default KIT_SESSION_BUDGET or 4)
+#   cckit plan --issues                 human wave plan for the open board
+#   cckit plan --issues --llm           TOON wave plan (rows: wave,batch,number,ctx,blockers,title,priority)
+#   cckit plan --issues --effort <N>    plan only effort #N's sub-issues
+#   cckit plan --issues --milestone <M> filter to milestone M
+#   cckit plan --issues --cap <N>       session ctx budget per batch (default KIT_SESSION_BUDGET or 4)
 #
 # ctx weights: S=1 · M=2 · L=4 · XL=8. File hints: a "Files:"/"Touches:" line in the issue body
 # (comma/space-separated paths) drives intra-wave disjointness; absent → ctx budget alone batches.
-# Priority comes from the `priority:pN` label (`cckit effort new --priority p1`).
+# Priority comes from the `priority:pN` label (`cckit new --priority p1`).
 #
-# The `blocked_by` edges this reads are written by `cckit effort new --depends-on` and by
-# `cckit effort chain <a> <b> …` (#243), which declares a linear order over existing issues. `chain`
-# refuses any edge that would close a cycle precisely because the wave layering below cannot order a
-# cyclic graph — an issue in a cycle would never satisfy its blockers and never get a wave.
+# The `blocked_by` edges this reads are written by `cckit new --blocked-by` or on GitHub. An issue in
+# a cycle would never satisfy its blockers and never get a wave.
 #
 # DEPENDENCIES ALWAYS BEAT PRIORITY. The priority sort runs strictly INSIDE one wave, and pm_waves
 # only ever co-locates issues with no `blocked_by` edge between them — a blocker is placed in a
@@ -307,7 +305,7 @@ EOF2
   # shellcheck source=/dev/null
   . "$here/../core/render.sh"
   {
-    printf '# cckit effort plan --issues — %s\n\n' "$repo"
+    printf '# cckit plan --issues — %s\n\n' "$repo"
     printf '_session budget %s · ctx S=1 M=2 L=4 XL=8 · ? = no ctx: label, weighed %s · each wave runs in parallel, p0 first_\n' "$budget" "$PM_UNSIZED_WEIGHT"
     emit_rows | awk -F'\t' '
       BEGIN { lw="" }

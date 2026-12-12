@@ -1,17 +1,27 @@
 {
   "id": "SubIssue",
-  "label": ["sub-issue", "sub"],
-  "definition": "One deliverable of an effort, tracked as a native GitHub sub-issue of the parent and titled [E<n>.<step>] <name>, where n is the parent's number and step its place in the effort. Sequential subs commit straight onto the effort branch, one commit each; parallel subs get their own worktree and merge in. In Scrum terms a sub-issue is a task of the sprint backlog.",
+  "label": [
+    "sub-issue",
+    "sub"
+  ],
+  "definition": "One child issue of a parent issue, linked as a native GitHub sub-issue. It lands as its own PR like any issue; the parent closes when its last child does. In Scrum terms a sub-issue is a task of the sprint backlog.",
   "is_not": [
     "A checkbox in the parent's body: a checkbox has no state outside the body and leaves the board when the parent closes.",
-    "A task: a task has its own PR; a sub-issue lands inside the effort's one PR.",
+    "An integration-branch step: since efforts were retired (#678) every sub-issue has its own PR.",
     "A step of a plan file: the sub-issue is the tracker, a plan table is an index of it."
   ],
-  "avoid": ["subtask", "child ticket", "checklist item", "deliverable (as a tracked unit)", "story", "epic"],
+  "avoid": [
+    "subtask",
+    "child ticket",
+    "checklist item",
+    "deliverable (as a tracked unit)",
+    "story",
+    "epic"
+  ],
   "home": {
-    "cli": "effort",
-    "skill": "kit-effort-new",
-    "rule": ".claude/rules/issue-lifecycle.md"
+    "cli": "new",
+    "skill": "kit-task-new",
+    "rule": ".claude/rules/ticket-model.md"
   },
   "status": "sapling"
 }

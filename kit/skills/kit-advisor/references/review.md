@@ -1,38 +1,34 @@
-# Stage: review — check each sub against its Spec
+# Stage: review — check each merged issue against its Spec
 
-Input: an effort whose subs have landed, or claim to. Output: one verdict per sub, the gaps named,
-and a decision on whether the effort is ready to close.
+Input: a goal whose issues have merged, or claim to. Output: one verdict per issue, the gaps named,
+and a decision on whether the parent is ready to close.
 
-## 1. Read the verdicts
+## 1. Read the state
 
 ```bash
-cckit effort review <N>        # one line per sub: state, Spec, landed, verdict; exits 1 until all are done
+cckit status --board     # each issue under the parent: open, in review, done
 ```
 
-| Verdict | Means | Do |
+| State | Means | Do |
 | --- | --- | --- |
-| `done` | closed, and a commit on the effort branch names it | check its Spec items below |
-| `landed, still open` | the commit is there, the issue is not closed | close it once its Spec holds |
-| `closed, not on the branch` | closed on the forge, no commit names it | find the work or reopen the sub |
-| `open` | not built yet | back to orchestrate |
-| `no spec` | nothing to review against | write the Spec with the owner first |
+| closed, its PR merged | the work is on the base branch | check its Spec items below |
+| PR merged, issue open | the close op did not run | `cckit close <issue> "<summary>"` once its Spec holds |
+| closed, no merged PR | closed on the forge, no change landed | find the work or reopen it |
+| open | not built yet | back to orchestrate |
+| no Spec | nothing to review against | write the Spec with the owner first |
 
 ## 2. Check each Spec item
 
-The verb proves a sub is closed and landed; it cannot prove the Spec holds. For each `done` sub,
-read its `## Spec` and check every item against the branch: run the command an item names, read
-the file it names, count what it counts. An item that cannot be checked is a defect in the Spec,
-not a pass.
-
-Then the parent: every item of the effort's own `## Spec` must hold on the effort branch, and the
-gate must be green on its head commit.
+A merged PR proves the change landed; it cannot prove the Spec holds. For each merged issue, read
+its `## Spec` and check every item against the base branch: run the command an item names, read the
+file it names, count what it counts. An item that cannot be checked is a defect in the Spec, not a
+pass. Then the parent's own `## Spec`.
 
 ## 3. Decide
 
-- Every sub `done` and every Spec item holds: ready to close.
-- A gap the effort's scope covers: send it back to orchestrate as a fix on the same sub.
-- A gap outside the scope: file it as its own issue and name it in the report. Never widen the
-  effort to swallow it.
+- Every issue merged and every Spec item holds: the parent is ready to close.
+- A gap the goal covers: file it as a new issue under the parent and send it to orchestrate.
+- A gap outside the goal: file it as its own issue and name it in the report.
 
 ## 4. Report
 
@@ -41,8 +37,8 @@ Open questions · Next step (`references/step-report.md`). A Spec item ending `(
 under Waiting for a yes until the person accepts it. Then post the trail comment:
 
 ```bash
-cckit agent receipt <N> --report .cckit/reports/<file>.md
+cckit agent receipt <parent> --report .cckit/reports/<file>.md
 ```
 
-Numbers: the `review #N: D of M done` line, Spec items checked and held. Failing or risky: every
-sub not `done`, with its verdict, and every Spec item that did not hold.
+Numbers: issues merged of issues filed, Spec items checked and held. Failing or risky: every issue
+not merged, and every Spec item that did not hold.

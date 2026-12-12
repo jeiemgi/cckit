@@ -41,14 +41,13 @@ tree: `checkout`, `switch`, `pull`, `merge`, `rebase`, `reset`, `stash`.** It st
   `git stash pop` in any worktree can pop an entry another session pushed. Set work aside with a
   WIP commit on your own branch.
 
-**How this squares with the close ops.** The kit's merge and close ops do check out and pull the
-base in the primary checkout — `cckit merge` (`scripts/lib/kit-task-ops.sh:424-425`:
-`git checkout <base>` then `git pull --ff-only origin <base>`) and `cckit effort close`
-(`scripts/lib/effort-ops.sh:1025-1026`: `git checkout <base>` then `git pull origin <base>`). They
-are the one sanctioned mover, and this rule is what makes them safe: with the primary checkout
-already on `{{BASE_BRANCH}}` and clean, the checkout switches nothing and the pull is a
-fast-forward. Both lines end in `|| true`, so when a session has left the primary checkout dirty or
-on another branch the op carries on and the checkout stays stale, silently. The rule therefore
+**How this squares with the merge op.** The kit's merge op does check out and pull the base in the
+primary checkout — `cckit merge` (`scripts/lib/kit-task-ops.sh:641-642`: `git checkout <base>`
+then `git pull --ff-only origin <base>`). It is the one sanctioned mover, and this rule is what
+makes it safe: with the primary checkout already on `{{BASE_BRANCH}}` and clean, the checkout
+switches nothing and the pull is a fast-forward. Both lines end in `|| true`, so when a session has
+left the primary checkout dirty or on another branch the op carries on and the checkout stays
+stale, silently. The rule therefore
 binds git typed by hand or by an agent; it does not ask you to avoid the verbs.
 
 **Precedence — `branch-naming.md` § *Branch lifecycle*.** That section says a merge "switches to
@@ -63,7 +62,7 @@ isolation worktree. This rule wins on where: that reset is never run in the prim
 ## 2. Work in a worktree, always
 
 **Every change — a one-line fix included — is made in a worktree created for it.**
-`cckit start <issue>` and `cckit effort start <N>` create one from a fresh `{{BASE_BRANCH}}`; an
+`cckit start <issue>` creates one from a fresh `{{BASE_BRANCH}}`; an
 agent's isolation worktree counts.
 
 - **Origin:** the same incident. The close ops only ever check out the base, so a primary checkout

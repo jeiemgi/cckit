@@ -12,7 +12,7 @@
 #
 # The legacy forms `[Effort] N · <name>` and `[Effort N] M · <name>`, with an optional `[Flow] ` tag
 # after the prefix, still parse and still lint, so issues opened before the change stay valid until
-# `cckit effort retitle --apply` renames them. The flow lives in the `flow:` label; no generator
+# they still parse; efforts are retired (#678). The flow lives in the `flow:` label; no generator
 # writes a `[Flow]` tag any more.
 #
 # Functions:

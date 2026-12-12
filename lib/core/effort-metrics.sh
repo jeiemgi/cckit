@@ -271,7 +271,7 @@ capture_effort_metrics() {
   churn=$(( added + removed )); diff_auto=$(_em_difficulty "$churn" "$files")
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
 
-  # Post-close footgun guard (#829). capture MUST run PRE-squash (kit-effort-close step a, on the
+  # Post-close footgun guard (#829). capture MUST run PRE-squash (the retired effort close, step a, on the
   # live effort branch). If every signal is zero on a base branch, the effort already merged+GC'd —
   # warn loudly instead of silently recording a meaningless all-zero row (the #787 manual-close bug).
   if [[ "$files" -eq 0 && "$commits" -eq 0 && "$branch" =~ ^(develop|main)$ ]]; then

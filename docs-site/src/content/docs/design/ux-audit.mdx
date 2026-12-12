@@ -138,13 +138,12 @@ wins, how to split the work. A visual decision goes to the designer agent.
 
 <Chat
   title="turning the contact form findings into work"
-  say="The contact form findings touch several files. Plan them as one effort, with a step for the labels and a step for the error messages."
-  ran='cckit effort new "Fix the contact form" "Label the fields :: every input has a visible label" "Show form errors :: say what went wrong"'
+  say="The contact form findings touch several files. File one issue for the labels and one for the error messages."
+  ran='cckit new --kind fix "Label the contact form fields"'
   means="The audit files no issues. For one screen or one component, start a single issue and fix it in its own working copy instead."
 >
-  The effort is created with one sub-issue for the labels and one for the error messages.
-  [Break a feature into an effort](/project-management/break-a-feature-into-an-effort/) takes it
-  from here.
+  The labels issue is filed; the error messages get a second `cckit new`. Each lands as its own
+  pull request.
 </Chat>
 
 ## Check it worked
@@ -207,7 +206,7 @@ a `dev` script. Point it at the app with `--path <dir>`.
 
 <CardGrid>
   <LinkCard title="Annotate the running interface" href="/design/annotate-the-ui/" description="Point at one element in the running app and have it fixed." />
-  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="Where a finding that spans many files becomes planned work." />
+  <LinkCard title="Split a feature into issues" href="/project-management/break-a-feature-into-an-effort/" description="Where a finding that spans many files becomes planned work." />
   <LinkCard title="Let the agent see the page" href="/development/browser-debug/" description="Screenshots, console logs and Lighthouse against the running app." />
 </CardGrid>
 
@@ -217,12 +216,12 @@ a `dev` script. Point it at the app with `--path <dir>`.
     { name: 'Run the audit', text: 'Drop --dry-run, or ask for a UX audit in plain words. The consistency lane takes --primitives and --css.' },
     { name: 'Read the report', text: 'The skill opens UX_FLOW_REPORT.html, with findings grouped by severity: crit, p1, p2, p3.' },
     { name: 'Answer the open calls', text: 'The skill asks about each decision. A visual decision goes to the designer agent.' },
-    { name: 'Turn findings into work', text: 'The audit files no issues. Plan an effort for a finding that spans many files, or start one issue for a single screen.' },
+    { name: 'Turn findings into work', text: 'The audit files no issues. Split a finding that spans many files into several issues, or start one issue for a single screen.' },
   ]}
   faqs={[
     { q: 'Does the UX audit need an API key?', a: 'No. The detection scripts call no model, and the fallback graph is built by pattern matching.' },
     { q: 'Does the audit look at the running app?', a: 'Only with --visual, which screenshots up to 8 of the most severe findings marked for visual review. Without it the audit reads source.' },
     { q: 'Does the accessibility lane replace axe or Lighthouse?', a: 'No. It is a source check. A run against the rendered app still belongs on the list.' },
-    { q: 'Does the audit create GitHub issues?', a: 'No. Findings are analysis. You turn them into an effort or an issue.' },
+    { q: 'Does the audit create GitHub issues?', a: 'No. Findings are analysis. You turn them into issues.' },
   ]}
 />

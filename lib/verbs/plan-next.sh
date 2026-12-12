@@ -5,9 +5,9 @@
 # kit can already do. Run against cckit itself (full inventory) or any project the kit is installed
 # in (degrades to whatever capability dirs exist, never crashes).
 #
-#   cckit effort plan --next                current capabilities + a proposed forward plan (markdown)
-#   cckit effort plan --next --llm          the proposed plan as TOON rows {rank,area,proposal,next} (JSON fallback)
-#   cckit effort plan --next --root <dir>   scan <dir> instead of the resolved project/kit root
+#   cckit plan --next                current capabilities + a proposed forward plan (markdown)
+#   cckit plan --next --llm          the proposed plan as TOON rows {rank,area,proposal,next} (JSON fallback)
+#   cckit plan --next --root <dir>   scan <dir> instead of the resolved project/kit root
 #
 # CRITICAL — context-anxiety rule: this output is HUMAN / orchestrator-facing ONLY. It is NEVER to
 # be injected into a monitored model's prompt or context. The planner pre-grounds planning in the
@@ -97,7 +97,7 @@ _pn_root() {
 # always >=1 concrete next effort beyond docs. Capped so the plan stays scannable.
 _pn_proposals() {
   local root="$1" rank=1
-  local handoff="/kit-effort-new"
+  local handoff="/kit-task-new"
 
   # 1. MANDATORY — docs + README. Non-negotiable, always present (asserted by tests).
   printf '%s\tdocs\t%s\t%s\n' "$rank" \
@@ -201,8 +201,8 @@ plan_next() {
     printf '| rank | area | proposal |\n| --- | --- | --- |\n'
     printf '%s\n' "$proposals" | awk -F'\t' 'NF>=3 { printf "| %s | %s | %s |\n", $1, $2, $3 }'
     printf '\n## Next step\n\n'
-    printf 'Pick an item and scope it into an effort with `/kit-plan-next` (conversational), or directly:\n\n'
-    printf '```\n/kit-effort-new\n```\n\n'
+    printf 'Pick an item and file it as an issue with `/kit-plan-next` (conversational), or directly:\n\n'
+    printf '```\n/kit-task-new\n```\n\n'
     printf '> This plan is human / orchestrator-facing only — never paste it into a monitored agent'\''s\n'
     printf '> context (context-anxiety rule). See rules/plan-next.md.\n'
   }

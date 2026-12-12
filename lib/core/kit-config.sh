@@ -95,12 +95,8 @@ load_kit_config() {
   # from the project config (#150). Empty when unconfigured (effort.sh keeps its built-in default).
   export KIT_EFFORT_FLOWS="$(jq -r '[.effort.flows[]? | tostring] | join(" ")' "$cfg")"
 
-  # Concurrent-effort WIP limit (effort.wipLimit) — how many efforts may be in progress at once
-  # before `cckit effort start` refuses (#244). Empty when unconfigured; effort-ops.sh then falls
-  # back to its built-in default of 2. An EFFORT_WIP_LIMIT env var still wins per invocation.
-  export KIT_EFFORT_WIP_LIMIT="$(jq -r 'if (.effort.wipLimit | type) == "null" then "" else (.effort.wipLimit | tostring) end' "$cfg")"
 
-  # Local rows source for `cckit effort plan` (effort.planSource, #382) — an executable that prints
+  # Local rows source for the effort plan view (effort.planSource, #382) — an executable that prints
   # the open-effort rows so the plan need not query GitHub. Empty when unconfigured (GitHub is read).
   # An EFFORT_PLAN_SOURCE env var still wins per invocation.
   export KIT_EFFORT_PLAN_SOURCE="$(jq -r '.effort.planSource // ""' "$cfg")"
@@ -111,7 +107,7 @@ load_kit_config() {
   export KIT_PR_TITLE_STYLE="$(jq -r '.pr.titleStyle // "conventional"' "$cfg")"
   export KIT_PR_ORCHESTRATOR_SECTION="$(jq -r '.pr.orchestratorSection // false' "$cfg")"
   # pr.bodyStyle (#418): "code" (default) or "content" — the wording of the PR body `cckit pr`,
-  # `cckit effort pr` and `cckit task finish` generate. content drops "diff" and "reproduced
+  # and `cckit task finish` generate. content drops "diff" and "reproduced
   # manually" for draft-and-review wording.
   export KIT_PR_BODY_STYLE="$(jq -r '.pr.bodyStyle // "code"' "$cfg")"
 
@@ -158,7 +154,6 @@ _kit_apply_claudekit_overlays() {
   export KIT_ANNOTATE_BACKEND="$(_kit_cfg_get '.annotate.backend // ""')"
   export KIT_ANNOTATE_FRAMEWORK="$(_kit_cfg_get '.annotate.framework // ""')"
   export KIT_EFFORT_FLOWS="$(_kit_cfg_get '[.effort.flows[]? | tostring] | join(" ")')"
-  export KIT_EFFORT_WIP_LIMIT="$(_kit_cfg_get 'if (.effort.wipLimit | type) == "null" then "" else (.effort.wipLimit | tostring) end')"
   export KIT_EFFORT_PLAN_SOURCE="$(_kit_cfg_get '.effort.planSource // ""')"
   export KIT_EFFECTIVE_CONFIG="$merged"
 }

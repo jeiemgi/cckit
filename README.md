@@ -105,8 +105,8 @@ cckit add                     # list the optional integrations + modules; `cckit
                               #   `cckit add graft`: code-graph retrieval + the code-retrieval rule
                               #   `cckit add lavish --set enable=no`: turn review pages off (on by default)
 cckit page mode               # `page`, or `terminal: <why>` — can this session show a review page?
-cckit effort plan --next               # propose what to build next, grounded in current capabilities
-cckit status                  # where are we: light tasks, next effort per flow, local undone work, PRs to attend, cleanup available
+cckit plan --next               # propose what to build next, grounded in current capabilities
+cckit status                  # where are we: light tasks, next issue per flow, local undone work, PRs to attend, cleanup available
 cckit next                    # the next unblocked issue + how to start it + the weekly cadence
 cckit start 42                # isolated worktree + branch for issue #42, bootstrapped:
                               #   env files copied, dev port assigned, deps installed at the
@@ -228,145 +228,50 @@ cckit init --profile software --no-github  # the scaffold alone, as before
 `database`, `profile`. A question the file does not answer takes the recommended option, and the
 run says so. `--upgrade` is unchanged and never enters this flow.
 
-## Efforts and slug handles
+## One issue, one PR — RIP Efforts
 
-A big piece of work is an **effort** — a parent issue with sub-issues. `cckit effort new --spec "<done means>" "<name>" "sub :: desc" …`
-creates the parent issue (the five-section plan body; its `## Spec` says what done means, and both
-`effort new` and `effort close` refuse an effort without one — `close --no-spec-check` skips it, saying so), applies the `ctx/kind/priority/role/flow` labels, and lints
-every sub-issue title — the same effort `/kit-effort-new` produces, since both call one shared core. `--kind` sets
-the `kind:` label on the parent and every sub: one of `feat fix task chore security scaffold ci adr spike plan`
-(default `task`), the same closed set `cckit start` uses as the branch prefix, or a content kind — `post`,
-`campaign`, `brand`, `research` — which is a label only: it starts on `task/`, `plan/`, `task/` and `spike/`
-respectively and titles its PR `docs:`. Any other value is refused before anything is created. In `cckit effort plan --issues` and `cckit effort plan` an issue with no `ctx:` label shows `?` and weighs 2;
-a `ctx:` value outside `S|M|L|XL` also weighs 2 and warns on stderr. The `--flow`
-vocabulary (the `[Flow]` title tags) reads from `effort.flows` in the project config, so `cckit effort new --flow X`
-works in any configured repo (an explicit `EFFORT_FLOWS` env var still wins per invocation).
-`cckit effort close` is likewise the **single close implementation** (the `/kit-effort-close` skill is a thin caller
-of the same function): pre-squash work-record snapshot + metrics, squash-merge, close parent + subs, board
-Status=Done, worktree/branch GC, an optional knowledge-ingest hook, and an advisory kit-sync drift check.
-The drift check flags `.claude/rules/` files only when the kit ships a rule of that name; a project's own rules are not flagged.
-The metrics judge reads its hosted endpoint from `CCKIT_MODEL_URL` / `CCKIT_MODEL` / `CCKIT_MODEL_TOKEN`; a project
-with its own variables names them in the config (`model.urlEnv` / `model.modelEnv` / `model.tokenEnv` — env var
-names, never values).
+cckit used to group work into **efforts**: a parent issue, native sub-issues, one `effort/<N>`
+integration branch, one PR and a close step. Efforts are retired (#678). A batch held finished work
+back until its last sub-issue landed, and its close step repeated a review every PR already had.
+Small PRs, each with its own checks, ship sooner and are easier to review and to revert.
 
-**The effort metrics record.** `cckit effort close` appends one JSON line per effort to
-`<git-common-dir>/effort-metrics/records.jsonl`: diff signals (`files`, `added`, `removed`, `commits`), a build time
-and a token count, each with the source it came from. Nothing in it is estimated — a figure with no source is `null`.
-
-| Field | Source | `null` when |
-| --- | --- | --- |
-| `build_seconds` + `build_source` | `effort-start`: close time minus the stamp `cckit effort start` writes to `effort-metrics/<N>.start` when it creates the branch. `first-commit`: with no stamp (an effort started before the stamp existed, or on another machine), close time minus the author time of the oldest commit on the effort branch | the branch has no stamp and no commit of its own |
-| `tokens_real` + `tokens_source` | `transcripts`: the sessions listed in `<git-common-dir>/kit-usage.jsonl`, summed from their Claude transcripts. cckit ships no writer for that log, so this applies only where a project keeps one. `autopilot-run`: the usage the runtime printed during `cckit autopilot run` on the effort branch and its `sub/<N><letter>` branches, read from `.cckit/autopilot/*.json`. Interactive sessions are not in that figure | neither source has a figure; `tokens_null_reason` says which: `no-usage-source`, `no-session-matched`, or `autopilot-usage-unknown` (a run whose rounds printed no usage — a partial sum would be an undercount) |
-| `cost_real_usd` + `cost_source` | `list-price` for a transcript sum; `runtime` for the cost Claude prints in a headless run | no token figure, or the runtime printed no cost (Codex) |
-
-Records written before the source fields existed have no `build_source`, `tokens_source` or `tokens_null_reason` key;
-they are left as written.
-
-`cckit merge` refuses a PR whose head is an `effort/*` branch and names `cckit effort close <N>`: its squash would
-skip that snapshot. `KIT_FORCE=1 cckit merge <pr>` merges anyway, with a warning.
-Before the squash deletes `effort/<N>-…` it re-targets every open PR based on that branch to the base branch
-(`↻ PR <n> re-targeted to develop`) — GitHub closes a PR, unmerged, when its base branch is deleted. If a
-re-target fails, or the list of those PRs cannot be read, the close refuses, names the PR, and merges nothing.
-A project gate goes in `effort.preCloseHook`: it runs as `<hook> <effort#> <sub#…>` from the effort worktree
-before the snapshot and the merge, a non-zero exit refuses the close, and `KIT_FORCE=1` skips it with a notice.
-
-The GitHub issue **number** stays the canonical key, but every effort also has a **slug** handle (the one
-already in its `effort/<N>-<slug>` branch). Effort commands take the slug *or* the number interchangeably:
+Now the unit of work is one issue, and it lands as one small PR into the base branch:
 
 ```bash
-cckit effort new "Slug handles for efforts" --slug slug-handles --spec "start takes the slug"
-cckit effort start slug-handles                                   # same as: cckit effort start 93
-cckit effort pr slug-handles
-cckit effort close slug-handles
+cckit new --kind feat "Slug handles"          # file it
+cckit new --blocked-by "#93" "Resolve slugs"  # order it after #93
+cckit start 94                                # branch + worktree from the base
+cckit pr 94                                   # one PR
+cckit merge                                   # land it, close the issue
 ```
 
-`cckit effort pr` titles the PR as a Conventional Commit subject carrying the effort id —
-`feat(core): adoption hardening [#115]` (scope from the `flow:` label, type from `--type` or the
-`kind:` label) — and refuses to open a PR whose title its commitlint gate would reject.
-
-A pure-digits argument is always a number; anything else is resolved to the canonical number by
-matching `effort/*` branches, the `slug:<slug>` label, then open effort titles. An unknown or
-ambiguous slug fails with an error rather than guessing. Efforts render as `slug #N`.
-
-### Ordering work — `cckit effort chain`
-
-When several issues have to land in a set order, `cckit effort chain` declares that order once:
-
-```bash
-cckit effort chain 241 242 243     # 242 blocked_by 241 · 243 blocked_by 242
-```
-
-Each issue after the first gets a native GitHub `blocked_by` edge on its predecessor **and** a
-`- Depends on #<predecessor>` line in its `## Relations` section — the same line
-`cckit effort new --depends-on` writes, from the same formatter. Those `blocked_by` edges are
-exactly what `cckit effort plan --issues` reads, so a chained set lands one issue per wave, in the order you gave.
-
-It is **idempotent**: an edge or a `Depends on` line that is already there is reported and skipped,
-so re-running changes nothing. It only ever **adds** — an issue already blocked by something else
-keeps that blocker and ends up with both. And it validates the whole chain before writing anything,
-so a refusal leaves the board untouched: fewer than two numbers, an argument that is not an issue
-number, an issue that does not exist, a number repeated in the list (`chain 1 2 1`), or an edge that
-would close a cycle through dependencies GitHub already holds are all refused whole. A cycle is
-refused rather than written because `cckit effort plan --issues` cannot layer a cyclic graph into waves.
-
-### One at a time — the effort WIP limit
-
-`cckit effort start` refuses to start a **new** effort once too many are already in progress:
-
-```console
-$ cckit effort start 244
-effort_start: 2 effort(s) already in progress and the WIP limit is 2.
-    · order-and-cadence #241  (effort/241-order-and-cadence)
-    · release-gates #257  (effort/257-release-gates)
-  → refusing to start #244 — nothing was created.
-     Close one with 'cckit effort close <N>', or start anyway with --force (or KIT_FORCE=1).
-     The limit is effort.wipLimit in the project config (default 2); EFFORT_WIP_LIMIT overrides it.
-```
-
-**In progress** means an `effort/<N>-<slug>` branch exists — as a local head, **or** on origin, so
-an effort another machine started counts too. `cckit effort start` creates the branch and
-`cckit effort close` deletes it, so the set is exactly "started and not yet closed".
-
-The origin half is read with `git ls-remote` on each `cckit effort start`, not from your cached
-`refs/remotes`, because the cache is wrong in both directions: a branch pushed since your last fetch
-is missing from it, and a branch deleted on origin lingers in it until a prune. One network
-round-trip buys a count that is right either way.
-
-- The check runs **before** the fetch, the branch, the worktree and the bootstrap, so a refusal
-  makes **no branch, no worktree and no board change**.
-- **At** the limit refuses; only strictly under it starts. The default limit is `2`.
-- Re-running `cckit effort start` on an effort that is **already** in progress is never gated — it
-  adds no WIP, so the verb stays safe to re-run even at or over the limit.
-- `--force` (or `KIT_FORCE=1`, the same escape hatch `cckit effort close` uses) starts anyway.
-- Set your own limit with `effort.wipLimit` in `cckit.config.json`; `0` refuses every ordinary
-  start, **though `--force` still works**. A value that is not a non-negative integer is ignored
-  with a warning and the default `2` is used. `EFFORT_WIP_LIMIT` in the environment overrides the
-  config per invocation.
-- This gates **efforts only**. `cckit start <issue>` (a plain task worktree) has no WIP limit.
-- **No network, no problem.** `EFFORT_WIP_REMOTE=0` skips the origin query and counts local heads
-  plus your cached `refs/remotes`. If origin is unreachable, the count falls back to those
-  same cached refs, prints one line saying the count may be stale, and the start proceeds.
+Work too big for one PR is several issues; a group of them is a parent issue or a label, with no
+branch, no PR and no close op of its own. `cckit plan --wave` lists the issues whose blockers are
+closed. `cckit effort` is now an alias of `cckit plan`: its planning forms still answer, and its
+retired lifecycle forms (`new`, `start`, `pr`, `close`, …) print the notice and exit 2. Old
+`effort/<N>` and `sub/<N><letter>` branches still parse, so `cckit gc` protects them while their
+issue is open. The rule: `.claude/rules/ticket-model.md`.
 
 ### The weekly cadence
 
-The three ordering tools above — the priority sort, `cckit effort chain` and the WIP limit — are
-read on a fixed weekly rhythm. `cckit next` and `cckit status` both end their human output with it,
+The ordering tools — the priority sort and the `blocked_by` edges — are read on a fixed weekly
+rhythm. `cckit next` and `cckit status` both end their human output with it,
 from one shared function, so the line cannot differ between the two verbs:
 
 | When | Run | What it gives you |
 | --- | --- | --- |
-| Monday | `cckit effort plan --issues` | the week's order: waves layered from the `blocked_by` edges, and **inside a wave the issues sorted `priority:p0` → `p1` → `p2` → `p3`**, unlabeled last |
+| Monday | `cckit plan --issues` | the week's order: waves layered from the `blocked_by` edges, and **inside a wave the issues sorted `priority:p0` → `p1` → `p2` → `p3`**, unlabeled last |
 | Daily | `cckit next` | the unblocked set and the one command that starts the top issue |
 | Friday | `cckit gc` | the branches and worktrees that can be pruned — a report, it deletes nothing (`cckit cleanup` acts on it) |
 
 Priority never overrides a dependency: a p3 issue that blocks a p0 issue sits in an earlier wave and
-still runs first. For efforts, `cckit status` opens with a **Next effort per flow** table — per
-flow, the effort with no open blocker, p0 → p3 then lowest number, plus how many are still waiting.
+still runs first. `cckit status` opens with a **next per flow** table — per flow, the issue with no
+open blocker, p0 → p3 then lowest number, plus how many are still waiting.
 `cckit status --json` carries those rows as `next_efforts` (and a project's light tasks as
 `light_tasks`: counts by state plus the tasks that need someone to act, read from local git); the cadence line is human output only,
 so `cckit next --json` rows stay `{number,ctx,title}`.
 
-**`cckit effort plan` can read a local snapshot instead of GitHub.** By default it makes one
+**`cckit plan` can read a local snapshot instead of GitHub.** By default it makes one
 listing call plus one `blocked_by` call per open effort. Set `effort.planSource` in
 `cckit.config.json` to an executable and the plan calls it instead, as `<source> <owner/repo>` from
 the project root:
@@ -417,7 +322,7 @@ cckit task run <id> --check "pnpm build"       # start + ONE headless agent roun
   the run loaded. See [Pages are built with named design skills](#pages-are-built-with-named-design-skills).
 - **Default list.** `tasks.default: "light"` makes a bare `cckit next` answer from this list;
   `cckit task default` prints `light` or `issues`. The `campaign` skill reads it to record a
-  campaign's pieces as light tasks or as an effort's sub-issues.
+  campaign's pieces as light tasks or as issues under a parent issue.
 
 Guide: [Light tasks](https://cckit.dev/project-management/light-tasks/).
 
@@ -432,8 +337,8 @@ Guide: [Light tasks](https://cckit.dev/project-management/light-tasks/).
   draft, review and approve, and names worktree, branch and pull request only when asked.
 - **`brand-voice`**: records the voice, key messages and banned phrasings in `brand/voice.md`;
   `copywriting` reads it before it writes.
-- **`campaign`**: one goal becomes a plan file and its pieces — light tasks, or an effort's
-  sub-issues when `cckit task default` prints `issues`.
+- **`campaign`**: one goal becomes a plan file and its pieces — light tasks, or issues under a parent
+  issue when `cckit task default` prints `issues`.
 - **`page-design`**: a page is built with three named third-party design skills in a fixed order,
   with a design brief before the code and a self-review after. See
   [Pages are built with named design skills](#pages-are-built-with-named-design-skills).
@@ -546,12 +451,12 @@ browser and compare it with the brief.
 
 ## Waves — parallel agentic development
 
-`cckit effort plan --wave` reads your open efforts and proposes the incoming waves of work — parallel agent tasks
+`cckit plan --wave` reads your open issues and proposes the incoming waves of work — parallel agent tasks
 that gate and merge themselves:
 
 ```bash
-cckit effort plan --issues                 # the wave plan: deps-ordered, p0-first inside a wave, file-disjoint
-cckit effort plan --wave                 # the wave-0 fan-out brief the driving agent enacts: same wave data for
+cckit plan --issues                 # the wave plan: deps-ordered, p0-first inside a wave, file-disjoint
+cckit plan --wave                 # the wave-0 fan-out brief the driving agent enacts: same wave data for
                            #   every runtime, dispatch wording per adapter (--adapter claude|codex|both)
 cckit orchestrate 12 14 17 # run N flows in parallel worktrees (tmux by default)
 cckit orchestrate --results --wait 600 # how each worker ended: success · failure · interrupted
@@ -568,19 +473,11 @@ cckit autopilot run 12 --agent codex --objective "make the tests pass" --until "
                            #   a killed runner's agent is stopped, or the next start is refused
                            #   while it lives; --resume counts the cut-short round as usage
                            #   unknown, not zero
-KIT_BASE_BRANCH=effort/42-auth cckit orchestrate 44   # cut an effort's sub from the effort branch
+KIT_BASE_BRANCH=release/1.x cckit orchestrate 44     # cut the worktree from another branch
 ```
 
-`KIT_BASE_BRANCH` in the environment overrides `github.baseBranch` for that one invocation, so a
-sub-issue starts with the commits its effort has already landed. The branch has to exist on origin,
+`KIT_BASE_BRANCH` in the environment overrides `github.baseBranch` for that one invocation. The branch has to exist on origin,
 and `orchestrate` prints a line naming the override and the config value it replaced.
-
-**Night mode** runs approved waves unattended under a token budget the Workflow runtime enforces.
-The owner posts one `<!-- night-grant -->` comment on the plan parent — budget, waves, waivers — and
-`/kit-autopilot` reads it with `lib/verbs/night-grant.sh`, then launches `lib/verbs/night-run.mjs`. Only
-a grant written by the repository owner (or a login in `night.grantors`) counts. The run is no wider
-than `effort.wipLimit`, stops at the first wave that did not fully merge, and finishes on the gate.
-See [Night mode](https://cckit.dev/config-and-permissions/#night-mode).
 
 Set `review.command` in your config and the captain sends every PR it would merge to an agent
 reviewer first, records the verdict as a stage receipt, and refuses to merge on a `fail`. You name
@@ -609,8 +506,8 @@ cckit page answer --kind decision --title "<what was decided>" --issue <issue> -
 A session with no browser gets terminal output and exit 0: CI, an unattended run (`cckit autopilot
 run` and the tmux wave worker export `CCKIT_HEADLESS=1`), a headless agent session, SSH, a machine
 with no display. `reviewPages.enabled: false` (`cckit add lavish --set enable=no`) turns pages off,
-and `CCKIT_PAGES=terminal` does it for one command. A plan page before `cckit effort start` is
-recommended; `effort start` checks nothing.
+and `CCKIT_PAGES=terminal` does it for one command. A plan page before `cckit start` is
+recommended; `start` checks nothing.
 → [Review pages](https://cckit.dev/project-management/plan-pages/)
 
 For review by a person on the running app, `cckit qa` drives one review stack per lane — a lane is
@@ -641,8 +538,8 @@ the contract. Every verb accepts `--json` for structured output — uniform payl
 
 ```bash
 cckit status --board --json           # board state for an agent to reason over
-cckit effort plan --issues --json           # the wave plan as TOON rows
-cckit effort plan --wave --json           # the fan-out (one worker prompt per issue) as TOON
+cckit plan --issues --json           # the wave plan as TOON rows
+cckit plan --wave --json           # the fan-out (one worker prompt per issue) as TOON
 cckit orchestrate --results --json # each worker's collected result as JSON
 ```
 
@@ -687,7 +584,7 @@ public: [every issue closed in the repo →](https://github.com/jeiemgi/cckit/is
 cckit also runs on the rules and skills it ships. `kit/templates/` is what `cckit init` writes into a
 project; `.claude/skills/` and `.claude/rules/` here are the subset cckit applies to its own work —
 `concrete` (the anti-slop catalogue every commit and PR body goes through) and
-`karpathy-guidelines`, plus the rules that govern this repo's branches, efforts, PR titles,
+`karpathy-guidelines`, plus the rules that govern this repo's branches, issues, PR titles,
 delegation and issue lifecycle (`issue-lifecycle.md`: deliverables are native sub-issues, an
 approved plan is executed without re-confirming each merge, and a close op — not `Closes #N` —
 closes the issue) and merge safety (`merge-safety.md`: bring a branch onto the current base before
@@ -780,7 +677,7 @@ is published at [cckit.dev/benchmark-results](https://cckit.dev/benchmark-result
 generated from those files.
 
 A checkpoint can also carry verb timings. `cckit bench verbs --json` runs nine read-only verbs
-(`status`, `sync`, `next`, `plan`, `gc`, `effort plan`, `claims`, `task list`, `qa lanes`) 3 times
+(`status`, `sync`, `next`, `plan`, `gc`, `claims`, `task list`, `qa lanes`) 3 times
 each and prints the fastest and median wall time in milliseconds and the number of times each ran
 `gh`; `cckit bench checkpoint <X.Y.Z> --verbs <that file>` stores it in the checkpoint and the
 results page shows it. Take the timings on an idle machine.

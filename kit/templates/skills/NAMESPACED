@@ -3,8 +3,8 @@
 # feature-build-refine, supabase-patterns) are intentionally absent and stay bare.
 # One skill name per line; blank lines and #-comments ignored. See scripts/init.sh (_is_namespaced).
 #
-# v2 (#370 + #853): the task-* AND effort-* lifecycle skills are no longer SCAFFOLDED per-project —
-# the plugin provides them directly as `kit-task-*` / `kit-effort-*` under skills/, resolved via
+# v2 (#370 + #853): the task-* lifecycle skills (and the effort-* ones, retired in #678) are no longer SCAFFOLDED per-project —
+# the plugin provides them directly as `kit-task-*` under skills/, resolved via
 # ${CLAUDE_PLUGIN_ROOT}. No template ships for them, and no profile lists them, so /kit-init and
 # /kit-update never (re)scaffold a bare-name duplicate (idempotency: no /kit-update resurrection).
 # This file is now empty of workflow skills; it stays so the upgrade rename map

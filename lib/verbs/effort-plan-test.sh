@@ -5,7 +5,7 @@
 #   2. the open-effort read and the "next startable effort per flow" pick that `cckit status`
 #      prints (E241.4), under bash AND zsh (kit-status.sh reads them in both); `effort_plan` itself
 #      is bash-only and gets one bash smoke case.
-#   3. where `cckit effort plan` reads its rows from (#382): the optional local source named by
+#   3. where `cckit plan` reads its rows from (#382): the optional local source named by
 #      `effort.planSource`, the fallback to GitHub when that source fails or prints nothing, and
 #      the `source:` line that says which one the plan was built from.
 #   4. `effort_plan` end to end on the weights: an XL effort fills a session, `?` is legend-explained.
@@ -178,7 +178,7 @@ JSON
     : > "$GH_LOG"
     plan="$(unset _FORGE_LOADED; CCKIT_FORGE=none EFFORT_REPO=o/r effort_plan 2>&1)"; rc=$?
     eq  "plan: no forge is rc 1"             "$rc" "1"
-    has "plan: no forge names the verb"      "$plan" "cckit effort plan: needs a forge (GitHub) and none is configured"
+    has "plan: no forge names the verb"      "$plan" "cckit plan: needs a forge (GitHub) and none is configured"
     eq  "plan: no forge makes no request"    "$(wc -l < "$GH_LOG" | tr -d ' ')" "0"
   fi
 
