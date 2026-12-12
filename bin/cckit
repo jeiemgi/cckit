@@ -136,13 +136,13 @@ case "$cmd" in
         # shellcheck source=/dev/null
         source "$LIB/verbs/sprint.sh"; sprint_cli "$@" ;;
       new|sub|retitle|chain|start|pr|close|review)
-        cat >&2 <<'RIP'
+        cat >&2 <<'RETIRED'
 RIP Efforts. cckit no longer has efforts (#678).
 A batch of sub-issues behind one integration branch held finished work back until the last sub
 landed, and its close repeated a review every PR already had. Now one issue is one small PR:
   cckit new "<title>"   cckit start <issue>   cckit pr <issue> "<summary>"   cckit merge
 Group related issues under a parent issue or a label; the parent has no branch, PR or close.
-RIP
+RETIRED
         exit 2 ;;
       ''|--issues|-*) [ "${1:-}" = "--issues" ] && shift   # bare flags (--json, --effort N, --cap N) go to the wave plan
         # shellcheck source=/dev/null
