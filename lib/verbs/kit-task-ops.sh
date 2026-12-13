@@ -17,10 +17,12 @@
 #   kto_labels_role <labels-csv>                      echo the role slug from a labels CSV (role:<slug>)
 #   kto_labels_kind <labels-csv>                      echo the kind slug from a labels CSV (kind:<slug>)
 #   kto_compose_pr_body <num> <summary> <role-slug>   echo a PR body from the template
-#   kto_pr_body_style                                 echo content|code (pr.bodyStyle, #418)
+#   kto_pr_body_style                                 echo content|code|report (pr.bodyStyle, #418)
+#   kto_report_body_check <body>                      exit 0 when a report-style body holds its five sections
+#   kto_pr_title_scope_check <title>                  exit 0 when the title's scope is listed in pr.titleScopesFile
 #   kto_compose_issue_body <user-body> <plan> <blocked> <role-slug>   echo an issue body
 #   kto_closing_issue_numbers <pr-num>                echo the issue #s a merged PR closes
-#   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>]   commit+push+open PR (board → In Review)
+#   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>] [--title <subject>] [--body-file <path>]   commit+push+open PR (board → In Review)
 #   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base
 #   kto_task_new  <title> <role> <kind> <prio> [ms] [plan] [blocked] <body>   lint the title and the body's effort relations (KIT_FORCE=1 skips the latter), create issue + board fields (ms may be empty)
 #   kto_task_close <num> <summary> [pr-num] [--reason R] [--duplicate-of N] [--superseded-by N] [--carried-by N]   close + reason + board → Done; open subs close with it as not planned (#650, #663)
@@ -204,7 +206,56 @@ _kto_pr_title_subject() {
 # pr.bodyStyle in the config (KIT_PR_BODY_STYLE); anything but `content` is `code`. The content and
 # marketing profiles set `content`. Shared by `cckit pr` and `cckit task finish`.
 kto_pr_body_style() {
-  if [ "${KIT_PR_BODY_STYLE:-code}" = "content" ]; then printf 'content'; else printf 'code'; fi
+  case "${KIT_PR_BODY_STYLE:-code}" in
+    content|report) printf '%s' "$KIT_PR_BODY_STYLE" ;;
+    *) printf 'code' ;;
+  esac
+}
+
+# The sections of a report-style PR body, in this order (pr.bodyStyle = report). The author writes
+# them; the kit checks them. An empty section is written `none`, so a reviewer reads a decision and
+# not an omission.
+KTO_REPORT_SECTIONS="Done|Verified|Assumed|Not tested|Your decision"
+
+# kto_report_body_check <body> — exit 0 when <body> holds every `## <section>` of
+# KTO_REPORT_SECTIONS, in order, each with text under it. Prints one reason per miss on stderr.
+kto_report_body_check() {
+  printf '%s\n' "$1" | awk -v want="$KTO_REPORT_SECTIONS" '
+    BEGIN { n = split(want, w, "|"); cur = 0; seen = 0 }
+    /^## / {
+      h = substr($0, 4); sub(/[ \t]+$/, "", h); cur = 0
+      for (k = 1; k <= n; k++) if (h == w[k]) { if (!(k in pos)) pos[k] = ++seen; cur = k }
+      next
+    }
+    cur && $0 ~ /[^ \t]/ { body[cur] = 1 }
+    END {
+      rc = 0; last = 0
+      for (k = 1; k <= n; k++) {
+        if (!(k in pos)) { printf "x missing section: ## %s\n", w[k] > "/dev/stderr"; rc = 1; continue }
+        if (pos[k] < last) { printf "x ## %s is out of order (%s)\n", w[k], want > "/dev/stderr"; rc = 1 }
+        last = pos[k]
+        if (!(k in body)) { printf "x ## %s is empty: write none\n", w[k] > "/dev/stderr"; rc = 1 }
+      }
+      exit rc
+    }'
+}
+
+# kto_pr_title_scope_check <title> — pr.titleScopesFile (KIT_PR_TITLE_SCOPES_FILE) names a file of
+# allowed scopes, one per line, `#` comments. When it is set, the title is `type(<scope>): ...` and
+# <scope> is a line of that file. Unset: exit 0. A set path that does not exist fails, so a typo
+# cannot switch the check off.
+kto_pr_title_scope_check() {
+  local title="$1" f="${KIT_PR_TITLE_SCOPES_FILE:-}" scope
+  [ -n "$f" ] || return 0
+  case "$f" in /*) ;; *) f="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/$f" ;; esac
+  [ -f "$f" ] || { echo "x pr.titleScopesFile not found: $f" >&2; return 1; }
+  scope="$(printf '%s' "$title" | sed -nE 's/^[a-z]+\(([^)]+)\)!?: .*/\1/p')"
+  if [ -z "$scope" ]; then
+    echo "x the title has no scope: write type(<scope>): <outcome>, a scope listed in $f" >&2; return 1
+  fi
+  if ! grep -vE '^[[:space:]]*(#|$)' "$f" | tr -d ' \t' | grep -qxF -- "$scope"; then
+    echo "x scope '$scope' is not listed in $f (add it there in the same PR if it is new)" >&2; return 1
+  fi
 }
 
 # kto_content_review_checklist — the review checklist of a content-style PR body, one item per
@@ -235,6 +286,22 @@ kto_compose_pr_body() {
     else
       printf '## For the orchestrator\n\n#%s%s\nReview: the summary below and the diff.\n\n' "$num" "${title:+ · $title}"
     fi
+  fi
+  if [ "$style" = "report" ]; then
+    # The author's body carries the five sections (kto_report_body_check ran before the push).
+    cat <<EOF
+## Closes
+
+Closes #$num
+
+$summary
+
+$sig
+
+---
+<sub>· \`claude-kit\` · kit-task-pr</sub>
+EOF
+    return 0
   fi
   if [ "$style" = "content" ]; then
     cat <<EOF
@@ -342,9 +409,21 @@ _kto_role_option_for_slug() {
 # targets (#360).
 kto_task_pr() {
   # Default-safe reads: callers (scripts/kit) may run under `set -u`.
-  local num="" summary="" commit_msg="" base_override="" _pos=0
+  local num="" summary="" commit_msg="" base_override="" title_override="" body_file="" _pos=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --title)
+        if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+          echo "✗ kto_task_pr: --title needs a subject, type(scope): outcome" >&2; return 2
+        fi
+        title_override="$2"; shift 2 ;;
+      --title=*) title_override="${1#--title=}"; shift ;;
+      --body-file)
+        if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+          echo "✗ kto_task_pr: --body-file needs a path" >&2; return 2
+        fi
+        body_file="$2"; shift 2 ;;
+      --body-file=*) body_file="${1#--body-file=}"; shift ;;
       --base)
         if [ "$#" -lt 2 ] || [ -z "$2" ]; then
           echo "✗ kto_task_pr: --base needs a branch — usage: cckit pr <issue> \"<summary>\" [--base <branch>]" >&2; return 2
@@ -362,6 +441,12 @@ kto_task_pr() {
         shift ;;
     esac
   done
+  if [ -n "$body_file" ]; then
+    [ -f "$body_file" ] || { echo "✗ kto_task_pr: --body-file not found: $body_file" >&2; return 2; }
+    # With a body file, a second positional is the commit message.
+    if [ -n "$summary" ] && [ -z "$commit_msg" ]; then commit_msg="$summary"; fi
+    summary="$(cat "$body_file")"
+  fi
   local base; base="$(kto_base_branch "$base_override")"
   local repo branch meta title labels milestone role author="" url pr_num pr_node item role_opt issue_item
   repo="$(kto_repo)"
@@ -384,7 +469,23 @@ kto_task_pr() {
   fi
   role="$(kto_labels_role "$labels")"
   # Conventional Commit PR title (squash-merge commit release-please reads + the commitlint gate).
-  local pr_title; pr_title="$(kto_pr_title "$title" "$summary" "$labels" "$num")"
+  # --title is an author subject: it takes the summary's place in step 1 of kto_pr_title, and a
+  # subject that is not a Conventional Commit is refused rather than silently replaced.
+  local pr_title; pr_title="$(kto_pr_title "$title" "${title_override:-$summary}" "$labels" "$num")"
+  if [ -n "$title_override" ] && [ "${KIT_PR_TITLE_STYLE:-conventional}" != "issue-title" ]; then
+    case "$pr_title" in
+      "$title_override"|"$title_override ["*) ;;
+      *) echo "✗ kto_task_pr: --title is not a Conventional Commit subject: $title_override" >&2; return 1 ;;
+    esac
+  fi
+  # pr.titleScopesFile and pr.bodyStyle = report: checked before the commit, the push or the PR.
+  kto_pr_title_scope_check "$pr_title" || { echo "✗ kto_task_pr: pass --title 'type(<scope>): <outcome>'" >&2; return 1; }
+  if [ "$(kto_pr_body_style)" = "report" ]; then
+    kto_report_body_check "$summary" || {
+      echo "✗ kto_task_pr: pr.bodyStyle is report — the body needs ## Done, ## Verified, ## Assumed, ## Not tested, ## Your decision (--body-file <path>)" >&2
+      return 1
+    }
+  fi
   # The naming rule (E546.1) before the commit, the push or the PR: a Conventional Commit subject
   # ending in the work's token. Refused here, nothing is written.
   if type naming_title_lint >/dev/null 2>&1; then

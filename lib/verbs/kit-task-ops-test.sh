@@ -130,6 +130,33 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   cb="$(KIT_PR_BODY_STYLE=content KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 'S.' 'editor' 'Spring post')"
   eq "content orchestrator line 2" "$(printf '%s\n' "$cb" | sed -n 4p)" "Review: the summary below and the changed files."
 
+  # pr.bodyStyle = report: the author's five sections, checked; the body is Closes + the author's text
+  eq "body style report" "$(KIT_PR_BODY_STYLE=report kto_pr_body_style)" "report"
+  rb=$'## Done\n\n- Changed the parser.\n\n## Verified\n\n- `bash t.sh` -> ok\n\n## Assumed\n\nnone\n\n## Not tested\n\nnone\n\n## Your decision\n\nnone'
+  kto_report_body_check "$rb" 2>/dev/null || { echo "FAIL($KTO_TEST_INNER): a full report body was refused"; fail=1; }
+  if kto_report_body_check 'Did the thing.' 2>/dev/null; then echo "FAIL($KTO_TEST_INNER): a plain summary passed the report check"; fail=1; fi
+  rmiss="$(kto_report_body_check $'## Done\n\nx\n\n## Verified\n\nx' 2>&1 >/dev/null)"
+  case "$rmiss" in *"missing section: ## Assumed"*"missing section: ## Your decision"*) ;; *) echo "FAIL($KTO_TEST_INNER): the report check did not name the missing sections: $rmiss"; fail=1 ;; esac
+  rempty="$(kto_report_body_check "${rb%none}" 2>&1 >/dev/null)"
+  case "$rempty" in *"## Your decision is empty"*) ;; *) echo "FAIL($KTO_TEST_INNER): an empty section passed: $rempty"; fail=1 ;; esac
+  rord=$'## Verified\n\nx\n\n## Done\n\nx\n\n## Assumed\n\nx\n\n## Not tested\n\nx\n\n## Your decision\n\nx'
+  if kto_report_body_check "$rord" 2>/dev/null; then echo "FAIL($KTO_TEST_INNER): sections out of order passed"; fail=1; fi
+  rpb="$(KIT_PR_BODY_STYLE=report kto_compose_pr_body 42 "$rb" 'tech-lead')"
+  case "$rpb" in *"Closes #42"*"## Done"*"## Your decision"*) ;; *) echo "FAIL($KTO_TEST_INNER): report body lost Closes or the author's sections"; fail=1 ;; esac
+  for w in "## Summary" "## Verification" "Reproduced manually"; do
+    case "$rpb" in *"$w"*) echo "FAIL($KTO_TEST_INNER): report body still carries '$w'"; fail=1 ;; esac
+  done
+
+  # pr.titleScopesFile: the title's scope must be listed; unset means no check
+  scd="$(mktemp -d)"; printf '# areas\nstore\napi\n' > "$scd/areas"
+  kto_pr_title_scope_check 'feat: anything' || { echo "FAIL($KTO_TEST_INNER): scope check ran with no file set"; fail=1; }
+  KIT_PR_TITLE_SCOPES_FILE="$scd/areas" kto_pr_title_scope_check 'fix(store): cart keeps the code [#7]' 2>/dev/null \
+    || { echo "FAIL($KTO_TEST_INNER): a listed scope was refused"; fail=1; }
+  if KIT_PR_TITLE_SCOPES_FILE="$scd/areas" kto_pr_title_scope_check 'fix(cart): x [#7]' 2>/dev/null; then echo "FAIL($KTO_TEST_INNER): an unlisted scope passed"; fail=1; fi
+  if KIT_PR_TITLE_SCOPES_FILE="$scd/areas" kto_pr_title_scope_check 'fix: x [#7]' 2>/dev/null; then echo "FAIL($KTO_TEST_INNER): a title with no scope passed"; fail=1; fi
+  if KIT_PR_TITLE_SCOPES_FILE="$scd/nope" kto_pr_title_scope_check 'fix(store): x' 2>/dev/null; then echo "FAIL($KTO_TEST_INNER): a missing scopes file passed"; fail=1; fi
+  rm -rf "$scd"
+
   # kto_compose_issue_body must include the user body, and the Plan + Blocked lines when given
   ib="$(kto_compose_issue_body 'Context here' 'apps/admin/p.mdx' '#9' 'frontend')"
   case "$ib" in *"Context here"*) ;; *) echo "FAIL($KTO_TEST_INNER): issue body missing user body"; fail=1 ;; esac
@@ -176,6 +203,28 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   eq "pr leaves the ignored .env.local out of the commit" "$(git -C "$prt/work" ls-files --error-unmatch .env.local 2>/dev/null)" ""
   eq "pr leaves nothing uncommitted" "$(git -C "$prt/work" status --porcelain)" ""
   eq "pr pushed the branch" "$(git -C "$prt/origin.git" rev-parse --verify -q refs/heads/fix/7-new-file | wc -c | tr -d ' ')" "41"
+
+  # --title + --body-file under pr.bodyStyle = report: a body without the sections is refused before
+  # any commit; a full body and a scoped title go through, and the title keeps the author's scope.
+  printf 'api\n' > "$prt/work/.areas"
+  printf 'more\n' >> "$prt/work/tracked.txt"
+  printf 'Did the thing.\n' > "$prt/thin.md"
+  printf '%s\n' "$rb" > "$prt/full.md"
+  head0="$(git -C "$prt/work" rev-parse HEAD)"
+  rout="$(cd "$prt/work" && CCKIT_FORGE=none KIT_BASE_BRANCH=main KIT_PR_BODY_STYLE=report KIT_PR_TITLE_SCOPES_FILE=.areas \
+    kto_task_pr 7 --title 'fix(api): parser keeps the token' --body-file "$prt/thin.md" 2>&1)"; rrc=$?
+  eq "report pr: a thin body is refused" "$rrc" "1"
+  eq "report pr: nothing committed on refusal" "$(git -C "$prt/work" rev-parse HEAD)" "$head0"
+  case "$rout" in *"missing section: ## Done"*) ;; *) echo "FAIL($KTO_TEST_INNER): refusal did not name the section: $rout"; fail=1 ;; esac
+  rout="$(cd "$prt/work" && CCKIT_FORGE=none KIT_BASE_BRANCH=main KIT_PR_BODY_STYLE=report KIT_PR_TITLE_SCOPES_FILE=.areas \
+    kto_task_pr 7 --title 'fix(store): parser keeps the token' --body-file "$prt/full.md" 2>&1)"; rrc=$?
+  eq "report pr: an unlisted scope is refused" "$rrc" "1"
+  rout="$(cd "$prt/work" && CCKIT_FORGE=none KIT_BASE_BRANCH=main KIT_PR_BODY_STYLE=report KIT_PR_TITLE_SCOPES_FILE=.areas \
+    kto_task_pr 7 --title 'fix(api): parser keeps the token' --body-file "$prt/full.md" 2>&1)"; rrc=$?
+  eq "report pr: full body + scoped title, rc 0" "$rrc" "0"
+  eq "report pr: commit subject is the title with its token" "$(git -C "$prt/work" log -1 --format=%s)" "fix(api): parser keeps the token [#7]"
+  rout="$(cd "$prt/work" && CCKIT_FORGE=none KIT_BASE_BRANCH=main kto_task_pr 7 --title 'Parser keeps the token' 'S.' 2>&1)"; rrc=$?
+  eq "pr: a non-conventional --title is refused" "$rrc" "1"
   rm -rf "$prt"
 
   if [ "$fail" -eq 0 ]; then echo "PASS($KTO_TEST_INNER): kit-task-ops helpers"; fi
