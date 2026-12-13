@@ -83,8 +83,18 @@ _plug="$(jq -r '.version // "0.0.0"' "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugi
 - If `home-repo`: **stop.** Tell the user: *"this IS claude-kit's home repo — edit
   `packages/claude-kit-plugin/` directly and open a normal PR; `/kit-update` is for consumer
   projects."* Write nothing.
-- If `same-version` (and not behind): **stop** — "already at $_plug, nothing to upgrade." To pull a
-  newer release, refresh the plugin cache (`claude plugin update`), not `/kit-update`.
+- If `same-version` (and not behind): run the version check first — it tells a stale **install**
+  apart from an up-to-date project (#674):
+  ```bash
+  "${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-version-check.sh" --target "$PWD" --plugin-root "${CLAUDE_PLUGIN_ROOT}"
+  ```
+  - Exit 11 (`install behind · <installed> -> <release> · update it: <command>`): the install
+    itself is behind the latest release. **Stop** and relay that line — the command is the one for
+    this install's route (git pull for the one-liner and a source clone, `brew upgrade cckit`,
+    `npm install -g @jeiemgi/cckit@latest`, or `/plugin marketplace update` + `/plugin update` for
+    a marketplace plugin). After the user runs it, re-run `/kit-update`. Do not run the project
+    upgrade against the stale install.
+  - Exit 0: **stop** — "already at $_plug, nothing to upgrade."
 - `init.sh --upgrade` enforces both as a backstop, but surfacing them here avoids wasted steps.
 
 1. **Check versions.** Run:
@@ -93,7 +103,8 @@ _plug="$(jq -r '.version // "0.0.0"' "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugi
    ```
    Compare the project's `.claude/kit.config.json` `.kitVersion` with the installed
    `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` `.version`. If equal, say "you're up to date" and
-   stop — unless `--check`/`--dry-run` was passed, then continue to preview.
+   stop — unless `--check`/`--dry-run` was passed, then continue to preview. Exit 11 means the
+   install is behind the latest release (step 0c): relay its line and stop.
 
 2. **Show the changelog delta — make it feel good, not behind.** Read
    `${CLAUDE_PLUGIN_ROOT}/CHANGELOG.md` and summarize, in plain language, the entries between the
