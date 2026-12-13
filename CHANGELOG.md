@@ -5,6 +5,24 @@ All notable changes to cckit are documented here. New entries below are generate
 [Conventional Commits](https://www.conventionalcommits.org/) and land when the Release PR is
 merged to `main`. Earlier entries follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.15.0](https://github.com/jeiemgi/cckit/compare/v0.14.0...v0.15.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **plan:** `cckit effort new|sub|chain|start|pr|close|review|retitle` are retired and exit 2. Use `cckit new` (with `--blocked-by`), `cckit start`, `cckit pr` and `cckit merge`. `cckit effort plan` and `cckit effort sprint` keep working through the alias; prefer `cckit plan` and `cckit plan sprint`.
+
+### Features
+
+* **plan:** retire efforts, one issue is one PR [[#678](https://github.com/jeiemgi/cckit/issues/678)] ([#679](https://github.com/jeiemgi/cckit/issues/679)) ([a1d686b](https://github.com/jeiemgi/cckit/commit/a1d686bc9588b8ee3948ba7d327faaf9b1532285))
+* **pr:** report-format body and checked title scope [[#680](https://github.com/jeiemgi/cckit/issues/680)] ([#681](https://github.com/jeiemgi/cckit/issues/681)) ([872398e](https://github.com/jeiemgi/cckit/commit/872398eae1b86fc37ee7fbfae2075cda757c5ded))
+
+
+### Bug Fixes
+
+* **merge:** untracked files no longer refuse a merge [[#653](https://github.com/jeiemgi/cckit/issues/653)] ([#676](https://github.com/jeiemgi/cckit/issues/676)) ([517f5c9](https://github.com/jeiemgi/cckit/commit/517f5c995e99d5d025835281ab28be0a2f85dc41))
+* **receipt:** a trail comment may link its own repository [[#672](https://github.com/jeiemgi/cckit/issues/672)] ([#673](https://github.com/jeiemgi/cckit/issues/673)) ([6d89ab1](https://github.com/jeiemgi/cckit/commit/6d89ab10fb7745db70d0a511f0b6a259247884b4))
+
 ## [0.14.0](https://github.com/jeiemgi/cckit/compare/v0.13.0...v0.14.0) (2026-11-27)
 
 
