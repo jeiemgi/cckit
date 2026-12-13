@@ -27,8 +27,8 @@ and who decides.
 
 Each deliverable is its own issue. A checklist inside an issue body is not tracking: when the
 issue closes, the unchecked boxes disappear from every list with it. A sub-issue stays open and
-visible until its own work is done, or until its parent closes: `cckit close` and
-`cckit effort close` then close it as not planned, with a comment naming the parent and the issue
+visible until its own work is done, or until its parent closes: `cckit close` then
+closes it as not planned, with a comment naming the parent and the issue
 that carries what is left (`--carried-by <N>`), or saying nothing is left.
 
 ## What to do first
@@ -55,24 +55,24 @@ for them.
 | Sprint backlog | The effort's sub-issues and the issues on the sprint milestone. Work that emerges during the sprint joins it: the captain files and links it without asking | Close |
 | Story | One issue, or one sub-issue of an effort | Close |
 | Epic | An effort: a parent issue with sub-issues | Loose |
-| Sprint | One week, Monday to Monday, as a milestone: `cckit effort sprint open` and `close` | Close |
+| Sprint | One week, Monday to Monday, as a milestone: `cckit plan sprint open` and `close` | Close |
 | Product owner | The human owner, who approves plans and decides what merges | Close |
 | Scrum master | Split in two: the project manager agent reads the board and drafts issues, and the captain drives a plan the owner approved | Loose |
 
 **Where the match is loose:**
 
-- **An effort is smaller than most epics.** It is one branch and one pull request, and it is meant
-  to close in days. A quarter-long theme is several efforts, linked by dependencies.
-- **A sprint is one week, and a wave is not a sprint.** `cckit effort sprint open --goal "<goal>"`
+- **There are no efforts (RIP Efforts).** One issue is one pull request. A goal too big for one is
+  several issues under a parent issue or a label, linked by `blocked_by` dependencies.
+- **A sprint is one week, and a wave is not a sprint.** `cckit plan sprint open --goal "<goal>"`
   opens the week as a milestone named after its ISO week (`2026-W48`), with the goal as its
-  description. `cckit effort new --sprint` files an effort into it. `cckit effort sprint close`
+  description. `cckit new --milestone <YYYY-Www>` files an issue into it. `cckit plan sprint close`
   writes the sprint review and the retrospective to a page and closes the milestone. A wave runs
   inside a sprint: a batch of unblocked issues run in parallel, which ends when its work merges.
 - **There are no story points and no velocity.** The size label `ctx:S`, `ctx:M`, `ctx:L` or
   `ctx:XL` measures something else: how much of one agent session an effort uses. A session can
-  only hold so much text at once, and a large effort fills it. `cckit effort plan` uses it to pack efforts into session-sized
+  only hold so much text at once, and a large effort fills it. `cckit plan` uses it to pack efforts into session-sized
   batches.
-- **The only cadence is a weekly one**, and it is a reminder, not a ceremony: `cckit effort plan --issues` on
+- **The only cadence is a weekly one**, and it is a reminder, not a ceremony: `cckit plan --issues` on
   Monday, `cckit next` each day, `cckit gc` on Friday. `cckit next` and `cckit status` print that
   line at the end of their output.
 
@@ -105,26 +105,26 @@ for them.
 | "Show me the board and what is unblocked." | `cckit status --board` |
 | "What should I work on next?" | `cckit next` |
 | "File an issue: …" | `cckit new --role <role> "<title>"` |
-| "Order the open issues into waves." | `cckit effort plan --issues` |
-| "Make this an effort with these steps." | `cckit effort new "<name>" "<sub> :: <description>" …` |
-| "Step B comes after step A." | `cckit effort chain <a> <b> …` |
-| "Pack the open efforts into sessions." | `cckit effort plan` |
+| "Order the open issues into waves." | `cckit plan --issues` |
+| "Split this into issues." | `cckit new "<slice>"`, once per slice |
+| "Step B comes after step A." | `cckit new --blocked-by "#<a>" "<b>"` |
+| "Pack the open issues into sessions." | `cckit plan` |
 | "Where does the project stand?" | `cckit status` |
 
 </div>
 
 Every flag is in the [CLI reference](/cli-reference/).
-[Efforts and waves in practice](/project-management/efforts-and-waves/) walks through the effort
+[Issues and waves in practice](/project-management/efforts-and-waves/) walks through the
 commands in order.
 
 ## Guides
 
 <CardGrid>
   <LinkCard title="Tech lead, PM and captain" href="/project-management/roles/" description="Who plans, who decides, and what stays with the owner." />
-  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="Step by step, from one big goal to one merged pull request." />
+  <LinkCard title="Split a feature into issues" href="/project-management/break-a-feature-into-an-effort/" description="Step by step, from one big goal to small pull requests." />
   <LinkCard title="Plans you answer on a page" href="/project-management/plan-pages/" description="Read a plan, pick an option, and have the answer recorded on the issue." />
   <LinkCard title="Tasks without GitHub issues" href="/project-management/light-tasks/" description="A task list kept as files in the project." />
-  <LinkCard title="Efforts and waves in practice" href="/project-management/efforts-and-waves/" description="The six effort commands in order, and the limit on efforts in progress." />
+  <LinkCard title="Issues and waves in practice" href="/project-management/efforts-and-waves/" description="The commands in order, and why efforts were retired." />
 </CardGrid>
 
 <Aside type="note" title="Where the building happens">

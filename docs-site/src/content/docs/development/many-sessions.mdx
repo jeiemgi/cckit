@@ -94,8 +94,8 @@ a folder is on, the index is git's list of staged changes, and the stash stack i
 
 | Mechanism | What it guarantees | What it does not |
 | --- | --- | --- |
-| `cckit start <issue>` · `cckit effort start <N>` | a worktree and branch of your own, cut from a freshly fetched base | it does not stop you from working in the primary checkout instead |
-| The [session claim](#session-claims) `cckit start <issue>` writes | one live session per issue; a second `cckit start` on a claimed issue is refused before any branch or worktree exists | `cckit effort start` writes no claim; it has its own WIP limit |
+| `cckit start <issue>` | a worktree and branch of your own, cut from a freshly fetched base | it does not stop you from working in the primary checkout instead |
+| The [session claim](#session-claims) `cckit start <issue>` writes | one live session per issue; a second `cckit start` on a claimed issue is refused before any branch or worktree exists | it does not cover `cckit orchestrate`, which leases branches instead |
 | `cckit orchestrate`'s branch lease | one writer per branch in a wave; a branch a live writer owns refuses the launch | it covers branches cckit handed out, not a directory |
 | The base-branch commit guard (`guard-base-branch-commit.sh`) | an agent's `git commit` is blocked while `HEAD` is on the base | a session that checked out a feature branch in the primary checkout commits freely |
 | The raw-git guard (`guard-raw-git-ops.sh`) | `git checkout -b`, `git switch -c` and `git worktree add` on the base are redirected to `cckit start` | a plain `git checkout <existing-branch>` or `git pull` is not inspected |
@@ -150,23 +150,20 @@ one first.
 - **The board is a warning, not a gate.** An issue already In Progress or In Review prints a
   warning and the start proceeds: nothing resets the board when a session dies, so refusing on it
   would block every restart after a crash.
-- **Scope.** `cckit start <issue>` only. `cckit effort start` has its own WIP limit and writes no
-  claim.
+- **Scope.** `cckit start <issue>` only.
 
 `cckit claims` prints the live claims and writes nothing — a dead claim is hidden there and removed
 by the next `cckit start` on that issue.
 
 ### The close ops do move it — and that is the reason for habit 1
 
-`cckit merge` and `cckit effort close` check out the base in the primary checkout and pull it, as
-their last step:
+`cckit merge` checks out the base in the primary checkout and pulls it, as its last step:
 
 | Verb | What it runs in the primary checkout | Source |
 | --- | --- | --- |
-| `cckit merge` | `git checkout <base>` then `git pull --ff-only origin <base>` | `lib/verbs/kit-task-ops.sh:424-425` |
-| `cckit effort close` | `git checkout <base>` then `git pull origin <base>` | `lib/verbs/effort-ops.sh:1025-1026` |
+| `cckit merge` | `git checkout <base>` then `git pull --ff-only origin <base>` | `lib/verbs/kit-task-ops.sh:641-642` |
 
-They are the one sanctioned mover. With the primary checkout already on the base and clean, the
+It is the one sanctioned mover. With the primary checkout already on the base and clean, the
 checkout switches nothing and the pull is a fast-forward, so no session notices. Both lines end in
 `|| true`: if a session left the checkout dirty or on another branch, the verb carries on and the
 checkout stays stale without a message. The rule binds git you or an agent type; it does not ask

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# sprint.sh — `cckit effort sprint`: one week of work, Monday to Monday, as a forge milestone (#570,
+# sprint.sh — `cckit plan sprint`: one week of work, Monday to Monday, as a forge milestone (#570,
 # E547). The milestone's title is the ISO week (`2026-W48`), its description the sprint goal, its
 # due date the Monday the sprint ends. The issues on it are the sprint backlog; waves run inside it.
 # A sub-verb of `effort`, not a top-level verb: the verb count may only go down (lib/core/verbs.baseline).
@@ -13,7 +13,7 @@
 #   sprint_close [<name>] [--review T|--review-file F] [--retro T|--retro-file F] [--out F] [--dry-run]
 #                                            write the sprint review + retrospective page, then close
 #                                            the milestone with a one-line review in its description
-#   sprint_cli <name|bounds|open|list|close> …   the `cckit effort sprint` dispatcher
+#   sprint_cli <name|bounds|open|list|close> …   the `cckit plan sprint` dispatcher
 #
 # Only `name` and `bounds` run on git alone; the rest read or write the forge (forge_rest).
 # bash 3.2 compatible; GNU and BSD `date` both work.
@@ -112,7 +112,7 @@ sprint_list() {
   rows="$(forge_rest "repos/$(_sprint_repo)/milestones" -X GET -f "state=$state" -f per_page=100 \
     --jq ".[] | select(.title | test(\"$SPRINT_TITLE_RE\")) | [.title, .state, (.open_issues|tostring), (.closed_issues|tostring), ((.due_on // \"-\") | .[0:10])] | @tsv")" \
     || { echo "effort sprint: could not read the milestones" >&2; return 1; }
-  if [ -z "$rows" ]; then echo "no $state sprint — open one with: cckit effort sprint open --goal \"<goal>\""; return 0; fi
+  if [ -z "$rows" ]; then echo "no $state sprint — open one with: cckit plan sprint open --goal \"<goal>\""; return 0; fi
   printf 'sprint\tstate\topen\tclosed\tdue\n%s\n' "$(printf '%s\n' "$rows" | sort)"
 }
 
@@ -203,14 +203,14 @@ sprint_cli() {
     close)  sprint_close "$@" ;;
     ''|-h|--help)
       cat <<'EOF_H'
-cckit effort sprint name [YYYY-MM-DD]        the sprint a day falls in (ISO week, Monday to Monday)
-cckit effort sprint bounds [YYYY-MM-DD]      its Monday and the next Monday
-cckit effort sprint open [--goal G] [--date D]   create the sprint milestone; re-running keeps it
-cckit effort sprint list [--all]             the sprint milestones with their open and closed counts
-cckit effort sprint close [<YYYY-Www>] [--review T|--review-file F] [--retro T|--retro-file F] [--out F] [--dry-run]
+cckit plan sprint name [YYYY-MM-DD]        the sprint a day falls in (ISO week, Monday to Monday)
+cckit plan sprint bounds [YYYY-MM-DD]      its Monday and the next Monday
+cckit plan sprint open [--goal G] [--date D]   create the sprint milestone; re-running keeps it
+cckit plan sprint list [--all]             the sprint milestones with their open and closed counts
+cckit plan sprint close [<YYYY-Www>] [--review T|--review-file F] [--retro T|--retro-file F] [--out F] [--dry-run]
                                              write the review + retrospective page, close the milestone
 EOF_H
       [ -n "$sub" ] || return 2 ;;
-    *) echo "cckit effort sprint <name|bounds|open|list|close>" >&2; return 2 ;;
+    *) echo "cckit plan sprint <name|bounds|open|list|close>" >&2; return 2 ;;
   esac
 }

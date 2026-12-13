@@ -311,7 +311,7 @@ wt_assign_ports() {
 
 # _wt_cfg <dir> — path to <dir>'s project config, or nothing. Mirrors config-path.sh's two supported
 # layouts (self-host root `cckit.config.json`, scaffolded `.claude/kit.config.json`) without taking
-# a source-time dependency on it — worktree-start.sh is sourced standalone by effort-ops.sh.
+# a source-time dependency on it — worktree-start.sh may be sourced standalone.
 _wt_cfg() {
   [[ -f "$1/cckit.config.json" ]]       && { printf '%s\n' "$1/cckit.config.json"; return 0; }
   [[ -f "$1/.claude/kit.config.json" ]] && { printf '%s\n' "$1/.claude/kit.config.json"; return 0; }

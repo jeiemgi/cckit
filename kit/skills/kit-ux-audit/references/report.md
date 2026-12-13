@@ -81,7 +81,7 @@ judgement `consistency.md` § 4 leaves to it.
    to look at, which finding. For the `a11y` lane, add one line: a rendered-app axe / Lighthouse
    pass is still owed — this report only reads the source.
 9. **What to do next** — no dead end. Two or three concrete next steps in order: the first thing to
-   fix, how to turn the rest into work (`/kit-effort-new` for a sweep, the quick lane for a
+   fix, how to turn the rest into work (`/kit-task-new` for a sweep, the quick lane for a
    one-file fix), and re-running the audit to verify. This is the "next-section buttons" slot.
 
 ## Voice (from `kit-docs-writer` — non-negotiable here too)

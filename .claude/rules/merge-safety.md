@@ -5,8 +5,7 @@ maintainer repeated across projects before it was written down; they were record
 `E231` on 2026-09-07.
 
 Complements `branch-naming.md` § *Merge order* (which PR lands first), `task-management.md` § *Rules*
-(one PR per issue, and its coupled-chain exception) and `effort-model.md` (subs merge into one
-integration branch). A profile may install only some of those; the precedence stated under each
+(one PR per issue, and its coupled-chain exception) and `ticket-model.md` (one issue, one PR). A profile may install only some of those; the precedence stated under each
 convention applies to whichever are present.
 
 ## 1. `MERGEABLE` is not safe — bring the branch onto the current base first
@@ -37,7 +36,7 @@ git push                                  # plain; no push needs --force
   that diff, is the revert. Stop and restore it before pushing.
 - **Never force-push, never rebase a pushed branch.** A pushed branch is brought onto the base with
   `git merge origin/<base>`, so every push is a plain one. The squash merge keeps history linear
-  anyway, and a rebase would also rewrite the commits that sub-branches of an effort branch sit on.
+  anyway, and a rebase would also rewrite the commits that branches cut from it sit on.
   `scripts/force-push-fence.sh` (in `check.sh`) fails the gate on a force push in `bin/` or `scripts/`.
 - **After every landing, the remaining open PRs are stale again.** Repeat for the next one in
   `branch-naming.md`'s merge order; do not merge a batch that was current only before the first of
@@ -96,16 +95,14 @@ of them.
 - **Why per-sub green is not enough:** each sub's gate ran on that sub's tree. Two subs can each
   pass and still break together — one renames a helper the other calls, both add the same key to
   a config file — and no sub's gate saw the combination.
-- **Where it applies:** an effort's `effort/<N>` branch after its `sub/<N><letter>` branches merge
-  in (`effort-model.md`), and any other branch that collects several branches before one PR.
+- **Where it applies:** any branch that collects several branches before one PR. Efforts, which
+  did this by design, are retired (`ticket-model.md`); prefer one PR per issue.
   Sequential subs committed straight onto the integration branch are covered once the gate has
   run on its final commit.
-- **No kit verb runs it for you.** `cckit effort pr` opens the PR and `cckit effort close` merges
-  it; neither runs the project's gate. Run it by hand, then open the PR. The PR's CI is the
+- **No kit verb runs it for you.** `cckit pr` opens the PR and `cckit merge` merges it; neither
+  runs the project's gate. Run it by hand, then open the PR. The PR's CI is the
   second run, not a substitute for the first: it reports after the PR is already up for review.
 - **Then convention 1 applies to the integration branch** like any other: it is brought onto the
   current `develop` and the gate passes there before it merges.
 
-**Precedence — `effort-model.md` § *Lifecycle*.** Its table lists `orchestrate → effort-pr →
-effort-close` with no gate step between them. This rule adds that step and wins where the table is
-read as "merge the subs, open the PR".
+**Precedence.** No shipped rule orders a collecting branch's steps any more; this one stands alone.

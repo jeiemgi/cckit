@@ -5,7 +5,7 @@ compare, annotate and answer:
 
 | Kind | When |
 | --- | --- |
-| `plan` | before implementation: an effort's scope, a forward plan, a migration order |
+| `plan` | before implementation: an issue's scope, a forward plan, a migration order |
 | `decision` | a choice with two or more options the owner has to pick from |
 | `grill` | a grilling round: the questions that stress-test a plan or an idea |
 
@@ -41,7 +41,7 @@ cckit page answer --kind decision --title "<what was decided>" --issue <issue> -
 - **Other agents.** The check recognises an attended agent session by `CLAUDECODE`. An agent that
   sets no such variable and runs commands with no terminal gets `terminal`; in an attended session
   of that agent, export `CCKIT_PAGES=page`.
-- **A page is recommended, not a gate.** `cckit effort start` checks for no page and no answer.
+- **A page is recommended, not a gate.** No verb checks for a page or an answer.
 - **Off:** `reviewPages.enabled: false` in the project config (`cckit add lavish --set enable=no`),
   or `CCKIT_PAGES=terminal` for one command. With pages off, the three kinds print to the terminal
   and step 4 still applies.

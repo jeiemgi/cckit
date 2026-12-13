@@ -85,21 +85,8 @@ t "a caller override is inherited by a child load (cckit pr inside an orchestrat
 t "override equal to the config value survives a second load" \
   "$(KIT_BASE_BRANCH=develop KIT_CONFIG="$dA/cckit.config.json" bash -c "source '$LIB/core/kit-config.sh'; load_kit_config; load_kit_config; printf '%s' \"\$KIT_BASE_BRANCH\"" 2>/dev/null)" "develop"
 
-# ── #244 · effort.wipLimit is exported as KIT_EFFORT_WIP_LIMIT ────────────────────────────────
-# The effort WIP gate reads this env var when EFFORT_WIP_LIMIT is unset. An UNSET key must export
-# an EMPTY string (not the literal "null"), because effort-ops treats non-empty as "configured" and
-# would otherwise reject "null" as a bad value on every repo that never set the key.
-wip_for() {
-  local json="$1" d; d="$(mktemp -d "$tmp/wip.XXXXXX")"
-  printf '%s' "$json" > "$d/cckit.config.json"
-  KIT_CONFIG="$d/cckit.config.json" bash -c "source '$LIB/core/kit-config.sh'; load_kit_config >/dev/null 2>&1; printf '%s' \"\$KIT_EFFORT_WIP_LIMIT\""
-}
-t "effort.wipLimit is exported"        "$(wip_for '{"github":{},"effort":{"wipLimit":3}}')" "3"
-t "effort.wipLimit 0 survives export"  "$(wip_for '{"github":{},"effort":{"wipLimit":0}}')" "0"
-t "unset effort.wipLimit exports ''"   "$(wip_for '{"github":{}}')" ""
-
 # ── #382 · effort.planSource is exported as KIT_EFFORT_PLAN_SOURCE ───────────────────────────
-# `cckit effort plan` reads this env var when EFFORT_PLAN_SOURCE is unset. An UNSET key must export
+# The effort plan view (`cckit status --board --plan`, `cckit next`) reads this env var when EFFORT_PLAN_SOURCE is unset. An UNSET key must export
 # an EMPTY string (not "null"): non-empty means "a local source is configured", and "null" would
 # send every unconfigured repo down the not-executable fallback with a warning.
 plan_source_for() {

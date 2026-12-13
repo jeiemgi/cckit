@@ -36,7 +36,7 @@ if [ -z "${KIT_CONFIG:-}" ]; then
 fi
 export KIT_CONFIG
 # No `cd "$ROOT"`: cckit's own files are referenced via absolute $ROOT/$LIB/$BIN paths, while
-# project verbs (sync/start/pr/close/gc/scan/status/effort/…) must run in the invoking directory.
+# project verbs (sync/start/pr/close/gc/scan/status/plan/…) must run in the invoking directory.
 # Verbs that act on cckit itself (release, contribute) cd into $ROOT locally below.
 
 # Structured-output helpers (cckit_is_json / cckit_json) — wired into every verb below.
@@ -115,76 +115,39 @@ case "$cmd" in
     v="$(jq -r '.kitVersion // "0.0.0"' "$ROOT/cckit.config.json" 2>/dev/null || echo 0.0.0)"
     if cckit_is_json; then cckit_json version "$v"; else echo "cckit $(ui_paint '1;36' "$v")"; fi
     ;;
-  effort)
-    # Load the project config FIRST (like every sibling verb): KIT_REPO / KIT_BASE_BRANCH /
-    # KIT_PROJECTS_V2 drive repo resolution, the worktree base, and the board guard below —
-    # without this, effort start silently branches from origin/main on a non-main-based repo (#151).
-    # shellcheck source=/dev/null
-    source "$LIB/core/kit-config.sh" && load_kit_config
-    # shellcheck source=/dev/null
-    source "$LIB/core/effort.sh"
-    # shellcheck source=/dev/null
-    source "$LIB/verbs/effort-ops.sh"   # the new|start|pr|close lifecycle ops (compose effort.sh helpers)
-    # shellcheck source=/dev/null
-    source "$LIB/core/effort-metrics.sh"   # effort_ctx_bucket — sizes the ctx:* label on `effort new`
-    sub="${1:-}"; shift || true
-    case "$sub" in
-      new)
-        # Full parity with /kit-effort-new: load the board + role helpers so an effort created via
-        # the verb lands on the board exactly as the skill does. Board ops are guarded inside
-        # effort_new, so this is a safe no-op when Projects v2 is off or the IDs aren't captured.
-        if [ "${KIT_PROJECTS_V2:-}" = "true" ]; then
-          # shellcheck source=/dev/null
-          source "$LIB/forge/gh-project.sh"; load_project_ids >/dev/null 2>&1 || true
-          # shellcheck source=/dev/null
-          source "$LIB/core/role-identity.sh" 2>/dev/null || true
-        fi
-        effort_new "$@" ;;
-      sub)
-        if [ "${KIT_PROJECTS_V2:-}" = "true" ]; then
-          # shellcheck source=/dev/null
-          source "$LIB/forge/gh-project.sh"; load_project_ids >/dev/null 2>&1 || true
-        fi
-        effort_sub "$@" ;;
-      retitle) effort_retitle "$@" ;;
-      chain) effort_chain "$@" ;;
-      start) effort_start "$@" ;;
-      pr)
-        # role-identity gives the PR its role title, commit trailer and signature; the board
-        # helpers load lazily inside effort_pr (_eo_source_board).
+  plan)
+    # One planning verb (#585). Bare or `--issues`: the open issues in dependency waves. `--wave`:
+    # the next wave as a fan-out brief plus the captain drive. `--next`: what to build next, from
+    # what the kit already does. `sprint`: one week as a forge milestone (#570).
+    # Efforts were retired (#678): one issue is one PR. Their old subcommands answer with the reason.
+    [ "${1:-}" = "plan" ] && shift   # `cckit effort plan …` arrives as `plan plan …` through the alias
+    case "${1:-}" in new|sub|retitle|chain|start|pr|close|review) ;; *)
+      # shellcheck source=/dev/null
+      source "$LIB/core/kit-config.sh" && load_kit_config ;; esac
+    case "${1:-}" in
+      -h|--help) echo "cckit plan [--issues|--wave|--next] [flags] · cckit plan sprint <name|bounds|open|list|close>"; exit 0 ;;
+      --wave) shift
         # shellcheck source=/dev/null
-        source "$LIB/core/role-identity.sh" 2>/dev/null || true
-        effort_pr "$@" ;;
-      close) effort_close "$@" ;;
-      plan)
-        # One planning verb (#585). Bare: the session-fit view of the open efforts. `--issues`: the
-        # open issues in dependency waves (was `cckit plan`). `--wave`: the next wave as a fan-out
-        # brief plus the captain drive (was `cckit wave` / `copilot`). `--next`: what to build next,
-        # from what the kit already does (was `cckit plan-next`). The old names are alias rows.
-        case "${1:-}" in
-          --issues) shift
-            # shellcheck source=/dev/null
-            source "$LIB/verbs/plan-machine.sh"; plan_machine "$@" ;;
-          --wave) shift
-            # shellcheck source=/dev/null
-            source "$LIB/verbs/copilot.sh"; copilot_brief "$@" ;;
-          --next) shift
-            # shellcheck source=/dev/null
-            source "$LIB/verbs/plan-next.sh"; plan_next "$@" ;;
-          *)
-            # shellcheck source=/dev/null
-            source "$LIB/verbs/effort-plan.sh"; effort_plan "$@" ;;
-        esac ;;
-      sprint)
-        # One week, Monday to Monday, as a forge milestone (#570). A sub-verb, so the top-level verb
-        # count does not grow; `name` and `bounds` run on git alone.
+        source "$LIB/verbs/copilot.sh"; copilot_brief "$@" ;;
+      --next) shift
+        # shellcheck source=/dev/null
+        source "$LIB/verbs/plan-next.sh"; plan_next "$@" ;;
+      sprint) shift
         # shellcheck source=/dev/null
         source "$LIB/verbs/sprint.sh"; sprint_cli "$@" ;;
-      review)
-        # Each sub against its own `## Spec`, one verdict line per sub (#583). A read.
+      new|sub|retitle|chain|start|pr|close|review)
+        cat >&2 <<'RETIRED'
+RIP Efforts. cckit no longer has efforts (#678).
+A batch of sub-issues behind one integration branch held finished work back until the last sub
+landed, and its close repeated a review every PR already had. Now one issue is one small PR:
+  cckit new "<title>"   cckit start <issue>   cckit pr <issue> "<summary>"   cckit merge
+Group related issues under a parent issue or a label; the parent has no branch, PR or close.
+RETIRED
+        exit 2 ;;
+      ''|--issues|-*) [ "${1:-}" = "--issues" ] && shift   # bare flags (--json, --effort N, --cap N) go to the wave plan
         # shellcheck source=/dev/null
-        source "$LIB/verbs/effort-review.sh"; effort_review "$@" ;;
-      *) echo "cckit effort <new|sub|retitle|chain|start|pr|close|plan|sprint|review>" >&2; exit 2 ;;
+        source "$LIB/verbs/plan-machine.sh"; plan_machine "$@" ;;
+      *) echo "cckit plan [--issues|--wave|--next] [flags] · cckit plan sprint <name|bounds|open|list|close>" >&2; exit 2 ;;
     esac
     ;;
   start)
@@ -255,7 +218,7 @@ case "$cmd" in
   new)
     # File ONE issue through kto_task_new (labels + board add + Role/Status fields). This verb is why
     # an agent never needs raw `gh issue create`, which skips the board (#361). Multi-part work is
-    # `cckit effort new`. Defaults: kind task, priority p2; role from --role or KIT_DEFAULT_ROLE. A body
+    # several issues under a parent issue or a label (#678). Defaults: kind task, priority p2; role from --role or KIT_DEFAULT_ROLE. A body
     # that cites [E<n>] with no relation to #<n> is refused; --force (KIT_FORCE=1) files it anyway.
     # shellcheck source=/dev/null
     source "$LIB/core/kit-config.sh" && load_kit_config
@@ -308,8 +271,7 @@ case "$cmd" in
   merge)
     # Merge (squash by default, --merge / --rebase, #376) through kto_task_pr_merge: rebase on conflict, close the PR's linked issues (native
     # auto-close only fires on the default branch), then clean the branch + worktree. The verb behind
-    # every raw `gh pr merge` (#361). An effort's PR merges with `cckit effort close <N>`: an
-    # effort/* head is refused here (#379; KIT_FORCE=1 overrides).
+    # every raw `gh pr merge` (#361).
     # shellcheck source=/dev/null
     source "$LIB/core/kit-config.sh" && load_kit_config
     # shellcheck source=/dev/null

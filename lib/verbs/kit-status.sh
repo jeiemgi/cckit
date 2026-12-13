@@ -355,7 +355,7 @@ status_next_efforts_md() {
     echo "the same as having none._"
   elif [ -z "$rows" ]; then
     echo "_No open issue carries the \`effort\` label, so there is no effort to order."
-    echo "\`cckit effort new\` applies the label; an effort created without it is invisible here._"
+    echo "A parent issue carries the label by hand (efforts are retired, #678)._"
   else
     echo "| flow | next effort | ctx | waiting on a blocker |"
     echo "| --- | --- | --- | --- |"
@@ -370,7 +370,7 @@ status_next_efforts_md() {
 $rows
 EOF
     echo ""
-    echo "_\`cckit effort start <N>\` starts one; \`cckit effort plan\` shows each flow's full order._"
+    echo "_\`cckit start <N>\` starts an issue; \`cckit plan\` shows the open issues in dependency waves._"
   fi
   if command -v effort_cadence_md >/dev/null 2>&1; then
     echo ""

@@ -111,21 +111,20 @@ A failed fetch never replaces the cache, so the reader keeps the last good board
 how old it is. Field reference: [Board cache and watch mode](/cli-reference/#board-cache-and-watch-mode).
 
 
-## Plan and run a multi-part effort
+## Split work too big for one PR
 
-An **effort** is a parent issue plus native sub-issues — use it when one goal decomposes into several tasks. The parent issue *is* the plan, so the agent reads it instead of a separate doc.
+Efforts are retired (RIP Efforts): work too big for one PR is several issues, each landing as its
+own small PR. A parent issue, or a label, groups them; it has no branch and no PR of its own.
 
 **Prompt:**
 
 <div class="cckit-prompt">
 
 ```text frame="terminal" title="Prompt to paste"
-This work is too big for one PR — turn it into a tracked effort.
+This work is too big for one PR. Split it into issues I can merge one at a time, each with its own
+checks, and order the ones that depend on each other.
 
-Break it into a sub-task for each independent piece, and size the work for me first.
-
-Then build the pieces (in parallel where they don't touch the same files), and open a single PR for
-the whole effort once they're all done.
+Show me the issues first, then build the first unblocked one.
 ```
 
 </div>
@@ -133,19 +132,18 @@ the whole effort once they're all done.
 **What cckit does:**
 
 ```bash
-cckit effort plan --json        # session-fit plan over open efforts (data)
-cckit effort new "Auth rework" # parent issue + native sub-issues, all on the board
-cckit effort start <N>         # integration branch effort/<N> + worktree
-# …build sub-issues on the effort branch (sequential) or in worktrees (parallel)…
-cckit effort pr <N>            # ONE PR: effort/<N> → base branch
-cckit effort close <N>         # squash-merge, close parent + every sub, garbage-collect
+cckit new --kind plan "Auth rework"                # the parent: the goal, no branch, no PR
+cckit new --blocked-by "#<parent>" "Session store"  # one issue per slice, ordered
+cckit plan --wave                                  # the slices whose blockers are closed
+cckit start <issue>                                # one worktree per slice
+cckit pr <issue>                                   # one PR per slice
 ```
 
-See [Efforts, waves & worktrees](/project-management/efforts-and-waves/) for how an effort breaks into waves.
+See [the ticket model](/project-management/efforts-and-waves/) for why.
 
-## Fan out a wave with `cckit effort plan --wave`
+## Fan out a wave with `cckit plan --wave`
 
-For a whole wave of unblocked issues at once, **`cckit effort plan --wave`** writes the brief and the agent fans it out into one subagent per issue. The **captain** (`cckit watch`) gates the resulting PRs and merges the clean ones.
+For a whole wave of unblocked issues at once, **`cckit plan --wave`** writes the brief and the agent fans it out into one subagent per issue. The **captain** (`cckit watch`) gates the resulting PRs and merges the clean ones.
 
 **Prompt:**
 
@@ -165,7 +163,7 @@ Advance to the next wave and keep going until the board is drained.
 **What cckit does:**
 
 ```bash
-cckit effort plan --wave             # emit the wave-0 subagent fan-out brief
+cckit plan --wave             # emit the wave-0 subagent fan-out brief
 # …the agent spawns one subagent per issue, each opens a PR…
 cckit watch --merge    # gate open PRs, squash-merge the clean ones, advance the wave
 ```
@@ -262,7 +260,7 @@ nothing until I confirm.
 **What cckit does:**
 
 ```bash
-cckit effort plan --issues      # Monday: the waves, p0 → p3 inside each wave
+cckit plan --issues      # Monday: the waves, p0 → p3 inside each wave
 cckit next      # daily: the unblocked set + how to start the top issue
 cckit gc        # Friday: prunable branches + worktrees (a report; deletes nothing)
 cckit status    # any day: next effort per flow, local undone work, PRs to attend, cleanup available
@@ -325,6 +323,6 @@ Keep token use lean when you hand context to sub-agents.
 ```bash
 cckit status --board --json          # board state + what's unblocked, as one JSON document
 cckit scan --json          # repo stack + kit state, as JSON
-cckit effort plan --issues --json          # the session-fit wave plan, as TOON
+cckit plan --issues --json          # the session-fit wave plan, as TOON
 echo "$json" | cckit agent encode-context   # compact uniform arrays into TOON for sub-agents
 ```

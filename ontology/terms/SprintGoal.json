@@ -9,7 +9,7 @@
   ],
   "avoid": ["objective", "OKR", "theme", "target"],
   "home": {
-    "cli": "effort sprint"
+    "cli": "plan sprint"
   },
   "status": "seed"
 }

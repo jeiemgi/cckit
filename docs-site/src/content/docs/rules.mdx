@@ -38,7 +38,7 @@ cckit init --dry-run
 | `knowledge-base` | frontmatter and the index for the project's knowledge docs | software, content, marketing, research, automation | every session |
 | `plan-output-format` | a plan is a file with a `## Deliverables` table | software, content, marketing, research, automation | every session |
 | `design-routing` | which agent answers a design question | software, content, marketing | every session |
-| `effort-model` | the effort as the unit of work: parent issue, sub-issues, one PR | software, marketing | every session |
+| `ticket-model` | one issue lands as one PR; efforts are retired (RIP Efforts) | software, marketing | every session |
 | `delegation-brief` | what every delegated agent is handed up front | software | every session |
 | `skill-gaps` | proposing a skill when the same gap shows up twice | software | every session |
 | [`plain-language`](#plain-language) | the agent says draft, review and approve, and names worktree, branch and pull request only when asked — written only while `plainLanguage.enabled` is true | marketing; any other profile with `cckit init --plain-language on` | every session |
@@ -143,8 +143,8 @@ and what closes it.
 | An approved plan is executed, not re-confirmed: the captain merges each wave and pings only on a genuine blocker | an approved plan stalled on "merge or review?" for a routine planned merge | `risk-tiered-review` for a merge the plan covers; that rule's always-human list still wins for a change the plan did not imply |
 | `Closes #N` links the PR; a close op closes the issue | GitHub auto-closes only on a merge into the default branch, so projects integrating elsewhere kept finished issues open | `task-management` — keep writing `Closes #N`, but the close is an explicit op |
 
-The third one depends on your setup. `cckit merge` and `cckit effort close` close the linked issues
-themselves, so it bites only on a merge the kit did not perform — the GitHub UI, or a raw
+The third one depends on your setup. `cckit merge` closes the linked issues
+itself, so it bites only on a merge the kit did not perform — the GitHub UI, or a raw
 `gh pr merge`. `cckit doctor` warns when `github.baseBranch` differs from the GitHub default
 branch; after such a merge, run `cckit close <N> "<summary>"`.
 
@@ -156,7 +156,7 @@ branch; after such a merge, run `cckit close <N> "<summary>"`.
 | --- | --- | --- |
 | `MERGEABLE` is not safe: bring the branch onto the current base and pass the gate there before merging | a PR cut from a base that had since moved merged clean and reverted a sibling — 7,285 lines removed, no conflict, no failing check | `branch-naming` § *Merge order* decides the order and this rule decides what each PR passes first; it extends that section's lockfile "merge the base into the others" to every PR |
 | A coupled chain ships as ONE PR | the PRs of a chain are siblings cut from one base, each stale once the one before it lands; a single PR has no sibling to revert | `task-management`'s one-PR-per-issue line — its migration/DDL exception becomes any coupled chain — and `branch-naming`'s size guidance, for a chain only |
-| Re-run the gate on the integration branch after the subs merge | the gate had been run on each sub and not again on the branch they merged into | `effort-model` § *Lifecycle*, which lists no gate step between merging the subs and opening the PR |
+| Re-run the gate on the integration branch after the subs merge | the gate had been run on each sub and not again on the branch they merged into | nothing — efforts, which collected subs by design, are retired (`ticket-model`) |
 
 The first one is a rule for whoever merges, because neither merge op makes a stale, conflict-free
 branch current:
@@ -249,7 +249,7 @@ What each one asks for in practice:
 | Three kinds | `plan` (before implementation), `decision` (two or more options), `grill` (a grilling round). Everything else stays in the terminal |
 | Ask first | `cckit page mode` prints `page` or `terminal: <reason>`; on `terminal` the agent writes no HTML and prints instead |
 | Write back | `cckit page answer` records every answer, on both paths: a comment on the issue, or a file under `docs/answers/` to commit with the change |
-| Limits | never in an unattended run; a page before `cckit effort start` is recommended and checked by nothing; `reviewPages.enabled: false` turns pages off |
+| Limits | never in an unattended run; a page before `cckit start` is recommended and checked by nothing; `reviewPages.enabled: false` turns pages off |
 
 ### shared-checkout
 
@@ -262,9 +262,8 @@ machine has in common: the primary checkout, the first entry of `git worktree li
 | Work in a worktree, always, a one-line fix included | the same incident: the close ops only check out the base, so a primary checkout on a feature branch means a session checked it out there | `branch-naming` § *Parallel work* — its one-agent-one-worktree line is extended to a session working alone |
 | Call a freshly merged verb from a current worktree's `bin/`, not from PATH, when PATH resolves into the primary checkout | two incidents the same day: a verb merged minutes earlier answered "unknown command", and the version check read "ahead of plugin 0.3.0" from the stale branch's files | nothing — no shipped rule says which copy of a tool to run |
 
-The rule forbids hand-run git, not the verbs. `cckit merge` (`lib/verbs/kit-task-ops.sh:424-425`)
-and `cckit effort close` (`lib/verbs/effort-ops.sh:1025-1026`) check out and pull the base in the
-primary checkout as their last step. With the checkout already on the base and clean, that switches
+The rule forbids hand-run git, not the verbs. `cckit merge` (`lib/verbs/kit-task-ops.sh:641-642`)
+checks out and pulls the base in the primary checkout as its last step. With the checkout already on the base and clean, that switches
 nothing and fast-forwards; both lines end in `|| true`, so a dirty or re-parked checkout is left
 stale without a message.
 

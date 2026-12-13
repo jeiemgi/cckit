@@ -34,12 +34,12 @@ INSTALLED_RULES='authoring verbatim
 branch-naming verbatim
 communication-style rendered
 delegation-brief sections
-effort-model rendered
 issue-lifecycle rendered
 merge-safety rendered
 naming-and-ids verbatim
 review-pages verbatim
-shared-checkout rendered'
+shared-checkout rendered
+ticket-model rendered'
 
 # INSTALLED_HOOKS: the hook scripts under .claude/hooks/, same "<name> <mode>" form. A hook cckit
 # runs straight from templates/hooks/ (guard-raw-git-ops, wired by path in .claude/settings.json) has
@@ -52,10 +52,10 @@ INSTALLED_HOOKS='kit-mail-check verbatim'
 # NOT compared.
 DELEGATION_BRIEF_KIT_SECTIONS='Standing gotchas
 Durable prose
-Effort flow'
+The unit of work'
 
 # SKIPPED_*: "<name> :: <reason>". Every skip is a decision on the record, not an omission.
-SKIPPED_SKILLS='campaign :: plans a marketing campaign from brand/voice.md; cckit plans its work as efforts through skills/kit-effort-new and has no campaign to run
+SKIPPED_SKILLS='campaign :: plans a marketing campaign from brand/voice.md; cckit plans its work as issues and has no campaign to run
 brand-voice :: records a brand voice in brand/voice.md for copywriting to read; cckit has no brand file and does not install copywriting, its reader
 copywriting :: not declared by any profile cckit uses (content profile only); cckit ships no marketing copy
 feature-build-refine :: stack-gated on a @refinedev/* dependency; cckit has no package.json dependencies at all
@@ -70,7 +70,7 @@ design-routing :: routes every design question to .claude/agents/designer/AGENT.
 gate-and-review :: both enforcement surfaces it names are off here — prePush is null in cckit.config.json and kit/templates/hooks/prepush_gate.sh.tmpl reads .claude/kit.config.json, a file this repo does not have; review.command is unset. The gate for cckit is stated in delegation-brief.md § Gate commands
 knowledge-base :: governs a knowledge/ dir with status/owner/updated frontmatter and a knowledge/INDEX.md manifest; cckit knowledge.dir is docs-site/src/content/docs, Starlight title/description frontmatter, no INDEX.md
 plan-next :: not in profiles/software.json; it describes the cckit plan-next verb rather than governing work, and its See-also links point at plan-output-format.md, which cckit does not install
-plan-output-format :: mandates that a plan is a file in plans.dir; cckit plans.dir is "" and plans.format is "github" — the parent issue IS the plan (effort-model.md)
+plan-output-format :: mandates that a plan is a file in plans.dir; cckit plans.dir is "" and plans.format is "github" — the issue IS the plan (ticket-model.md)
 react-annotate :: no React app here; lib/verbs/annotate-setup.sh installs this rule per-project when annotation is wired
 risk-tiered-review :: not in profiles/software.json; it blesses pr-automerge / pr-labeler, and .github/workflows/ has no such workflow and the repo has no risk:* labels
 skill-gaps :: records its anti-repeat state in .claude/kit.config.json under skillPrompts; that file does not exist in this repo
@@ -242,23 +242,21 @@ has "the brief carries O14"                     "$prose" "O14"
 has "the brief lists the untouchable evidence"  "$prose" "Untouchable"
 
 # ── 5. no installed rule names an integration branch this repo does not use ────────────────────
-# The review finding on PR 284: `.claude/rules/effort-model.md` told agents to branch from and open
-# their PR against `main` while `github.baseBranch` is `develop`. It was byte-identical to its
-# template, which is precisely why it went unnoticed — for a template that hard-codes a value the
-# project overrides, byte-identical IS the bug. The template is parameterized on {{BASE_BRANCH}}
-# now; these assertions fail if either half regresses.
-for _pat in '(from main)' '──►  main' '→ main (rich body'; do
-  grep -qF -- "$_pat" kit/templates/rules/effort-model.md \
-    && bad "kit/templates/rules/effort-model.md hard-codes the integration branch ('$_pat') — use {{BASE_BRANCH}} so each project renders its own"
-  grep -qF -- "$_pat" .claude/rules/effort-model.md \
-    && bad ".claude/rules/effort-model.md names 'main' as the integration branch; this repo integrates on '$CFG_BASE'"
+# The review finding on PR 284: a rule told agents to open their PR against `main` while
+# `github.baseBranch` is `develop`, byte-identical to its template. The unit-of-work rule is
+# parameterized on {{BASE_BRANCH}}; these assertions fail if either half regresses.
+for _pat in '(from main)' '──►  main'; do
+  grep -qF -- "$_pat" kit/templates/rules/ticket-model.md \
+    && bad "kit/templates/rules/ticket-model.md hard-codes the integration branch ('$_pat') — use {{BASE_BRANCH}} so each project renders its own"
+  grep -qF -- "$_pat" .claude/rules/ticket-model.md \
+    && bad ".claude/rules/ticket-model.md names 'main' as the integration branch; this repo integrates on '$CFG_BASE'"
 done
-has "installed effort-model branches from this repo's base"   "$(cat .claude/rules/effort-model.md)" "(from $CFG_BASE)"
-has "installed effort-model targets this repo's base"          "$(cat .claude/rules/effort-model.md)" "ONE PR ──►  $CFG_BASE"
+has "installed ticket-model branches from this repo's base"   "$(cat .claude/rules/ticket-model.md)" "(from $CFG_BASE)"
+has "installed ticket-model targets this repo's base"          "$(cat .claude/rules/ticket-model.md)" "ONE PR  ──►  $CFG_BASE"
 has "the task-management template parameterizes its base too"  "$(cat kit/templates/rules/task-management.md)" '{{BASE_BRANCH}}'
 
 # ── 6. #218: every installed rule is a template basename ───────────────────────────────────────
-# effort_close's kit-sync drift check (_EO_KIT_MANAGED_RE) matches .claude/rules/ by template
+# The post-merge kit-sync drift check (KIT_SYNC_MANAGED_RE, lib/core/kit-sync.sh) matches .claude/rules/ by template
 # basename since #218, so a project-OWNED rule is not flagged as kit-managed. Every file in this
 # repo's .claude/rules/ IS a kit template, so here the warning names all of them. This assertion
 # keeps that true: a rule with no template would be a file cckit ships to nobody.
@@ -270,7 +268,7 @@ done | grep . && fail=1
 if [ "$fail" -eq 0 ]; then echo "PASS: cckit self-install matches its manifest"; fi
 
 # Editing a template is a TWO-file change for any rule cckit installs for itself, and nothing else
-# tells an author that (#285: PR 282 edited templates/rules/effort-model.md on a branch cut before
+# tells an author that (#285: PR 282 edited a rule template on a branch cut before
 # the installed copy existed, so develop went red only once both PRs had landed). A guard that
 # reports drift without saying how to clear it is a tripwire with no defusal — so print the exact
 # re-render command, using the same substitution this file compares with.
@@ -295,10 +293,10 @@ if [ "$fail" -ne 0 ]; then
     echo "      \"kit/templates/rules/\$r.md\" > \".claude/rules/\$r.md\""
     echo "  done"
     echo
-    echo "For one rule, keep the same four assignments and drop the loop, e.g. effort-model:"
+    echo "For one rule, keep the same four assignments and drop the loop, e.g. ticket-model:"
     echo
     echo "  … BASE_BRANCH=\"\$CFG_BASE\" perl -0777 -pe 's/…/…/ge' \\"
-    echo "      kit/templates/rules/effort-model.md > .claude/rules/effort-model.md"
+    echo "      kit/templates/rules/ticket-model.md > .claude/rules/ticket-model.md"
     echo
     echo "CFG_BASE must keep the full fallback chain — baseBranch, then integrationBranch, then flow,"
     echo "then \"main\". Checking only .github.baseBranch renders a different value than this script"

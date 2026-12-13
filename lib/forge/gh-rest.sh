@@ -282,7 +282,7 @@ gh_rest_sub_issue_numbers() {
 # #<carrier> carries what is left.`, or `… Nothing is left to carry.` with no carrier. With another
 # reason it opens `Closed with its parent #<parent> (<reason>).`. <comment> replaces all of it.
 # A sub already closed is not written to. Prints the number of each sub it closed, one per line.
-# Callers: `cckit close` and `cckit effort close`, after the parent closes; the abandon flow (#624)
+# Callers: `cckit close`, after the parent closes; the abandon flow (#624)
 # reuses it.
 # rc 0 when every open sub closed (or none was open) · 1 when the read or any close failed (the
 # others are still attempted).

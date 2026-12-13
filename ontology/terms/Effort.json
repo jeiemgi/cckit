@@ -1,17 +1,25 @@
 {
   "id": "Effort",
-  "label": ["effort"],
-  "definition": "One goal that decomposes into several sub-issues and ships as one unit: one parent issue, one effort/<N> branch, one worktree, one PR. Closed by cckit effort close, which closes the parent and every sub-issue. In Scrum terms an effort is a large backlog item; its sub-issues are the tasks it adds to a sprint backlog.",
-  "is_not": [
-    "A task: a task is one issue with one PR and no decomposition.",
-    "A wave: a wave is the set of issues that can run at once; an effort is a goal and may span several waves.",
-    "An epic or a milestone: the effort is the unit of work and of the work record, not a label over issues."
+  "label": [
+    "effort"
   ],
-  "avoid": ["epic", "project", "initiative", "plan (as the name of the effort)", "story"],
+  "definition": "Retired as a unit of work (#678, RIP Efforts). A goal too big for one PR is several issues, each landing as its own small PR; the goal itself is a parent issue or a label, with no branch, no PR and no close op of its own. It closes when its last child does.",
+  "is_not": [
+    "A task: a task is one issue with one PR; an effort has no PR of its own.",
+    "A wave: a wave is the set of issues that can run at once; an effort is a goal and may span several waves.",
+    "An integration branch: efforts no longer have one; old effort/<N> branches only still parse so gc protects them."
+  ],
+  "avoid": [
+    "epic",
+    "project",
+    "initiative",
+    "plan (as the name of the effort)",
+    "story"
+  ],
   "home": {
-    "cli": "effort",
-    "skill": "kit-effort-new",
-    "rule": ".claude/rules/effort-model.md"
+    "cli": "plan",
+    "skill": "kit-plan-next",
+    "rule": ".claude/rules/ticket-model.md"
   },
   "status": "tree"
 }

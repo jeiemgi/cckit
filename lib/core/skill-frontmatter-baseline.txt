@@ -8,17 +8,13 @@ kit-ux-audit 2181
 kit-status 2004
 kit-docs-writer 780
 kit-onboard 728
-kit-effort-start 717
 kit-autopilot 686
 concrete 679
 kit-plan-next 674
-kit-effort-close 592
-kit-effort-new 578
 kit-security-sweep 560
 kit-cleanup 560
 kit-dev 544
 kit-contribute 538
 kit-next 535
 kit-annotate 534
-kit-effort-pr 534
 kit-ship 520

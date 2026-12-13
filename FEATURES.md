@@ -31,7 +31,7 @@ edit by hand.
 | `handoff` | where |  | `lib/verbs/handoff.sh` |
 | `resume` | where |  | `lib/verbs/handoff.sh` |
 | `new` | work | `kit-task-new` | `bin/cckit` inline |
-| `effort` | work | `kit-effort-new` | `lib/core/effort-metrics.sh`, `lib/core/effort.sh`, `lib/forge/gh-project.sh`, `lib/verbs/copilot.sh`, `lib/verbs/effort-ops.sh`, `lib/verbs/effort-plan.sh`, `lib/verbs/effort-review.sh`, `lib/verbs/plan-machine.sh`, `lib/verbs/plan-next.sh`, `lib/verbs/sprint.sh` |
+| `plan` | work | `kit-plan-next` | `lib/verbs/copilot.sh`, `lib/verbs/plan-machine.sh`, `lib/verbs/plan-next.sh`, `lib/verbs/sprint.sh` |
 | `orchestrate` | work |  | `lib/verbs/orchestrate.sh` |
 | `autopilot` | work | `kit-autopilot` | `lib/verbs/autopilot.sh` |
 | `watch` | work |  | `lib/verbs/captain.sh` |

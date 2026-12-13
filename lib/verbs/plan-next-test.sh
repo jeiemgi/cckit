@@ -65,7 +65,7 @@ if [ -n "${PN_TEST_INNER:-}" ]; then
       llm="$(PLAN_NEXT_ROOT="$fix" CCKIT_OUTPUT=json plan_next --llm)"
       has "TOON header"        "$llm" "{rank,area,proposal,next}"
       has "TOON has docs row"  "$llm" "README"
-      has "TOON has next col"  "$llm" "/kit-effort-new"
+      has "TOON has next col"  "$llm" "/kit-task-new"
       # structured error on a bad arg.
       err="$(PLAN_NEXT_ROOT="$fix" CCKIT_OUTPUT=json plan_next --llm --bogus)"; brc=$?
       eq  "bad arg rc=2"        "$brc" "2"

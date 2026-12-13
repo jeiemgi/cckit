@@ -69,11 +69,7 @@ One goal that decomposes into sub-issues and ships as one PR.
 
 | Skill | Activates | What it does |
 | ----- | --------- | ------------ |
-| `kit-plan-next` | <Tag kind="skill" /> | Inventory what the kit can already do; propose what to build next, then hand the choice to `kit-effort-new`. |
-| `kit-effort-new` | <Tag kind="skill" /> | Create an effort: a parent plus its deliverables as sub-issues. Shows the plan as a [review page](/project-management/plan-pages/) first. |
-| `kit-effort-start` | <Tag kind="skill" /> | Open the effort branch the subs merge into. |
-| `kit-effort-pr` | <Tag kind="skill" /> | Open the one PR for the whole effort. |
-| `kit-effort-close` | <Tag kind="skill" /> | Thin caller of `cckit effort close` — the one close op: merge, close, board Done, GC. |
+| `kit-plan-next` | <Tag kind="skill" /> | Inventory what the kit can already do; propose what to build next, then hand the choice to `kit-task-new`. |
 
 </div>
 
@@ -86,7 +82,7 @@ on a genuine blocker.
 
 | Skill | Activates | What it does |
 | ----- | --------- | ------------ |
-| `kit-autopilot` | <Tag kind="skill" /> | Run a planned effort hands-off. Its night mode runs waves the owner granted, under a runtime-enforced token budget — see [Night mode](/config-and-permissions/#night-mode). |
+| `kit-autopilot` | <Tag kind="skill" /> | Run an approved plan hands-off, under a verifiable stop condition. |
 
 </div>
 
@@ -215,7 +211,7 @@ One goal, one plan file, and the pieces that deliver it. The skill does not writ
 | `cckit task default` prints | Pieces become | The plan is reviewed as |
 | --- | --- | --- |
 | `light` | one [light task](/project-management/light-tasks/) per piece, created inside the plan task's folder | one pull request carrying the plan file and every piece's task file (`cckit task finish <id> "<summary>" --all`) |
-| `issues` | one sub-issue per piece of an effort (`cckit effort new … --kind campaign`) | the effort's one pull request |
+| `issues` | one issue per piece, under a parent issue (`cckit new --kind campaign`) | one pull request per piece |
 
 `tasks.default` in the config decides which; see [Light tasks](/config-and-permissions/#light-tasks).
 

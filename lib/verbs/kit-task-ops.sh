@@ -17,11 +17,13 @@
 #   kto_labels_role <labels-csv>                      echo the role slug from a labels CSV (role:<slug>)
 #   kto_labels_kind <labels-csv>                      echo the kind slug from a labels CSV (kind:<slug>)
 #   kto_compose_pr_body <num> <summary> <role-slug>   echo a PR body from the template
-#   kto_pr_body_style                                 echo content|code (pr.bodyStyle, #418)
+#   kto_pr_body_style                                 echo content|code|report (pr.bodyStyle, #418)
+#   kto_report_body_check <body>                      exit 0 when a report-style body holds its five sections
+#   kto_pr_title_scope_check <title>                  exit 0 when the title's scope is listed in pr.titleScopesFile
 #   kto_compose_issue_body <user-body> <plan> <blocked> <role-slug>   echo an issue body
 #   kto_closing_issue_numbers <pr-num>                echo the issue #s a merged PR closes
-#   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>]   commit+push+open PR (board → In Review)
-#   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base; refuses an effort/* head
+#   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>] [--title <subject>] [--body-file <path>]   commit+push+open PR (board → In Review)
+#   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base
 #   kto_task_new  <title> <role> <kind> <prio> [ms] [plan] [blocked] <body>   lint the title and the body's effort relations (KIT_FORCE=1 skips the latter), create issue + board fields (ms may be empty)
 #   kto_task_close <num> <summary> [pr-num] [--reason R] [--duplicate-of N] [--superseded-by N] [--carried-by N]   close + reason + board → Done; open subs close with it as not planned (#650, #663)
 # errors: mixed — git/gh ops propagate; board + label side effects are best-effort
@@ -202,9 +204,58 @@ _kto_pr_title_subject() {
 
 # kto_pr_body_style — `content` or `code`: which wording a generated PR body uses (#418).
 # pr.bodyStyle in the config (KIT_PR_BODY_STYLE); anything but `content` is `code`. The content and
-# marketing profiles set `content`. Shared by `cckit pr`, `cckit effort pr` and `cckit task finish`.
+# marketing profiles set `content`. Shared by `cckit pr` and `cckit task finish`.
 kto_pr_body_style() {
-  if [ "${KIT_PR_BODY_STYLE:-code}" = "content" ]; then printf 'content'; else printf 'code'; fi
+  case "${KIT_PR_BODY_STYLE:-code}" in
+    content|report) printf '%s' "$KIT_PR_BODY_STYLE" ;;
+    *) printf 'code' ;;
+  esac
+}
+
+# The sections of a report-style PR body, in this order (pr.bodyStyle = report). The author writes
+# them; the kit checks them. An empty section is written `none`, so a reviewer reads a decision and
+# not an omission.
+KTO_REPORT_SECTIONS="Done|Verified|Assumed|Not tested|Your decision"
+
+# kto_report_body_check <body> — exit 0 when <body> holds every `## <section>` of
+# KTO_REPORT_SECTIONS, in order, each with text under it. Prints one reason per miss on stderr.
+kto_report_body_check() {
+  printf '%s\n' "$1" | awk -v want="$KTO_REPORT_SECTIONS" '
+    BEGIN { n = split(want, w, "|"); cur = 0; seen = 0 }
+    /^## / {
+      h = substr($0, 4); sub(/[ \t]+$/, "", h); cur = 0
+      for (k = 1; k <= n; k++) if (h == w[k]) { if (!(k in pos)) pos[k] = ++seen; cur = k }
+      next
+    }
+    cur && $0 ~ /[^ \t]/ { body[cur] = 1 }
+    END {
+      rc = 0; last = 0
+      for (k = 1; k <= n; k++) {
+        if (!(k in pos)) { printf "x missing section: ## %s\n", w[k] > "/dev/stderr"; rc = 1; continue }
+        if (pos[k] < last) { printf "x ## %s is out of order (%s)\n", w[k], want > "/dev/stderr"; rc = 1 }
+        last = pos[k]
+        if (!(k in body)) { printf "x ## %s is empty: write none\n", w[k] > "/dev/stderr"; rc = 1 }
+      }
+      exit rc
+    }'
+}
+
+# kto_pr_title_scope_check <title> — pr.titleScopesFile (KIT_PR_TITLE_SCOPES_FILE) names a file of
+# allowed scopes, one per line, `#` comments. When it is set, the title is `type(<scope>): ...` and
+# <scope> is a line of that file. Unset: exit 0. A set path that does not exist fails, so a typo
+# cannot switch the check off.
+kto_pr_title_scope_check() {
+  local title="$1" f="${KIT_PR_TITLE_SCOPES_FILE:-}" scope
+  [ -n "$f" ] || return 0
+  case "$f" in /*) ;; *) f="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/$f" ;; esac
+  [ -f "$f" ] || { echo "x pr.titleScopesFile not found: $f" >&2; return 1; }
+  scope="$(printf '%s' "$title" | sed -nE 's/^[a-z]+\(([^)]+)\)!?: .*/\1/p')"
+  if [ -z "$scope" ]; then
+    echo "x the title has no scope: write type(<scope>): <outcome>, a scope listed in $f" >&2; return 1
+  fi
+  if ! grep -vE '^[[:space:]]*(#|$)' "$f" | tr -d ' \t' | grep -qxF -- "$scope"; then
+    echo "x scope '$scope' is not listed in $f (add it there in the same PR if it is new)" >&2; return 1
+  fi
 }
 
 # kto_content_review_checklist — the review checklist of a content-style PR body, one item per
@@ -235,6 +286,22 @@ kto_compose_pr_body() {
     else
       printf '## For the orchestrator\n\n#%s%s\nReview: the summary below and the diff.\n\n' "$num" "${title:+ · $title}"
     fi
+  fi
+  if [ "$style" = "report" ]; then
+    # The author's body carries the five sections (kto_report_body_check ran before the push).
+    cat <<EOF
+## Closes
+
+Closes #$num
+
+$summary
+
+$sig
+
+---
+<sub>· \`claude-kit\` · kit-task-pr</sub>
+EOF
+    return 0
   fi
   if [ "$style" = "content" ]; then
     cat <<EOF
@@ -342,9 +409,21 @@ _kto_role_option_for_slug() {
 # targets (#360).
 kto_task_pr() {
   # Default-safe reads: callers (scripts/kit) may run under `set -u`.
-  local num="" summary="" commit_msg="" base_override="" _pos=0
+  local num="" summary="" commit_msg="" base_override="" title_override="" body_file="" _pos=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --title)
+        if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+          echo "✗ kto_task_pr: --title needs a subject, type(scope): outcome" >&2; return 2
+        fi
+        title_override="$2"; shift 2 ;;
+      --title=*) title_override="${1#--title=}"; shift ;;
+      --body-file)
+        if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+          echo "✗ kto_task_pr: --body-file needs a path" >&2; return 2
+        fi
+        body_file="$2"; shift 2 ;;
+      --body-file=*) body_file="${1#--body-file=}"; shift ;;
       --base)
         if [ "$#" -lt 2 ] || [ -z "$2" ]; then
           echo "✗ kto_task_pr: --base needs a branch — usage: cckit pr <issue> \"<summary>\" [--base <branch>]" >&2; return 2
@@ -362,6 +441,12 @@ kto_task_pr() {
         shift ;;
     esac
   done
+  if [ -n "$body_file" ]; then
+    [ -f "$body_file" ] || { echo "✗ kto_task_pr: --body-file not found: $body_file" >&2; return 2; }
+    # With a body file, a second positional is the commit message.
+    if [ -n "$summary" ] && [ -z "$commit_msg" ]; then commit_msg="$summary"; fi
+    summary="$(cat "$body_file")"
+  fi
   local base; base="$(kto_base_branch "$base_override")"
   local repo branch meta title labels milestone role author="" url pr_num pr_node item role_opt issue_item
   repo="$(kto_repo)"
@@ -384,7 +469,23 @@ kto_task_pr() {
   fi
   role="$(kto_labels_role "$labels")"
   # Conventional Commit PR title (squash-merge commit release-please reads + the commitlint gate).
-  local pr_title; pr_title="$(kto_pr_title "$title" "$summary" "$labels" "$num")"
+  # --title is an author subject: it takes the summary's place in step 1 of kto_pr_title, and a
+  # subject that is not a Conventional Commit is refused rather than silently replaced.
+  local pr_title; pr_title="$(kto_pr_title "$title" "${title_override:-$summary}" "$labels" "$num")"
+  if [ -n "$title_override" ] && [ "${KIT_PR_TITLE_STYLE:-conventional}" != "issue-title" ]; then
+    case "$pr_title" in
+      "$title_override"|"$title_override ["*) ;;
+      *) echo "✗ kto_task_pr: --title is not a Conventional Commit subject: $title_override" >&2; return 1 ;;
+    esac
+  fi
+  # pr.titleScopesFile and pr.bodyStyle = report: checked before the commit, the push or the PR.
+  kto_pr_title_scope_check "$pr_title" || { echo "✗ kto_task_pr: pass --title 'type(<scope>): <outcome>'" >&2; return 1; }
+  if [ "$(kto_pr_body_style)" = "report" ]; then
+    kto_report_body_check "$summary" || {
+      echo "✗ kto_task_pr: pr.bodyStyle is report — the body needs ## Done, ## Verified, ## Assumed, ## Not tested, ## Your decision (--body-file <path>)" >&2
+      return 1
+    }
+  fi
   # The naming rule (E546.1) before the commit, the push or the PR: a Conventional Commit subject
   # ending in the work's token. Refused here, nothing is written.
   if type naming_title_lint >/dev/null 2>&1; then
@@ -445,6 +546,8 @@ kto_task_pr() {
 # the PR's base first, close its linked issues (GitHub native auto-close only fires on the default
 # branch), then clean up the PR's head branch + worktree and bring the PR's base up to date.
 # Args: [<pr-num>] [--squash|--merge|--rebase]   (the PR defaults to the open PR for the current branch)
+# Refuses while tracked files in the current checkout have uncommitted changes; untracked files are
+# ignored (#653).
 #
 # The PR's base and head come from GitHub, never from the current checkout (#376): the base may be an
 # effort/<N> branch, and a sub PR merged from the effort worktree must not GC the effort branch.
@@ -466,13 +569,18 @@ kto_task_pr_merge() {
     esac
   done
 
-  local repo branch base pr_num meta merge_state pr_base head issues n state wt main_wt base_wt common effort_n
+  local repo branch base pr_num meta merge_state pr_base head issues n state wt main_wt base_wt common
   repo="$(kto_repo)"
   base="$(kto_base_branch)"
   branch="$(git rev-parse --abbrev-ref HEAD)"
 
-  if [[ -n "$(git status --porcelain)" ]]; then
-    echo "✗ Working tree is dirty — commit or stash changes first" >&2; return 1
+  # Only changes to tracked files refuse (#653): staged or unstaged, they are listed. A file git does
+  # not track is not part of the branch being merged, so it is ignored.
+  local tracked_changes; tracked_changes="$(git status --porcelain --untracked-files=no)"
+  if [[ -n "$tracked_changes" ]]; then
+    echo "✗ cckit merge: tracked files have uncommitted changes — commit or stash them first:" >&2
+    printf '%s\n' "$tracked_changes" | sed 's/^/  /' >&2
+    return 1
   fi
 
   if ! forge_available; then
@@ -493,20 +601,6 @@ kto_task_pr_merge() {
   head=$(printf '%s' "$meta" | jq -r '.headRefName // empty'); head="${head:-$branch}"
   echo "→ PR #$pr_num: $head → $pr_base ($method)"
   echo "  mergeable=$merge_state status=$(printf '%s' "$meta" | jq -r '.mergeStateStatus // ""')"
-
-  # An effort's PR merges with `cckit effort close` (#379): that op snapshots each sub-issue's diff
-  # before the squash destroys the per-sub commits. Refused before the rebase and the merge, so a
-  # refusal writes nothing. KIT_FORCE=1 merges anyway.
-  if [[ "$head" == effort/* ]]; then
-    effort_n="${head#effort/}"; effort_n="${effort_n%%-*}"
-    if [[ "${KIT_FORCE:-0}" == "1" ]]; then
-      echo "⚠ KIT_FORCE=1: merging effort branch $head with cckit merge — no per-sub trace snapshot is taken (cckit effort close $effort_n takes it)" >&2
-    else
-      echo "✗ PR #$pr_num is an effort branch ($head) — merge it with: cckit effort close $effort_n" >&2
-      echo "  cckit merge would skip the per-sub trace snapshot effort close takes before the squash. KIT_FORCE=1 merges anyway." >&2
-      return 1
-    fi
-  fi
 
   # Branches that are never merged into, pushed to or deleted here: the repo base, the PR's base
   # (it may be an effort branch), and the release branches (#366). A pushed branch is brought onto
@@ -564,9 +658,6 @@ EOF
 _kto_local_merge() {
   local head="$1" base="$2" method="$3" main_wt common subject rc=0
   forge_note_none merge "the branch lands on $base through git; no pull request is merged and no issue is closed"
-  if [[ "$head" == effort/* ]]; then
-    echo "✗ $head is an effort branch — merge it with: cckit effort close ${head#effort/}" >&2; return 1
-  fi
   case "$head" in "$base"|main|master|develop|HEAD) echo "✗ cckit merge: run it from the branch to merge, not from $head" >&2; return 1 ;; esac
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
   main_wt=""
@@ -601,8 +692,10 @@ _kto_local_merge() {
 
 # _kto_merge_cleanup <head> <pr-base> <base> — remove the merged branch's worktree and branches,
 # then bring the PR's base up to date where it lives. Shared by the forge and the git-only merge.
+# A worktree holding files git does not track (ignored files aside) is kept, with its local branch,
+# and named with those files (#653): `git worktree remove --force` would delete them.
 _kto_merge_cleanup() {
-  local head="$1" pr_base="$2" base="$3" wt base_wt common main_wt
+  local head="$1" pr_base="$2" base="$3" wt base_wt common main_wt stray="" stray_n=0 cleaned="merged branch + worktree cleaned"
   _kto_protected() { case "$1" in "$base"|"$pr_base"|main|master|develop|HEAD) return 0 ;; esac; return 1; }
   # Clean up FROM the main checkout (#371): run from the PR's own worktree, removing it deletes our
   # cwd. Main checkout = parent of the shared git dir; fall back to the first `worktree list` entry.
@@ -615,13 +708,24 @@ _kto_merge_cleanup() {
   cd "$main_wt" || { echo "✗ cannot reach the main checkout $main_wt for cleanup" >&2; return 1; }
 
   if [[ -n "$wt" && "$wt" != "$main_wt" ]] && ! _kto_protected "$head"; then
-    git -C "$main_wt" worktree remove "$wt" --force && echo "✓ Removed worktree $wt"
+    stray="$(git -C "$wt" ls-files --others --exclude-standard 2>/dev/null)"
+    if [[ -n "$stray" ]]; then
+      stray_n="$(printf '%s\n' "$stray" | grep -c .)"
+      cleaned="merged branch deleted on origin; its worktree and local branch are kept"
+      echo "⚠ Kept worktree $wt: it holds $stray_n file(s) git does not track, and removing it would delete them:"
+      printf '%s\n' "$stray" | sed -n '1,20s/^/    /p'
+      [[ "$stray_n" -le 20 ]] || echo "    … and $((stray_n - 20)) more (git -C $wt ls-files --others --exclude-standard)"
+      echo "  Move out what you need, then: git worktree remove --force $wt && git branch -D $head"
+    else
+      git -C "$main_wt" worktree remove "$wt" --force && echo "✓ Removed worktree $wt"
+    fi
   fi
   # -D, not -d: a squash merge leaves the branch "not fully merged" by ancestry.
   if _kto_protected "$head"; then
     echo "  ($head is protected — no branch cleanup)"
   else
-    git -C "$main_wt" branch -D "$head" 2>/dev/null && echo "✓ Deleted local branch $head"
+    # A branch checked out in a kept worktree cannot be deleted; the notice above names the command.
+    [[ -n "$stray" ]] || { git -C "$main_wt" branch -D "$head" 2>/dev/null && echo "✓ Deleted local branch $head"; }
     if cckit_in_cloud; then
       # The cloud proxy rejects branch deletion (#396): keep it and say so.
       echo "  (remote branch $head kept — branch deletion is unavailable here; delete it on GitHub)"
@@ -637,13 +741,13 @@ _kto_merge_cleanup() {
   if [[ "$pr_base" == "$base" ]]; then
     git -C "$main_wt" checkout "$pr_base" 2>/dev/null || true
     git -C "$main_wt" pull --ff-only origin "$pr_base" 2>/dev/null || true
-    echo "✓ On $pr_base in $main_wt, up to date — merged branch + worktree cleaned"
+    echo "✓ On $pr_base in $main_wt, up to date — $cleaned"
   elif [[ -n "$base_wt" ]]; then
     git -C "$base_wt" pull --ff-only origin "$pr_base" 2>/dev/null || true
-    echo "✓ $pr_base updated in $base_wt — continue there (merged branch + worktree cleaned)"
+    echo "✓ $pr_base updated in $base_wt — continue there ($cleaned)"
   else
     git -C "$main_wt" fetch origin "$pr_base:$pr_base" 2>/dev/null || git -C "$main_wt" fetch origin "$pr_base" 2>/dev/null || true
-    echo "✓ $pr_base fetched (no worktree has it checked out) — merged branch + worktree cleaned"
+    echo "✓ $pr_base fetched (no worktree has it checked out) — $cleaned"
   fi
 }
 
@@ -683,7 +787,7 @@ kto_task_new() {
     echo "✗ kto_task_new: title, role, kind, priority are required" >&2; return 1; }
 
   # The naming rule (E546.1): a standalone issue is a plain outcome of at most six words, no prefix.
-  # Checked before any forge read or write; multi-part work is `cckit effort new`.
+  # Checked before any forge read or write; multi-part work is several issues (#678).
   if type naming_title_lint >/dev/null 2>&1; then
     naming_title_lint issue "$title" || { echo "✗ kto_task_new: fix the title and retry — nothing was filed" >&2; return 1; }
   fi
@@ -809,7 +913,7 @@ kto_task_close() {
   # Its open native sub-issues close with it (#650), as not planned whatever the parent's reason
   # (#663): a delivered sub closes through its own PR, so one still open here was delivered by no
   # commit. The comment names the issue that carries what is left: --carried-by, else the parent's
-  # successor or original. One shared step, also called by `cckit effort close`. Runs on an
+  # successor or original. One shared step. Runs on an
   # already-closed parent too, so a re-run finishes a close that left subs.
   local closed_subs sub
   [[ -n "$carry" ]] || carry="${sup:-$dup}"

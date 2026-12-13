@@ -43,7 +43,7 @@ you know where to add one of your own.
 ### 1. See what is installed
 
 `cckit init` scaffolds the skills into the project. In Claude Code, type `/` to list them. They
-are prefixed `kit-` (for example `/kit-next`, `/kit-ship`, `/kit-effort-new`).
+are prefixed `kit-` (for example `/kit-next`, `/kit-ship`, `/kit-task-new`).
 
 ### 2. Run one by slash command or by description
 
@@ -82,7 +82,7 @@ Type `/` in Claude Code: the list shows entries that start with `kit-`.
 ## How it works
 
 Every skill maps to a job in the lifecycle: `kit-next` picks up the next unblocked issue, `kit-ship`
-goes from one request to merged, `kit-effort-new` creates a parent plus sub-issues, `kit-gc` prunes
+goes from one request to merged, `kit-task-new` files an issue, `kit-gc` prunes
 merged branches, `kit-security-sweep` audits for injection/auth/CORS issues. Skills marked
 *conversational* also fire from plain description — asking to "contribute this upstream" starts
 `kit-contribute` without you typing the slash command.
@@ -108,12 +108,12 @@ the shipped skills and you can send it upstream with `kit-contribute`.
 <CardGrid>
   <LinkCard title="Let the agent see the page" href="/development/browser-debug/" description="A command-driven capability skills build on." />
   <LinkCard title="Take an issue to merged" href="/development/issue-to-merged-pr/" description="What /kit-ship runs end to end." />
-  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="What /kit-effort-new sets up." />
+  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="What /kit-task-new sets up." />
 </CardGrid>
 
 <TutorialSchema
   steps={[
-    { name: "See what's installed", text: 'cckit init scaffolds the skills into the project. In Claude Code, type / to list them — they are prefixed kit- (for example /kit-next, /kit-ship, /kit-effort-new).' },
+    { name: "See what's installed", text: 'cckit init scaffolds the skills into the project. In Claude Code, type / to list them — they are prefixed kit- (for example /kit-next, /kit-ship, /kit-task-new).' },
     { name: 'Run one by slash command or by description', text: 'Type the skill directly, or just describe the task — a conversational skill triggers from plain intent.' },
     { name: 'Add your own', text: 'Use kit-customize to add or edit agents and skills in a project, and kit-contribute to open a PR that sends your additions upstream.' },
   ]}

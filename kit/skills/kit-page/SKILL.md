@@ -88,7 +88,7 @@ directory. Recording the same answer twice writes nothing the second time.
 
 ## Rules
 
-- **Recommended, not a gate.** `cckit effort start` does not check for a page or an answer.
+- **Recommended, not a gate.** `cckit start` does not check for a page or an answer.
 - **Never force a page in an unattended run.** `CCKIT_PAGES=page` is for an attended session the
   check misreads, not for autopilot or night mode.
 - **Every answer is written back**, in terminal mode too. The conversation is not the record.

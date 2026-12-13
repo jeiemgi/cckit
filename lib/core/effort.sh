@@ -201,7 +201,7 @@ EOF_ROWS
 }
 
 # ── Effort PR title — ONE composer shared by the verb + the skill (#121) ────────────────────────
-# `cckit effort pr` (the verb) and /kit-effort-pr (the skill) both call effort_pr_title, so an effort
+# The retired effort PR verb and skill called effort_pr_title, so an effort
 # PR is titled identically no matter who opens it. The MANDATORY element is the trailing [E<n>]
 # effort token (rules/naming-and-ids.md), enforced by naming_title_lint pr and effort_pr_title_check.
 #

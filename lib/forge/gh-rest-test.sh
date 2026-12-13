@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # gh-rest-test.sh — the lifecycle verbs over the forge (E537.3; #396 before it). cckit pr, merge,
-# close, new, effort new, effort pr and effort close send only REST requests on repos/… endpoints —
+# close and new send only REST requests on repos/… endpoints —
 # never a gh subcommand, never GraphQL — and in a cloud session with no board named (KIT_OWNER,
 # KIT_PROJECT_NUMBER) every board step is skipped with one notice. Hermetic: the shared forge shim (test-forge-shim.sh) answers like the REST API over a
 # curl stand-in and logs `METHOD path {json}`; a throwaway repo and a bare remote.
@@ -184,68 +184,6 @@ GH_MERGEABLE="true"; GH_CLOSED=""; GH_HEAD="fix/9-x"
 # ── no gh subcommand, anywhere ────────────────────────────────────────────────────────────────────
 t "no gh subcommand ran in the task verbs"          "$(grep -c '^GH-SUBCOMMAND' "$GH_LOG")" "0"
 
-# ── the effort verbs ──────────────────────────────────────────────────────────────────────────────
-# shellcheck source=/dev/null
-. "$LIB/../core/effort.sh" 2>/dev/null
-# shellcheck source=/dev/null
-. "$LIB/../verbs/effort-ops.sh"
-GH_TITLE="[Effort] 99 · demo effort"; GH_LABELS='[{"name":"role:tech-lead"},{"name":"kind:task"}]'
-export KIT_BASE_BRANCH="main"
-# The parent body effort close re-reads (E546.5): a Spec, so the close goes past its check. JSON-escaped.
-export GH_BODY='## Goal\nship it\n\n## Spec\n- it ships'
-
-
-# cckit effort new
-: > "$GH_LOG"
-unset _CCKIT_BOARD_NOTICE_DONE; parent="$(effort_new --flow Core --spec "it ships" "demo effort" "first sub" "second sub" 2>"$tmp/err")"; rc=$?
-t  "effort new: rc 0 over REST"                     "$rc" "0"
-rest_only "$GH_LOG" "effort new: only REST calls"
-tc "$GH_LOG" '^POST repos/o/r/labels \{"name":"effort",'            "effort new: ensures labels over REST"
-tc "$GH_LOG" "^POST repos/o/r/issues \{\"title\":\"demo effort\".*\"labels\":\[\"effort\"" "effort new: POST issues for the parent"
-tc "$GH_LOG" "^PATCH repos/o/r/issues/$parent \{\"title\":\"\[E$parent\] demo effort\"\}$" "effort new: renames the parent with its number"
-tc "$GH_LOG" "^POST repos/o/r/issues/$parent/labels \{\"labels\":\[\"slug:demo-effort\"\]\}$" "effort new: adds the slug label"
-t  "effort new: parent + 2 subs created"            "$(grep -c '^POST repos/o/r/issues ' "$GH_LOG")" "3"
-t  "effort new: 2 sub-issues linked"                "$(grep -c 'sub_issues' "$GH_LOG")" "2"
-
-# cckit effort pr + effort close
-git checkout -q -b main; git push -q origin main
-cd "$tmp/work" || exit 1
-effort_start 99 demo >/dev/null 2>&1
-ewt="$tmp/work/.claude/worktrees/effort+99-demo"
-cd "$ewt" || exit 1
-echo work > file.txt; git add file.txt; git commit -q -m "feat: do the thing (#101)"
-: > "$GH_LOG"
-unset _CCKIT_BOARD_NOTICE_DONE; effort_pr 99 --summary "SUMMARY" >"$tmp/out" 2>"$tmp/err"; rc=$?
-t  "effort pr: rc 0 over REST"                      "$rc" "0"
-rest_only "$GH_LOG" "effort pr: only REST calls"
-tc "$GH_LOG" '^POST repos/o/r/pulls \{"title":"feat: demo effort \[E99\]","head":"effort/99-demo","base":"main"' "effort pr: POST pulls effort/99 → main"
-tc "$GH_LOG" '^PATCH repos/o/r/issues/7 \{"labels":\["role:tech-lead","kind:task".*"milestone":3' "effort pr: inherits labels + milestone"
-t  "effort pr: the board notice is printed once"    "$(grep -c 'board step skipped' "$tmp/err")" "1"
-
-: > "$GH_LOG"; GH_HEAD="effort/99-demo"; GH_BASE="main"
-unset _CCKIT_BOARD_NOTICE_DONE; close_out="$(effort_close 99 2>&1)"; rc=$?
-cd "$tmp/work" || exit 1
-t  "effort close: rc 0 over REST"                   "$rc" "0"
-rest_only "$GH_LOG" "effort close: only REST calls"
-tc "$GH_LOG" '^PUT repos/o/r/pulls/9/merge \{"merge_method":"squash"\}$' "effort close: squash-merges over REST"
-# #565: the shim's subs are already closed, so close keeps their close reason (no second PATCH)
-t  "effort close: does not re-close an already-closed sub" "$(grep -c '^PATCH repos/o/r/issues/101 ' "$GH_LOG")" "0"
-tc "$GH_LOG" '^PATCH repos/o/r/issues/99 \{"state":"closed","state_reason":"completed"\}$'  "effort close: closes the parent"
-case "$close_out" in *"remote branch effort/99-demo kept"*) echo "ok: effort close: says why the remote branch stays" ;; *) echo "FAIL: effort close: no remote-branch notice: $close_out"; fail=1 ;; esac
-t  "effort close: the board notice is printed once" "$(printf '%s\n' "$close_out" | grep -c 'board step skipped')" "1"
-t  "effort close: the local branch is deleted"      "$(git branch --list effort/99-demo | wc -l | tr -d ' ')" "0"
-
-# wave-style close: no effort branch, the subs shipped as their own merged PRs
-: > "$GH_LOG"
-unset _CCKIT_BOARD_NOTICE_DONE; close_out="$(effort_close 77 2>&1)"; rc=$?
-t  "wave close: rc 0 over REST"                     "$rc" "0"
-rest_only "$GH_LOG" "wave close: only REST calls"
-tc "$GH_LOG" '^GET repos/o/r/issues/101/timeline'  "wave close: finds the closing PR in the sub's timeline"
-tc "$GH_LOG" '^GET repos/o/r/pulls/5101 $' "wave close: snapshots the closing PR's diff (not the mention)"
-tc "$GH_LOG" '^PATCH repos/o/r/issues/77 \{"state":"closed","state_reason":"completed"\}$' "wave close: closes the parent"
-t  "wave close: rows match the graphql shape" \
-   "$(gh_rest_wave_rows o/r 77 | sed -n 1p)" "101|CLOSED|5101|abc1234def|feat: sub 5101"
-
 # ── a failed REST read is no data, never the error body ───────────────────────────────────────────
 export GH_FAIL_EP="repos/o/r/issues/404"
 t  "failed read: issue state is empty"              "$(gh_rest_issue_state o/r 404 2>/dev/null)" ""
@@ -261,14 +199,6 @@ t  "failed read: no sub-issue numbers"              "$(gh_rest_sub_issue_numbers
 export GH_FAIL_EP="repos/o/r/issues/102/timeline"
 t  "failed read: a sub whose timeline fails has no PR" \
    "$(gh_rest_wave_rows o/r 77 2>/dev/null | sed -n 2p)" "102|CLOSED|||"
-: > "$GH_LOG"
-effort_close 77 >/dev/null 2>&1; rc=$?
-t  "failed read: wave close refuses"                "$rc" "1"
-t  "failed read: wave close leaves the parent open" "$(grep -c 'PATCH repos/o/r/issues/77 ' "$GH_LOG")" "0"
-export GH_FAIL_EP="repos/o/r/issues/88"
-effort_start 88 >/dev/null 2>&1
-t  "failed read: effort start falls back to the effort slug" \
-   "$(git branch --list 'effort/88-*' | tr -d ' *+')" "effort/88-effort"
 unset GH_FAIL_EP
 
 [ "$fail" -eq 0 ] && echo "gh-rest: all passed" || echo "gh-rest: FAILURES"

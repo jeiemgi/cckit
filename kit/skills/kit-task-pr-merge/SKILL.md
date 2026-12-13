@@ -31,24 +31,23 @@ kto_task_pr_merge            # open PR for the current branch
 ```
 
 After it returns on the base branch, run the kit-sync drift check (advisory; never blocks). The
-filter is `_eo_kit_managed_filter` from `effort-ops.sh` — the same one `cckit effort close` uses,
-so the two checks agree (#652). A file is kit-managed when the project's `kit.manifest.json` lists
+filter is `kit_sync_managed_filter` from `lib/core/kit-sync.sh` (#652). A file is kit-managed when the project's `kit.manifest.json` lists
 it, so a project's own file under `.claude/skills/` is not flagged; with no manifest the path
-pattern `_EO_KIT_MANAGED_RE` decides (under `.claude/rules/` only the rule files the kit ships,
-`kit/templates/rules/*.md`), and `_eo_kit_sync_warn` says so.
+pattern `KIT_SYNC_MANAGED_RE` decides (under `.claude/rules/` only the rule files the kit ships,
+`kit/templates/rules/*.md`), and `kit_sync_warn` says so.
 
 ```bash
-source "${CLAUDE_PLUGIN_ROOT}/lib/verbs/effort-ops.sh"   # _eo_kit_managed_filter, _eo_kit_sync_warn
+source "${CLAUDE_PLUGIN_ROOT}/lib/core/kit-sync.sh"   # kit_sync_managed_filter, kit_sync_warn
 MAIN_WT=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
 KIT_TOUCHED=$(git -C "$MAIN_WT" show --name-only --pretty=format: HEAD 2>/dev/null \
-  | _eo_kit_managed_filter "$MAIN_WT" | sort -u || true)
-_eo_kit_sync_warn "$KIT_TOUCHED" "$(_eo_kit_manifest_file "$MAIN_WT")"
+  | kit_sync_managed_filter "$MAIN_WT" | sort -u || true)
+kit_sync_warn "$KIT_TOUCHED" "$(kit_sync_manifest_file "$MAIN_WT")"
 ```
 
 ## Rules
 
 - Never merge a DRAFT PR — undraft first
-- An effort's PR (head `effort/*`) is refused: merge it with `cckit effort close <N>`, which snapshots the per-sub diffs before the squash. `KIT_FORCE=1` overrides, with a warning
+- A head left over from a retired effort (`effort/*`, #678) merges like any other branch.
 - Never force-push, anywhere: a pushed branch is updated with `git merge origin/<base>` and a plain push, never a rebase
 - If the merge hits conflicts, the op aborts it cleanly and tells you to resolve with `git merge origin/<base>` from the branch's worktree
 - If merge fails for a non-conflict reason (failing checks), the op reports verbatim and does not retry

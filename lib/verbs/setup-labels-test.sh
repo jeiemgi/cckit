@@ -8,7 +8,7 @@
 #     profiles, and `effort`;
 #   - a configured effort.flows[] replaces the default flows;
 #   - the descriptions are kit_label_desc's, and the flow and role ones match what `cckit effort new`
-#     writes (effort-ops.sh calls the same function; no retired "lane" wording is left);
+#     writes;
 #   - the installed layout (scripts/setup-labels.sh beside scripts/lib/) finds every set too;
 #   - an unknown argument is refused with rc 2.
 # Hermetic: a mktemp project, gh is a stub that logs and fails, no network.
@@ -66,7 +66,7 @@ t "dry run writes nothing (gh never called)" "$(wc -l < "$tmp/gh.log" | tr -d ' 
 t "every line is name<TAB>color<TAB>description" \
   "$(printf '%s\n' "$out" | awk -F'\t' 'NF != 3 || $3 == ""' | wc -l | tr -d ' ')" "0"
 
-# Descriptions come from kit_label_desc — the same call effort-ops.sh makes.
+# Descriptions come from kit_label_desc.
 row() { printf '%s\n' "$out" | awk -F'\t' -v n="$1" '$1 == n {print $3}'; }
 t "flow description"     "$(row flow:core)"   "$(kit_label_desc flow core)"
 t "flow says what it is" "$(row flow:core)"   "Flow: an area of the product"
@@ -75,10 +75,6 @@ t "priority p0 description" "$(row priority:p0)" "Drop everything"
 t "ctx description"      "$(row ctx:XL)"      "$(kit_label_desc ctx XL)"
 t "backlog description"  "$(row backlog)"     "$(kit_label_desc backlog)"
 t "backlog description names the no-board case" "$(row backlog | grep -c "no board")" "1"
-t "effort-ops describes labels through kit_label_desc" \
-  "$(grep -c '_eff_ensure_label .*"\$(kit_label_desc ' "$ROOT/lib/verbs/effort-ops.sh" | tr -d ' ')" "8"
-t "effort-ops has no retired lane wording" \
-  "$(grep -c '_eff_ensure_label .*lane' "$ROOT/lib/verbs/effort-ops.sh" | tr -d ' ')" "0"
 
 # A configured effort.flows[] replaces the default flows.
 jq '.effort = {flows: ["Billing", "Mobile"]}' "$tmp/proj/kit.config.json" > "$tmp/proj/flows.json"

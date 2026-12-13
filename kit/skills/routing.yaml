@@ -61,23 +61,6 @@
   skill: kit-ship
   term: Task
 
-# ── one effort ───────────────────────────────────────────────────────────────
-- task: "scope a goal into an effort"
-  skill: kit-effort-new
-  term: Effort
-- task: "record the deliverables as sub-issues"
-  skill: kit-effort-new
-  term: SubIssue
-- task: "start building an effort"
-  skill: kit-effort-start
-  term: Effort
-- task: "open the one PR of an effort"
-  skill: kit-effort-pr
-  term: Effort
-- task: "land and close an effort"
-  skill: kit-effort-close
-  term: Effort
-
 # ── keep the repository clean ────────────────────────────────────────────────
 - task: "see which branches and worktrees can go"
   skill: kit-gc

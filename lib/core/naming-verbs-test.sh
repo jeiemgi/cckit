@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # naming-verbs-test.sh — the naming rule at the verbs (E546.1), over the forge shim: each creating
-# verb refuses a bad title before any forge write; `effort sub` titles [E<n>.<step>]; `effort retitle`
-# is a dry run until --apply; `start E<n>.<step>` resolves the token. Hermetic, no network.
+# verb refuses a bad title before any forge write; `start E<n>.<step>` still resolves a legacy token. Hermetic, no network.
 # Run: bash lib/core/naming-verbs-test.sh
 # errors: strict — a test runner: rc 1 on any failed assertion
 set -u
@@ -32,57 +31,6 @@ esac
 SH
 writes() { grep -cE '^(POST|PATCH|PUT|DELETE) ' "$GH_LOG" | tr -d ' '; }
 fresh() { : > "$GH_LOG"; echo 49 > "$GH_N"; }
-
-# shellcheck source=/dev/null
-source "$LIB/core/effort.sh" 2>/dev/null
-# shellcheck source=/dev/null
-source "$LIB/verbs/effort-ops.sh"
-
-# ── effort new: a bad parent or sub name is refused before any write ─────────────────────────────
-fresh
-effort_new "refactor the wiring" "first sub" >/dev/null 2>"$tmp/err"; rc=$?
-t  "effort new: a jargon name is refused (rc 1)" "$rc" "1"
-t  "effort new: a refused name writes nothing"   "$(writes)" "0"
-tc "$tmp/err" "jargon word 'refactor'"           "effort new: the reason is on stderr"
-fresh
-effort_new "demo effort" "a sub (with parens)" >/dev/null 2>"$tmp/err"; rc=$?
-t  "effort new: a bad sub name is refused (rc 1)" "$rc" "1"
-t  "effort new: a refused sub writes nothing"     "$(writes)" "0"
-
-# ── effort sub ────────────────────────────────────────────────────────────────────────────────────
-export GH_TITLE="[E30] demo effort" GH_LABELS='[{"name":"effort"},{"name":"role:backend"},{"name":"kind:task"},{"name":"priority:p2"}]'
-fresh
-child="$(effort_sub 30 "third step" 2>"$tmp/err")"; rc=$?
-t  "effort sub: rc 0"                       "$rc" "0"
-t  "effort sub: echoes the child number"    "$child" "50"
-tc "$GH_LOG" '^POST repos/o/r/issues \{"title":"\[E30\.3\] third step"' "effort sub: titles [E<n>.<count+1>] <name>"
-tc "$GH_LOG" '^POST repos/o/r/issues .*"labels":\["kind:task","priority:p2","role:backend"\]' "effort sub: inherits kind, priority and role"
-tc "$GH_LOG" '^POST repos/o/r/issues/30/sub_issues ' "effort sub: links the child as a native sub-issue"
-fresh
-effort_sub 30 "one two three four five six seven" >/dev/null 2>"$tmp/err"; rc=$?
-t  "effort sub: a long name is refused (rc 1)" "$rc" "1"
-t  "effort sub: a refused name writes nothing" "$(writes)" "0"
-export GH_LABELS='[{"name":"kind:task"}]'
-fresh
-effort_sub 30 "third step" >/dev/null 2>"$tmp/err"; rc=$?
-t  "effort sub: a non-effort parent is refused" "$rc" "1"
-t  "effort sub: nothing written for a non-effort" "$(writes)" "0"
-
-# ── effort retitle ────────────────────────────────────────────────────────────────────────────────
-export GH_TITLE="[Effort] 30 · [Core] demo effort"
-fresh
-out="$(effort_retitle 30 2>&1)"; rc=$?
-t  "retitle dry run: rc 0"               "$rc" "0"
-t  "retitle dry run: writes nothing"     "$(writes)" "0"
-case "$out" in *"-> [E30] demo effort"*"-> [E30.1] first step"*"dry run: 2 title(s)"*) echo "ok: retitle dry run lists the parent and the legacy sub" ;;
-  *) echo "FAIL: retitle dry run output: $out"; fail=1 ;; esac
-case "$out" in *"#302"*) echo "FAIL: retitle lists a title already in the new form"; fail=1 ;; *) echo "ok: retitle skips a title already in the new form" ;; esac
-fresh
-effort_retitle 30 --apply >/dev/null 2>&1; rc=$?
-t  "retitle --apply: rc 0" "$rc" "0"
-tc "$GH_LOG" '^PATCH repos/o/r/issues/30 \{"title":"\[E30\] demo effort"\}$'   "retitle --apply renames the parent"
-tc "$GH_LOG" '^PATCH repos/o/r/issues/301 \{"title":"\[E30\.1\] first step"\}$' "retitle --apply renames the legacy sub"
-t  "retitle --apply: two writes"         "$(writes)" "2"
 
 # ── start: the token resolves ─────────────────────────────────────────────────────────────────────
 (

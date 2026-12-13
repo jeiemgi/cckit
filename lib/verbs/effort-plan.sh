@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# effort-plan.sh — the session-fit view (`kit effort plan` when the project ships the kit CLI).
+# effort-plan.sh — the session-fit view (`kit plan` when the project ships the kit CLI).
 #
 # Reads the open efforts — from GitHub (label:effort), or from the local executable named by
 # `effort.planSource` when one is configured (falling back to GitHub when it fails or prints
@@ -128,7 +128,7 @@ effort_next_rows() {
 # Every verb named here runs as written. `cckit digest` is deliberately absent: it summarises one
 # <path|url> with a local model, it does not report on the week.
 effort_cadence_md() {
-  printf '%s\n' '**Weekly cadence** — Monday: `cckit effort plan --issues` orders the week · daily: `cckit next` picks up one issue · Friday: `cckit gc` reports what can be pruned.'
+  printf '%s\n' '**Weekly cadence** — Monday: `cckit plan --issues` orders the week · daily: `cckit next` picks up one issue · Friday: `cckit gc` reports what can be pruned.'
 }
 
 # Rows travel between the readers and the planner as five fields joined by the ASCII unit
@@ -210,7 +210,7 @@ effort_plan() {
     [[ -n "$fellback" ]] && echo "effort plan: $fellback — falling back to GitHub" >&2
   fi
   if [[ -z "$srcline" ]]; then
-    forge_need "effort plan" || return 1; command -v jq >/dev/null 2>&1 || { echo "effort plan: needs jq" >&2; return 1; }
+    forge_need "plan" || return 1; command -v jq >/dev/null 2>&1 || { echo "plan: needs jq" >&2; return 1; }
     srcline="GitHub ($repo)"
     [[ -n "$fellback" ]] && srcline="$srcline — $fellback, fell back"
     rows="$(_ep_rows_github "$repo")" \
@@ -232,7 +232,7 @@ effort_plan() {
     case " ${flowlist[*]-} " in *" $f "*) ;; *) flowlist+=("$f") ;; esac
   done
 
-  printf '\n  kit effort plan — session budget %s  (ctx S=1 M=2 L=4 XL=8 · ? = no ctx: label, weighed %s · L/XL → delegate subs)\n' "$budget" "$EP_UNSIZED_WEIGHT"
+  printf '\n  kit plan — session budget %s  (ctx S=1 M=2 L=4 XL=8 · ? = no ctx: label, weighed %s · L/XL → delegate subs)\n' "$budget" "$EP_UNSIZED_WEIGHT"
   printf '  source: %s\n' "$srcline"
 
   local i j b

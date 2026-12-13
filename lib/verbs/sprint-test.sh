@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# sprint-test.sh — `cckit effort sprint` (lib/verbs/sprint.sh, #570): the week arithmetic, and the
+# sprint-test.sh — `cckit plan sprint` (lib/verbs/sprint.sh, #570): the week arithmetic, and the
 # milestone open / list / close over the forge shim (test-forge-shim.sh). Hermetic, no network.
 # errors: strict — a test runner: rc 1 on any failed assertion
 set -u
@@ -63,7 +63,7 @@ sprint_open --bogus >/dev/null 2>&1; t "open: an unknown flag is a usage error" 
 out="$(MS_JSON='[{"title":"v1","state":"open","open_issues":1,"closed_issues":0},{"title":"2026-W48","state":"open","open_issues":2,"closed_issues":5,"due_on":"2026-11-30T00:00:00Z"}]' sprint_list)"
 t "list: a header and the sprint rows only" "$out" "$(printf 'sprint\tstate\topen\tclosed\tdue\n2026-W48\topen\t2\t5\t2026-11-30')"
 out="$(MS_JSON='[]' sprint_list)"
-case "$out" in *"no open sprint"*"effort sprint open"*) echo "ok: list with none says how to open one" ;; *) echo "FAIL: empty list: $out"; fail=1 ;; esac
+case "$out" in *"no open sprint"*"plan sprint open"*) echo "ok: list with none says how to open one" ;; *) echo "FAIL: empty list: $out"; fail=1 ;; esac
 
 # ── close: the review + retrospective page, then the milestone ─────────────────────────────────
 export MS_JSON='[{"number":12,"title":"2026-W48","state":"open","description":"Sprint goal: ship the advisor\n\nMonday 2026-11-23 to Monday 2026-11-30."}]'
@@ -90,7 +90,7 @@ t "name runs with no forge" "$(CCKIT_FORGE=none GH_TOKEN='' sprint_name 2026-11-
 CCKIT_FORGE=none GH_TOKEN='' sprint_open >/dev/null 2>&1; t "open refuses with no forge" "$?" "1"
 
 # ── the dispatcher ────────────────────────────────────────────────────────────────────────────
-t "cckit effort sprint name" "$(bash "$ROOT/bin/cckit" effort sprint name 2026-11-24 2>/dev/null)" "2026-W48"
+t "cckit plan sprint name" "$(bash "$ROOT/bin/cckit" effort sprint name 2026-11-24 2>/dev/null)" "2026-W48"
 bash "$ROOT/bin/cckit" effort sprint bogus >/dev/null 2>&1; t "an unknown sprint sub-verb is rc 2" "$?" "2"
 
 exit "$fail"

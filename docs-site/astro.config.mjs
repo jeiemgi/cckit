@@ -233,10 +233,10 @@ export default defineConfig({
         { label: 'Project management', collapsed: true, items: [
           { label: 'How work is written down', slug: 'project-management' },
           { label: 'Tech lead, PM and captain', slug: 'project-management/roles' },
-          { label: 'Break a feature into an effort', slug: 'project-management/break-a-feature-into-an-effort' },
+          { label: 'Split a feature into issues', slug: 'project-management/break-a-feature-into-an-effort' },
           { label: 'Plans you answer on a page', slug: 'project-management/plan-pages' },
           { label: 'Tasks without GitHub issues', slug: 'project-management/light-tasks' },
-          { label: 'Efforts and waves in practice', slug: 'project-management/efforts-and-waves' },
+          { label: 'Issues and waves in practice', slug: 'project-management/efforts-and-waves' },
         ]},
         { label: 'Design', collapsed: true, items: [
           { label: 'Why design has one owner', slug: 'design' },

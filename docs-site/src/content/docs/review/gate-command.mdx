@@ -96,7 +96,7 @@ findings into checks](/review/gates/).
 - **The hook sees a `git push` the agent types.** A push made by `cckit pr` or `cckit hotfix`
   reaches only a real git hook (`.git/hooks/pre-push`). Both verbs export the target branch to it
   as `KIT_PR_BASE`: [Hooks](/hooks/#kit_pr_base-in-a-git-pre-push-hook).
-- **No cckit verb runs the gate before a merge.** `cckit merge` and `cckit effort close` merge what
+- **No cckit verb runs the gate before a merge.** `cckit merge` merges what
   GitHub has. Whoever merges runs the gate on the current tree first:
   [Merge, close and clean up](/ship/merge-and-close/).
 
