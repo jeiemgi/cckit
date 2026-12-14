@@ -135,6 +135,19 @@ t "codex: argv-array raw merge blocked"            "$RC" "2"
 # commits without naming a directory, and is not false-blocked.
 OUT="$(cd "$W" && ev claude PreToolUse "$W" 'git commit -m x' | CLAUDE_PROJECT_DIR="$P" bash "$P/.claude/hooks/guard-base-branch-commit.sh" 2>/dev/null)"
 t "claude: event cwd wins over CLAUDE_PROJECT_DIR" "$?" "0"
+# The base branch is the project's github.baseBranch, not only main/develop: a project that
+# integrates on master gets its commits there blocked too.
+M="$tmp/master-proj"
+mkdir -p "$M/.claude" && git -C "$M" init -q -b master \
+  && git -C "$M" config user.email kit-test@example.com && git -C "$M" config user.name kit-test \
+  && git -C "$M" commit -q --allow-empty -m init
+printf '{"github":{"baseBranch":"master"}}\n' > "$M/.claude/kit.config.json"
+OUT="$(cd "$M" && ev claude PreToolUse "$M" 'git commit -m x' | CLAUDE_PROJECT_DIR="$M" bash "$P/.claude/hooks/guard-base-branch-commit.sh" 2>"$tmp/err")"; RC=$?
+t "claude: commit on the configured base branch (master) blocked" "$RC" "2"
+has "claude: the block names the configured base branch" "$(cat "$tmp/err")" "BLOCKED: direct commit to 'master'"
+git -C "$M" checkout -q -b fix/2-x
+OUT="$(cd "$M" && ev claude PreToolUse "$M" 'git commit -m x' | CLAUDE_PROJECT_DIR="$M" bash "$P/.claude/hooks/guard-base-branch-commit.sh" 2>/dev/null)"
+t "claude: a branch off the configured base passes" "$?" "0"
 
 # ── pre-push gate: either config location ──────────────────────────────────────────────────────
 GATE="$ROOT/kit/templates/hooks/prepush_gate.sh.tmpl"
