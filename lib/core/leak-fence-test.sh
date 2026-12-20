@@ -52,6 +52,18 @@ untrack "docs/note.md"
 out="$(fence)"; rc=$?
 t "file removed: passes" "$rc" "0"
 
+# 3b. a pnpm lockfile is not scanned, at the root or in a subdirectory; a sibling file still is
+mkdir -p "$repo/pkg"
+track "pnpm-lock.yaml" "  $word@1.0.0: {}"
+track "pkg/pnpm-lock.yaml" "      $word: 1.0.0"
+out="$(fence)"; rc=$?
+t "list word only in pnpm lockfiles: passes" "$rc" "0"
+track "pkg/notes.md" "the $word launch"
+out="$(fence)"; rc=$?
+t "list word beside a lockfile: fails" "$rc" "1"
+case "$out" in *"pnpm-lock.yaml"*) echo "FAIL: a lockfile was reported: $out"; fail=1 ;; *) echo "ok: lockfiles not reported" ;; esac
+untrack "pkg/notes.md"; untrack "pkg/pnpm-lock.yaml"; untrack "pnpm-lock.yaml"
+
 # 4. case-insensitive, and the list itself is never scanned (it is untracked)
 track "docs/caps.md" "$(printf '%s' "$word" | tr a-z A-Z)"
 out="$(fence)"; rc=$?

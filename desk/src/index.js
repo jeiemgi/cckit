@@ -203,6 +203,11 @@ async function route(request, env, ctx, deps) {
     });
   }
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
+  if (pathname === '/mcp') {
+    // Loaded on demand: the MCP SDKs are the desk's only dependencies, and nothing else needs them.
+    const { handleMcp } = await import('./mcp.js');
+    return handleMcp(request, env, ctx, deps, (req) => respond(req, env, ctx, deps));
+  }
   if (!pathname.startsWith('/api/')) throw new HttpError(404, 'not found');
   if (pathname === '/api/health' && method === 'GET') return json({ ok: true });
 
@@ -233,6 +238,17 @@ async function route(request, env, ctx, deps) {
   throw new HttpError(404, 'not found');
 }
 
+// route() with errors turned into responses: what fetch() answers, and what the MCP client sees in process.
+async function respond(request, env, ctx, deps) {
+  try {
+    return await route(request, env, ctx, deps);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: 'internal error' }, 500);
+  }
+}
+
 // The daily cron: back up first, so the backup still holds the image rows the expiry then deletes.
 async function runDaily(env, deps) {
   try {
@@ -246,13 +262,7 @@ export function createHandler(overrides = {}) {
   const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), ...overrides };
   return {
     async fetch(request, env, ctx) {
-      try {
-        return await route(request, env, ctx, deps);
-      } catch (e) {
-        if (e instanceof HttpError) return json({ error: e.message }, e.status);
-        console.error(e);
-        return json({ error: 'internal error' }, 500);
-      }
+      return respond(request, env, ctx, deps);
     },
     async scheduled(event, env, ctx) {
       const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : runDueNotices(env, deps);

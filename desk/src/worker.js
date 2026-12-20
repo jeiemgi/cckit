@@ -5,6 +5,13 @@
 import htmx from '../vendor/htmx.min.js';
 import annotate from '../static/annotate.js';
 import annotateCore from '../static/annotate-core.js';
+import { DynamicWorkerExecutor } from '@cloudflare/codemode';
 import { createHandler } from './index.js';
+import { sandboxOptions } from './mcp.js';
 
-export default createHandler({ htmx, annotate, annotateCore });
+export default createHandler({
+  htmx,
+  annotate,
+  annotateCore,
+  makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),
+});

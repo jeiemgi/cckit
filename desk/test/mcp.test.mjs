@@ -1,0 +1,216 @@
+// The MCP endpoint: auth, the typed client, permissions routed through the desk API, the no-network option.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { makeDesk, png } from './helpers.mjs';
+import { EXEC_TIMEOUT_MS, MAX_MCP_BODY_BYTES, sandboxOptions } from '../src/mcp.js';
+
+const AsyncFunction = (async () => {}).constructor;
+
+// Stands in for DynamicWorkerExecutor: runs the code in this process with `codemode` bound to the host
+// functions, and a `fetch` that throws like the sandbox's does. Records every run.
+function inProcessExecutor(runs) {
+  return {
+    async execute(code, providers) {
+      runs.push(providers.map((p) => p.name));
+      const fns = providers.find((p) => p.name === 'codemode').fns;
+      const codemode = new Proxy({}, { get: (_, name) => (...args) => fns[name](...args) });
+      const blocked = () => {
+        throw new Error('network access is blocked');
+      };
+      try {
+        return { result: await new AsyncFunction('codemode', 'fetch', `return await (${code})()`)(codemode, blocked) };
+      } catch (e) {
+        return { result: undefined, error: e.message };
+      }
+    },
+  };
+}
+
+async function mcpDesk() {
+  const runs = [];
+  const d = await makeDesk({ makeExecutor: () => inProcessExecutor(runs), loader: {} });
+  const rpc = async (token, method, params, { path = '/mcp', verb = 'POST' } = {}) => {
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+    if (token) headers.authorization = `Bearer ${token}`;
+    const res = await d.handler.fetch(
+      new Request(`https://desk.example.com${path}`, {
+        method: verb,
+        headers,
+        body: verb === 'POST' ? JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) : undefined,
+      }),
+      d.env,
+      d.ctx,
+    );
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  };
+  const run = async (token, code) => {
+    const r = await rpc(token, 'tools/call', { name: 'code', arguments: { code } });
+    assert.equal(r.status, 200);
+    const { content, isError } = r.body.result;
+    return { text: content[0].text, isError: isError === true };
+  };
+  return { d, rpc, run, runs };
+}
+
+test('no token, a bad token, a person token and a cookie are refused with 401', async () => {
+  const { d, rpc } = await mcpDesk();
+  assert.equal((await rpc(undefined, 'tools/list', {})).status, 401);
+  assert.equal((await rpc('dsk_notstored', 'tools/list', {})).status, 401);
+  assert.equal((await rpc(await d.personToken('superadmin'), 'tools/list', {})).status, 401);
+  const res = await d.handler.fetch(
+    new Request('https://desk.example.com/mcp', { method: 'POST', headers: { cookie: 'desk_session=x', 'content-type': 'application/json' }, body: '{}' }),
+    d.env,
+    d.ctx,
+  );
+  assert.equal(res.status, 401);
+});
+
+test('a revoked agent token is refused', async () => {
+  const { d, rpc } = await mcpDesk();
+  const token = await d.agentToken();
+  assert.equal((await rpc(token, 'tools/list', {})).status, 200);
+  await d.db.prepare('UPDATE agent_tokens SET revoked_at = ?').bind('2026-12-01T00:00:00.000Z').run();
+  assert.equal((await rpc(token, 'tools/list', {})).status, 401);
+});
+
+test('only POST is served, and a missing LOADER answers 503', async () => {
+  const { d, rpc } = await mcpDesk();
+  const token = await d.agentToken();
+  assert.equal((await rpc(token, 'tools/list', {}, { verb: 'GET' })).status, 405);
+  delete d.env.LOADER;
+  assert.equal((await rpc(token, 'tools/list', {})).status, 503);
+});
+
+test('a valid agent token lists the code and describe_api tools', async () => {
+  const { d, rpc } = await mcpDesk();
+  const r = await rpc(await d.agentToken(), 'tools/list', {});
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api']);
+  const code = r.body.result.tools.find((t) => t.name === 'code');
+  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
+    assert.ok(code.description.includes(name), name);
+  }
+});
+
+test('describe_api searches the typed client', async () => {
+  const { d, rpc } = await mcpDesk();
+  const token = await d.agentToken();
+  const r = await rpc(token, 'tools/call', { name: 'describe_api', arguments: { query: 'IMAGES_' } });
+  const found = JSON.parse(r.body.result.content[0].text);
+  assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_marked_svg_path']);
+  assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
+  const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
+  assert.equal(all.length, 8);
+});
+
+test('code creates, lists, reads and closes cards through the typed client', async () => {
+  const { d, run } = await mcpDesk();
+  const token = await d.agentToken('planner');
+  const out = await run(
+    token,
+    `async () => {
+      const card = await codemode.cards_create({ kind: 'plan_draft', title: 'Pick a plan', options: ['a', 'b'] });
+      const listed = await codemode.cards_list({ status: 'open', kind: 'plan_draft' });
+      const got = await codemode.cards_get({ id: card.id });
+      const answers = await codemode.answers_list({ card_id: card.id });
+      const closed = await codemode.cards_close({ id: card.id });
+      return { created_by: card.created_by, listed: listed.cards.length, title: got.title, answers, status: closed.status };
+    }`,
+  );
+  assert.equal(out.isError, false);
+  assert.deepEqual(JSON.parse(out.text), { created_by: 'planner', listed: 1, title: 'Pick a plan', answers: [], status: 'closed' });
+});
+
+test('permissions are the API\'s: an agent cannot keep an example or close another agent\'s card', async () => {
+  const { d, run } = await mcpDesk();
+  const mine = await d.agentToken('agent-a');
+  const other = await d.agentToken('agent-b');
+  const card = (await d.call('POST', '/api/cards', { token: other, body: { kind: 'trace_note', title: 'Theirs' } })).body;
+
+  const keep = await run(mine, `async () => codemode.cards_set_keep_as_example({ id: '${card.id}', keep_as_example: true })`);
+  assert.equal(keep.isError, true);
+  assert.equal(keep.text, 'Error: desk API 403: only an admin may change this');
+
+  const close = await run(mine, `async () => codemode.cards_close({ id: '${card.id}' })`);
+  assert.equal(close.isError, true);
+  assert.equal(close.text, 'Error: desk API 403: you may not close this card');
+
+  const missing = await run(mine, `async () => codemode.cards_get({ id: 'nope' })`);
+  assert.equal(missing.text, 'Error: desk API 404: no such card');
+
+  const row = await d.db.prepare('SELECT keep_as_example, status FROM cards WHERE id = ?').bind(card.id).first();
+  assert.deepEqual({ ...row }, { keep_as_example: 0, status: 'open' });
+});
+
+test('the client carries the caller\'s token: another agent token is a different identity', async () => {
+  const { d, run } = await mcpDesk();
+  const a = await d.agentToken('agent-a');
+  const b = await d.agentToken('agent-b');
+  const out = await run(a, `async () => (await codemode.cards_create({ kind: 'trace_note', title: 'Mine' })).created_by`);
+  assert.equal(out.text, 'agent-a');
+  const closeAsB = await run(b, `async () => codemode.cards_close({ id: (await codemode.cards_list({}) ).cards[0].id })`);
+  assert.equal(closeAsB.text, 'Error: desk API 403: you may not close this card');
+});
+
+test('answers_list returns a person\'s answers with their marks', async () => {
+  const { d, run } = await mcpDesk();
+  const token = await d.agentToken();
+  const card = (await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title: 'Look', options: ['ok', 'bad'] } })).body;
+  const image = (await d.upload(card.id, png(100, 50), { token })).body;
+  const person = await d.personToken('admin');
+  const answered = await d.call('POST', `/api/cards/${card.id}/answers`, {
+    token: person,
+    body: { choice: 'bad', marks: [{ image_id: image.id, kind: 'point', x: 0.5, y: 0.5, note: 'here' }] },
+  });
+  assert.equal(answered.status, 201);
+  const out = await run(token, `async () => (await codemode.answers_list({ card_id: '${card.id}' })).map((a) => [a.choice, a.marks[0].note])`);
+  assert.deepEqual(JSON.parse(out.text), [['bad', 'here']]);
+  const svg = await run(token, `async () => codemode.images_marked_svg_path({ answer_id: '${answered.body.answer.id}', image_id: '${image.id}' })`);
+  assert.deepEqual(JSON.parse(svg.text), { path: `/api/answers/${answered.body.answer.id}/marked/${image.id}.svg` });
+  const gone = await run(token, `async () => codemode.images_marked_svg_path({ answer_id: 'x', image_id: 'y' })`);
+  assert.equal(gone.text, 'Error: desk API 404: no such answer');
+});
+
+test('images_upload takes base64 and the desk checks the bytes', async () => {
+  const { d, run } = await mcpDesk();
+  const token = await d.agentToken();
+  const card = (await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title: 'Pic' } })).body;
+  const b64 = Buffer.from(png(32, 16)).toString('base64');
+  const ok = await run(token, `async () => codemode.images_upload({ card_id: '${card.id}', content_type: 'image/png', data_base64: '${b64}' })`);
+  const image = JSON.parse(ok.text);
+  assert.equal(image.width, 32);
+  assert.equal(image.height, 16);
+  assert.equal(image.path, `/api/cards/${card.id}/images/${image.id}`);
+  assert.equal(d.env.IMAGES.objects.size, 1);
+
+  const wrongType = await run(token, `async () => codemode.images_upload({ card_id: '${card.id}', content_type: 'image/jpeg', data_base64: '${b64}' })`);
+  assert.equal(wrongType.text, 'Error: desk API 415: the bytes are not the image type the header names');
+  const notBase64 = await run(token, `async () => codemode.images_upload({ card_id: '${card.id}', content_type: 'image/png', data_base64: '***' })`);
+  assert.equal(notBase64.text, 'Error: data_base64 is not valid base64');
+});
+
+test('code that calls fetch fails: the sandbox has no network', async () => {
+  const { d, run } = await mcpDesk();
+  const out = await run(await d.agentToken(), `async () => { await fetch('https://example.com'); return 'reached'; }`);
+  assert.equal(out.isError, true);
+  assert.equal(out.text, 'Error: network access is blocked');
+});
+
+test('the sandbox is built with no outbound and a time limit', async () => {
+  const loader = { name: 'loader' };
+  const options = sandboxOptions({ LOADER: loader });
+  assert.equal(options.loader, loader);
+  assert.equal(options.globalOutbound, null);
+  assert.equal(options.timeout, EXEC_TIMEOUT_MS);
+  assert.equal(EXEC_TIMEOUT_MS, 30000);
+  assert.equal(MAX_MCP_BODY_BYTES, 8 * 1024 * 1024);
+});
+
+test('each request gets a fresh executor run with only the codemode provider', async () => {
+  const { d, run, runs } = await mcpDesk();
+  const token = await d.agentToken();
+  await run(token, 'async () => 1');
+  await run(token, 'async () => 2');
+  assert.deepEqual(runs, [['codemode'], ['codemode']]);
+});

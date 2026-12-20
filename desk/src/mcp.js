@@ -1,0 +1,205 @@
+// MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
+// tool (the SDK's) plus `describe_api`. The model writes an async arrow function; it runs in a Dynamic Worker
+// with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
+// a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
+// decides what an agent may do.
+//
+// This module imports nothing that needs the Workers runtime, so tests run it in Node with a stand-in
+// executor. src/worker.js builds the real DynamicWorkerExecutor from `sandboxOptions`.
+
+import { codeMcpServer } from '@cloudflare/codemode/mcp';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
+import { z } from 'zod';
+import { authenticate } from './auth.js';
+import { HttpError, json } from './http.js';
+import { KINDS } from './roles.js';
+
+// Per sandbox run, in milliseconds. The SDK default is 60 s; an agent's desk calls are D1 reads and writes.
+export const EXEC_TIMEOUT_MS = 30 * 1000;
+// A request body the transport will read. The biggest legitimate call is an image upload: 5 MB as base64.
+export const MAX_MCP_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_BASE64_CHARS = Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const ORIGIN = 'https://desk.internal';
+
+// What the Worker hands DynamicWorkerExecutor. `globalOutbound: null` makes fetch() and connect() throw in
+// the sandbox; nothing is bound into it except the dispatchers the executor adds.
+export const sandboxOptions = (env) => ({ loader: env.LOADER, globalOutbound: null, timeout: EXEC_TIMEOUT_MS });
+
+const enc = encodeURIComponent;
+
+// Builds the tool table for one caller. `call(method, path, init)` runs a desk API request as that caller and
+// returns the Response.
+export function deskTools(call) {
+  const read = async (res) => {
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      // not JSON: report the status below
+    }
+    if (!res.ok) throw new Error(`desk API ${res.status}: ${data && data.error ? data.error : 'request failed'}`);
+    return data;
+  };
+  const jsonBody = (body) => ({ body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+
+  return [
+    {
+      name: 'cards_list',
+      description: 'List cards, newest first. Filter by status and kind; limit is 1 to 200 (default 100).',
+      shape: {
+        status: z.enum(['open', 'answered', 'closed']).optional(),
+        kind: z.enum(KINDS).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+      },
+      run: async ({ status, kind, limit }) => {
+        const q = new URLSearchParams();
+        if (status) q.set('status', status);
+        if (kind) q.set('kind', kind);
+        if (limit) q.set('limit', String(limit));
+        const qs = q.toString();
+        return read(await call('GET', `/api/cards${qs ? `?${qs}` : ''}`));
+      },
+    },
+    {
+      name: 'cards_get',
+      description: 'One card with its images and its answers (oldest first, with their marks).',
+      shape: { id: z.string() },
+      run: async ({ id }) => read(await call('GET', `/api/cards/${enc(id)}`)),
+    },
+    {
+      name: 'cards_create',
+      description:
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice.',
+      shape: {
+        kind: z.enum(KINDS),
+        title: z.string(),
+        body_md: z.string().optional(),
+        options: z.array(z.string()).optional(),
+        links: z.array(z.string()).optional(),
+        lap_id: z.string().optional(),
+        callback_url: z.string().optional(),
+      },
+      run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
+    },
+    {
+      name: 'cards_close',
+      description: 'Close a card this agent created.',
+      shape: { id: z.string() },
+      run: async ({ id }) => read(await call('POST', `/api/cards/${enc(id)}/close`)),
+    },
+    {
+      name: 'cards_set_keep_as_example',
+      description:
+        'Keep (true) or stop keeping (false) a card as a judge example, so its images pass the 90-day expiry. Only an admin may do this; an agent token gets a 403 error.',
+      shape: { id: z.string(), keep_as_example: z.boolean() },
+      run: async ({ id, keep_as_example }) =>
+        read(await call('PATCH', `/api/cards/${enc(id)}`, jsonBody({ keep_as_example }))),
+    },
+    {
+      name: 'answers_list',
+      description: 'The answers on a card, oldest first, each with its marks (image_id, kind, x, y, w, h, note).',
+      shape: { card_id: z.string() },
+      run: async ({ card_id }) => (await read(await call('GET', `/api/cards/${enc(card_id)}`))).answers,
+    },
+    {
+      name: 'images_upload',
+      description:
+        'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. Returns the image with id, width, height, bytes and path.',
+      shape: { card_id: z.string(), content_type: z.enum(IMAGE_TYPES), data_base64: z.string() },
+      run: async ({ card_id, content_type, data_base64 }) => {
+        if (data_base64.length > MAX_BASE64_CHARS) throw new Error('image is larger than 5 MB');
+        let bytes;
+        try {
+          bytes = Uint8Array.from(atob(data_base64), (c) => c.charCodeAt(0));
+        } catch {
+          throw new Error('data_base64 is not valid base64');
+        }
+        return read(
+          await call('POST', `/api/cards/${enc(card_id)}/images`, { body: bytes, headers: { 'content-type': content_type } }),
+        );
+      },
+    },
+    {
+      name: 'images_marked_svg_path',
+      description:
+        'The API path of the SVG that draws one answer\'s marks on one image. The path is relative to the desk host and needs this agent token to fetch; code in the sandbox cannot fetch it, so hand it to the caller.',
+      shape: { answer_id: z.string(), image_id: z.string() },
+      run: async ({ answer_id, image_id }) => {
+        const path = `/api/answers/${enc(answer_id)}/marked/${enc(image_id)}.svg`;
+        const res = await call('GET', path);
+        if (!res.ok) await read(res);
+        await res.body?.cancel();
+        return { path };
+      },
+    },
+  ];
+}
+
+const DESCRIPTION = `Run JavaScript against the review desk. Write one async arrow function; its return value comes back as JSON.
+
+Available as the global \`codemode\` (typed):
+{{types}}
+
+Rules: no network (fetch fails), no imports, no TypeScript syntax. Await every call. A call that fails throws an Error whose message starts with "desk API <status>". You act with this token's permissions. Time limit ${EXEC_TIMEOUT_MS / 1000} s; the result is cut at about 24,000 characters, so return only what you need. Call describe_api first when unsure which call you need.
+
+{{example}}`;
+
+// Hands out one server per request (stateless) with the code tool and describe_api registered.
+export async function buildServer(call, executor) {
+  const tools = deskTools(call);
+  const upstream = new McpServer({ name: 'review-desk-api', version: '1.0.0' }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+  for (const t of tools) {
+    upstream.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
+      content: [{ type: 'text', text: JSON.stringify((await t.run(args)) ?? null) }],
+    }));
+  }
+  const server = await codeMcpServer({ server: upstream, executor, description: DESCRIPTION });
+  server.registerTool(
+    'describe_api',
+    {
+      description:
+        'Search the typed desk client. Returns each matching call with its description and JSON Schema input; with no query, every call. Use the name as codemode.<name>(input) inside the code tool.',
+      inputSchema: { query: z.string().optional().describe('matches the name or description, ignoring case') },
+    },
+    async ({ query }) => {
+      const needle = (query || '').toLowerCase();
+      const matches = tools
+        .filter((t) => !needle || t.name.includes(needle) || t.description.toLowerCase().includes(needle))
+        .map((t) => ({ name: `codemode.${t.name}`, description: t.description, input_schema: z.toJSONSchema(z.object(t.shape)) }));
+      return { content: [{ type: 'text', text: JSON.stringify(matches, null, 2) }] };
+    },
+  );
+  return server;
+}
+
+// POST /mcp. `api(request)` runs a desk API request in this Worker, in process.
+export async function handleMcp(request, env, ctx, deps, api) {
+  const header = request.headers.get('authorization') || '';
+  const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
+  if (!token || !token.startsWith('dsk_')) {
+    return json({ error: 'the MCP endpoint takes an agent token: Authorization: Bearer dsk_...' }, 401);
+  }
+  const who = await authenticate(request, env, deps);
+  if (who.type !== 'agent') throw new HttpError(401, 'the MCP endpoint takes an agent token');
+  if (request.method !== 'POST') {
+    return json({ error: 'use POST' }, 405);
+  }
+  if (typeof deps.makeExecutor !== 'function' || !env.LOADER) {
+    throw new HttpError(503, 'code execution is not configured: the LOADER binding is missing');
+  }
+
+  const call = (method, path, init = {}) =>
+    api(new Request(`${ORIGIN}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
+  const server = await buildServer(call, deps.makeExecutor(env));
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+    maxRequestBodySize: MAX_MCP_BODY_BYTES,
+  });
+  await server.connect(transport);
+  return transport.handleRequest(request);
+}

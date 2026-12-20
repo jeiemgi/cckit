@@ -94,7 +94,7 @@ export const webpExtended = (w, h) =>
   pad([...tag('RIFF'), 0, 0, 0, 0, ...tag('WEBP'), ...tag('VP8X'), 10, 0, 0, 0, 0, 0, 0, 0, ...le24(w - 1), ...le24(h - 1)]);
 
 // A desk with one RS256 key and one ES256 key published, and a clock tests can move.
-export async function makeDesk({ callbackFetch } = {}) {
+export async function makeDesk({ callbackFetch, makeExecutor, loader } = {}) {
   clearJwksCache();
   const db = createD1();
   const rsa = await makeKey('RS256', 'rsa-1');
@@ -117,7 +117,7 @@ export async function makeDesk({ callbackFetch } = {}) {
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, makeExecutor });
   const env = {
     DB: db,
     IMAGES: fakeR2(),
@@ -129,6 +129,7 @@ export async function makeDesk({ callbackFetch } = {}) {
     OIDC_CLIENT_SECRET: 'example-client-secret',
     SESSION_SECRET: 'example-session-secret-key',
     NOTICE_SECRET,
+    ...(loader ? { LOADER: loader } : {}),
   };
   const pending = [];
   const ctx = { waitUntil: (p) => pending.push(p) };

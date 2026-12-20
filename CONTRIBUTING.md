@@ -35,7 +35,8 @@ cckit pr <issue> "<summary>" # open the PR
   a private path. The built-in word is always on; your own patterns live in `.cckit/leak-words`
   (local, gitignored, one extended regex per line) or in the `CCKIT_LEAK_WORDS` repository secret
   (CI, `|`-separated). Never commit the list: a public denylist publishes the words it hides. A hit
-  prints `file:line` only. `bash lib/core/leak-fence-test.sh` is its selftest. Write a word end as
+  prints `file:line` only. `pnpm-lock.yaml` files are not scanned: pnpm writes them from public package
+  names, which can match a private word. `bash lib/core/leak-fence-test.sh` is its selftest. Write a word end as
   `([^[:alnum:]]|$)`, not `\b`: `\b` matches nothing in `git grep -E` on macOS.
 - The gate ends with `bash lib/core/test.sh`, which runs every `*-test.sh` under `bin/` and
   `scripts/`, several files at a time (the CPU count, capped at 8). `bash lib/core/test.sh <pattern>`
