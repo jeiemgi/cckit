@@ -1,0 +1,25 @@
+{
+  // Review desk Worker. No routes and no account id are set here: add a custom domain in the
+  // dashboard after the first deploy (see README.md).
+  "name": "review-desk",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "review-desk",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "OIDC_ISSUER": "",
+    "OIDC_AUDIENCE": "",
+    "OIDC_JWKS_URL": "",
+    "OIDC_ROLE_CLAIM": "desk_role"
+  },
+  "triggers": {
+    // Retries notices whose first delivery failed.
+    "crons": ["*/5 * * * *"]
+  }
+}
