@@ -2,11 +2,14 @@
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { authenticate } from './auth.js';
+import { runBackup } from './backup.js';
 import { HttpError, json } from './http.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
 import { KINDS, canClose, canCreate, canRead, canStartLap } from './roles.js';
 
+// Must match the daily entry under triggers.crons in wrangler.jsonc.
+const BACKUP_CRON = '0 6 * * *';
 const STATUSES = ['open', 'answered', 'closed'];
 const MAX_TITLE = 200;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -189,8 +192,8 @@ export function createHandler(overrides = {}) {
         return json({ error: 'internal error' }, 500);
       }
     },
-    async scheduled(_event, env, ctx) {
-      const work = runDueNotices(env, deps);
+    async scheduled(event, env, ctx) {
+      const work = event?.cron === BACKUP_CRON ? runBackup(env, deps) : runDueNotices(env, deps);
       if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
       else await work;
     },
