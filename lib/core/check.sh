@@ -11,13 +11,13 @@ note() { printf '%s\n' "$*" >&2; }
 note "==> shell syntax (bash -n)"
 while IFS= read -r f; do
   bash -n "$f" || { note "x syntax: $f"; fail=1; }
-done < <(find bin scripts lib -type f \( -name '*.sh' -o -perm -u+x \) 2>/dev/null | sort -u)
+done < <(find bin scripts lib desk -type f \( -name '*.sh' -o -perm -u+x \) 2>/dev/null | sort -u)
 
 # 1b. shellcheck at error severity — static analysis when available, skipped if not installed
 # (like jq below) so the gate stays dependency-light. CI installs shellcheck so this always runs there.
 note "==> shellcheck (errors)"
 if command -v shellcheck >/dev/null 2>&1; then
-  find bin scripts lib -type f \( -name '*.sh' -o -name 'cckit' \) -print0 \
+  find bin scripts lib desk -type f \( -name '*.sh' -o -name 'cckit' \) -print0 \
     | xargs -0 shellcheck --severity=error || fail=1
 else
   note "  (shellcheck absent - skipping)"

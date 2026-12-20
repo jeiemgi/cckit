@@ -1,0 +1,13 @@
+{
+  "id": "ReviewDesk",
+  "label": ["review desk", "desk"],
+  "definition": "A small service where agents post cards (a plan draft, a judge label, a trace note, a kit change) and a person answers them. Answers are stored append-only and the asking agent is notified with a signed message. It holds the questions waiting for a person and the answers they gave.",
+  "is_not": [
+    "A ticket tracker: GitHub Issues stays the tracker; a card is a question for a person, not a unit of work.",
+    "A trace store: Langfuse keeps the traces; a card only links to one.",
+    "A dashboard: it shows no metrics, only the questions waiting for a person."
+  ],
+  "avoid": ["dashboard", "panel", "console", "inbox"],
+  "home": {},
+  "status": "seed"
+}

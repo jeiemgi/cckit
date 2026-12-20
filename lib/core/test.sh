@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test.sh — cckit behavioral test runner. Discovers every `*-test.sh` under bin/ and scripts/ and
+# test.sh — cckit behavioral test runner. Discovers every `*-test.sh` under bin/, scripts/, lib/ and desk/ and
 # runs each as a self-contained test (a test exits non-zero on failure, prints its own ok/FAIL
 # lines). Exits non-zero if any test fails. bash 3.2 compatible (no mapfile/associative arrays,
 # no `wait -n`).
@@ -96,7 +96,7 @@ while IFS= read -r f; do
   else
     par+=("$f")
   fi
-done < <(find bin scripts lib -type f -name '*-test.sh' 2>/dev/null | sort)
+done < <(find bin scripts lib desk -type f -name '*-test.sh' 2>/dev/null | sort)
 
 if [ "${#tests[@]}" -eq 0 ]; then
   note "test: no *-test.sh found${PATTERN:+ matching '$PATTERN'}"
