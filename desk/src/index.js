@@ -1,13 +1,15 @@
 // Review desk Worker: cards that agents post, answers that people append.
-// `createHandler({htmx})` takes the text of the vendored htmx file; src/worker.js passes it in.
+// `createHandler({htmx, annotate, annotateCore})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
+import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
+import { answerMarks, marksByAnswer } from './marks.js';
 import { HttpError, json } from './http.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
-import { KINDS, canClose, canCreate, canRead, canStartLap } from './roles.js';
+import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
 
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
 const BACKUP_CRON = '0 6 * * *';
@@ -17,7 +19,15 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
-const STATIC_HTMX = '/static/htmx.min.js';
+// Script files the Worker serves from text it is given. htmx is a pinned vendor file; the annotate files
+// are ours and change with a deploy, so they are not cached for a year.
+const STATIC = {
+  '/static/htmx.min.js': 'htmx',
+  '/static/annotate.js': 'annotate',
+  '/static/annotate-core.js': 'annotateCore',
+};
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const FIRST_PARTY_CACHE = 'public, max-age=300';
 const encoder = new TextEncoder();
 
 const nowIso = (deps) => deps.now().toISOString();
@@ -53,8 +63,8 @@ function httpsUrl(value, name) {
 }
 
 const serializeCard = (row) => {
-  const { options_json, links_json, ...rest } = row;
-  return { ...rest, options: JSON.parse(options_json), links: JSON.parse(links_json) };
+  const { options_json, links_json, keep_as_example, ...rest } = row;
+  return { ...rest, keep_as_example: keep_as_example === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
 };
 
 const mayRead = (who) => who.type === 'agent' || canRead(who.role);
@@ -122,13 +132,35 @@ async function readCard(id, env) {
   const { results } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(id)
     .all();
-  return json({ ...serializeCard(card), answers: results.map(serializeAnswer) });
+  const marks = await marksByAnswer(env.DB, id);
+  return json({
+    ...serializeCard(card),
+    images: serializeImages(await listImages(env.DB, id)),
+    answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
+  });
 }
 
 async function appendAnswer(id, request, env, ctx, who, deps) {
   const card = await loadAnswerableCard(id, env, who);
   const answer = await insertAnswer(card, await readJson(request), env, ctx, who, deps);
-  return json({ answer: serializeAnswer(answer), card_status: 'answered' }, 201);
+  return json({ answer: serializeAnswer(answer, await answerMarks(env.DB, answer.id)), card_status: 'answered' }, 201);
+}
+
+async function addImage(id, request, env, who, deps) {
+  const card = await loadCard(env.DB, id);
+  if (who.type === 'person' && !canCreate(who.role, card.kind)) {
+    throw new HttpError(403, `role ${who.role} may not add images to ${card.kind} cards`);
+  }
+  return json(await uploadImage(request, card, env, who, deps), 201);
+}
+
+async function patchCard(id, request, env, who) {
+  if (who.type !== 'person' || !canKeepExample(who.role)) throw new HttpError(403, 'only an admin may change this');
+  const data = await readJson(request);
+  if (typeof data.keep_as_example !== 'boolean') throw new HttpError(400, 'keep_as_example must be true or false');
+  await loadCard(env.DB, id);
+  await env.DB.prepare('UPDATE cards SET keep_as_example = ? WHERE id = ?').bind(data.keep_as_example ? 1 : 0, id).run();
+  return json(serializeCard(await loadCard(env.DB, id)));
 }
 
 async function closeCard(id, env, who, deps) {
@@ -161,11 +193,11 @@ async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
-  if (pathname === STATIC_HTMX && method === 'GET' && typeof deps.htmx === 'string') {
-    return new Response(deps.htmx, {
+  if (method === 'GET' && Object.hasOwn(STATIC, pathname) && typeof deps[STATIC[pathname]] === 'string') {
+    return new Response(deps[STATIC[pathname]], {
       headers: {
         'content-type': 'text/javascript',
-        'cache-control': 'public, max-age=31536000, immutable',
+        'cache-control': pathname === '/static/htmx.min.js' ? IMMUTABLE : FIRST_PARTY_CACHE,
         'x-content-type-options': 'nosniff',
       },
     });
@@ -181,14 +213,33 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
 
-  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close))?$/.exec(pathname);
+  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images))?$/.exec(pathname);
   if (m) {
     const [, id, action] = m;
     if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
+    if (!action && method === 'PATCH') return patchCard(id, request, env, who);
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
     if (action === 'close' && method === 'POST') return closeCard(id, env, who, deps);
+    if (action === 'images' && method === 'POST') return addImage(id, request, env, who, deps);
+  }
+  // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
+  const parts = pathname.split('/');
+  if (method === 'GET' && mayRead(who)) {
+    if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5]);
+    if (parts.length === 6 && parts[2] === 'answers' && parts[4] === 'marked' && parts[5].endsWith('.svg')) {
+      return markedSvg(env, parts[3], parts[5].slice(0, -'.svg'.length));
+    }
   }
   throw new HttpError(404, 'not found');
+}
+
+// The daily cron: back up first, so the backup still holds the image rows the expiry then deletes.
+async function runDaily(env, deps) {
+  try {
+    await runBackup(env, deps);
+  } finally {
+    await expireImages(env, deps);
+  }
 }
 
 export function createHandler(overrides = {}) {
@@ -204,7 +255,7 @@ export function createHandler(overrides = {}) {
       }
     },
     async scheduled(event, env, ctx) {
-      const work = event?.cron === BACKUP_CRON ? runBackup(env, deps) : runDueNotices(env, deps);
+      const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : runDueNotices(env, deps);
       if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
       else await work;
     },

@@ -2,6 +2,7 @@
 // append-only insert and the notice are written once.
 
 import { HttpError } from './http.js';
+import { cardImageIds, markStatements, validateMarks } from './marks.js';
 import { deliver, enqueueStatement } from './notice.js';
 import { canAnswer } from './roles.js';
 
@@ -18,9 +19,11 @@ export const text = (value, name, { max, required = false } = {}) => {
   return value;
 };
 
-export const serializeAnswer = (row) => {
+// `marks` are the answer's rows from answer_marks (see marks.js). marks_json is the column the first
+// schema had; nothing writes it now and it is left out of the answer.
+export const serializeAnswer = (row, marks = []) => {
   const { marks_json, ...rest } = row;
-  return { ...rest, marks: marks_json === null ? null : JSON.parse(marks_json) };
+  return { ...rest, marks: marks.map(({ answer_id, ...m }) => m) };
 };
 
 export async function loadCard(db, id) {
@@ -40,17 +43,17 @@ export async function loadAnswerableCard(id, env, who) {
   return card;
 }
 
-// Validates `data` ({choice, note, marks}), appends the answer, queues and sends the notice.
+const marksGiven = (raw) => raw !== undefined && raw !== null && !(Array.isArray(raw) && raw.length === 0);
+
+// Validates `data` ({choice, note, marks}), appends the answer and its marks in one batch, queues and sends
+// the notice. `marks` is a list of {image_id, kind, x, y, w?, h?, note}.
 export async function insertAnswer(card, data, env, ctx, who, deps) {
   const id = card.id;
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
-  const marks = data.marks ?? null;
-  if (marks !== null && typeof marks !== 'object') throw new HttpError(400, 'marks must be an object or a list');
-  const marksJson = marks === null ? null : JSON.stringify(marks);
-  if (marksJson && encoder.encode(marksJson).length > MAX_NOTE_BYTES) throw new HttpError(400, 'marks is longer than 16 KiB');
-  if (choice === null && note === null && marks === null) throw new HttpError(400, 'send a choice, a note or marks');
+  const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
+  if (choice === null && note === null && marks.length === 0) throw new HttpError(400, 'send a choice, a note or marks');
   const options = JSON.parse(card.options_json);
   if (choice !== null && options.length > 0 && !options.includes(choice)) {
     throw new HttpError(400, 'choice is not one of the card options');
@@ -61,9 +64,10 @@ export async function insertAnswer(card, data, env, ctx, who, deps) {
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, marks_json, answered_by, answered_by_role, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, marksJson, who.id, who.role, now.toISOString()),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString()),
+    ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
   if (noticeId) batch.push(enqueueStatement(env.DB, { id: noticeId, answerId, cardId: id, url: card.callback_url, now }));

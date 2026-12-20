@@ -6,13 +6,16 @@
 import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
+import { listImages, serveImage } from './images.js';
+import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
 import { callback, login } from './signin.js';
 import {
   SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
 } from './session.js';
 
-const MAX_FORM_BYTES = 64 * 1024;
+// Room for 50 marks of 1000 characters each, URL-encoded, beside the answer's own note.
+const MAX_FORM_BYTES = 256 * 1024;
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const HTMX_CONFIG = JSON.stringify({
@@ -49,6 +52,23 @@ button,.btn{min-height:44px;padding:0 1rem;font:inherit;cursor:pointer}
 .filters a[aria-current]{font-weight:700;border-width:2px}
 .error{padding:.75rem;border:1px solid #c33;border-radius:.5rem}
 .btn{display:inline-flex;align-items:center;border:1px solid #8886;border-radius:.5rem;text-decoration:none}
+.shot{margin:1rem 0}
+.stage{position:relative;line-height:0;max-width:100%}
+.stage img{display:block;width:100%;height:auto}
+.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.layer{position:absolute;inset:0}
+.armed .layer{cursor:crosshair;touch-action:none}
+.tools{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+.tools button[aria-pressed=true]{font-weight:700;border-width:2px}
+.mark{position:absolute;box-sizing:border-box;min-width:1.6rem;min-height:1.6rem;border:2px solid #e00000;background:#e0000040;color:#e00000;font:700 .9rem/1.4rem system-ui,sans-serif;text-align:center;touch-action:none;cursor:grab;user-select:none}
+.mark.point{width:1.6rem;height:1.6rem;margin:-.8rem 0 0 -.8rem;border-radius:50%}
+.mark.box{border-radius:2px;text-align:left;padding-left:.2rem}
+.mark:focus-visible,.mark.selected{outline:3px solid #06f;outline-offset:2px}
+.mark.draft{pointer-events:none;border-style:dashed}
+.notes{list-style:none;margin:.5rem 0;padding:0}
+.notes li{display:flex;gap:.5rem;align-items:center;margin:.25rem 0}
+.notes input{flex:1;min-height:44px;box-sizing:border-box;font:inherit;padding:0 .5rem}
+.marklist{margin:.25rem 0;padding-left:1.5rem;font-size:.9rem}
 `;
 
 let cssHash;
@@ -75,18 +95,18 @@ const isFragment = (request) =>
 async function securityHeaders(contentType) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'cache-control': 'no-store',
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [] } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/htmx.min.js" defer></script></head><body><header><h1>${esc(title)}</h1>${nav}</header><main><div id="feedback" aria-live="polite"></div>${inner}</main></body></html>`;
+<style>${CSS}</style><script src="/static/htmx.min.js" defer></script>${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header><h1>${esc(title)}</h1>${nav}</header><main><div id="feedback" aria-live="polite"></div>${inner}</main></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8');
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -221,6 +241,48 @@ const metaHtml = (card, { oob = false } = {}) =>
   `<p class="meta" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}>${esc(copy.kind)}: ${esc(copy.kinds[card.kind] ?? card.kind)} · ${esc(copy.status)}: ${esc(card.status)}<br>
 ${esc(copy.askedBy)}: ${esc(card.created_by)} · ${esc(copy.askedAt)}: ${esc(when(card.created_at))}</p>`;
 
+const fill = (template, values) => template.replace(/\{(\w+)\}/g, (whole, key) => (Object.hasOwn(values, key) ? String(values[key]) : whole));
+
+// Labels the annotate script needs; it reads them from data attributes so no string lives in the script.
+const annotateLabels = () =>
+  Object.entries({
+    point: copy.toolPoint, box: copy.toolBox, label: copy.markLabel, note: copy.markNote,
+    placeholder: copy.markNotePlaceholder, remove: copy.markRemove, hint: copy.annotateHint, move: copy.markMoveHint,
+  })
+    .map(([k, v]) => ` data-l-${k}="${esc(v)}"`)
+    .join('');
+
+// Every image of the card. Earlier answers' marks are drawn faded in an SVG laid over the image, which needs no
+// script. When `interactive`, the annotate script adds the tools on top.
+function imagesHtml(card, images, history, { interactive }) {
+  if (images.length === 0) return '';
+  const figures = images.map((img, i) => {
+    const earlier = history.filter((m) => m.image_id === img.id);
+    const overlay = earlier.length
+      ? `<svg class="overlay" viewBox="0 0 ${img.width} ${img.height}" aria-hidden="true" focusable="false">${markShapes(earlier, img.width, img.height, { opacity: 0.45, color: '#7a7a7a' })}</svg>`
+      : '';
+    const attrs = interactive
+      ? ` data-annotate="marks-field" data-image-id="${esc(img.id)}" data-image-no="${i + 1}"${annotateLabels()}`
+      : '';
+    const src = `/cards/${esc(encodeURIComponent(card.id))}/images/${esc(encodeURIComponent(img.id))}`;
+    const alt = esc(fill(copy.imageAlt, { n: i + 1, total: images.length }));
+    return `<figure class="shot"${attrs}><div class="stage"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}">${overlay}<div class="layer"></div></div></figure>`;
+  });
+  return `<h2>${esc(copy.imagesHeading)}</h2>${figures.join('')}`;
+}
+
+function earlierMarksHtml(marks, images) {
+  if (!marks || marks.length === 0) return '';
+  const items = marks
+    .map((m) => {
+      const at = images.findIndex((img) => img.id === m.image_id);
+      const label = fill(copy.earlierMark, { image: at < 0 ? '?' : at + 1, n: m.n, kind: copy.markKinds[m.kind] ?? m.kind });
+      return `<li>${esc(label)}${m.note ? `: ${esc(m.note)}` : ''}</li>`;
+    })
+    .join('');
+  return `<ol class="marklist" aria-label="${esc(copy.earlierMarks)}">${items}</ol>`;
+}
+
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
 async function answersSection(card, env, session, { saved = false } = {}) {
@@ -228,14 +290,19 @@ async function answersSection(card, env, session, { saved = false } = {}) {
     .bind(card.id)
     .all();
   const options = JSON.parse(card.options_json);
+  const images = await listImages(env.DB, card.id);
+  const marksOf = await marksByAnswer(env.DB, card.id);
+  const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
+  const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
 
   let inner = saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : '';
   inner += `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p>${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<strong>${esc(a.choice ?? copy.noChoice)}</strong>${a.note ? `<div class="body">${esc(a.note)}</div>` : ''}</div>`;
+<strong>${esc(a.choice ?? copy.noChoice)}</strong>${a.note ? `<div class="body">${esc(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
   }
+  inner += imagesHtml(card, images, history, { interactive });
 
   if (card.status === 'closed') {
     inner += `<p>${esc(copy.closedCard)}</p>`;
@@ -249,11 +316,11 @@ async function answersSection(card, env, session, { saved = false } = {}) {
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <form method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML" hx-disabled-elt="find button">
-<input type="hidden" name="csrf" value="${esc(token)}">${radios}
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
 <p><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></p>
 <button type="submit">${esc(copy.submit)}</button></form>`;
   }
-  return `<section id="answers">${inner}</section>`;
+  return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
 }
 
 async function cardPage(id, env, session, saved) {
@@ -263,9 +330,10 @@ async function cardPage(id, env, session, saved) {
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="body">${esc(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
-  inner += await answersSection(card, env, session);
+  const section = await answersSection(card, env, session);
+  inner += section.html;
   inner += `<p><a class="btn" href="/">${esc(copy.back)}</a></p>`;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session) });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -288,10 +356,20 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const card = await loadAnswerableCard(id, env, who);
   const choice = form.get('choice');
   const note = (form.get('note') ?? '').trim();
-  await insertAnswer(card, { choice: choice || null, note: note || null }, env, ctx, who, deps);
+  // The annotate script fills the hidden `marks` field with JSON; without the script it stays empty.
+  let marks = null;
+  const rawMarks = (form.get('marks') ?? '').trim();
+  if (rawMarks) {
+    try {
+      marks = JSON.parse(rawMarks);
+    } catch {
+      throw new HttpError(400, copy.badMarks);
+    }
+  }
+  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps);
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
-    return fragmentResponse(200, `${await answersSection(fresh, env, session, { saved: true })}${metaHtml(fresh, { oob: true })}`);
+    return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);
   }
   return redirect(`/cards/${encodeURIComponent(id)}?saved=1`, { status: 303 });
 }
@@ -305,7 +383,7 @@ async function logout(request, env, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -321,7 +399,8 @@ async function route(request, env, ctx, deps) {
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
-  const known = pathname === '/' || card || answer;
+  const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
+  const known = pathname === '/' || card || answer || image;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -333,14 +412,15 @@ async function route(request, env, ctx, deps) {
   if (!canRead(session.role)) {
     return htmlResponse(403, copy.noAccessTitle, `<p>${esc(copy.noAccessBody)}</p>`, { nav: await nav(env, session) });
   }
-  const idOf = (m) => {
+  const idOf = (m, group = 1) => {
     try {
-      return decodeURIComponent(m[1]);
+      return decodeURIComponent(m[group]);
     } catch {
       throw new HttpError(404, 'not found');
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   throw new HttpError(405, 'method not allowed');

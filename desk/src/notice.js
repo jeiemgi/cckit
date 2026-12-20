@@ -1,3 +1,5 @@
+import { answerMarks } from './marks.js';
+
 // Notices: after an answer is stored, tell the asking agent. The answer is already safe when the
 // notice goes out; a failed notice is recorded and retried, never rolled back.
 
@@ -58,6 +60,8 @@ export async function deliver(noticeId, env, deps) {
   if (!env.NOTICE_SECRET) {
     error = 'NOTICE_SECRET is not set';
   } else {
+    const marks = await answerMarks(db, row.answer_id);
+    const imageIds = [...new Set(marks.map((m) => m.image_id))];
     const body = JSON.stringify({
       card_id: row.card_id,
       answer_id: row.answer_id,
@@ -66,6 +70,9 @@ export async function deliver(noticeId, env, deps) {
       note: row.note,
       answered_by: row.answered_by,
       answered_at: row.answered_at,
+      marks,
+      // For each image with marks: where a builder fetches it with the marks drawn on top (bearer token).
+      images: imageIds.map((id) => ({ image_id: id, svg_path: `/api/answers/${row.answer_id}/marked/${id}.svg` })),
     });
     const timestamp = String(Math.floor(now.getTime() / 1000));
     try {

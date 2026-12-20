@@ -32,7 +32,7 @@ test('create, list, read, answer, close', async () => {
   const first = await d.call('POST', `/api/cards/${id}/answers`, { token: admin, body: { choice: 'yes', note: 'go' } });
   assert.equal(first.status, 201);
   d.clock.t += 1000;
-  const second = await d.call('POST', `/api/cards/${id}/answers`, { token: admin, body: { note: 'one more thing', marks: { a: 1 } } });
+  const second = await d.call('POST', `/api/cards/${id}/answers`, { token: admin, body: { note: 'one more thing' } });
   assert.equal(second.status, 201);
 
   const read = await d.call('GET', `/api/cards/${id}`, { token: agent });
@@ -40,7 +40,7 @@ test('create, list, read, answer, close', async () => {
   assert.deepEqual(read.body.answers.map((a) => a.note), ['go', 'one more thing']);
   assert.equal(read.body.answers[0].answered_by, 'admin@example.com');
   assert.equal(read.body.answers[0].answered_by_role, 'admin');
-  assert.deepEqual(read.body.answers[1].marks, { a: 1 });
+  assert.deepEqual(read.body.answers[1].marks, []);
 
   assert.equal((await d.call('POST', `/api/cards/${id}/close`, { token: agent })).body.status, 'closed');
   assert.equal((await d.call('POST', `/api/cards/${id}/answers`, { token: admin, body: { note: 'late' } })).status, 409);

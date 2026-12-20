@@ -1,7 +1,10 @@
-// The Worker entry. It is the only module that imports the vendored htmx file: wrangler.jsonc turns
-// *.min.js into a Text module, which Node cannot do, so tests build the handler with createHandler instead.
+// The Worker entry. It is the only module that imports the script files as text: wrangler.jsonc turns
+// *.min.js and static/*.js into Text modules, which Node cannot do, so tests build the handler with
+// createHandler instead.
 
 import htmx from '../vendor/htmx.min.js';
+import annotate from '../static/annotate.js';
+import annotateCore from '../static/annotate-core.js';
 import { createHandler } from './index.js';
 
-export default createHandler({ htmx });
+export default createHandler({ htmx, annotate, annotateCore });
