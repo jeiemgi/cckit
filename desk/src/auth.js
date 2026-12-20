@@ -47,7 +47,9 @@ export async function oidcEndpoints(env, deps) {
   const now = deps.now().getTime();
   const hit = jwksCache.get(key);
   if (hit && now - hit.at < JWKS_TTL_MS) return hit.keys;
-  const res = await deps.fetch(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`);
+  let base = issuer;
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  const res = await deps.fetch(`${base}/.well-known/openid-configuration`);
   if (!res.ok) throw new HttpError(502, `issuer discovery failed: ${res.status}`);
   const doc = await res.json();
   const https = (u) => typeof u === 'string' && u.startsWith('https://');

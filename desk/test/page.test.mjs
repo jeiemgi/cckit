@@ -218,8 +218,8 @@ test('a link that is not https is not rendered', async () => {
   await d.db.prepare('UPDATE cards SET links_json = ? WHERE id = ?').bind(JSON.stringify(['javascript:alert(1)', 'http://example.com/', 'https://example.com/ok']), card.id).run();
   const { jar } = await signIn(d, 'admin');
   const { text } = await page(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(!text.includes('javascript:') && !text.includes('http://example.com'));
-  assert.ok(text.includes('https://example.com/ok'));
+  const hrefs = [...text.matchAll(/href="([^"]*)"/g)].map((m) => m[1]).filter((h) => !h.startsWith('/'));
+  assert.deepEqual(hrefs, ['https://example.com/ok']);
 });
 
 test('every HTML response carries the security headers, errors included', async () => {
