@@ -19,7 +19,7 @@ A card is `open`, then `answered` after its first answer, then `closed`. A card 
 
 ## API
 
-All routes are JSON in and out. Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
+Routes are JSON in and out, except the three image routes below (image bytes, or an SVG). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
 
 | Route | What it does |
 | --- | --- |
@@ -27,25 +27,31 @@ All routes are JSON in and out. Errors are `{"error": "..."}`. Every route excep
 | `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https) |
 | `GET /api/cards?status=&kind=&limit=` | list, newest first |
 | `GET /api/cards/:id` | one card with its answers, oldest first |
-| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` |
+| `PATCH /api/cards/:id` | `{"keep_as_example": true}`: keep the card's images past 90 days. Admin and superadmin people only |
+| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks) |
 | `POST /api/cards/:id/close` | close a card |
+| `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
+| `GET /api/cards/:id/images/:image_id` | the image bytes |
+| `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
 | `POST /api/laps` | start a lap: `name` |
 
 ## The page
 
-People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below); every form and link also works with JavaScript off.
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below) and the annotate script (see Images and marks); every form and link also works with JavaScript off.
 
 | Route | What it does |
 | --- | --- |
 | `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
+| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
+| `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
-- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ### htmx and progressive enhancement
 
@@ -75,6 +81,34 @@ Authorization-code flow with PKCE (S256) and a nonce. `GET /login` reads the iss
 The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role and an expiry, signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
 
 The `/api` routes still take only bearer tokens; the cookie does nothing there.
+
+## Images and marks
+
+An agent attaches images to a card; a person marks points and boxes on them and writes a note on each mark; the agent that reads the answer knows where the problem is.
+
+**Upload.** `POST /api/cards/:id/images` takes the raw bytes with `Content-Type: image/png`, `image/jpeg` or `image/webp`, from an agent or from a person whose role creates that kind of card (`roles.js`). The desk checks the bytes, not only the header: the signature and the PNG IHDR, JPEG start-of-frame or WebP VP8, VP8L or VP8X header must agree with the type, and they give the width and height. Limits: 5 MB (413), the three types (415, also when the header and the bytes disagree), 20 images per card (409), none on a closed card (409). The object goes to the R2 bucket bound as `IMAGES`, key `cards/<card_id>/<image_id>`; without the binding the route answers 503.
+
+**Serving.** The bytes are served only to a signed-in reader of the card: `GET /cards/:id/images/:image_id` for the page (session cookie) and `GET /api/cards/:id/images/:image_id` (bearer). Headers: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`. `GET /api/cards/:id` lists a card's `images`.
+
+**Marks.** An answer carries `marks`, a list of `{image_id, kind, x, y, w, h, note}`:
+
+| Field | Rule |
+| --- | --- |
+| `image_id` | an image of this card |
+| `kind` | `point` or `box` |
+| `x`, `y` | fractions of the image width and height, 0 to 1; the top-left corner of a box |
+| `w`, `h` | boxes only: above 0, with `x + w <= 1` and `y + h <= 1` |
+| `note` | text, at most 1000 characters |
+
+At most 50 marks per answer. The desk numbers them: `n` counts from 1 per image in the order sent. Marks are stored in `answer_marks` in the same batch as the answer, and the table refuses `UPDATE` and `DELETE` like `answers` does. One bad mark rejects the whole answer. The form sends the list as JSON in one hidden field named `marks`; with JavaScript off the field is empty and the answer saves without marks. An answer may be only marks.
+
+**Annotating.** The card page shows each image. When the role may answer, `static/annotate.js` (a module, no dependencies, no build) adds a Point and a Box tool (44 px buttons) to each image. Pointer Events cover mouse, touch and pen: tap with Point, drag with Box. Each mark gets a number and a note field. Until the answer is sent a mark can be dragged, moved with the arrow keys (Shift for bigger steps) and removed with Delete or its Remove button; Escape drops a box being drawn; Tab reaches every mark. The script rewrites the hidden `marks` field on every change and puts all text in with `textContent`. It starts on load and again after each htmx swap of the answers section. Its pure helpers (position to fraction, clamping, serialization) are in `static/annotate-core.js` and tested in Node.
+
+**History.** Marks of earlier answers show on the image as faded numbered shapes, drawn by the server as an SVG over the image, so they need no script, and as a list under each earlier answer. Once an answer is sent its marks are append-only.
+
+**For builders.** The notice (below) carries `marks` and, per image that has marks, `images: [{image_id, svg_path}]`. `GET <svg_path>` with a bearer token returns an SVG of the image's size with the image embedded and the marks drawn on it (a circle and the number for a point, a rectangle and the number for a box); the notes are in one `<desc>` element, one line per mark. Notes are XML-escaped, and the response carries `Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'` and `nosniff`. An image that expired answers 410, since its marks outlive it.
+
+**Expiry.** The daily cron (after the backup) deletes images, object and row, that are older than 90 days and whose card is not kept: an admin or superadmin sets `keep_as_example` with `PATCH /api/cards/:id`. Marks stay.
 
 ## Who can do what
 
@@ -122,7 +156,7 @@ npx wrangler@4 deploy
 
 Then add a custom domain (for example `desk.example.com`) in the Cloudflare dashboard under the Worker's Settings, Domains and Routes.
 
-Create the backup bucket before the first deploy (see Backup): `npx wrangler@4 r2 bucket create review-desk-backups`.
+Create the buckets before the first deploy (see Backup, Images and marks): `npx wrangler@4 r2 bucket create review-desk-backups` and `npx wrangler@4 r2 bucket create review-desk-images`. Keep the image bucket private: the Worker is the only reader.
 
 ## Mint an agent token
 
@@ -144,7 +178,9 @@ After an answer is stored, the desk POSTs JSON to the card's `callback_url`:
 
 ```json
 {"card_id": "...", "answer_id": "...", "kind": "judge_label", "choice": "pass", "note": null,
- "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z"}
+ "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
+ "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
+ "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}
 ```
 
 Headers: `X-Desk-Timestamp` (Unix seconds) and `X-Desk-Signature: sha256=<hex>`, the HMAC-SHA256 of `"<timestamp>.<body>"` with `NOTICE_SECRET`.
@@ -169,7 +205,7 @@ Check the signature over the raw body, before parsing it.
 
 ## Backup
 
-A cron at `0 6 * * *` (06:00 UTC) exports the whole D1 database to the R2 bucket bound as `BACKUPS` (`review-desk-backups` in `wrangler.jsonc`; rename it there if you use another). The 5-minute cron still only retries notices.
+A cron at `0 6 * * *` (06:00 UTC) exports the whole D1 database to the R2 bucket bound as `BACKUPS` (`review-desk-backups` in `wrangler.jsonc`; rename it there if you use another). The 5-minute cron still only retries notices. The same daily run then deletes expired images (see Images and marks).
 
 - **Object:** `d1/<YYYY-MM-DD>.json.gz`, one gzip-compressed JSON document: `{format: "review-desk-backup", version: 1, created_at, schema, tables: {<name>: {columns, rows}}}`. `schema` holds the CREATE statements of tables, indexes and triggers, so the append-only triggers on `answers` come back with the data. Tables are read in pages of 500 rows by `rowid`. `sqlite_*`, `_cf_*` and `d1_*` tables are skipped. A BLOB is stored as `{"$blob": "<hex>"}`.
 - **Row counts:** each object carries `customMetadata` `rows_<table>`, so `wrangler r2 object get` or the dashboard shows what a backup holds without opening it.
@@ -203,4 +239,4 @@ The script refuses a file whose `format` is not `review-desk-backup` or whose `v
 bash desk-test.sh
 ```
 
-The tests run the API and the pages (sign-in against a fake issuer, CSRF, escaping, roles) against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.
+The tests run the API and the pages (sign-in against a fake issuer, CSRF, escaping, roles) against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`) and an in-memory R2 bucket (`fakeR2` in `test/helpers.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.
