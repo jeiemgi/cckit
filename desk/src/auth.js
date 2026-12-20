@@ -40,6 +40,25 @@ async function loadJwks(url, deps, force) {
   return keys;
 }
 
+// The issuer's discovery document, cached like the JWKS. Returns the two endpoints sign-in needs.
+export async function oidcEndpoints(env, deps) {
+  const issuer = env.OIDC_ISSUER;
+  const key = `discovery:${issuer}`;
+  const now = deps.now().getTime();
+  const hit = jwksCache.get(key);
+  if (hit && now - hit.at < JWKS_TTL_MS) return hit.keys;
+  const res = await deps.fetch(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`);
+  if (!res.ok) throw new HttpError(502, `issuer discovery failed: ${res.status}`);
+  const doc = await res.json();
+  const https = (u) => typeof u === 'string' && u.startsWith('https://');
+  if (doc.issuer !== issuer || !https(doc.authorization_endpoint) || !https(doc.token_endpoint)) {
+    throw new HttpError(502, 'issuer discovery document is not usable');
+  }
+  const endpoints = { authorization_endpoint: doc.authorization_endpoint, token_endpoint: doc.token_endpoint };
+  jwksCache.set(key, { keys: endpoints, at: now });
+  return endpoints;
+}
+
 const ALGS = {
   RS256: {
     kty: 'RSA',

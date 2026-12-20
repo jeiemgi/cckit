@@ -646,7 +646,7 @@ cckit/
                          #   the 1st of every month and opens an issue on a failure
                          #   user-facing page: https://cckit.dev/integrations/
   desk/                  # the review desk: a Cloudflare Worker + D1 where agents post cards and people answer
-                         #   (API, roles, deploy steps: desk/README.md; tests: desk/desk-test.sh)
+                         #   (API, page, roles, deploy steps: desk/README.md; tests: desk/desk-test.sh)
   docs-site/             # documentation source — Astro/Starlight (deployed to cckit.dev)
   .claude/skills/        # the subset of kit/templates/skills/ cckit installs for ITSELF
   .claude/rules/         # the subset of kit/templates/rules/ cckit installs for ITSELF
