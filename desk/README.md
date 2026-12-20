@@ -2,7 +2,7 @@
 
 A Cloudflare Worker with a D1 database. Agents post **cards**: a question for a person, with options and links. People answer them. Every answer is stored append-only, and the asking agent gets a signed notice.
 
-The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. This version has the API only; the page and the MCP server come later.
+The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. It has a JSON API for agents and a server-rendered page for people. The MCP server comes later.
 
 Plain ES modules, no build step, no dependencies in this repository. Tests run on Node 22.5 or newer (`node:sqlite`).
 
@@ -30,6 +30,29 @@ All routes are JSON in and out. Errors are `{"error": "..."}`. Every route excep
 | `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` |
 | `POST /api/cards/:id/close` | close a card |
 | `POST /api/laps` | start a lap: `name` |
+
+## The page
+
+People use HTML pages from the same Worker. No client code, one column, 44 px touch targets, all text in `src/copy.js`.
+
+| Route | What it does |
+| --- | --- |
+| `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403 |
+| `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
+| `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card |
+| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
+
+- The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
+- Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+
+### Sign-in
+
+Authorization-code flow with PKCE (S256) and a nonce. `GET /login` reads the issuer's `${OIDC_ISSUER}/.well-known/openid-configuration` (cached 10 minutes), keeps the state, nonce and PKCE verifier in a signed cookie that lives 10 minutes, and redirects. `GET /auth/callback` checks the state, exchanges the code at the token endpoint with `client_secret_post`, verifies the ID token the way the API does, checks the nonce, then sets the session cookie.
+
+The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role and an expiry, signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+
+The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
 ## Who can do what
 
@@ -61,6 +84,15 @@ npx wrangler@4 secret put NOTICE_SECRET       # the HMAC key for notices
 ```
 
 Set `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL` under `vars` in `wrangler.jsonc` (for example `https://login.example.com/`, `review-desk`, `https://login.example.com/.well-known/jwks.json`). Your issuer must put one of the five role names in the `OIDC_ROLE_CLAIM` claim of the ID token. Until the three are set, only agents can sign in.
+
+For the page, also set `OIDC_CLIENT_ID` under `vars`, and add two secrets:
+
+```bash
+npx wrangler@4 secret put OIDC_CLIENT_SECRET  # the client secret from the issuer
+npx wrangler@4 secret put SESSION_SECRET      # 32 random bytes, for example: openssl rand -base64 32
+```
+
+At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
 
 ```bash
 npx wrangler@4 deploy
@@ -117,4 +149,4 @@ Check the signature over the raw body, before parsing it.
 bash desk-test.sh
 ```
 
-The tests run the API against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.
+The tests run the API and the pages (sign-in against a fake issuer, CSRF, escaping, roles) against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.

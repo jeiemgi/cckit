@@ -16,6 +16,7 @@
     "OIDC_ISSUER": "",
     "OIDC_AUDIENCE": "",
     "OIDC_JWKS_URL": "",
+    "OIDC_CLIENT_ID": "",
     "OIDC_ROLE_CLAIM": "desk_role"
   },
   "triggers": {

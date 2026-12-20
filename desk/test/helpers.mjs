@@ -7,6 +7,9 @@ import { createD1 } from './d1-sqlite.mjs';
 export const ISSUER = 'https://login.example.com/';
 export const AUDIENCE = 'review-desk';
 export const JWKS_URL = 'https://login.example.com/jwks.json';
+export const TOKEN_URL = 'https://login.example.com/token';
+export const AUTHORIZE_URL = 'https://login.example.com/authorize';
+export const DISCOVERY_URL = 'https://login.example.com/.well-known/openid-configuration';
 export const NOTICE_SECRET = 'example-notice-hmac-key';
 
 const b64url = (data) => Buffer.from(data).toString('base64url');
@@ -40,9 +43,17 @@ export async function makeDesk({ callbackFetch } = {}) {
   const ec = await makeKey('ES256', 'ec-1');
   const clock = { t: Date.UTC(2026, 11, 1, 12, 0, 0) };
   const calls = [];
+  const issuer = { nextIdToken: null, tokenRequests: [], tokenStatus: 200 };
   const fetchStub = async (url, init) => {
     if (url === JWKS_URL) {
       return new Response(JSON.stringify({ keys: [rsa.jwk, ec.jwk] }), { status: 200 });
+    }
+    if (url === DISCOVERY_URL) {
+      return new Response(JSON.stringify({ issuer: ISSUER, authorization_endpoint: AUTHORIZE_URL, token_endpoint: TOKEN_URL }));
+    }
+    if (url === TOKEN_URL) {
+      issuer.tokenRequests.push(new URLSearchParams(init.body));
+      return new Response(JSON.stringify({ id_token: issuer.nextIdToken }), { status: issuer.tokenStatus });
     }
     calls.push({ url, init });
     if (callbackFetch) return callbackFetch(url, init);
@@ -55,6 +66,9 @@ export async function makeDesk({ callbackFetch } = {}) {
     OIDC_AUDIENCE: AUDIENCE,
     OIDC_JWKS_URL: JWKS_URL,
     OIDC_ROLE_CLAIM: 'desk_role',
+    OIDC_CLIENT_ID: 'desk-client',
+    OIDC_CLIENT_SECRET: 'example-client-secret',
+    SESSION_SECRET: 'example-session-secret-key',
     NOTICE_SECRET,
   };
   const pending = [];
@@ -90,5 +104,5 @@ export async function makeDesk({ callbackFetch } = {}) {
     return { status: res.status, body: await res.json() };
   }
 
-  return { db, env, handler, ctx, rsa, ec, clock, calls, settle, personToken, agentToken, call, nowSec };
+  return { issuer, db, env, handler, ctx, rsa, ec, clock, calls, settle, personToken, agentToken, call, nowSec };
 }
