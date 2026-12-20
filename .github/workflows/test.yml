@@ -23,6 +23,16 @@ jobs:
           bash --version | head -1
           shellcheck --version | sed -n '2p'
           jq --version
+      # Node 22.5+ ships node:sqlite, which desk/desk-test.sh needs; older runners skip the desk tests.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install desk dependencies (MCP tests)
+        working-directory: desk
+        run: pnpm install --frozen-lockfile
       - name: Gate (lib/core/check.sh)
         env:
           CCKIT_LEAK_WORDS: ${{ secrets.CCKIT_LEAK_WORDS }}

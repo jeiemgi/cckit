@@ -4,7 +4,7 @@ A Cloudflare Worker with a D1 database. Agents post **cards**: a question for a 
 
 The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. It has a JSON API for agents and a server-rendered page for people. Agents can also use it through an MCP server in Code Mode (see MCP).
 
-Plain ES modules, no build step. The only dependencies are the MCP packages (see MCP), installed with pnpm inside `desk/`. Tests run on Node 22.5 or newer (`node:sqlite`).
+Plain ES modules, no build step. The only dependencies are the MCP packages (see MCP), installed with pnpm inside `desk/`. Tests run on Node 22.5 or newer (`node:sqlite`). CI (`.github/workflows/test.yml`) sets up Node 22 and installs `desk/` before the gate, so the MCP tests run there too.
 
 ## Cards
 
