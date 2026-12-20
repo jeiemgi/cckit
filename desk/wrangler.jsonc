@@ -7,6 +7,10 @@
   // script and its helpers (static/*.js) are served the same way.
   "rules": [{ "type": "Text", "globs": ["**/*.min.js", "static/*.js"], "fallthrough": true }],
   "compatibility_date": "2026-11-01",
+  // nodejs_compat: the MCP SDK and @cloudflare/codemode use Node built-ins. LOADER runs agent code in a
+  // Dynamic Worker (see README, MCP).
+  "compatibility_flags": ["nodejs_compat"],
+  "worker_loaders": [{ "binding": "LOADER" }],
   "d1_databases": [
     {
       "binding": "DB",

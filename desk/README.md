@@ -2,9 +2,9 @@
 
 A Cloudflare Worker with a D1 database. Agents post **cards**: a question for a person, with options and links. People answer them. Every answer is stored append-only, and the asking agent gets a signed notice.
 
-The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. It has a JSON API for agents and a server-rendered page for people. The MCP server comes later.
+The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. It has a JSON API for agents and a server-rendered page for people. Agents can also use it through an MCP server in Code Mode (see MCP).
 
-Plain ES modules, no build step, no dependencies in this repository. Tests run on Node 22.5 or newer (`node:sqlite`).
+Plain ES modules, no build step. The only dependencies are the MCP packages (see MCP), installed with pnpm inside `desk/`. Tests run on Node 22.5 or newer (`node:sqlite`).
 
 ## Cards
 
@@ -131,7 +131,7 @@ A person closes a card when they may answer its kind. An agent is told apart by 
 
 ## Deploy
 
-Run from `desk/`. `wrangler.jsonc` holds no account id and no routes.
+Run from `desk/`. `wrangler.jsonc` holds no account id and no routes. Run `pnpm install --frozen-lockfile` first: the MCP endpoint's packages are bundled into the Worker.
 
 ```bash
 npx wrangler@4 d1 create review-desk          # copy database_id into wrangler.jsonc
@@ -171,6 +171,64 @@ npx wrangler@4 d1 execute review-desk --remote --command "<the INSERT>"
 ```
 
 To revoke a token: `UPDATE agent_tokens SET revoked_at = '<now>' WHERE name = 'planner'`.
+
+**Rotate a token.** Tokens do not expire, so rotate by overlap: mint a new one under a new name (`planner-2`), give it to the agent, check the agent works, then revoke the old row as above. A card keeps the agent name it was created with, and an agent closes only cards made under its own name, so rotating to a new name leaves the old name's open cards for a person to close. The same token works on `/api` and `/mcp`.
+
+## MCP
+
+Agents can drive the desk through one MCP endpoint instead of calling the JSON API route by route. It is Code Mode: the agent writes a short JavaScript function, and the desk runs it in an isolated Dynamic Worker that can call a typed client and nothing else.
+
+| | |
+| --- | --- |
+| Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
+| Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token). A person's ID token, a session cookie or no header gets 401 |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema |
+
+**Configure an agent.** Point any MCP client that speaks Streamable HTTP at the endpoint with the header, for example in a `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "review-desk": {
+      "type": "http",
+      "url": "https://desk.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DESK_AGENT_TOKEN}" }
+    }
+  }
+}
+```
+
+**The client.** Inside `code` the model has one global, `codemode`, with these calls. Each one becomes the matching API request, sent with the caller's own token, so `roles.js` and the route checks decide what succeeds. A refused call throws an `Error` whose message starts `desk API <status>:`.
+
+| Call | API route | Notes |
+| --- | --- | --- |
+| `cards_list({status?, kind?, limit?})` | `GET /api/cards` | |
+| `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?})` | `POST /api/cards` | |
+| `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
+| `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
+| `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
+| `images_upload({card_id, content_type, data_base64})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card |
+| `images_marked_svg_path({answer_id, image_id})` | `GET /api/answers/:id/marked/:image_id.svg` | returns `{path}` after checking the route answers; fetch it with the token outside the sandbox |
+
+```js
+async () => {
+  const open = await codemode.cards_list({ status: 'answered' });
+  return Promise.all(open.cards.map((c) => codemode.answers_list({ card_id: c.id })));
+}
+```
+
+**Limits.**
+
+- No network. The Dynamic Worker is loaded with `globalOutbound: null`, so `fetch()` and `connect()` throw. Nothing is bound into it except the client.
+- 30 seconds per run (`EXEC_TIMEOUT_MS` in `src/mcp.js`; the SDK default is 60).
+- The result is cut to about 24,000 characters by the SDK, so return only what is needed.
+- A request body is at most 8 MiB (an image of 5 MB as base64 fits). Larger gets 413.
+- The runs are not logged on the desk; the cards and images they create are.
+
+**Requirements.** The Worker needs the `LOADER` Worker Loader binding and the `nodejs_compat` flag, both in `wrangler.jsonc`. Dynamic Workers run on the Workers Paid plan; without `LOADER`, `/mcp` answers 503 and the rest of the desk is unaffected. Install the packages before deploying or testing: `pnpm install --frozen-lockfile` inside `desk/`.
+
+**Packages.** `@cloudflare/codemode` (MIT) builds the typed client and runs the code; `@modelcontextprotocol/sdk` (MIT) serves the protocol; `zod` (MIT) describes the inputs; `@cfworker/json-schema` (MIT) is the validator the SDK needs where `eval` is blocked. Versions are pinned in `package.json`.
 
 ## Notices
 
@@ -238,5 +296,7 @@ The script refuses a file whose `format` is not `review-desk-backup` or whose `v
 ```bash
 bash desk-test.sh
 ```
+
+The MCP tests need `pnpm install --frozen-lockfile` inside `desk/` first; without `desk/node_modules` the script says so, skips them and runs the rest.
 
 The tests run the API and the pages (sign-in against a fake issuer, CSRF, escaping, roles) against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`) and an in-memory R2 bucket (`fakeR2` in `test/helpers.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.
