@@ -13,7 +13,8 @@ examples, templates):
   (gitignored) and list terms private to you (org, hosts, emails). Nothing project-specific is
   hardcoded in cckit; you declare what is yours.
 - **The leak fence** (`lib/core/leak-fence.sh`, gate step 3) — fails on any tracked line that
-  contains a private word: a product name, a client, a person, a private path. The built-in pattern
+  contains a private word: a product name, a client, a person, a private path. Generated
+  `pnpm-lock.yaml` files are skipped, so a private registry URL in one is not caught. The built-in pattern
   is always on; yours go in `.cckit/leak-words` (local, gitignored, one extended regex per line) or
   the `CCKIT_LEAK_WORDS` repository secret for CI. The list is never committed, and a hit prints
   `file:line` without the matched text, so a public CI log cannot leak it either.
