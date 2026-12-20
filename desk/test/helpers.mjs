@@ -1,5 +1,6 @@
 // Shared test setup: a desk over an in-memory database, signed ID tokens, a JWKS stub.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { clearJwksCache } from '../src/auth.js';
 import { createHandler } from '../src/index.js';
 import { createD1 } from './d1-sqlite.mjs';
@@ -33,6 +34,10 @@ export async function signJwt(key, claims, headerOverrides = {}) {
   return `${header}.${payload}.${b64url(new Uint8Array(sig))}`;
 }
 
+// The vendored htmx file, injected the way src/worker.js injects it (Wrangler's Text import is not available in Node).
+export const HTMX_PATH = new URL('../vendor/htmx.min.js', import.meta.url);
+export const HTMX_TEXT = readFileSync(HTMX_PATH, 'utf8');
+
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 // A desk with one RS256 key and one ES256 key published, and a clock tests can move.
@@ -59,7 +64,7 @@ export async function makeDesk({ callbackFetch } = {}) {
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT });
   const env = {
     DB: db,
     OIDC_ISSUER: ISSUER,

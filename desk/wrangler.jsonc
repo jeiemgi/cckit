@@ -2,7 +2,9 @@
   // Review desk Worker. No routes and no account id are set here: add a custom domain in the
   // dashboard after the first deploy (see README.md).
   "name": "review-desk",
-  "main": "src/index.js",
+  "main": "src/worker.js",
+  // htmx is vendored as text and served at /static/htmx.min.js (see vendor/README.md).
+  "rules": [{ "type": "Text", "globs": ["**/*.min.js"], "fallthrough": true }],
   "compatibility_date": "2026-11-01",
   "d1_databases": [
     {

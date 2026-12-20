@@ -1,4 +1,5 @@
 // Review desk Worker: cards that agents post, answers that people append.
+// `createHandler({htmx})` takes the text of the vendored htmx file; src/worker.js passes it in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { authenticate } from './auth.js';
@@ -16,6 +17,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
+const STATIC_HTMX = '/static/htmx.min.js';
 const encoder = new TextEncoder();
 
 const nowIso = (deps) => deps.now().toISOString();
@@ -159,6 +161,15 @@ async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
+  if (pathname === STATIC_HTMX && method === 'GET' && typeof deps.htmx === 'string') {
+    return new Response(deps.htmx, {
+      headers: {
+        'content-type': 'text/javascript',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  }
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
   if (!pathname.startsWith('/api/')) throw new HttpError(404, 'not found');
   if (pathname === '/api/health' && method === 'GET') return json({ ok: true });
@@ -200,4 +211,3 @@ export function createHandler(overrides = {}) {
   };
 }
 
-export default createHandler();

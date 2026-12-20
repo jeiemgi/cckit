@@ -33,18 +33,40 @@ All routes are JSON in and out. Errors are `{"error": "..."}`. Every route excep
 
 ## The page
 
-People use HTML pages from the same Worker. No client code, one column, 44 px touch targets, all text in `src/copy.js`.
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below); every form and link also works with JavaScript off.
 
 | Route | What it does |
 | --- | --- |
-| `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403 |
+| `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
-| `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card |
+| `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
+| `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
-- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+
+### htmx and progressive enhancement
+
+[htmx](https://htmx.org) 2.0.11 (0BSD) is vendored in `vendor/htmx.min.js` and served by the Worker, so the desk loads no script from another host. The page sets `<meta name="htmx-config">` with `allowEval: false`, `allowScriptTags: false`, `selfRequestsOnly: true`, `includeIndicatorStyles: false` and a `responseHandling` list that swaps 4xx and 5xx bodies too.
+
+| Control | Without JavaScript | With htmx |
+| --- | --- | --- |
+| answer form | posts, redirects to the card with a saved notice | posts, swaps `#answers` (earlier answers, a fresh form, the saved notice) and the status line |
+| kind filter | link to `/?kind=...` | fetches the list fragment into `#cards` |
+| "Load more" | link to `/?before=...` | appends the next rows to `#rows` and replaces the link |
+
+A request with `HX-Request: true` gets a fragment with no `<html>`. An error for such a request is a `<p class="error">` with the real status and `HX-Retarget: #feedback`, so a failed save does not wipe the form. A request with no session gets 401 and `HX-Redirect: /login`. The CSRF token and the `Origin` check are the same as for a plain form; htmx sends the same fields. Responses vary on `HX-Request`.
+
+`src/worker.js` is the Worker entry: it imports the vendored file as text (the `rules` entry in `wrangler.jsonc` makes `*.min.js` a Text module) and passes it to `createHandler({htmx})`. Node tests read the file with `fs` and pass it the same way.
+
+To update htmx:
+
+1. Download the new `htmx.org` tarball from `https://registry.npmjs.org/htmx.org/-/htmx.org-<version>.tgz` and take `package/dist/htmx.min.js`.
+2. Replace `vendor/htmx.min.js` with it, unmodified.
+3. Run `sha256sum vendor/htmx.min.js` and put the version, URL and hash in `vendor/README.md`.
+4. Run `bash desk-test.sh`. The file is served with a one-year `immutable` cache at a fixed path, so browsers that already hold the old copy keep it until the cache expires or is cleared.
 
 ### Sign-in
 
