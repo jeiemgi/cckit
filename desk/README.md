@@ -100,6 +100,8 @@ npx wrangler@4 deploy
 
 Then add a custom domain (for example `desk.example.com`) in the Cloudflare dashboard under the Worker's Settings, Domains and Routes.
 
+Create the backup bucket before the first deploy (see Backup): `npx wrangler@4 r2 bucket create review-desk-backups`.
+
 ## Mint an agent token
 
 ```bash
@@ -142,6 +144,36 @@ function verify(secret, headers, rawBody) {
 ```
 
 Check the signature over the raw body, before parsing it.
+
+## Backup
+
+A cron at `0 6 * * *` (06:00 UTC) exports the whole D1 database to the R2 bucket bound as `BACKUPS` (`review-desk-backups` in `wrangler.jsonc`; rename it there if you use another). The 5-minute cron still only retries notices.
+
+- **Object:** `d1/<YYYY-MM-DD>.json.gz`, one gzip-compressed JSON document: `{format: "review-desk-backup", version: 1, created_at, schema, tables: {<name>: {columns, rows}}}`. `schema` holds the CREATE statements of tables, indexes and triggers, so the append-only triggers on `answers` come back with the data. Tables are read in pages of 500 rows by `rowid`. `sqlite_*`, `_cf_*` and `d1_*` tables are skipped. A BLOB is stored as `{"$blob": "<hex>"}`.
+- **Row counts:** each object carries `customMetadata` `rows_<table>`, so `wrangler r2 object get` or the dashboard shows what a backup holds without opening it.
+- **Retention:** the newest 30 objects under `d1/` stay; the job deletes older ones after each write. Other keys are left alone.
+- **No binding:** without a `BACKUPS` binding the job logs `backup skipped` and returns.
+- **Not covered:** Langfuse traces and scores stay in Langfuse Cloud; this backup holds the desk database only.
+
+The export is a set of separate reads, not one snapshot. An answer written while the job runs can appear in `answers` but not yet in a later table read, or the reverse; run a restore check before relying on a backup.
+
+### Restore
+
+Restore loads into an **empty** database. `d1_migrations` is not in the backup, so the restored database has no migration history: do not run `d1 migrations apply` against it afterwards without checking it first.
+
+```bash
+# 1. fetch the backup you want
+npx wrangler@4 r2 object get review-desk-backups/d1/2026-12-01.json.gz --remote --file backup.json.gz
+
+# 2. turn it into SQL (schema, then INSERTs, then indexes and triggers)
+node scripts/restore-backup.mjs backup.json.gz --out restore.sql
+
+# 3. create an empty database and load the SQL
+npx wrangler@4 d1 create review-desk-restored          # copy database_id into wrangler.jsonc
+npx wrangler@4 d1 execute review-desk-restored --remote --file restore.sql
+```
+
+The script refuses a file whose `format` is not `review-desk-backup` or whose `version` is not 1. It also reads an uncompressed `.json`. Check the result before switching the Worker over, for example `npx wrangler@4 d1 execute review-desk-restored --remote --command "SELECT count(*) FROM answers"` against the `rows_answers` metadata of the object.
 
 ## Test
 
