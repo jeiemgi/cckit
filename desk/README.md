@@ -1,0 +1,302 @@
+# Review desk
+
+A Cloudflare Worker with a D1 database. Agents post **cards**: a question for a person, with options and links. People answer them. Every answer is stored append-only, and the asking agent gets a signed notice.
+
+The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. It has a JSON API for agents and a server-rendered page for people. Agents can also use it through an MCP server in Code Mode (see MCP).
+
+Plain ES modules, no build step. The only dependencies are the MCP packages (see MCP), installed with pnpm inside `desk/`. Tests run on Node 22.5 or newer (`node:sqlite`). CI (`.github/workflows/test.yml`) sets up Node 22 and installs `desk/` before the gate, so the MCP tests run there too.
+
+## Cards
+
+| Kind | What the agent asks |
+| --- | --- |
+| `plan_draft` | approve or change a plan |
+| `judge_label` | label a judged output |
+| `trace_note` | note on a trace |
+| `kit_change` | approve a change to the kit itself |
+
+A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none.
+
+## API
+
+Routes are JSON in and out, except the three image routes below (image bytes, or an SVG). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/health` | `{ok: true}`, no auth |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https) |
+| `GET /api/cards?status=&kind=&limit=` | list, newest first |
+| `GET /api/cards/:id` | one card with its answers, oldest first |
+| `PATCH /api/cards/:id` | `{"keep_as_example": true}`: keep the card's images past 90 days. Admin and superadmin people only |
+| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks) |
+| `POST /api/cards/:id/close` | close a card |
+| `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
+| `GET /api/cards/:id/images/:image_id` | the image bytes |
+| `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
+| `POST /api/laps` | start a lap: `name` |
+
+## The page
+
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below) and the annotate script (see Images and marks); every form and link also works with JavaScript off.
+
+| Route | What it does |
+| --- | --- |
+| `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
+| `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
+| `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
+| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
+| `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
+| `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
+| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
+
+- The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
+- Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+
+### htmx and progressive enhancement
+
+[htmx](https://htmx.org) 2.0.11 (0BSD) is vendored in `vendor/htmx.min.js` and served by the Worker, so the desk loads no script from another host. The page sets `<meta name="htmx-config">` with `allowEval: false`, `allowScriptTags: false`, `selfRequestsOnly: true`, `includeIndicatorStyles: false` and a `responseHandling` list that swaps 4xx and 5xx bodies too.
+
+| Control | Without JavaScript | With htmx |
+| --- | --- | --- |
+| answer form | posts, redirects to the card with a saved notice | posts, swaps `#answers` (earlier answers, a fresh form, the saved notice) and the status line |
+| kind filter | link to `/?kind=...` | fetches the list fragment into `#cards` |
+| "Load more" | link to `/?before=...` | appends the next rows to `#rows` and replaces the link |
+
+A request with `HX-Request: true` gets a fragment with no `<html>`. An error for such a request is a `<p class="error">` with the real status and `HX-Retarget: #feedback`, so a failed save does not wipe the form. A request with no session gets 401 and `HX-Redirect: /login`. The CSRF token and the `Origin` check are the same as for a plain form; htmx sends the same fields. Responses vary on `HX-Request`.
+
+`src/worker.js` is the Worker entry: it imports the vendored file as text (the `rules` entry in `wrangler.jsonc` makes `*.min.js` a Text module) and passes it to `createHandler({htmx})`. Node tests read the file with `fs` and pass it the same way.
+
+To update htmx:
+
+1. Download the new `htmx.org` tarball from `https://registry.npmjs.org/htmx.org/-/htmx.org-<version>.tgz` and take `package/dist/htmx.min.js`.
+2. Replace `vendor/htmx.min.js` with it, unmodified.
+3. Run `sha256sum vendor/htmx.min.js` and put the version, URL and hash in `vendor/README.md`.
+4. Run `bash desk-test.sh`. The file is served with a one-year `immutable` cache at a fixed path, so browsers that already hold the old copy keep it until the cache expires or is cleared.
+
+### Sign-in
+
+Authorization-code flow with PKCE (S256) and a nonce. `GET /login` reads the issuer's `${OIDC_ISSUER}/.well-known/openid-configuration` (cached 10 minutes), keeps the state, nonce and PKCE verifier in a signed cookie that lives 10 minutes, and redirects. `GET /auth/callback` checks the state, exchanges the code at the token endpoint with `client_secret_post`, verifies the ID token the way the API does, checks the nonce, then sets the session cookie.
+
+The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role and an expiry, signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+
+The `/api` routes still take only bearer tokens; the cookie does nothing there.
+
+## Images and marks
+
+An agent attaches images to a card; a person marks points and boxes on them and writes a note on each mark; the agent that reads the answer knows where the problem is.
+
+**Upload.** `POST /api/cards/:id/images` takes the raw bytes with `Content-Type: image/png`, `image/jpeg` or `image/webp`, from an agent or from a person whose role creates that kind of card (`roles.js`). The desk checks the bytes, not only the header: the signature and the PNG IHDR, JPEG start-of-frame or WebP VP8, VP8L or VP8X header must agree with the type, and they give the width and height. Limits: 5 MB (413), the three types (415, also when the header and the bytes disagree), 20 images per card (409), none on a closed card (409). The object goes to the R2 bucket bound as `IMAGES`, key `cards/<card_id>/<image_id>`; without the binding the route answers 503.
+
+**Serving.** The bytes are served only to a signed-in reader of the card: `GET /cards/:id/images/:image_id` for the page (session cookie) and `GET /api/cards/:id/images/:image_id` (bearer). Headers: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`. `GET /api/cards/:id` lists a card's `images`.
+
+**Marks.** An answer carries `marks`, a list of `{image_id, kind, x, y, w, h, note}`:
+
+| Field | Rule |
+| --- | --- |
+| `image_id` | an image of this card |
+| `kind` | `point` or `box` |
+| `x`, `y` | fractions of the image width and height, 0 to 1; the top-left corner of a box |
+| `w`, `h` | boxes only: above 0, with `x + w <= 1` and `y + h <= 1` |
+| `note` | text, at most 1000 characters |
+
+At most 50 marks per answer. The desk numbers them: `n` counts from 1 per image in the order sent. Marks are stored in `answer_marks` in the same batch as the answer, and the table refuses `UPDATE` and `DELETE` like `answers` does. One bad mark rejects the whole answer. The form sends the list as JSON in one hidden field named `marks`; with JavaScript off the field is empty and the answer saves without marks. An answer may be only marks.
+
+**Annotating.** The card page shows each image. When the role may answer, `static/annotate.js` (a module, no dependencies, no build) adds a Point and a Box tool (44 px buttons) to each image. Pointer Events cover mouse, touch and pen: tap with Point, drag with Box. Each mark gets a number and a note field. Until the answer is sent a mark can be dragged, moved with the arrow keys (Shift for bigger steps) and removed with Delete or its Remove button; Escape drops a box being drawn; Tab reaches every mark. The script rewrites the hidden `marks` field on every change and puts all text in with `textContent`. It starts on load and again after each htmx swap of the answers section. Its pure helpers (position to fraction, clamping, serialization) are in `static/annotate-core.js` and tested in Node.
+
+**History.** Marks of earlier answers show on the image as faded numbered shapes, drawn by the server as an SVG over the image, so they need no script, and as a list under each earlier answer. Once an answer is sent its marks are append-only.
+
+**For builders.** The notice (below) carries `marks` and, per image that has marks, `images: [{image_id, svg_path}]`. `GET <svg_path>` with a bearer token returns an SVG of the image's size with the image embedded and the marks drawn on it (a circle and the number for a point, a rectangle and the number for a box); the notes are in one `<desc>` element, one line per mark. Notes are XML-escaped, and the response carries `Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'` and `nosniff`. An image that expired answers 410, since its marks outlive it.
+
+**Expiry.** The daily cron (after the backup) deletes images, object and row, that are older than 90 days and whose card is not kept: an admin or superadmin sets `keep_as_example` with `PATCH /api/cards/:id`. Marks stay.
+
+## Who can do what
+
+Two kinds of caller.
+
+- **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and closes the cards it created. It never answers.
+- **Person**: `Authorization: Bearer <OIDC ID token>`. Any OpenID Connect issuer works. The desk checks the RS256 or ES256 signature against the issuer's JWKS, then `iss`, `aud`, `exp` and `nbf` with 60 seconds of skew. The role comes from the claim named by `OIDC_ROLE_CLAIM` (default `desk_role`).
+
+The whole rule set is one table in `src/roles.js`.
+
+| Role | Reads | Creates | Answers | Starts laps |
+| --- | --- | --- | --- | --- |
+| `superadmin` | all | all kinds | all kinds | yes |
+| `admin` | all | all kinds | `plan_draft`, `judge_label`, `trace_note` | yes |
+| `trainer` | all | none | `judge_label`, `trace_note` | no |
+| `builder` | all | `plan_draft` | none | no |
+| `support` | nothing (403 on every route but health) | none | none | no |
+
+A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
+
+## Deploy
+
+Run from `desk/`. `wrangler.jsonc` holds no account id and no routes. Run `pnpm install --frozen-lockfile` first: the MCP endpoint's packages are bundled into the Worker.
+
+```bash
+npx wrangler@4 d1 create review-desk          # copy database_id into wrangler.jsonc
+npx wrangler@4 d1 migrations apply review-desk --remote
+npx wrangler@4 secret put NOTICE_SECRET       # the HMAC key for notices
+```
+
+Set `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL` under `vars` in `wrangler.jsonc` (for example `https://login.example.com/`, `review-desk`, `https://login.example.com/.well-known/jwks.json`). Your issuer must put one of the five role names in the `OIDC_ROLE_CLAIM` claim of the ID token. Until the three are set, only agents can sign in.
+
+For the page, also set `OIDC_CLIENT_ID` under `vars`, and add two secrets:
+
+```bash
+npx wrangler@4 secret put OIDC_CLIENT_SECRET  # the client secret from the issuer
+npx wrangler@4 secret put SESSION_SECRET      # 32 random bytes, for example: openssl rand -base64 32
+```
+
+At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
+
+```bash
+npx wrangler@4 deploy
+```
+
+Then add a custom domain (for example `desk.example.com`) in the Cloudflare dashboard under the Worker's Settings, Domains and Routes.
+
+Create the buckets before the first deploy (see Backup, Images and marks): `npx wrangler@4 r2 bucket create review-desk-backups` and `npx wrangler@4 r2 bucket create review-desk-images`. Keep the image bucket private: the Worker is the only reader.
+
+## Mint an agent token
+
+```bash
+node scripts/new-agent-token.mjs planner
+```
+
+It prints the token once and an `INSERT` that stores its hash. Run the `INSERT`:
+
+```bash
+npx wrangler@4 d1 execute review-desk --remote --command "<the INSERT>"
+```
+
+To revoke a token: `UPDATE agent_tokens SET revoked_at = '<now>' WHERE name = 'planner'`.
+
+**Rotate a token.** Tokens do not expire, so rotate by overlap: mint a new one under a new name (`planner-2`), give it to the agent, check the agent works, then revoke the old row as above. A card keeps the agent name it was created with, and an agent closes only cards made under its own name, so rotating to a new name leaves the old name's open cards for a person to close. The same token works on `/api` and `/mcp`.
+
+## MCP
+
+Agents can drive the desk through one MCP endpoint instead of calling the JSON API route by route. It is Code Mode: the agent writes a short JavaScript function, and the desk runs it in an isolated Dynamic Worker that can call a typed client and nothing else.
+
+| | |
+| --- | --- |
+| Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
+| Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token). A person's ID token, a session cookie or no header gets 401 |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema |
+
+**Configure an agent.** Point any MCP client that speaks Streamable HTTP at the endpoint with the header, for example in a `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "review-desk": {
+      "type": "http",
+      "url": "https://desk.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DESK_AGENT_TOKEN}" }
+    }
+  }
+}
+```
+
+**The client.** Inside `code` the model has one global, `codemode`, with these calls. Each one becomes the matching API request, sent with the caller's own token, so `roles.js` and the route checks decide what succeeds. A refused call throws an `Error` whose message starts `desk API <status>:`.
+
+| Call | API route | Notes |
+| --- | --- | --- |
+| `cards_list({status?, kind?, limit?})` | `GET /api/cards` | |
+| `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?})` | `POST /api/cards` | |
+| `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
+| `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
+| `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
+| `images_upload({card_id, content_type, data_base64})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card |
+| `images_marked_svg_path({answer_id, image_id})` | `GET /api/answers/:id/marked/:image_id.svg` | returns `{path}` after checking the route answers; fetch it with the token outside the sandbox |
+
+```js
+async () => {
+  const open = await codemode.cards_list({ status: 'answered' });
+  return Promise.all(open.cards.map((c) => codemode.answers_list({ card_id: c.id })));
+}
+```
+
+**Limits.**
+
+- No network. The Dynamic Worker is loaded with `globalOutbound: null`, so `fetch()` and `connect()` throw. Nothing is bound into it except the client.
+- 30 seconds per run (`EXEC_TIMEOUT_MS` in `src/mcp.js`; the SDK default is 60).
+- The result is cut to about 24,000 characters by the SDK, so return only what is needed.
+- A request body is at most 8 MiB (an image of 5 MB as base64 fits). Larger gets 413.
+- The runs are not logged on the desk; the cards and images they create are.
+
+**Requirements.** The Worker needs the `LOADER` Worker Loader binding and the `nodejs_compat` flag, both in `wrangler.jsonc`. Dynamic Workers run on the Workers Paid plan; without `LOADER`, `/mcp` answers 503 and the rest of the desk is unaffected. Install the packages before deploying or testing: `pnpm install --frozen-lockfile` inside `desk/`.
+
+**Packages.** `@cloudflare/codemode` (MIT) builds the typed client and runs the code; `@modelcontextprotocol/sdk` (MIT) serves the protocol; `zod` (MIT) describes the inputs; `@cfworker/json-schema` (MIT) is the validator the SDK needs where `eval` is blocked. Versions are pinned in `package.json`.
+
+## Notices
+
+After an answer is stored, the desk POSTs JSON to the card's `callback_url`:
+
+```json
+{"card_id": "...", "answer_id": "...", "kind": "judge_label", "choice": "pass", "note": null,
+ "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
+ "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
+ "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}
+```
+
+Headers: `X-Desk-Timestamp` (Unix seconds) and `X-Desk-Signature: sha256=<hex>`, the HMAC-SHA256 of `"<timestamp>.<body>"` with `NOTICE_SECRET`.
+
+A failed notice is recorded in `notices` and retried by the cron (every 5 minutes) with exponential backoff, up to 10 attempts; the row stays after that. The answer is stored first and is never lost. Delivery is at least once, so the receiver should treat `answer_id` as an idempotency key.
+
+Verify on the receiving side:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+function verify(secret, headers, rawBody) {
+  const timestamp = headers['x-desk-timestamp'];
+  const expected = 'sha256=' + createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
+  const given = headers['x-desk-signature'] || '';
+  const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+  return fresh && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+```
+
+Check the signature over the raw body, before parsing it.
+
+## Backup
+
+A cron at `0 6 * * *` (06:00 UTC) exports the whole D1 database to the R2 bucket bound as `BACKUPS` (`review-desk-backups` in `wrangler.jsonc`; rename it there if you use another). The 5-minute cron still only retries notices. The same daily run then deletes expired images (see Images and marks).
+
+- **Object:** `d1/<YYYY-MM-DD>.json.gz`, one gzip-compressed JSON document: `{format: "review-desk-backup", version: 1, created_at, schema, tables: {<name>: {columns, rows}}}`. `schema` holds the CREATE statements of tables, indexes and triggers, so the append-only triggers on `answers` come back with the data. Tables are read in pages of 500 rows by `rowid`. `sqlite_*`, `_cf_*` and `d1_*` tables are skipped. A BLOB is stored as `{"$blob": "<hex>"}`.
+- **Row counts:** each object carries `customMetadata` `rows_<table>`, so `wrangler r2 object get` or the dashboard shows what a backup holds without opening it.
+- **Retention:** the newest 30 objects under `d1/` stay; the job deletes older ones after each write. Other keys are left alone.
+- **No binding:** without a `BACKUPS` binding the job logs `backup skipped` and returns.
+- **Not covered:** Langfuse traces and scores stay in Langfuse Cloud; this backup holds the desk database only.
+
+The export is a set of separate reads, not one snapshot. An answer written while the job runs can appear in `answers` but not yet in a later table read, or the reverse; run a restore check before relying on a backup.
+
+### Restore
+
+Restore loads into an **empty** database. `d1_migrations` is not in the backup, so the restored database has no migration history: do not run `d1 migrations apply` against it afterwards without checking it first.
+
+```bash
+# 1. fetch the backup you want
+npx wrangler@4 r2 object get review-desk-backups/d1/2026-12-01.json.gz --remote --file backup.json.gz
+
+# 2. turn it into SQL (schema, then INSERTs, then indexes and triggers)
+node scripts/restore-backup.mjs backup.json.gz --out restore.sql
+
+# 3. create an empty database and load the SQL
+npx wrangler@4 d1 create review-desk-restored          # copy database_id into wrangler.jsonc
+npx wrangler@4 d1 execute review-desk-restored --remote --file restore.sql
+```
+
+The script refuses a file whose `format` is not `review-desk-backup` or whose `version` is not 1. It also reads an uncompressed `.json`. Check the result before switching the Worker over, for example `npx wrangler@4 d1 execute review-desk-restored --remote --command "SELECT count(*) FROM answers"` against the `rows_answers` metadata of the object.
+
+## Test
+
+```bash
+bash desk-test.sh
+```
+
+The MCP tests need `pnpm install --frozen-lockfile` inside `desk/` first; without `desk/node_modules` the script says so, skips them and runs the rest.
+
+The tests run the API and the pages (sign-in against a fake issuer, CSRF, escaping, roles) against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`) and an in-memory R2 bucket (`fakeR2` in `test/helpers.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.

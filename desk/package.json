@@ -1,0 +1,11 @@
+{
+  "name": "review-desk",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cfworker/json-schema": "4.1.9",
+    "@cloudflare/codemode": "0.5.10",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  }
+}

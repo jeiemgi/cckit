@@ -1,0 +1,21 @@
+{
+  "id": "Observation",
+  "label": [
+    "observation",
+    "note"
+  ],
+  "definition": "A free note the owner writes on one whole trace, in their own words, before any category exists: what went wrong or right in that session. Observations are the input to open coding.",
+  "is_not": [
+    "A score: a score is an evaluator's answer on a fixed scale; an observation is a person's free text.",
+    "A label: a label is the owner's verdict on a case against a known criterion; an observation comes before any criterion exists.",
+    "A failure group: the group is what several observations have in common, named after they are written."
+  ],
+  "avoid": [
+    "annotation (for the note)",
+    "tag",
+    "category",
+    "feedback"
+  ],
+  "home": {},
+  "status": "seed"
+}

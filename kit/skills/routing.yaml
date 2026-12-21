@@ -1,6 +1,6 @@
 # kit/skills/routing.yaml — what a person wants → the skill that does it → the term it serves.
 #
-# Read by scripts/terms-check.sh with awk, so this file is a STRICT flat subset of YAML:
+# Read by lib/core/terms-check.sh with awk, so this file is a STRICT flat subset of YAML:
 #   - one entry is exactly three lines, in this order, no other keys:
 #       - task: "<what the person wants, in their words>"
 #         skill: <a folder name under skills/>
@@ -17,7 +17,7 @@
 - task: "know where we are: local undone work, PRs waiting, cleanup"
   skill: kit-status
   term: Report
-- task: "read the board by role, see what is blocked"
+- task: "read the board, see what is blocked"
   skill: kit-task-sync
   term: Backlog
 - task: "pick up the next unblocked issue"
@@ -72,9 +72,6 @@
 # ── checks on the product ────────────────────────────────────────────────────
 - task: "audit the project for security findings"
   skill: kit-security-sweep
-  term: Check
-- task: "audit the UI's flows, consistency and accessibility"
-  skill: kit-ux-audit
   term: Check
 - task: "give visual feedback on a running UI and triage it"
   skill: kit-annotate

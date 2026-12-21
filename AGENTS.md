@@ -35,7 +35,7 @@ copy; `bash lib/core/terms-check.sh` names a drift between the two). A term is a
 | What you want | Skill | Term |
 | --- | --- | --- |
 | know where we are: local undone work, PRs waiting, cleanup | `kit-status` | Report |
-| read the board by role, see what is blocked | `kit-task-sync` | Backlog |
+| read the board, see what is blocked | `kit-task-sync` | Backlog |
 | pick up the next unblocked issue · fan the unblocked wave out to builders | `kit-next` | Task, Wave |
 | decide what to build next from what the kit already does | `kit-plan-next` | Effort |
 | run an approved plan unattended, waves merged as they go | `kit-autopilot` | Captain |
@@ -50,7 +50,6 @@ copy; `bash lib/core/terms-check.sh` names a drift between the two). A term is a
 | see which branches and worktrees can go | `kit-gc` | Worktree |
 | delete the merged branches and worktrees | `kit-cleanup` | Worktree |
 | audit the project for security findings | `kit-security-sweep` | Check |
-| audit the UI's flows, consistency and accessibility | `kit-ux-audit` | Check |
 | give visual feedback on a running UI and triage it | `kit-annotate` | Check |
 | set cckit up on a new machine | `kit-onboard` | none |
 | add an integration or a module to the project | `kit-add` | none |
@@ -78,6 +77,6 @@ Read the file for the task at hand; none of these loads by itself.
 | The dispatcher, `bin/cckit` | `bin/PROMPTS.md` |
 | Library layers and their checks | `lib/PROMPTS.md` |
 | The kit payload (`kit/`) | `kit/PROMPTS.md` |
-| The forwarding stubs under `scripts/` | `scripts/PROMPTS.md` |
+| The two kept stubs under `scripts/`, and what an upgrade retires | `scripts/PROMPTS.md` |
 | A prompt to paste into an agent that drives cckit | [the Agents page](docs-site/src/content/docs/agents.mdx#paste-ready-agent-prompt) |
 | Ticket, branch, merge and close rules | `.claude/rules/` |

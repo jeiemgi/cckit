@@ -24,9 +24,11 @@ ok()  { echo "ok $1"; }
 KNOWLEDGE_DIR="knowledge"; PLANS_DIR=""; PLANS_FORMAT=""
 # ONE shared config discovery (config-path.sh, #69) — recognizes KIT_CONFIG, a root cckit.config.json,
 # or a .claude/kit.config.json (walk up), instead of a CWD-only inline check.
-. scripts/lib/config-path.sh 2>/dev/null || true
-if [[ -f scripts/lib/kit-config.sh ]] && kit_config_path >/dev/null 2>&1; then
-  source scripts/lib/kit-config.sh
+# A project carries the helpers in scripts/lib/; the cckit repo itself in lib/core/ (#737).
+_kl_lib="scripts/lib"; [[ -f "$_kl_lib/config-path.sh" ]] || _kl_lib="lib/core"
+. "$_kl_lib/config-path.sh" 2>/dev/null || true
+if [[ -f "$_kl_lib/kit-config.sh" ]] && kit_config_path >/dev/null 2>&1; then
+  source "$_kl_lib/kit-config.sh"
   load_kit_config >/dev/null 2>&1 || true
   KNOWLEDGE_DIR="${KIT_KNOWLEDGE_DIR:-knowledge}"
   PLANS_DIR="${KIT_PLANS_DIR:-}"

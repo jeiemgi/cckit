@@ -7,13 +7,14 @@ when_to_use: When you want a project security sweep with filed issues + roadmap 
 
 # /kit-security-sweep
 
-Plugin-direct skill — reads `.claude/kit.config.json` from the working directory; the project's
-Security agent lives at `.claude/agents/security/AGENT.md`.
+Plugin-direct skill — reads `.claude/kit.config.json` from the working directory. The Security agent
+is the project's `.claude/agents/security/AGENT.md` when it has one, else the kit's template
+`${CLAUDE_PLUGIN_ROOT}/templates/agents/security.md` (cckit installs no agents).
 
 ## What this process does
 
-1. **Security expert** scans the active apps for vulnerabilities (see `.claude/agents/security/AGENT.md`)
-2. A GitHub issue is filed for every finding (`role:security`, `kind:security`, severity label) — security findings file directly, no confirm round-trip
+1. **Security expert** scans the active apps for vulnerabilities (the Security agent above)
+2. A GitHub issue is filed for every finding (`kind:security`, severity label) — security findings file directly, no confirm round-trip
 3. **Tech Lead** reviews findings and rolls them into the project's roadmap / a Security Hardening milestone
 
 ## Inputs
@@ -24,15 +25,15 @@ None required. Optionally pass `--app <name>` to scope to one app.
 
 ### Phase 1 — Security Audit (Security agent)
 
-Spawn the Security agent (`.claude/agents/security/AGENT.md`) with the full threat model from that file.
+Spawn the Security agent (the file named above) with the full threat model from that file.
 Ask it to output findings grouped by severity + a flat "Issues to file" list at the end.
 
-### Phase 2 — Issue filing (PM)
+### Phase 2 — Issue filing
 
 For each finding, create a GitHub issue on the project repo (`KIT_REPO` from kit.config):
 
 ```bash
-cckit new --role security --kind security --priority <critical|p1|p2|p3> \
+cckit new --kind security --priority <critical|p1|p2|p3> \
   --body-file <finding.md> "<finding title>"
 # add --milestone "<Security milestone>" when the project has one. The verb adds the issue to the
 # board; raw gh issue create is blocked by the guard hook (#364).
@@ -51,4 +52,4 @@ CRITICAL findings block the distribution/release milestone.
 ## Rules
 
 - Never mark a security finding as "won't fix" without explicit owner sign-off
-- Every security issue carries the labels `role:security` and `kind:security`
+- Every security issue carries the label `kind:security`

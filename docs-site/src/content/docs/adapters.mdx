@@ -4,10 +4,6 @@ description: The agnostic core and the per-agent adapters (Claude Code is adapte
 ---
 
 import { CardGrid, LinkCard, Steps, Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
-
-<TagRow kinds={["concept"]} />
 
 cckit is split in two: an agnostic core that does every operation, and per-agent adapters that route a specific agent to it — so any agent can drive cckit while Claude Code gets a native feel.
 
@@ -83,7 +79,7 @@ install writes — is in the
   file reads as modified and is preserved by an upgrade and kept by the uninstall script, `lib/verbs/kit-remove.sh`.
 - **Portable Codex output.** A Codex-only config carries no absolute path, and no generated file
   under `.agents/` or `AGENTS.md` references `CLAUDE_PLUGIN_ROOT`. `lib/verbs/init-upgrade-test.sh`
-  asserts both on the `minimal` profile.
+  asserts both on a default install.
 - **Doctor.** `cckit doctor` reports the CLI of each selected adapter present or absent;
   `cckit doctor --agents` prints only that, offline, and exits 1 when one is absent.
 

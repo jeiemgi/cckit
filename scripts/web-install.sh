@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# cckit-forwarding-stub: scripts/web-install.sh moved to lib/verbs/web-install.sh (#602). Installed projects call this path, so
-# the stub stays until the release after 0.13 (decision 66). Sourced (bash or zsh) or run, it forwards.
+# cckit-forwarding-stub: scripts/web-install.sh moved to lib/verbs/web-install.sh (#602).
+# Kept by #737: the public install URL (README, curl …/main/scripts/web-install.sh | bash) names this
+# path. Sourced (bash or zsh) or run, it forwards.
 _cckit_self="${BASH_SOURCE[0]:-$0}"
 _cckit_fwd="$(cd "$(dirname "$_cckit_self")" 2>/dev/null && pwd)/../lib/verbs/web-install.sh"
 # Piped from curl there is no file beside this one: fetch the moved installer instead.

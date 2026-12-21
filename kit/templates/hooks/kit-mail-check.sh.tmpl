@@ -16,9 +16,9 @@ event="$(printf '%s' "$input" | jq -r '.hook_event_name // empty' 2>/dev/null ||
 cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
 [ -n "$cwd" ] && cd "$cwd" 2>/dev/null
 # Prefer the project's own bin/cckit (version-matched to this checkout — the dogfood case) over
-# the PATH install: a stale PATH cckit without the msg verb would silently no-op delivery (#179).
+# the PATH install: a stale PATH cckit without `agent msg` would silently no-op delivery (#179, #737).
 kit="cckit"
 [ -x "./bin/cckit" ] && kit="./bin/cckit"
 command -v "$kit" >/dev/null 2>&1 || exit 0
-"$kit" msg hook-check "$event" 2>/dev/null || true
+"$kit" agent msg hook-check "$event" 2>/dev/null || true
 exit 0

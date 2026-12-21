@@ -1,0 +1,38 @@
+---
+sourceHash: 06eba36dfd3b
+title: Bench
+description: El bench es donde un cambio tiene que demostrar que sirve — fences que detienen errores conocidos hoy, y evals que comparan dos versiones con tus cases guardados.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../../components/Prompt.astro';
+
+**El bench responde una pregunta: ¿este cambio mejoró las cosas?** Tiene dos partes.
+
+## Fences — funcionan hoy
+
+Un fence es un check que falla cuando vuelve un error conocido. Corren en tu gate, antes de que se
+abra un pull request.
+
+| Fence | Detiene |
+| --- | --- |
+| secret guard | una llave, un token o una palabra de tu lista privada, commiteados por accidente |
+| tu comando gate | un build roto, un test que falla, un error de lint |
+
+<Prompt>Corre el **gate**. ¿Qué **checks** fallan?</Prompt>
+
+→ [El comando gate](/es/review/gate-command/) · [Deja fuera los datos privados](/es/review/keep-private-data-out/) · [Convierte hallazgos repetidos en checks](/es/review/gates/)
+
+## Evals — en camino
+
+Un eval corre dos versiones — el judge o la regla actual, y la cambiada — sobre los mismos cases
+guardados de [Label](/es/loop/label/), y muestra cuál coincide contigo más seguido.
+
+- Un judge solo puede bloquear merges después de sacar **al menos 8 de 10** en cases que no ha visto.
+- Un cambio a una regla o a un skill sale con el resultado de su eval en el pull request.
+
+<Aside type="note" title="En camino">
+Cases, experimentos y el resultado en el pull request: [#728](https://github.com/jeiemgi/cckit/issues/728).
+</Aside>
+
+**Siguiente vuelta:** de regreso a [Plan](/es/loop/plan/), con lo que te enseñó el bench.

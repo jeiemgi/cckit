@@ -6,23 +6,17 @@ tutorial:
   difficulty: advanced
   time: "6 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "There is a CI runner or a scheduled job to run it on"
   ogTag: Headless
   keywords: [claude code headless json ci, cckit --json, ai agent ci automation]
-  related: [development/run-unattended, getting-started/initialize, development/run-a-wave-in-parallel]
+  related: [development/run-unattended, getting-started, development/run-a-wave-in-parallel]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["flow", "agent"]} />
-
-<TutorialMeta />
 
 A CI job or a scheduled run has nobody to read a nicely formatted table. An agent in that job
 that reads output meant for people has to guess at columns and wording, and guesses break when
@@ -34,7 +28,7 @@ the board, the stack and the plan as data, picks the highest-priority unblocked 
 it.
 
 Each step starts with what you say to the agent that runs in the job. Below it are the commands it
-runs. The example is the Bakery site, with a nightly job that reads the board.
+runs. The example is your project, with a nightly job that reads the board.
 
 **What you will have at the end:** an agent in a job with no person attached that reads the
 board as data and works one issue through, with small hand-offs to any sub-agent it starts.
@@ -46,7 +40,7 @@ board as data and works one issue through, with small hand-offs to any sub-agent
 Tell it there is no human and to consume data, not prose.
 
 <Chat
-  title="priming the nightly Bakery site job"
+  title="priming the nightly your project job"
   say="You're running headless: no human watching. Work the board through to merged on your own: read state as structured data, pick the highest-priority unblocked issue, and drive it start to finish. Keep token use lean when you hand context to sub-agents."
   ran={['cckit status --board --json', 'cckit scan --json', 'cckit plan --issues --json']}
   means="`status --board` returns the board and what is unblocked as one JSON document, `scan` the stack and kit state as JSON, `plan` the session-fit wave plan as TOON."
@@ -74,7 +68,7 @@ Pipe uniform arrays through `agent encode-context` so hand-offs stay token-lean.
 Run one verb in the job and parse it.
 
 <Chat
-  title="checking that a verb prints data in the Bakery site job"
+  title="checking that a verb prints data in your project job"
   say="Is the scan readable as data?"
   ran="cckit scan --json | jq ."
   means="It exits 0 and prints one JSON object."
@@ -112,7 +106,7 @@ sub-agent; TOON is smaller than the equivalent JSON.
 
 <CardGrid>
   <LinkCard title="Run agents unattended overnight" href="/development/run-unattended/" description="Many issues at once on your own machine, under a cap." />
-  <LinkCard title="Set up cckit in a repo" href="/getting-started/initialize/" description="Get the config the --json verbs resolve against." />
+  <LinkCard title="Set up cckit in a repo" href="/getting-started/" description="Get the config the --json verbs resolve against." />
   <LinkCard title="Run a wave in parallel" href="/development/run-a-wave-in-parallel/" description="Fan out work once the board is read as data." />
 </CardGrid>
 

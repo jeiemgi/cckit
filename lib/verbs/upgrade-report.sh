@@ -95,6 +95,8 @@ upgrade_dry_run() {  # <target> <init.sh> <args…>
   upgrade_snapshot "$copy" > "$tmp/after"
   upgrade_changes "$tmp/before" "$tmp/after" > "$tmp/changes"
   upgrade_changes_print "$tmp/changes" "Would change"
+  # The retired copies the run listed (#737): the simulated run only applies them under --yes.
+  sed -n '/^  Retired by this kit version/,/^$/p' "$tmp/out" | sed "s|$copy|$target|g"
   rm -rf "$tmp"
   return 0
 }

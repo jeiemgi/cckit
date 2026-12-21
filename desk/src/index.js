@@ -1,0 +1,274 @@
+// Review desk Worker: cards that agents post, answers that people append.
+// `createHandler({htmx, annotate, annotateCore})` takes the text of the script files; src/worker.js passes them in.
+
+import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
+import { authenticate } from './auth.js';
+import { runBackup } from './backup.js';
+import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
+import { answerMarks, marksByAnswer } from './marks.js';
+import { HttpError, json } from './http.js';
+import { handlePage, isPagePath } from './pages.js';
+import { runDueNotices } from './notice.js';
+import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
+
+// Must match the daily entry under triggers.crons in wrangler.jsonc.
+const BACKUP_CRON = '0 6 * * *';
+const STATUSES = ['open', 'answered', 'closed'];
+const MAX_TITLE = 200;
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_REQUEST_BYTES = 128 * 1024;
+const MAX_OPTIONS = 10;
+const MAX_LINKS = 20;
+// Script files the Worker serves from text it is given. htmx is a pinned vendor file; the annotate files
+// are ours and change with a deploy, so they are not cached for a year.
+const STATIC = {
+  '/static/htmx.min.js': 'htmx',
+  '/static/annotate.js': 'annotate',
+  '/static/annotate-core.js': 'annotateCore',
+};
+const IMMUTABLE = 'public, max-age=31536000, immutable';
+const FIRST_PARTY_CACHE = 'public, max-age=300';
+const encoder = new TextEncoder();
+
+const nowIso = (deps) => deps.now().toISOString();
+
+async function readJson(request) {
+  const text = await request.text();
+  if (encoder.encode(text).length > MAX_REQUEST_BYTES) throw new HttpError(413, 'request body too large');
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, 'body must be JSON');
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new HttpError(400, 'body must be a JSON object');
+  }
+  return data;
+}
+
+function httpsUrl(value, name) {
+  const raw = text(value, name, { max: 2048 });
+  if (raw === null) return null;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new HttpError(400, `${name} must be a URL`);
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new HttpError(400, `${name} must be an https URL without credentials`);
+  }
+  return url.toString();
+}
+
+const serializeCard = (row) => {
+  const { options_json, links_json, keep_as_example, ...rest } = row;
+  return { ...rest, keep_as_example: keep_as_example === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
+};
+
+const mayRead = (who) => who.type === 'agent' || canRead(who.role);
+
+async function createCard(request, env, who, deps) {
+  const data = await readJson(request);
+  const kind = data.kind;
+  if (!KINDS.includes(kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(', ')}`);
+  if (who.type === 'person' && !canCreate(who.role, kind)) {
+    throw new HttpError(403, `role ${who.role} may not create ${kind} cards`);
+  }
+  const title = text(data.title, 'title', { max: MAX_TITLE, required: true });
+  const body = text(data.body_md ?? '', 'body_md') ?? '';
+  if (encoder.encode(body).length > MAX_BODY_BYTES) throw new HttpError(400, 'body_md is longer than 64 KiB');
+
+  const options = data.options ?? [];
+  if (!Array.isArray(options) || options.length > MAX_OPTIONS) {
+    throw new HttpError(400, `options must be a list of at most ${MAX_OPTIONS} strings`);
+  }
+  for (const o of options) text(o, 'option', { max: 200, required: true });
+  const links = data.links ?? [];
+  if (!Array.isArray(links) || links.length > MAX_LINKS) {
+    throw new HttpError(400, `links must be a list of at most ${MAX_LINKS} URLs`);
+  }
+  const linkList = links.map((l) => httpsUrl(l, 'link'));
+  const callback = httpsUrl(data.callback_url, 'callback_url');
+
+  const lapId = text(data.lap_id, 'lap_id', { max: 100 });
+  if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
+    throw new HttpError(400, 'no such lap');
+  }
+
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
+                        created_by_kind, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+  )
+    .bind(
+      id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
+      who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps),
+    )
+    .run();
+  return json(serializeCard(await loadCard(env.DB, id)), 201);
+}
+
+async function listCards(url, env) {
+  const status = url.searchParams.get('status');
+  const kind = url.searchParams.get('kind');
+  if (status && !STATUSES.includes(status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
+  if (kind && !KINDS.includes(kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(', ')}`);
+  const limit = Math.min(Math.max(Number.parseInt(url.searchParams.get('limit') || '100', 10) || 100, 1), 200);
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM cards
+      WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2)
+      ORDER BY created_at DESC, id LIMIT ?3`,
+  )
+    .bind(status, kind, limit)
+    .all();
+  return json({ cards: results.map(serializeCard) });
+}
+
+async function readCard(id, env) {
+  const card = await loadCard(env.DB, id);
+  const { results } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
+    .bind(id)
+    .all();
+  const marks = await marksByAnswer(env.DB, id);
+  return json({
+    ...serializeCard(card),
+    images: serializeImages(await listImages(env.DB, id)),
+    answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
+  });
+}
+
+async function appendAnswer(id, request, env, ctx, who, deps) {
+  const card = await loadAnswerableCard(id, env, who);
+  const answer = await insertAnswer(card, await readJson(request), env, ctx, who, deps);
+  return json({ answer: serializeAnswer(answer, await answerMarks(env.DB, answer.id)), card_status: 'answered' }, 201);
+}
+
+async function addImage(id, request, env, who, deps) {
+  const card = await loadCard(env.DB, id);
+  if (who.type === 'person' && !canCreate(who.role, card.kind)) {
+    throw new HttpError(403, `role ${who.role} may not add images to ${card.kind} cards`);
+  }
+  return json(await uploadImage(request, card, env, who, deps), 201);
+}
+
+async function patchCard(id, request, env, who) {
+  if (who.type !== 'person' || !canKeepExample(who.role)) throw new HttpError(403, 'only an admin may change this');
+  const data = await readJson(request);
+  if (typeof data.keep_as_example !== 'boolean') throw new HttpError(400, 'keep_as_example must be true or false');
+  await loadCard(env.DB, id);
+  await env.DB.prepare('UPDATE cards SET keep_as_example = ? WHERE id = ?').bind(data.keep_as_example ? 1 : 0, id).run();
+  return json(serializeCard(await loadCard(env.DB, id)));
+}
+
+async function closeCard(id, env, who, deps) {
+  const card = await loadCard(env.DB, id);
+  const own = who.type === 'agent' && card.created_by_kind === 'agent' && card.created_by === who.name;
+  if (who.type === 'agent' ? !own : !canClose(who.role, card.kind)) {
+    throw new HttpError(403, 'you may not close this card');
+  }
+  if (card.status === 'closed') throw new HttpError(409, 'card is already closed');
+  await env.DB.prepare("UPDATE cards SET status = 'closed', closed_at = ?, closed_by = ? WHERE id = ?")
+    .bind(nowIso(deps), who.type === 'agent' ? who.name : who.id, id)
+    .run();
+  return json(serializeCard(await loadCard(env.DB, id)));
+}
+
+async function createLap(request, env, who, deps) {
+  if (who.type === 'person' && !canStartLap(who.role)) throw new HttpError(403, `role ${who.role} may not start laps`);
+  const data = await readJson(request);
+  const name = text(data.name, 'name', { max: MAX_TITLE, required: true });
+  const id = crypto.randomUUID();
+  const startedAt = nowIso(deps);
+  const by = who.type === 'agent' ? who.name : who.id;
+  await env.DB.prepare('INSERT INTO laps (id, name, started_at, created_by) VALUES (?, ?, ?, ?)')
+    .bind(id, name, startedAt, by)
+    .run();
+  return json({ id, name, started_at: startedAt, ended_at: null, created_by: by }, 201);
+}
+
+async function route(request, env, ctx, deps) {
+  const url = new URL(request.url);
+  const { pathname } = url;
+  const method = request.method;
+  if (method === 'GET' && Object.hasOwn(STATIC, pathname) && typeof deps[STATIC[pathname]] === 'string') {
+    return new Response(deps[STATIC[pathname]], {
+      headers: {
+        'content-type': 'text/javascript',
+        'cache-control': pathname === '/static/htmx.min.js' ? IMMUTABLE : FIRST_PARTY_CACHE,
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  }
+  if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
+  if (pathname === '/mcp') {
+    // Loaded on demand: the MCP SDKs are the desk's only dependencies, and nothing else needs them.
+    const { handleMcp } = await import('./mcp.js');
+    return handleMcp(request, env, ctx, deps, (req) => respond(req, env, ctx, deps));
+  }
+  if (!pathname.startsWith('/api/')) throw new HttpError(404, 'not found');
+  if (pathname === '/api/health' && method === 'GET') return json({ ok: true });
+
+  const who = await authenticate(request, env, deps);
+  if (who.type === 'person' && !canRead(who.role)) throw new HttpError(403, `role ${who.role} has no access`);
+
+  if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, who, deps);
+  if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
+  if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+
+  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images))?$/.exec(pathname);
+  if (m) {
+    const [, id, action] = m;
+    if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
+    if (!action && method === 'PATCH') return patchCard(id, request, env, who);
+    if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
+    if (action === 'close' && method === 'POST') return closeCard(id, env, who, deps);
+    if (action === 'images' && method === 'POST') return addImage(id, request, env, who, deps);
+  }
+  // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
+  const parts = pathname.split('/');
+  if (method === 'GET' && mayRead(who)) {
+    if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5]);
+    if (parts.length === 6 && parts[2] === 'answers' && parts[4] === 'marked' && parts[5].endsWith('.svg')) {
+      return markedSvg(env, parts[3], parts[5].slice(0, -'.svg'.length));
+    }
+  }
+  throw new HttpError(404, 'not found');
+}
+
+// route() with errors turned into responses: what fetch() answers, and what the MCP client sees in process.
+async function respond(request, env, ctx, deps) {
+  try {
+    return await route(request, env, ctx, deps);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: 'internal error' }, 500);
+  }
+}
+
+// The daily cron: back up first, so the backup still holds the image rows the expiry then deletes.
+async function runDaily(env, deps) {
+  try {
+    await runBackup(env, deps);
+  } finally {
+    await expireImages(env, deps);
+  }
+}
+
+export function createHandler(overrides = {}) {
+  const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), ...overrides };
+  return {
+    async fetch(request, env, ctx) {
+      return respond(request, env, ctx, deps);
+    },
+    async scheduled(event, env, ctx) {
+      const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : runDueNotices(env, deps);
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
+      else await work;
+    },
+  };
+}
+

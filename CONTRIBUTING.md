@@ -35,7 +35,8 @@ cckit pr <issue> "<summary>" # open the PR
   a private path. The built-in word is always on; your own patterns live in `.cckit/leak-words`
   (local, gitignored, one extended regex per line) or in the `CCKIT_LEAK_WORDS` repository secret
   (CI, `|`-separated). Never commit the list: a public denylist publishes the words it hides. A hit
-  prints `file:line` only. `bash lib/core/leak-fence-test.sh` is its selftest. Write a word end as
+  prints `file:line` only. `pnpm-lock.yaml` files are not scanned: pnpm writes them from public package
+  names, which can match a private word. `bash lib/core/leak-fence-test.sh` is its selftest. Write a word end as
   `([^[:alnum:]]|$)`, not `\b`: `\b` matches nothing in `git grep -E` on macOS.
 - The gate ends with `bash lib/core/test.sh`, which runs every `*-test.sh` under `bin/` and
   `scripts/`, several files at a time (the CPU count, capped at 8). `bash lib/core/test.sh <pattern>`
@@ -103,8 +104,7 @@ project. cckit is the kit, so it was never `cckit init`'d against itself — for
 those templates shipped to every consumer and applied to nothing here.
 
 `.claude/skills/` and `.claude/rules/` are now the subset cckit applies to its own work. It is a
-subset by decision, not by accident: `supabase-patterns` has no Supabase to pattern,
-`feature-build-refine` is gated on a `@refinedev/*` dependency this repo does not have,
+subset by decision, not by accident: `page-design` serves a page built through `cckit task run`,
 `plan-output-format` mandates a plans dir cckit does not use (the parent issue is the plan), and so
 on. No agents are installed — `AGENTS.md` plus `cckit brief` is this repo's delegation contract.
 

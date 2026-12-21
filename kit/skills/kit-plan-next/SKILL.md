@@ -76,7 +76,7 @@ Carry the chosen proposal into the effort's **Goal**, decompose it into sub-issu
 
 ## Rules
 
-- **Engine boundary** — the planning logic lives in `scripts/lib/plan-next.sh` (`plan_next`); this
+- **Engine boundary** — the planning logic lives in `lib/verbs/plan-next.sh` (`plan_next`); this
   skill only runs the verb and routes the result. Never re-implement the inventory or proposals here.
 - **Docs are mandatory** — every plan carries a docs + README step; the effort you scope must keep it.
 - **Context-anxiety** — planner output never enters a monitored model's context; it informs the

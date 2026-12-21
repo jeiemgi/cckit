@@ -95,7 +95,7 @@ GH_LOG="$tmp/gh.log"; export GH_LOG; : > "$GH_LOG"
 export GH_TOKEN=test-token CCKIT_FORGE=github
 # kind_labels <log> → the kind:<k> names created, sorted, space-separated
 kind_labels() { sed -n 's/^POST repos\/[^ ]*\/labels {"name":"kind:\([a-z]*\)".*/\1/p' "$1" | sort | tr '\n' ' ' | sed 's/ *$//'; }
-( cd "$root" && PATH="$tmp/bin:$PATH" KIT_CONFIG="$root/cckit.config.json" bash scripts/setup-labels.sh ) >/dev/null 2>&1
+( cd "$root" && PATH="$tmp/bin:$PATH" KIT_CONFIG="$root/cckit.config.json" bash lib/verbs/setup-labels.sh ) >/dev/null 2>&1
 t "setup-labels ran" "$?" "0"
 t "setup-labels provisions exactly the kind set" "$(kind_labels "$GH_LOG")" "$want"
 t "setup-labels provisions the backlog label (#647)" "$(grep -c '^POST repos/[^ ]*/labels {"name":"backlog"' "$GH_LOG")" "1"
@@ -103,11 +103,11 @@ t "setup-labels runs no gh subcommand" "$(grep -c '^GH-SUBCOMMAND' "$GH_LOG")" "
 # 4b. with kinds.content on, the content kind labels are provisioned too.
 : > "$GH_LOG"
 jq '.kinds = {content:true}' "$root/cckit.config.json" > "$tmp/content.config.json"
-( cd "$root" && PATH="$tmp/bin:$PATH" KIT_CONFIG="$tmp/content.config.json" bash scripts/setup-labels.sh ) >/dev/null 2>&1
+( cd "$root" && PATH="$tmp/bin:$PATH" KIT_CONFIG="$tmp/content.config.json" bash lib/verbs/setup-labels.sh ) >/dev/null 2>&1
 t "setup-labels ran with kinds.content" "$?" "0"
 t "kinds.content adds exactly the content kinds" "$(kind_labels "$GH_LOG")" "$(sorted "$KIT_KINDS $KIT_CONTENT_KINDS")"
 : > "$GH_LOG"
-( cd "$root" && PATH="$tmp/bin:$PATH" KIT_CONFIG="$root/cckit.config.json" bash scripts/setup-labels.sh ) >/dev/null 2>&1
+( cd "$root" && PATH="$tmp/bin:$PATH" KIT_CONFIG="$root/cckit.config.json" bash lib/verbs/setup-labels.sh ) >/dev/null 2>&1
 got="$(sed -n 's/^POST repos\/[^ ]*\/labels {"name":"ctx:\([A-Z]*\)".*/\1/p' "$GH_LOG" | tr '\n' ' ' | sed 's/ *$//')"
 t "setup-labels provisions ctx S M L XL" "$got" "S M L XL"
 # roles and agent profiles come from the project config, so those two families may be absent.

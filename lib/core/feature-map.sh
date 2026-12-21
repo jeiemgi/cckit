@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/FEATURES.md"
 
 # Helpers every verb loads; naming them on each row would hide the file that does the work.
-PLUMBING='(^|/)(kit-config|kit-lib|role-identity)\.sh$'
+PLUMBING='(^|/)(kit-config|kit-lib)\.sh$'
 
 impl_map() {
   # verb<TAB>file per dispatcher reference to $ROOT/<path> or $LIB/<path> inside the verb's block,

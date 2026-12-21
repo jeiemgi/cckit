@@ -4,10 +4,6 @@ description: cckit is agent-agnostic — any agent that can run a shell can driv
 ---
 
 import { CardGrid, LinkCard, Steps, Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
-
-<TagRow kinds={["agent"]} />
 
 Drive the whole GitHub work lifecycle from any agent that can run a shell — read the board, start an issue, open a pull request — all in machine-readable output.
 
@@ -71,41 +67,27 @@ object — there's nothing to tabulate.
 So the loop is **read in TOON, act in JSON**.
 
 
-## Specialist agents, per runtime
+## Agents you add yourself
 
-`cckit init` installs one specialist per profile role, and both runtimes get the same role. The
-source is one file, `templates/agents/<role>.md`.
+`cckit init` installs no agents. A project that wants a specialist adds its own with
+`kit-customize`; ask your agent to *"add an agent for [the job]"*. One source file feeds both
+runtimes:
 
 | | Claude Code | Codex |
 | --- | --- | --- |
-| Installed as | `.claude/agents/<role>/AGENT.md` | `.codex/agents/<role>.toml` |
-| Role text | the template's markdown body | the same body, as `developer_instructions` |
+| Installed as | `.claude/agents/<name>/AGENT.md` | `.codex/agents/<name>.toml` |
+| Instructions | the markdown body | the same body, as `developer_instructions` |
 | `description` | frontmatter `description` | `description` + `when_to_use` |
 | `tools:` allowlist | enforced by Claude Code | not translated — written as a TOML comment |
 | `skills:` | preloaded by name | listed in the instructions |
 
-Two lints in `lib/core/check.sh` read the templates. `lib/core/agent-skills-lint.sh` fails on a
-`skills:` entry that is neither a skill cckit ships (`skills/`, `templates/skills/`), a
-`plugin:skill` reference, nor a line in `lib/core/agent-skills-external.txt` — see
-[Lint gates: baselines](/config-and-permissions/#agent-skills-lint--every-agent-skill-resolves). A line in
-that file is a statement that the name is intended; it does not check that the skill is installed
-on your machine. `lib/core/agent-template-lint.sh` fails on a template whose `name:` is not its file
-name or whose `description:` is empty, the two fields Codex refuses a custom agent without.
-
-### Role identity
-
-An issue's `role:<slug>` label names the role the work is written for. `cckit pr` turns that slug into three things: a `Co-authored-by` trailer on the commit
-(`Editor (agent) <editor@agents.local>` — a synthetic address, not an inbox), a signature line at
-the end of the pull request body, and the board's Role option when Projects v2 is on.
-
-The slug resolves to a display name in two steps (`role_display`, `scripts/lib/role-identity.sh`):
-
-1. a fixed list covering every role the shipped profiles declare — `pm`, `tech-lead`, `designer`,
-   `devops`, `backend`, `frontend`, `qa`, `security`, `editor`, `researcher`, `analyst`,
-   `automation`, `generalist`;
-2. the project's own `roles` in the config: `"Brand Lead"` answers for the slug `brand-lead`.
-
-A slug neither step knows gets no trailer and no signature.
+Two lints in `lib/core/check.sh` read the agent templates cckit itself keeps (`security`,
+`auto-dev`, `local-delegate`). `lib/core/agent-skills-lint.sh` fails on a `skills:` entry that is
+neither a skill cckit ships, a `plugin:skill` reference, nor a line in
+`lib/core/agent-skills-external.txt` — see
+[Lint gates: baselines](/config-and-permissions/#agent-skills-lint--every-agent-skill-resolves).
+`lib/core/agent-template-lint.sh` fails on a template whose `name:` is not its file name or whose
+`description:` is empty, the two fields Codex refuses a custom agent without.
 
 ## Model endpoint
 
@@ -117,8 +99,7 @@ token). A project with its own variables names them in the config instead — `m
 `model.modelEnv`, `model.tokenEnv` hold env var **names**, never values. See
 [Model endpoint for the effort judge](/config-and-permissions/#model-endpoint-for-the-effort-judge).
 
-Nothing in cckit picks a model — not `ctx:S|M|L|XL` (which estimates session size), not `role:*`
-(which records responsibility), and not the config schema. An **agent profile** declares a spend
+Nothing in cckit picks a model — not `ctx:S|M|L|XL` (which estimates session size), and not the config schema. An **agent profile** declares a spend
 `tier` and the CLI arguments to run; you spell any model selection yourself in `args`. An
 `agent:<profile>` label on the issue (or its parent effort) selects a profile, and with
 `agents.default` unset the cheapest-tier profile wins, so the inexpensive path is the default.

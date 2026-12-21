@@ -1,0 +1,37 @@
+---
+title: Bench
+description: The bench is where a change has to prove itself — fences that stop known mistakes today, and evals that compare two versions on your saved cases.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../components/Prompt.astro';
+
+**The bench answers one question: did this change make things better?** It has two parts.
+
+## Fences — work today
+
+A fence is a check that fails when a known mistake comes back. They run in your gate, before a
+pull request opens.
+
+| Fence | Stops |
+| --- | --- |
+| secret guard | a key, a token, or a word from your private list, committed by accident |
+| your gate command | a broken build, a failing test, a lint error |
+
+<Prompt>Run the **gate**. Which **checks** fail?</Prompt>
+
+→ [The gate command](/review/gate-command/) · [Keep private data out](/review/keep-private-data-out/) · [Turn repeated findings into checks](/review/gates/)
+
+## Evals — coming
+
+An eval runs two versions — the current judge or rule, and the changed one — over the same saved
+cases from [Label](/loop/label/), and shows which one agrees with you more often.
+
+- A judge may block merges only after it scores **at least 8 of 10** on cases it has not seen.
+- A change to a rule or a skill ships with its eval result on the pull request.
+
+<Aside type="note" title="Coming">
+Cases, experiments and the result on the pull request: [#728](https://github.com/jeiemgi/cckit/issues/728).
+</Aside>
+
+**Next lap:** back to [Plan](/loop/plan/), with what the bench taught you.

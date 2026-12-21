@@ -1,0 +1,76 @@
+---
+title: Split a feature into issues
+description: Turn a feature that's too big for one PR into several small issues, ordered by blocked-by links, each landing as its own pull request.
+tutorial:
+  job: split a big feature into small issues
+  difficulty: intermediate
+  time: "5 min"
+  prerequisites:
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
+  ogTag: Planning
+  keywords: [plan a large feature with ai, break down feature github issues, claude code small pull requests]
+  related: [loop/build, development/run-a-wave-in-parallel, development/run-unattended]
+---
+
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import TutorialSchema from '../../components/TutorialSchema.astro';
+
+A feature that is too big for one pull request becomes several issues. Each issue is demoable on
+its own, mergeable on its own, and lands as its own small pull request with its own checks.
+
+<Aside type="note" title="RIP Efforts">
+cckit used to batch this work into an **effort**: a parent issue, sub-issues, one integration
+branch and one pull request. Efforts are retired (#678). The batch held finished work back until its
+last piece landed, and its close step repeated a review every pull request already had.
+</Aside>
+
+## 1. Cut the slices
+
+- **Vertical slices.** Each issue goes through every layer it needs and can be shown on its own.
+- **Expand–contract** for a wide refactor: add beside, move the callers, remove. The base branch
+  stays green after every pull request.
+- **One Spec per issue.** `## Goal`, `## Scope`, `## For agents`, `## Verification`: what done
+  means, as commands someone can run.
+
+## 2. File them, in order
+
+```bash
+cckit new --kind plan "Auth rework"                  # optional parent: the goal, no branch, no PR
+cckit new --kind feat "Session store"
+cckit new --kind feat --blocked-by "#<store>" "Sign-in screen"
+```
+
+`--blocked-by` writes a native GitHub `blocked_by` link. A parent issue or a label groups the
+slices; it has no branch, no pull request and no close step, and closes when its last child does.
+
+## 3. Build the unblocked ones
+
+```bash
+cckit plan --wave     # the issues whose blockers are closed
+cckit start <issue>   # one worktree per issue
+cckit pr <issue>      # one pull request per issue
+cckit merge           # land it and close the issue
+```
+
+Issues that touch the same files go in different waves; a `blocked_by` link keeps the dependent one
+for later.
+
+## Related guides
+
+<CardGrid>
+  <LinkCard title="Take a GitHub issue to a merged PR" href="/loop/build/" description="The lifecycle every slice follows." />
+  <LinkCard title="Run issues in parallel with a wave" href="/development/run-a-wave-in-parallel/" description="Fan the unblocked issues out into parallel work." />
+  <LinkCard title="Run Claude Code unattended" href="/development/run-unattended/" description="Clear the unblocked issues with nobody watching." />
+</CardGrid>
+
+<TutorialSchema
+  steps={[
+    { name: 'Cut the slices', text: 'Split the feature into issues that are each demoable and mergeable on their own.' },
+    { name: 'File them in order', text: 'cckit new files each issue; --blocked-by orders the ones that depend on another.' },
+    { name: 'Build the unblocked ones', text: 'cckit plan --wave lists the issues whose blockers are closed; each one gets its own worktree and its own pull request.' },
+  ]}
+  faqs={[
+    { q: 'What happened to cckit effort?', a: 'Efforts are retired (RIP Efforts). cckit effort is now an alias of cckit plan; its old lifecycle forms print the notice and exit 2.' },
+    { q: 'Two issues keep colliding', a: 'They touch the same files, so they belong in different waves. Add a blocked-by link and the dependent one waits.' },
+  ]}
+/>

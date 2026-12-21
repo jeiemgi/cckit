@@ -1,40 +1,39 @@
 ---
-title: cckit — a project OS for coding agents
-description: "You decide what gets made and you approve it; agents do the work in between. cckit is the process that keeps that work in order: each piece is planned, made in its own space, reviewed and approved, and GitHub keeps the record. A command-line tool and a set of skills for Claude Code and other agents."
+title: cckit — coding agents that improve every lap
+description: "An open source project that runs your coding agents in a loop, so they get better every lap. Runs on your machine, on your own subscription."
 template: splash
+prev: false
+next: false
 hero:
-  title: You decide what gets made. Agents do the work in between.
-  tagline: cckit is the process that keeps that work in order. Each piece is planned, made in its own space, reviewed and approved, and GitHub keeps the record of every step. It is a command-line tool and a set of skills for Claude Code and other agents.
+  title: Build. Judge. Learn. Repeat.
+  tagline: An open source project that runs your coding agents in a loop. They build, a second model judges, your answers make them better every lap. It all runs on your machine, on your own subscription.
 ---
 
 import { LinkButton } from '@astrojs/starlight/components';
 import SiteSchema from '../../components/SiteSchema.astro';
-import SearchStart from '../../components/SearchStart.astro';
+import PipelineLoop from '../../components/figures/PipelineLoop.astro';
 
 <SiteSchema />
 
-<SearchStart kind="home" />
-
-<p class="hero-tagline">Pick the kind of work your team does.</p>
-
-<div class="doors">
-  <a class="door" data-track="software" href="/software/">
-    <span class="door-kicker">Software</span>
-    <span class="door-title">Build software the way an agency does</span>
-    <span class="door-text">For teams that ship code. Six steps, in order: set up, plan, design, build, review, ship. Each one says why it exists, who does it and which command runs it.</span>
-    <span class="door-go">See the six steps</span>
-  </a>
-  <a class="door" data-track="marketing" href="/marketing/">
-    <span class="door-kicker">Marketing</span>
-    <span class="door-title">Hand over a page, a site or a campaign</span>
-    <span class="door-text">For marketing teams. Say what you want in a paragraph, and get back a link to look at and approve. The process runs behind it. No terminal.</span>
-    <span class="door-go">See what you can hand over</span>
-  </a>
-</div>
-
-<p class="doors-note" lang="es">Marketing también está en <a href="/es/marketing/" hreflang="es">español</a>.</p>
+<PipelineLoop />
 
 <div class="hero-actions">
-  <LinkButton href="/philosophy/" variant="secondary">Why I built this</LinkButton>
-  <LinkButton href="https://github.com/jeiemgi/cckit" variant="minimal" icon="external">GitHub</LinkButton>
+  <LinkButton href="/getting-started/">Get started</LinkButton>
+</div>
+
+<div class="home-editorial">
+
+## What's ready
+
+| Step | Status | Try it |
+| --- | --- | --- |
+| Plan, Build | ✅ Ready | *"Show me the **backlog**. I'll pick."* |
+| Trace | 🚧 Coming | [#724](https://github.com/jeiemgi/cckit/issues/724) |
+| Judge | 🚧 Coming | [#726](https://github.com/jeiemgi/cckit/issues/726) |
+| Label | 🚧 Coming | [#727](https://github.com/jeiemgi/cckit/issues/727) |
+| Ship | ✅ Ready | *"Merge it once the **gate** passes."* |
+| Bench | 🚧 Coming | [#728](https://github.com/jeiemgi/cckit/issues/728) |
+| Keep traces longer in Langfuse (Optional) | 🚧 Coming | [#724](https://github.com/jeiemgi/cckit/issues/724), with your Langfuse keys |
+| Answer the judges from your phone (Optional) | 🚧 Coming | the review desk, [#733](https://github.com/jeiemgi/cckit/issues/733) |
+
 </div>

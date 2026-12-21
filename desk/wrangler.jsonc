@@ -1,0 +1,44 @@
+{
+  // Review desk Worker. No routes and no account id are set here: add a custom domain in the
+  // dashboard after the first deploy (see README.md).
+  "name": "review-desk",
+  "main": "src/worker.js",
+  // htmx is vendored as text and served at /static/htmx.min.js (see vendor/README.md). The annotate
+  // script and its helpers (static/*.js) are served the same way.
+  "rules": [{ "type": "Text", "globs": ["**/*.min.js", "**/static/*.js"], "fallthrough": true }],
+  "compatibility_date": "2026-11-01",
+  // nodejs_compat: the MCP SDK and @cloudflare/codemode use Node built-ins. LOADER runs agent code in a
+  // Dynamic Worker (see README, MCP).
+  "compatibility_flags": ["nodejs_compat"],
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "review-desk",
+      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "review-desk-backups"
+    },
+    {
+      "binding": "IMAGES",
+      "bucket_name": "review-desk-images"
+    }
+  ],
+  "vars": {
+    "OIDC_ISSUER": "",
+    "OIDC_AUDIENCE": "",
+    "OIDC_JWKS_URL": "",
+    "OIDC_CLIENT_ID": "",
+    "OIDC_ROLE_CLAIM": "desk_role"
+  },
+  "triggers": {
+    // Every 5 minutes: retry notices whose first delivery failed. Daily 06:00 UTC: back up D1 to R2, then
+    // delete images older than 90 days.
+    "crons": ["*/5 * * * *", "0 6 * * *"]
+  }
+}

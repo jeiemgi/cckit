@@ -8,6 +8,8 @@
 Formula
 benchmarks
 bin
+# desk: the review desk, a deployable Worker app (same class as docs-site)
+desk
 docs-site
 kit
 lib

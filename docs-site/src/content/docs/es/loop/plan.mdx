@@ -1,0 +1,64 @@
+---
+sourceHash: 5f1376f1068d
+title: Plan
+description: Cada vuelta empieza con un issue. Un issue es un cambio, las metas grandes son varios issues en orden, y tú apruebas el plan antes de que se construya nada.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../../components/Prompt.astro';
+
+**Todo cambio empieza en un issue, y los issues abiertos son el plan.** Escribe el trabajo antes de
+empezarlo, en el único lugar que leen todas las personas y todos los agentes: GitHub.
+
+## Un issue, un cambio
+
+Un issue es un cambio que un agente puede terminar: un arreglo, una pantalla, una migración. Tiene
+su propia rama y su propio pull request. Tiene cuatro partes:
+
+| Parte | Qué dice |
+| --- | --- |
+| Goal | el resultado, en una o dos frases |
+| Scope | qué cambia y qué no debe cambiar |
+| For agents | los archivos exactos que se tocan |
+| Verification | los comandos que prueban que funcionó |
+
+<Prompt>Crea un **issue**: [lo que quieres].</Prompt>
+
+## Metas grandes: varios issues, en orden
+
+Una meta demasiado grande para un pull request son varios issues, cada uno con merge por su cuenta,
+creados en orden: un issue que necesita otro se marca como bloqueado por él.
+
+Cada entregable es su propio issue, nunca una casilla dentro del cuerpo de otro: un issue cerrado se
+lleva sus casillas sin marcar, y el trabajo desaparece de todas las listas.
+
+<Prompt>Divide [la meta] en **issues**, en orden.</Prompt>
+
+Los issues que nada bloquea forman una **wave**: se pueden construir al mismo tiempo. Ver
+[Build](/es/loop/build/#varios-cambios-a-la-vez-waves).
+
+## Tú apruebas antes de que se construya nada
+
+El plan te llega como una **card**: la meta, las opciones cuando hay que elegir, y una respuesta
+recomendada. Marcas lo que quieres cambiar y respondes; tu respuesta se escribe en el issue, para
+que la siguiente sesión sepa qué decidiste.
+
+<Prompt>Muéstrame el **backlog**. Yo elijo.</Prompt>
+
+Sin navegador (una sesión SSH, CI) el mismo plan sale en la terminal y respondes ahí.
+→ [Planes que respondes en una página](/es/plan-pages/)
+
+## Opcional: un sprint semanal
+
+Pídele a tu agente que abra la semana como milestone (`2026-W48`) con una meta, y que cree los issues
+dentro. Al final de la semana escribe la revisión y la cierra. Sin story points: las etiquetas
+`ctx:S` a `ctx:XL` miden cuánto de una sesión de agente usa un issue.
+
+<Prompt>Abre el **sprint** de esta semana: [la meta].</Prompt>
+
+<Aside type="note" title="En camino">
+Cards de plan en el review desk, donde apruebas desde tu teléfono y un sí crea el issue por ti:
+[#733](https://github.com/jeiemgi/cckit/issues/733).
+</Aside>
+
+**Siguiente:** [Build](/es/loop/build/)

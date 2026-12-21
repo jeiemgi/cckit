@@ -1,6 +1,6 @@
 ---
-description: Scaffold a tailored .claude/ (agents + skills + rules + workflow) into the current project from a claude-kit role profile.
-argument-hint: "[profile] [--name ...] [--repo owner/repo] [--project-number N]"
+description: Scaffold cckit's default .claude/ (workflow rules, skills and hooks) into the current project.
+argument-hint: "[--name ...] [--repo owner/repo] [--project-number N]"
 allowed-tools: Bash, Read, AskUserQuestion, Edit
 ---
 
@@ -26,21 +26,17 @@ You are initializing the current project with the **claude-kit** setup. The kit 
      `docs/plans/`, the kit's `scripts/` alongside; **one repo = one kit setup**. See
      [cckit init reference → What the kit writes](https://cckit.dev/init-reference/#what-the-kit-writes).
 
-   **Then gather inputs.** If `$ARGUMENTS` already names a profile and the key values, use them.
+   **Then gather inputs.** If `$ARGUMENTS` already names the key values, use them.
    Otherwise ask the user with `AskUserQuestion`:
-   - **Profile** — `software`, `content`, `marketing`, `research`, `automation`, or `minimal`
-     (read `${CLAUDE_PLUGIN_ROOT}/profiles/*.json` to describe each)
    - **GitHub repo** — `owner/repo` (offer `gh api user --jq .login` as the default owner)
    - **Projects v2 board** — board number if they use one, else "off"
-   - **Spec Kit (SDD)** — on/off; pass `--speckit on` to enable the spec-driven workflow section
    - **Pre-push gate** — optional. If they want a check to run before every `git push` (e.g.
      `pnpm build`, `pnpm typecheck`, `pnpm -w lint`), pass `--prepush "<command>"`. Omit for none —
      projects without it are never blocked.
    - **Language** — working language (e.g. English, Spanish, mixed)
 
-   Note: stack-gated build skills (`feature-build-refine`, `supabase-patterns`, …) ship with the
-   `software` profile and **self-activate** only when their technology is in the project's
-   `package.json` — nothing to choose at init.
+   There is no profile to choose: every project gets the same default set (the workflow rules,
+   `concrete`, `karpathy-guidelines`) and no agents. The project adds its own with `/kit-customize`.
 
    Skip questions already answered in `$ARGUMENTS`. Derive defaults (project name =
    repo name, slug = lowercased name) and only confirm the non-obvious ones.
@@ -49,7 +45,6 @@ You are initializing the current project with the **claude-kit** setup. The kit 
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/lib/verbs/init.sh" \
-     --profile <profile> \
      --target "$PWD" \
      --name "<Project Name>" \
      --repo "<owner/repo>" \
@@ -63,11 +58,10 @@ You are initializing the current project with the **claude-kit** setup. The kit 
    as `adapters` in the config.
 
    It substitutes `{{VARS}}`, resolves `<!-- IF:FLAG -->` blocks, and writes `CLAUDE.md`,
-   `.claude/{kit.config.json,agents,skills,rules,settings.local.json}`, and `scripts/`.
+   `.claude/{kit.config.json,skills,rules,settings.local.json}`, and `scripts/`.
 
    Tip: add `--dry-run` to print the exact scaffold plan (files, hooks, onboarding tools) **without
-   writing anything** — useful to confirm the profile first. Offer the user a dry-run preview if the
-   profile/target is uncertain.
+   writing anything**. Offer the user a dry-run preview if the target is uncertain.
 
 3. **Set up external tools — opt-in.** Configure the CLIs the scaffold relies on. For each tool,
    **explain what it is and why it's needed, then install/authenticate only with the user's
@@ -113,26 +107,15 @@ You are initializing the current project with the **claude-kit** setup. The kit 
    its name and folder, the recipe from `${CLAUDE_PLUGIN_ROOT}/recipes/*.json`, whether it needs a
    database and which one from `${CLAUDE_PLUGIN_ROOT}/databases/*.json`; each descriptor marks the
    recommended one), write the answers to a JSON file and pass `--answers <file>`. Keys:
-   `new_project`, `folder_use`, `project_name`, `location`, `recipe`, `database_needed`, `database`,
-   `profile`. Never scaffold into a home directory. For a database, the engine prints the steps to get
+   `new_project`, `folder_use`, `project_name`, `location`, `recipe`, `database_needed`, `database`.
+   Never scaffold into a home directory. For a database, the engine prints the steps to get
    the credentials; the user types the values into the env file — do not ask for them in chat and do
    not write them yourself.
 
-6. **Audit stack conformance** (when the `software` profile activated a stack-gated build skill).
-   The build skills (`feature-build-refine`, `supabase-patterns`, …) self-activate from
-   `package.json` and immediately become the project's "how we build" standard — but the existing
-   code may not follow them. Briefly audit the repo against each activated skill (directory layout,
-   the canonical form/handler/data-access patterns) and report **conforms / partial / divergent**.
-   On non-trivial drift, surface the reconciliation choice to the user — **migrate repo → standard**,
-   **amend standard → repo**, or **hybrid** — and, if they choose migrate/hybrid, offer a phased
-   migration plan (`docs/plans`, per the `plan-output-format` rule) + tracked issues. Don't present
-   the standard as already-followed when it isn't. (Spec Kit's `/speckit` runs the deeper version of
-   this audit in its §6 before authoring the constitution.)
-
-7. **Point to `/kit-customize`.** Tell the user they can tailor the setup anytime with `/kit-customize`
-   — add/edit/delete agents, wire skills + tools onto them, search/suggest skills for the profile, lint
-   agents, or build (and save) a custom profile. It also activates automatically when they ask to
-   create/edit/delete an agent. Use it whenever the presets don't fit exactly. And point them to
+6. **Point to `/kit-customize`.** Tell the user they can tailor the setup anytime with `/kit-customize`
+   — add/edit/delete agents, wire skills + tools onto them, search/suggest skills, lint agents. It
+   also activates automatically when they ask to create/edit/delete an agent. cckit installs no
+   agents, so this is how a project gets its own. And point them to
    **`/kit-docs`** to browse the kit's guides (usage · agents · reference · contributing) from inside
    Claude Code. For a React project, point them to **`/kit-annotate`** to add click-to-annotate UI
    feedback wired to Claude (via Agentation).

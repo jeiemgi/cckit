@@ -15,7 +15,7 @@ metadata:
 
 # kit-page — a plan, a decision or a grill as a review page
 
-Thin caller of the `cckit page` verb (`scripts/lib/review-page.sh`). The verb decides whether this
+Thin caller of the `cckit page` verb (`lib/verbs/review-page.sh`). The verb decides whether this
 session can show a page; this skill never re-implements that check. The page tool is Lavish
 (`lavish-axi`, third-party, run through `npx`), described by `kit/integrations/lavish.json` and on by
 default (`reviewPages.enabled`).
