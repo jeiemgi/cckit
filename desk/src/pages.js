@@ -34,9 +34,9 @@ const HTMX_CONFIG = JSON.stringify({
 });
 
 const CSS = `
-:root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--text:#111113;--muted:#6b6b70;--line:#e5e5e7;--soft:#f1f1f2;--accent:#18181b;--accent-text:#fafafa;--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#4ade80;--bad:#f87171}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#4ade80;--bad:#f87171}
+:root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--text:#111113;--muted:#6b6b70;--line:#e5e5e7;--soft:#f1f1f2;--accent:#18181b;--accent-text:#fafafa;--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
 :root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
@@ -63,8 +63,13 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:1.1rem 1.35rem}
 .meta{display:block;font-size:.85rem;color:var(--muted)}
 .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 1.25rem;font-size:.85rem;color:var(--muted);align-items:center}
-.tag{display:inline-flex;align-items:center;padding:.1rem .6rem;border-radius:999px;background:var(--soft);color:var(--text);font-weight:550}
-.tag.open{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tag{display:inline-flex;align-items:center;padding:.1rem .6rem;border-radius:999px;font-weight:600}
+.tag,.filters a,.choice{--hue:var(--grey)}
+.tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
+.k-plan_draft{--hue:var(--violet)}.k-judge_label{--hue:var(--amber)}.k-trace_note{--hue:var(--cyan)}.k-kit_change{--hue:var(--pink)}
+.s-open{--hue:var(--green)}.s-answered{--hue:var(--blue)}.s-closed{--hue:var(--grey)}
+.row .tag{margin-right:.4rem;font-size:.75rem;padding:0 .5rem}
+.choice{display:inline-flex;margin:.3rem 0;padding:.1rem .65rem;border-radius:999px;font-weight:600;--hue:var(--violet);color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent)}
 .md{overflow-wrap:anywhere}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
@@ -75,6 +80,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .links a:hover{border-color:var(--muted)}
 .row{display:block;padding:.85rem 1rem;margin:.5rem 0;background:var(--surface);border:1px solid var(--line);border-radius:.65rem;text-decoration:none;color:var(--text);font-weight:550;min-height:44px}
 .row:hover{border-color:var(--muted)}
+.row[class*=k-]{border-left:3px solid var(--hue)}
 .row .meta{font-weight:400;margin-top:.15rem}
 .notice{padding:.75rem 1rem;border:1px solid var(--ok);border-radius:.5rem;color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
 .error{padding:.75rem 1rem;border:1px solid var(--bad);border-radius:.5rem;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
@@ -82,22 +88,23 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 form.answer-form{display:grid;gap:.5rem}
 label.opt{display:flex;align-items:center;gap:.75rem;min-height:48px;padding:.6rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
 label.opt:hover{border-color:var(--muted)}
-label.opt:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-label.opt input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)}
+label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var(--violet);background:color-mix(in srgb,var(--violet) 10%,var(--surface))}
+label.opt input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--violet)}
 .field{display:grid;gap:.35rem;margin-top:.5rem}
 .field label{font-size:.9rem;color:var(--muted)}
 textarea{width:100%;min-height:7rem;font:inherit;padding:.65rem .8rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.6rem}
-textarea:focus,label.opt:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+textarea:focus,label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
 button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
 .top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
 .btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
-.answer>strong{display:block;margin:.2rem 0}
+.answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
 .filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
-.filters a[aria-current]{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+.filters a[aria-current]{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border-color:color-mix(in srgb,var(--hue) 45%,transparent);font-weight:600}
+.filters a.all{--hue:var(--text)}
 .shot{margin:1rem 0}
 .stage{position:relative;line-height:0;max-width:100%;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .stage img{display:block;width:100%;height:auto}
@@ -223,7 +230,7 @@ async function listCards(env, { kind, before, beforeId, limit }) {
 
 function cardRow(c, role, { flat = false } = {}) {
   const tag = flat ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
-  return `<a class="row" href="/cards/${esc(encodeURIComponent(c.id))}">${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
+  return `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -238,7 +245,7 @@ function moreHtml(last, params, { oob = false } = {}) {
 
 function filtersHtml(kind) {
   const link = (value, label) =>
-    `<a href="${esc(listUrl(value))}" hx-get="${esc(listUrl(value))}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+    `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${esc(listUrl(value))}" hx-get="${esc(listUrl(value))}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
@@ -285,7 +292,7 @@ function linksHtml(links) {
 }
 
 const metaHtml = (card, { oob = false } = {}) =>
-  `<p class="tags" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}><span class="tag" title="${esc(copy.kind)}">${esc(copy.kinds[card.kind] ?? card.kind)}</span><span class="tag ${card.status === 'open' ? 'open' : ''}" title="${esc(copy.status)}">${esc(card.status)}</span>
+  `<p class="tags" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}><span class="tag k-${esc(card.kind)}" title="${esc(copy.kind)}">${esc(copy.kinds[card.kind] ?? card.kind)}</span><span class="tag s-${esc(card.status)}" title="${esc(copy.status)}">${esc(card.status)}</span>
 <span>${esc(copy.askedBy)}: ${esc(card.created_by)} · ${esc(copy.askedAt)}: ${esc(when(card.created_at))}</span></p>`;
 
 const fill = (template, values) => template.replace(/\{(\w+)\}/g, (whole, key) => (Object.hasOwn(values, key) ? String(values[key]) : whole));
@@ -346,7 +353,7 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<strong>${esc(a.choice ?? copy.noChoice)}</strong>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
+<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
 

@@ -44,7 +44,7 @@ async function seedCard(d, over = {}) {
 
 const csrfIn = (html) => [...html.matchAll(/name="csrf" value="([^"]+)"/g)].at(-1)[1];
 const hrefsOf = (html) => [...html.matchAll(/ href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
-const titlesIn = (html) => [...html.matchAll(/class="row"[^>]*>([^<]*)</g)].map((m) => m[1]);
+const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
 
 test('/static/htmx.min.js is served with its type, a long cache and the bytes the vendor README names', async () => {
   const d = await makeDesk();
@@ -101,7 +101,7 @@ test('an htmx answer returns the answers section and a saved notice, stores appe
   assert.ok(!sent.text.includes('<html') && !sent.text.includes('<body'));
   assert.ok(sent.text.startsWith('<section id="answers">'));
   assert.ok(sent.text.includes('Your answer was saved.'));
-  assert.ok(sent.text.includes('fine &lt;b&gt;') && sent.text.includes('<strong>pass</strong>'));
+  assert.ok(sent.text.includes('fine &lt;b&gt;') && sent.text.includes('<span class="choice">pass</span>'));
   assert.ok(sent.text.includes('id="card-meta" hx-swap-oob="true"') && sent.text.includes('>answered</span>'));
   assert.equal(sent.res.headers.get('vary'), 'HX-Request');
   assert.equal(sent.res.headers.get('location'), null);
@@ -211,6 +211,6 @@ test('the filter and load-more controls are plain links that work without htmx',
   for (const n of [1, 2, 3]) await seedCard(d, { title: `Link ${n}` });
   const jar = await signIn(d, 'admin');
   const { text } = await send(d, 'GET', '/?limit=2', { jar });
-  assert.ok(text.includes('<a href="/?kind=trace_note" hx-get="/?kind=trace_note"'));
+  assert.ok(text.includes('<a class="k-trace_note" href="/?kind=trace_note" hx-get="/?kind=trace_note"'));
   assert.ok(hrefsOf(text).some((h) => h.startsWith('/?before=')));
 });
