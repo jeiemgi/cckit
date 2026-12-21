@@ -492,26 +492,6 @@ and `CCKIT_PAGES=terminal` does it for one command. A plan page before `cckit st
 recommended; `start` checks nothing.
 → [Review pages](https://cckit.dev/project-management/plan-pages/)
 
-For review by a person on the running app, `cckit qa` drives one review stack per lane — a lane is
-an issue number, so an effort's worktree is one lane. Declare how the project boots once
-(`/kit-add qa`: the stack command, its port env vars, one readiness probe per service, a fallback
-route, the names of the test-credential env vars), then:
-
-```bash
-cckit qa up                # launch the declared stack on this lane's ports; exit 0 only once
-                           #   every readiness probe answers 2xx/3xx; refuses (exit 2) when
-                           #   a lane port is already in use
-cckit qa open              # open the changed screen: the PR body's `QA route:` line, else qa.route
-cckit qa verdict pass      # record the verdict against the reviewed commit (a push makes it stale)
-cckit qa verdict fail --note "what is wrong"   # also mails the notes to the builder's branch
-cckit qa stop              # stop the stack; exit 0 only when nothing listens on the lane's ports
-                           #   (a listener the lane did not launch is left running; --force stops it)
-cckit qa lanes             # read-only table of every lane: branch, ports, up, verdict, worktree
-```
-
-Set `captain.mergePolicy.requireQa` and `cckit watch` holds a PR until a pass is recorded against
-its current head. Off by default. → [the QA lane](https://cckit.dev/review/qa-lane/)
-
 ## Driven by agents
 
 cckit is meant to be operated by an agent loop, not only a human. See [`AGENTS.md`](AGENTS.md) for
@@ -660,8 +640,8 @@ with no question in common are not compared and the newer one is a new baseline.
 is published at [cckit.dev/benchmark-results](https://cckit.dev/benchmark-results/), a page
 generated from those files.
 
-A checkpoint can also carry verb timings. `cckit bench verbs --json` runs nine read-only verbs
-(`status`, `sync`, `next`, `plan`, `gc`, `claims`, `task list`, `qa lanes`) 3 times
+A checkpoint can also carry verb timings. `cckit bench verbs --json` runs eight read-only verbs
+(`status`, `sync`, `next`, `plan`, `gc`, `effort plan`, `claims`, `task list`) 3 times
 each and prints the fastest and median wall time in milliseconds and the number of times each ran
 `gh`; `cckit bench checkpoint <X.Y.Z> --verbs <that file>` stores it in the checkpoint and the
 results page shows it. Take the timings on an idle machine.

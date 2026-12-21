@@ -50,7 +50,7 @@ command -v kit_state_dir >/dev/null 2>&1 || . "$_sr_dir/kit-state.sh"
 # a value outside them is not a receipt with a typo — it is a routing decision nobody can make.
 SR_OUTCOMES="merged pr-open closed-no-op blocked"
 SR_GATES="pass fail"
-SR_STAGES="build review design docs qa none"
+SR_STAGES="build review design docs none"
 
 _sr_need_jq() {
   command -v jq >/dev/null 2>&1 || { echo "stage-receipt: jq is required to read and write receipts" >&2; return 3; }
@@ -275,7 +275,7 @@ cckit agent receipt <issue> --report <file> [--dry-run]
 cckit agent receipt list [<issue>]
 cckit agent receipt show <issue> <stage> [<attempt>]
 
-Stages:   build review design docs qa none
+Stages:   build review design docs none
 Outcomes: merged pr-open closed-no-op blocked
 
 The receipt is written locally AND mirrored as a comment on the issue. --no-remote (or

@@ -43,6 +43,12 @@ out="$(upgrade_retired_run "$p" "$ROOT" "$p/.claude/kit.manifest.json" 1 0)"
 t "yes: the hook calls agent msg"                 "$(grep -c '"\$kit" agent msg hook-check' "$p/.claude/hooks/kit-mail-check.sh")" "1"
 t "yes: the sync permission is gone, status added" "$(jq -c '.permissions.allow' "$p/.claude/settings.local.json")" '["Bash(git status)","Bash(cckit status:*)"]'
 t "yes: a second run finds nothing"               "$(upgrade_retired_run "$p" "$ROOT" "$p/.claude/kit.manifest.json" 1 0)" ""
+# #744: a `cckit qa` permission has no replacement; the row says so and the line is only removed.
+q="$tmp/qa"; mkdir -p "$q/.claude"
+printf '{"permissions":{"allow":["Bash(cckit qa:*)","Bash(git status)"]}}\n' > "$q/.claude/settings.json"
+has "qa permission: listed as removed"            "$(upgrade_retired_run "$q" "$ROOT" "" 0 0)" "Bash(cckit qa:*) -> (removed)"
+upgrade_retired_run "$q" "$ROOT" "" 1 0 >/dev/null
+t "qa permission: yes removes it, adds nothing"   "$(jq -c '.permissions.allow' "$q/.claude/settings.json")" '["Bash(git status)"]'
 printf 'y\n' | upgrade_retired_run "$p" "$ROOT" "" 0 1 >/dev/null
 printf '#!/usr/bin/env bash\n# ours\n"$kit" msg hook-check "$event"\n' > "$p/.claude/hooks/kit-mail-check.sh"
 t "scan: a hook nothing proves unmodified is edited" "$(upgrade_retired_scan "$p" "$ROOT" "" | cut -f1)" "edited"

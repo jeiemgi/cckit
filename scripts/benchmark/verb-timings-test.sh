@@ -94,13 +94,13 @@ t "--runs is recorded per verb" "$(jq -r '.verbs[0].runs' <<<"$out")" "1"
 # ---- 4. the default list and the human table --------------------------------
 : > "$FAKE_LOG"
 out="$(vt --runs 1 2>/dev/null)"
-t "the default list, in order" "$(sed 's/^.*|//' "$FAKE_LOG" | tr '\n' ',')" "status,sync,next,plan,gc,effort plan,claims,task list,qa lanes,"
+t "the default list, in order" "$(sed 's/^.*|//' "$FAKE_LOG" | tr '\n' ',')" "status,sync,next,plan,gc,effort plan,claims,task list,"
 has "the table has a header" "$(sed -n 1p <<<"$out")" "MEDIAN_MS"
-t "the table has one row per verb" "$(wc -l <<<"$out" | tr -d ' ')" "10"
+t "the table has one row per verb" "$(wc -l <<<"$out" | tr -d ' ')" "9"
 # No verb in the default list is one that writes: each is a read verb of bin/cckit.
 bad=0
 while IFS= read -r v; do
-  case "$v" in start*|pr*|close*|merge*|cleanup*|new*|"effort new"*|"effort start"*|"effort close"*|"effort pr"*|"effort chain"*|"task new"*|"task start"*|"task finish"*|"qa up"*|"qa stop"*|"qa verdict"*|release*|init*|*--prune*|*--write*|*--fix*) echo "  writes: $v"; bad=1 ;; esac
+  case "$v" in start*|pr*|close*|merge*|cleanup*|new*|"effort new"*|"effort start"*|"effort close"*|"effort pr"*|"effort chain"*|"task new"*|"task start"*|"task finish"*|release*|init*|*--prune*|*--write*|*--fix*) echo "  writes: $v"; bad=1 ;; esac
 done < <(sed 's/^.*|//' "$FAKE_LOG")
 t "the default list holds no verb that writes" "$bad" "0"
 

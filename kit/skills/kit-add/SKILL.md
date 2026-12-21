@@ -15,7 +15,7 @@ Two kinds of thing can be added, through the same entry:
 | Kind | Described by | What `add` writes |
 | --- | --- | --- |
 | **Integration** — an optional third-party tool | `kit/integrations/<id>.json` | the one config key the descriptor names (`config.key`), in the project config `kit_config_path` resolves, plus each rule the descriptor lists (`rules`) into `.claude/rules/` |
-| **Module** — e.g. `software`, `qa` | `kit/modules/<name>.json` | this directory's `.claude/kit.config.json`: `modules[]` plus the wizard answers |
+| **Module** — e.g. `software` | `kit/modules/<name>.json` | this directory's `.claude/kit.config.json`: `modules[]` plus the wizard answers |
 
 `cckit add <integration>` **installs nothing.** It records the choice; the tool's install is a
 separate step.
@@ -33,13 +33,7 @@ separate step.
    and `options`. Put an option marked `recommended` first and label it "(Recommended)". For an
    integration, show the `intro` notice and the `docs` link with the question: it is a third-party
    tool and the user should see who makes it before saying yes.
-   A `text`, `list` or `pairs` question has no `options`: ask it as free text and pass the answer
-   through as typed. `list` takes comma-separated items (`QA_EMAIL, QA_PASSWORD`); `pairs` takes
-   comma-separated `NAME=value` (`WEB_PORT=3000, API_PORT=4000`).
-   For the `qa` module the wizard covers the **stack command**, the **port env vars** it honours
-   (with a base port each), one **readiness** probe per service, the **review route**, and the
-   **names** of the test-credential env vars. The answers land under `qa` in the config; a missing
-   stack command fails the add and writes nothing.
+   A `text` question has no `options`: ask it as free text and pass the answer through as typed.
 4. **Preview, then persist.** Write the answers as `{"<key>":"<value>"}` to a temp file and run
    `KIT_DRY_RUN=1 cckit add <name> --answers <file>` to show the diff, then the same command
    without `KIT_DRY_RUN`. For an integration the preview also lists the rule files, the install
@@ -72,7 +66,4 @@ separate step.
 - A module is written into this directory only, never above it.
 - **Module config path** — a root `cckit.config.json` in the island is the file written; otherwise
   `.claude/kit.config.json`.
-- **Credentials by NAME, never value** — `qa` asks which env vars hold the test credentials. An
-  answer carrying a value (`QA_PASSWORD=...`) is refused and nothing is written; never ask the user
-  for the value itself.
 - `KIT_DRY_RUN=1` previews; `KIT_ASSUME_YES=1` accepts every default (for batch and CI).

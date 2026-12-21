@@ -253,7 +253,7 @@ RETIRED
     ;;
   task)
     # Light tasks (#450): work tracked through a task source (the `file` source: one tracked file
-    # per task) and not through GitHub issues. One dispatcher in the lib, as `qa` and `receipt` do.
+    # per task) and not through GitHub issues. One dispatcher in the lib, as `page` and `receipt` do.
     # kit-task-ops.sh is loaded for kto_pr_title only, so the PR title is built by the same code
     # `cckit pr` uses.
     # shellcheck source=/dev/null
@@ -531,14 +531,6 @@ cckit bench verbs [--runs N] [--checkout <dir>] [--verb "<verb>"] [--json]   (at
       render)         source "$LIB/core/render.sh"; cckit_render ;;
       *) echo 'cckit agent <lib|receipt|msg|encode-context|render>' >&2; exit 2 ;;
     esac
-    ;;
-  qa)
-    # The QA lane (#295): launch the stack command the project declared under `qa`, on this lane's
-    # port block, and report USABLE only when every readiness probe answers. One dispatcher in the
-    # lib, as `receipt` does with sr_cli, so later subcommands land there and not here.
-    # shellcheck source=/dev/null
-    source "$LIB/core/qa-lane.sh"
-    qa_cli "$@"
     ;;
   page)
     # Review pages (#451): a plan, a decision or a grilling round opens as a page when this session

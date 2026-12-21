@@ -101,11 +101,8 @@ _wt_resolve_token() {
 # BEST-EFFORT, NOT A GUARANTEE. This write only takes effect for an app that actually reads the
 # file. A script like `next dev -p ${PORT:-3003}` is expanded by the npm-script shell, which never
 # reads .env.local, so the value is INERT for it and every worktree falls back to the same default.
-# cckit therefore does not RELY on it: everything cckit launches itself passes the port explicitly
-# (scripts/lib/qa-lane.sh exports each port env var the project declared in `qa.ports`, set to that
-# lane's port, into the command it launches). Treat the .env.local write as
-# a convenience for apps that do read it — and if you start a dev server by hand in a worktree,
-# check which port you actually got.
+# Treat the .env.local write as a convenience for apps that do read it — and if you start a dev
+# server by hand in a worktree, check which port you actually got.
 _wt_set_port() {
   local file="$1" port="$2" num="$3"
   [[ -f "$file" ]] || return 0
@@ -119,7 +116,7 @@ _wt_set_port() {
 # {path, base}; the port = base + (issue % 40) * <stride> so lanes stay disjoint within and across
 # worktrees (stride = `worktree.devPortStride`, default 10 — never the service count, see below). Config-driven (no hardcoded app paths) so the kit stays portable: a project with no
 # `.worktree.devPorts` (or no kit.config.json) is a silent no-op. bash 3.2.
-# ── port SLOTS: an allocation, not a hash (the QA lane depends on lanes never colliding) ──────
+# ── port SLOTS: an allocation, not a hash (two worktrees must never collide) ─────────────────
 # `issue % 40` is a hash: two issues 40 apart get byte-identical ports, and a repo whose numbers are
 # in the thousands hits that constantly (#1700 and #1740 in the same wave is unremarkable). A slot is
 # RECORDED instead, so uniqueness is by construction rather than by hoping about issue numbers.
@@ -242,15 +239,8 @@ _wt_slot_for() {
   printf '%s' "$out"
 }
 
-# wt_port_slot <root> <issue-num> <worktree> — the PUBLIC reader of the slot ledger: echo the slot
-# (0-39) this issue holds, allocating one on first call. Same row `cckit start` uses, so a caller
-# that launches something for an issue's worktree (the QA lane, qa-lane.sh) lands on the port block
-# that worktree already owns instead of deriving a second one.
-wt_port_slot() { _wt_slot_for "$1" "$2" "$3"; }
-
 # wt_port_stride <config-file> — the distance between one slot's port block and the next:
-# `worktree.devPortStride`, default 10. One reader, so wt_assign_ports and the QA lane cannot
-# disagree about where the next block starts.
+# `worktree.devPortStride`, default 10.
 wt_port_stride() {
   local stride=""
   stride="$(jq -r '.worktree.devPortStride // empty' "${1:-}" 2>/dev/null)"

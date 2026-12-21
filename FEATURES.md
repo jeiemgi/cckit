@@ -38,7 +38,6 @@ edit by hand.
 | `brief` | work |  | `lib/core/worktree-issue.sh`, `lib/verbs/kit-brief.sh` |
 | `gc` | clean | `kit-gc` | `lib/verbs/kit-gc.sh` |
 | `cleanup` | clean | `kit-cleanup` | `lib/verbs/kit-gc.sh` |
-| `qa` | review |  | `lib/core/qa-lane.sh` |
 | `page` | review | `kit-page` | `lib/verbs/review-page.sh` |
 | `debug` | review |  | `lib/verbs/debug.sh` |
 | `bench` | review |  | `scripts/benchmark/checkpoint.sh`, `scripts/benchmark/verb-timings.sh` |

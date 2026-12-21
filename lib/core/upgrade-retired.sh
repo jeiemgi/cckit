@@ -61,7 +61,7 @@ upgrade_retired_scan() {  # <target> <kit-root> [install-manifest]
           hits="$(jq -r --arg re "$re" '[.permissions.allow[]? | strings | select(test($re))] | join(", ")' "$f" 2>/dev/null)"
           if [ -n "$hits" ]; then
             printf '%s\t%s\t%s\t%s\t%s\t%s\n' clean "$i" permission "$rel" \
-              "$(_ur_row "$root" "$i" replacedBy)" "$hits -> $(_ur_row "$root" "$i" to)"
+              "$(_ur_row "$root" "$i" replacedBy)" "$hits -> $(_ur_row "$root" "$i" to | sed 's/^$/(removed)/')"
           fi ;;
       esac
     fi
