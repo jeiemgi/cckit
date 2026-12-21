@@ -38,7 +38,7 @@ mkdir -p "$P" && git -C "$P" init -q -b main \
   && git -C "$P" config user.email kit-test@example.com && git -C "$P" config user.name kit-test \
   && git -C "$P" remote add origin git@github.com:example/fx.git   # the mailbox is keyed by the remote slug
 KIT_INIT_PREFLIGHT=0 KIT_BASE_BRANCH=main CLAUDE_PLUGIN_ROOT="$ROOT" bash "$ROOT/lib/verbs/init.sh" \
-  --profile minimal --adapter both --target "$P" --repo example/fx --owner-login example >/dev/null 2>&1 </dev/null \
+  --adapter both --target "$P" --repo example/fx --owner-login example >/dev/null 2>&1 </dev/null \
   || { echo "FAIL: init --adapter both exited non-zero"; exit 1; }
 git -C "$P" add -A >/dev/null 2>&1 && git -C "$P" commit -q -m scaffold >/dev/null 2>&1
 git -C "$P" worktree add -q -b feat/1-x "$W" main >/dev/null 2>&1 || { echo "FAIL: could not add the worktree"; exit 1; }

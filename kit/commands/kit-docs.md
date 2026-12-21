@@ -20,10 +20,10 @@ reference → contributing — so always offer prev/next.
    | Key | EN | ES | What |
    | --- | -- | -- | ---- |
    | `readme` | `README.md` | `README.es.md` | overview · install · update · best practices · stack |
-   | `usage` | `docs/usage.md` | `docs/usage.es.md` | what you get, profiles, per-project model, `/kit-init`, `--dry-run`, `/kit-customize`, demos |
+   | `usage` | `docs/usage.md` | `docs/usage.es.md` | what you get, per-project model, `/kit-init`, `--dry-run`, `/kit-customize`, demos |
    | `agents` | `docs/agents.md` | `docs/agents.es.md` | orchestrator → sub-agent model, 13-agent table, mermaid diagrams |
-   | `reference` | `docs/reference.md` | `docs/reference.es.md` | how it works, config, stack skills, Spec Kit, pre-push gate, requirements |
-   | `contributing` | `CONTRIBUTING.md` | `CONTRIBUTING.md` | submit agents/skills/profiles/requests upstream |
+   | `reference` | `docs/reference.md` | `docs/reference.es.md` | how it works, config, pre-push gate, requirements |
+   | `contributing` | `CONTRIBUTING.md` | `CONTRIBUTING.md` | submit agents/skills/requests upstream |
 
 3. **No key in `$ARGUMENTS`** → print the **index**: each doc as a row (key + one-line description) in
    the order above, and tell the user to run `/kit-docs <key>` to open one.

@@ -89,8 +89,8 @@ else
   fail "dead entry in an inline list is rejected (rc=$run_rc: $run_out)"
 fi
 
-# --- 5. the regression this lint exists for: pm.md with the pre-rename name --
-# Real agents + real skill names + real allowlist, with `task-sync` put back into pm.md.
+# --- 5. the regression this lint exists for: an agent with a pre-rename name --
+# Real agents + real skill names + real allowlist, with `task-start` put back into auto-dev.md.
 new_root
 cp "$REPO"/kit/templates/agents/*.md "$TMP/r/kit/templates/agents/"
 cp "$REPO/lib/core/agent-skills-external.txt" "$TMP/r/lib/core/"
@@ -104,12 +104,12 @@ done
 capture
 [ "$run_rc" -eq 0 ] && pass "copied real tree is green before the mutation" \
                     || fail "copied real tree is green before the mutation ($run_out)"
-sed 's/^  - kit-task-sync.*$/  - task-sync/' "$REPO/kit/templates/agents/pm.md" > "$TMP/r/kit/templates/agents/pm.md"
+sed 's/^  - kit-task-start.*$/  - task-start/' "$REPO/kit/templates/agents/auto-dev.md" > "$TMP/r/kit/templates/agents/auto-dev.md"
 capture
-if [ "$run_rc" -ne 0 ] && grep -qE "templates/agents/pm\.md:[0-9]+: task-sync" <<<"$run_out"; then
-  pass "re-adding task-sync to pm.md fails the lint"
+if [ "$run_rc" -ne 0 ] && grep -qE "templates/agents/auto-dev\.md:[0-9]+: task-start" <<<"$run_out"; then
+  pass "re-adding task-start to auto-dev.md fails the lint"
 else
-  fail "re-adding task-sync to pm.md fails the lint (rc=$run_rc: $run_out)"
+  fail "re-adding task-start to auto-dev.md fails the lint (rc=$run_rc: $run_out)"
 fi
 
 # --- 6. an allowlisted name the kit now ships is flagged --------------------

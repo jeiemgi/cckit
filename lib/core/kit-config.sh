@@ -37,7 +37,6 @@ load_kit_config() {
   export KIT_PROJECT_SLUG="$(jq -r '.project.slug'  "$cfg")"
   export KIT_OWNER_NAME="$(jq -r '.project.owner'   "$cfg")"
   export KIT_LANG="$(jq -r '.project.language'      "$cfg")"
-  export KIT_PROFILE="$(jq -r '.profile'            "$cfg")"
   export KIT_SKILL_PREFIX="$(jq -r '.skillPrefix // ""' "$cfg")"
 
   export KIT_REPO="$(jq -r '.github.repo'           "$cfg")"
@@ -75,8 +74,6 @@ load_kit_config() {
 
   export KIT_KNOWLEDGE_DIR="$(jq -r '.knowledge.dir // "knowledge"' "$cfg")"
 
-  export KIT_SPECKIT="$(jq -r '.specKit.enabled // false'       "$cfg")"
-
   export KIT_ANNOTATE_ENABLED="$(jq -r '.annotate.enabled // false'  "$cfg")"
   export KIT_ANNOTATE_BACKEND="$(jq -r '.annotate.backend // ""'     "$cfg")"
   export KIT_ANNOTATE_FRAMEWORK="$(jq -r '.annotate.framework // ""' "$cfg")"
@@ -87,9 +84,8 @@ load_kit_config() {
   export KIT_LOCAL_MODEL="$(jq -r '.local.model // "mlx-community/Qwen3-8B-4bit"' "$cfg")"
 
   # Convenience arrays (newline-delimited)
-  KIT_ROLES="$(jq -r '.roles[]? // empty'       "$cfg")"
   KIT_MILESTONES="$(jq -r '.milestones[]? // empty' "$cfg")"
-  export KIT_ROLES KIT_MILESTONES
+  export KIT_MILESTONES
 
   # Effort flow vocabulary (effort.flows[]) — space-joined so effort.sh can resolve EFFORT_FLOWS
   # from the project config (#150). Empty when unconfigured (effort.sh keeps its built-in default).

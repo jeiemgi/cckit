@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# marketing-walkthrough-test.sh — the Marketing docs' sequence, run through bin/cckit (#487).
+# light-task-walkthrough-test.sh — the light-task sequence, run through bin/cckit (#487).
 #
-#   cckit init --profile marketing --yes  ->  cckit task new  ->  cckit task start
+#   cckit init --yes  ->  cckit task new  ->  cckit task start
 #     ->  cckit task finish --all  ->  cckit status
 #
 # in a project that already has a commit and an `origin`. A reader who followed the docs pages hit
@@ -12,14 +12,13 @@
 #      own config and with it cckit's own base branch);
 #   2. the cckit files are committed on the base branch and pushed, so the task's folder has them;
 #   3. `cckit status` shows the light task, in the report and in --llm;
-#   6. the next steps of a light-task project name no label or milestone script;
 #   7. `.cckit/` and `.claude/worktrees/` are gitignored;
 #   8. no shipped command, skill or template holds an absolute home-directory path.
-# (4 and 5 — the instruction file and the plain-language rule — are in init-content-test.sh.)
+# (4 and 5 — the instruction file and the plain-language rule — are in init-defaults-test.sh.)
 #
 # Hermetic: HOME is a temp dir, the forge shim logs every REST request, "GitHub" is a bare repository
 # in the temp dir. No network, no real repository.
-# Run:  bash lib/core/marketing-walkthrough-test.sh
+# Run:  bash lib/core/light-task-walkthrough-test.sh
 # errors: strict — a test runner: rc 1 on any failed assertion
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -32,7 +31,7 @@ has()   { if grep -qF -- "$3" <<<"$2"; then echo "ok: $1"; else echo "FAIL: $1 -
 hasnt() { if grep -qF -- "$3" <<<"$2"; then echo "FAIL: $1 -> '$3' found in output"; fail=1; else echo "ok: $1"; fi; }
 
 for dep in jq git perl; do
-  command -v "$dep" >/dev/null 2>&1 || { echo "marketing-walkthrough-test: $dep absent — skipping (dependency-light gate)"; exit 0; }
+  command -v "$dep" >/dev/null 2>&1 || { echo "light-task-walkthrough-test: $dep absent — skipping (dependency-light gate)"; exit 0; }
 done
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -78,16 +77,16 @@ new_project() {
 
 # ── a run with no terminal and no --yes ─────────────────────────────────────────────────────────
 q="$tmp/quiet"; new_project "$q"
-out="$(cd "$q" && "$CCKIT" init --profile marketing --owner-login tester --repo tester/quiet 2>&1 < /dev/null)"
+out="$(cd "$q" && "$CCKIT" init --owner-login tester --repo tester/quiet 2>&1 < /dev/null)"
 t "no --yes: rc 0" "$?" "0"
 t "no --yes: the base branch is the repository's, not cckit's own" "$(jq -r .github.baseBranch "$q/.claude/kit.config.json")" "main"
 has "no --yes: says the setup did not run" "$out" "Git and GitHub setup: not run"
 has "no --yes: says the cckit files are not committed, with the command" "$out" "To commit them on 'main' and push:  cckit init --yes"
-hasnt "no --yes: no label or milestone script in the next steps" "$out" "setup-labels.sh"
+has "no --yes: the next steps name the label scripts" "$out" "setup-labels.sh"
 t "no --yes: .cckit/ is gitignored" "$(grep -cxF '.cckit/' "$q/.gitignore")" "1"
 t "no --yes: .claude/worktrees/ is gitignored" "$(grep -cxF '.claude/worktrees/' "$q/.gitignore")" "1"
 t "no --yes: the labels come from this project's config" \
-  "$(cd "$q" && KIT_LABELS_LIST=1 bash "$ROOT/lib/verbs/setup-labels.sh" 2>/dev/null | grep -c '^kind:post	')" "1"
+  "$(cd "$q" && KIT_LABELS_LIST=1 bash "$ROOT/lib/verbs/setup-labels.sh" 2>/dev/null | grep -c '^kind:feat	')" "1"
 # The second run a reader makes: the same command with --yes commits the files that are there.
 out="$(cd "$q" && "$CCKIT" init --yes 2>&1 < /dev/null)"; t "then --yes: rc 0" "$?" "0"
 has "then --yes: the cckit files are committed" "$out" "[done   ] cckit files commit"
@@ -96,7 +95,7 @@ t "then --yes: origin has them" "$(git -C "$q.git" ls-tree -r --name-only main -
 
 # ── the walkthrough ─────────────────────────────────────────────────────────────────────────────
 p="$tmp/site"; new_project "$p"; cd "$p" || exit 1
-out="$("$CCKIT" init --profile marketing --yes --owner-login tester --repo tester/site 2>&1 < /dev/null)"
+out="$("$CCKIT" init --yes --owner-login tester --repo tester/site 2>&1 < /dev/null)"
 t "init --yes: rc 0" "$?" "0"
 has "init: the plan lists the cckit files commit before anything runs" "$out" "Save the cckit files as one commit on 'main'"
 has "init: the commit is made" "$out" "[done   ] cckit files commit"
@@ -117,7 +116,7 @@ out="$("$CCKIT" task start "$id" 2>&1)"; t "task start: rc 0" "$?" "0"
 wt="$(printf '%s\n' "$out" | tail -1 | cut -d'|' -f1)"
 t "task start: the task's folder has CLAUDE.md" "$([ -f "$wt/CLAUDE.md" ] && echo yes || echo no)" "yes"
 t "task start: the task's folder has the cckit config" "$([ -f "$wt/.claude/kit.config.json" ] && echo yes || echo no)" "yes"
-t "task start: the task's folder has the rules" "$([ -f "$wt/.claude/rules/plain-language.md" ] && echo yes || echo no)" "yes"
+t "task start: the task's folder has the rules" "$([ -f "$wt/.claude/rules/task-management.md" ] && echo yes || echo no)" "yes"
 t "task start: the worktree does not show as untracked" "$(git status --porcelain)" ""
 
 echo "Dear reader" > "$wt/newsletter.md"
@@ -143,5 +142,5 @@ t "no command, skill or template holds a home-directory path" "$hits" ""
 has "kit-update reads the plugin version through the documented variable" \
   "$(cat "$ROOT/kit/commands/kit-update.md")" '"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json"'
 
-[ "$fail" -eq 0 ] && echo "marketing-walkthrough-test: PASS" || echo "marketing-walkthrough-test: FAIL"
+[ "$fail" -eq 0 ] && echo "light-task-walkthrough-test: PASS" || echo "light-task-walkthrough-test: FAIL"
 exit "$fail"

@@ -6,7 +6,7 @@ maintainer repeated across projects before it was written down; they were record
 
 Complements `risk-tiered-review.md` (who reads a PR once the gates are green), `merge-safety.md`
 (the gate re-run on a current base and on the integration branch) and `issue-lifecycle.md` § 2 (an
-approved plan is merged without re-confirming). A profile may install only some of those; the
+approved plan is merged without re-confirming). A project may install only some of those; the
 precedence stated under each convention applies to whichever are present.
 
 ## 1. The gate blocks the push, and the PR carries the exit evidence
@@ -29,7 +29,7 @@ job that runs the same command is the second observation, not the gate.
 
 | Surface | What it does | On by default? |
 | --- | --- | --- |
-| `prePush.enabled` + `prePush.command` in the kit config, read by `.claude/hooks/prepush_gate.sh` | a Claude Code `PreToolUse` hook on Bash: when a command contains `git push`, it runs `prePush.command` and stops the push if that exits non-zero | **No — opt-in.** `cckit init --prepush "<command>"` writes the hook and sets both keys; without the flag no profile installs it and `prePush.enabled` is `false` |
+| `prePush.enabled` + `prePush.command` in the kit config, read by `.claude/hooks/prepush_gate.sh` | a Claude Code `PreToolUse` hook on Bash: when a command contains `git push`, it runs `prePush.command` and stops the push if that exits non-zero | **No — opt-in.** `cckit init --prepush "<command>"` writes the hook and sets both keys; without the flag init does not install it and `prePush.enabled` is `false` |
 | `scripts/lib/pr-evidence.sh` — `pr_attach_evidence <pr> <file> [caption]` | posts a log (or an image) as a PR comment, one comment per caption, edited in place on a re-run | a helper `cckit init` copies into the project's `scripts/lib/`, listed by `cckit agent lib`; a project scaffolded before it shipped gets it from `cckit init --upgrade`. No verb calls it: attach the gate's log yourself after the PR opens |
 | `captain.mergePolicy.requireChecks` | `cckit watch --merge` reads a PR with **no checks at all** as `CHECKS_MISSING` → `verify` instead of green, and does not merge it | **No.** Default `false`; `KIT_CAPTAIN_REQUIRE_CHECKS=1` sets it for one run |
 

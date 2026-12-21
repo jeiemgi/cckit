@@ -6,7 +6,7 @@ before it was written down; they were recorded as cckit effort `E231` on 2026-09
 
 Complements `branch-naming.md` § *Parallel work — one worktree per agent* (two agents never share a
 directory) and § *Branch lifecycle* (never work on the base branch), and `delegation-brief.md`
-§ *Standing gotchas* (refresh a worktree's base; commit through a literal path). A profile may
+§ *Standing gotchas* (refresh a worktree's base; commit through a literal path). A project may
 install only some of those; the precedence stated under each convention applies to whichever are
 present.
 

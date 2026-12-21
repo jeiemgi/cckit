@@ -41,8 +41,5 @@ lib/verbs/setup-milestones.sh
 lib/verbs/showcase.sh
 lib/verbs/status.sh
 lib/verbs/task-sync.sh
-lib/verbs/ux-a11y-scan.sh
-lib/verbs/ux-ds-audit.sh
-lib/verbs/ux-graph-scan.sh
 lib/verbs/wave-worker.sh
 lib/verbs/web-install.sh

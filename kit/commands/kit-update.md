@@ -109,8 +109,8 @@ _plug="$(jq -r '.version // "0.0.0"' "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugi
    user that list. Make clear: upgrade only
    **adds** missing files and **merges** new required config keys — your existing `.claude/` files
    (including a customized `.claude/statusline.sh` shim) and `kit.config.json` values are never
-   overwritten, and feature blocks your config deliberately lacks (`plans`, `specKit`, `prePush`,
-   `local`, `memory`) are never injected from profile defaults. The stored adapter selection
+   overwritten, and feature blocks your config deliberately lacks (`plans`, `prePush`,
+   `local`, `memory`) are never injected from defaults. The stored adapter selection
    (`adapters`) is kept; pass `--adapter codex` (or `claude`) to ADD the other adapter — the files of
    the one already installed are not rewritten.
 
@@ -132,7 +132,7 @@ _plug="$(jq -r '.version // "0.0.0"' "${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugi
 - **Never clobber.** Upgrade only ADDS missing files and MERGES new required `kit.config.json` keys;
   existing files and config values are preserved. A file the kit cannot prove it owns intact — edited
   by the project or absent from the manifest (e.g. a repointed `.claude/statusline.sh`) — is kept, and
-  feature blocks the config deliberately lacks are never injected from profile defaults. Always show
+  feature blocks the config deliberately lacks are never injected from defaults. Always show
   the `--dry-run` preview before applying.
 - When reporting effective configuration, honor per-folder `.claudekit/config.json` overrides
   (nearest-wins) — see `scripts/lib/kit-config.sh`.
