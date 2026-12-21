@@ -85,7 +85,7 @@ test('the answer form posts with htmx and still posts without it', async () => {
   const card = await seedCard(d);
   const jar = await signIn(d, 'trainer');
   const { text } = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(text.includes(`<form method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-target="#answers" hx-swap="outerHTML"`));
+  assert.ok(text.includes(`<form class="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-target="#answers" hx-swap="outerHTML"`));
   assert.ok(text.includes('<section id="answers">'));
 });
 
@@ -102,7 +102,7 @@ test('an htmx answer returns the answers section and a saved notice, stores appe
   assert.ok(sent.text.startsWith('<section id="answers">'));
   assert.ok(sent.text.includes('Your answer was saved.'));
   assert.ok(sent.text.includes('fine &lt;b&gt;') && sent.text.includes('<strong>pass</strong>'));
-  assert.ok(sent.text.includes('id="card-meta" hx-swap-oob="true"') && sent.text.includes('Status: answered'));
+  assert.ok(sent.text.includes('id="card-meta" hx-swap-oob="true"') && sent.text.includes('>answered</span>'));
   assert.equal(sent.res.headers.get('vary'), 'HX-Request');
   assert.equal(sent.res.headers.get('location'), null);
 

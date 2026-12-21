@@ -7,6 +7,7 @@ import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { listImages, serveImage } from './images.js';
+import { renderMarkdown } from './markdown.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
 import { callback, login } from './signin.js';
@@ -33,41 +34,76 @@ const HTMX_CONFIG = JSON.stringify({
 });
 
 const CSS = `
-:root{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}
-body{margin:0 auto;max-width:42rem;padding:1rem}
-header{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}
-h1{font-size:1.4rem;margin:0}h2{font-size:1.1rem;margin:1.5rem 0 .5rem}
-a{color:inherit}
-.row{display:block;padding:.75rem;margin:.5rem 0;border:1px solid #8886;border-radius:.5rem;text-decoration:none;min-height:44px;box-sizing:border-box}
-.meta{display:block;font-size:.85rem;opacity:.75}
-.body{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #8886;padding-left:.75rem}
-.notice{padding:.75rem;border:1px solid #2a8;border-radius:.5rem}
-label.opt{display:flex;align-items:center;gap:.75rem;min-height:44px}
-label.opt input{width:1.4rem;height:1.4rem}
-textarea{width:100%;min-height:8rem;box-sizing:border-box;font:inherit;padding:.5rem}
-button,.btn{min-height:44px;padding:0 1rem;font:inherit;cursor:pointer}
-.answer{margin:.5rem 0;padding:.5rem .75rem;border:1px solid #8886;border-radius:.5rem}
-.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
-.filters a{display:inline-flex;align-items:center;padding:0 .75rem;min-height:44px;border:1px solid #8886;border-radius:.5rem;text-decoration:none}
-.filters a[aria-current]{font-weight:700;border-width:2px}
-.error{padding:.75rem;border:1px solid #c33;border-radius:.5rem}
-.btn{display:inline-flex;align-items:center;border:1px solid #8886;border-radius:.5rem;text-decoration:none}
+:root{color-scheme:light dark;--bg:#f6f7f9;--surface:#fff;--text:#1b1d22;--muted:#5d6370;--line:#dfe2e8;--soft:#eef0f4;--accent:#2f5bea;--accent-text:#fff;--ok:#16794c;--bad:#b42318;--mark:#e00000;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#101215;--surface:#181b20;--text:#e8eaee;--muted:#9aa1ad;--line:#2a2f37;--soft:#20242b;--accent:#7c9bff;--accent-text:#0d1220;--ok:#4cc38a;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+a{color:var(--accent)}
+.top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem 1.25rem;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
+.top form{margin:0}
+.top button{min-height:36px;padding:0 .85rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;color:var(--muted)}
+.top button:hover{color:var(--text);background:var(--soft)}
+main{max-width:46rem;margin:0 auto;padding:1.5rem 1.25rem 4rem}
+h1{font-size:1.6rem;line-height:1.25;margin:0 0 .5rem;letter-spacing:-.015em}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:2rem 0 .6rem}
+h3{font-size:1rem;margin:1.25rem 0 .5rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.25rem}
+.meta{display:block;font-size:.85rem;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 1.25rem;font-size:.85rem;color:var(--muted);align-items:center}
+.tag{display:inline-flex;align-items:center;padding:.1rem .6rem;border-radius:999px;background:var(--soft);color:var(--text);font-weight:550}
+.tag.open{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.md{overflow-wrap:anywhere}
+.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
+.md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md code{font:.88em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.3rem;padding:.05rem .3rem}
+.links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
+.links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem}
+.links a:hover{border-color:var(--accent)}
+.row{display:block;padding:.85rem 1rem;margin:.5rem 0;background:var(--surface);border:1px solid var(--line);border-radius:.65rem;text-decoration:none;color:var(--text);font-weight:550;min-height:44px}
+.row:hover{border-color:var(--accent)}
+.row .meta{font-weight:400;margin-top:.15rem}
+.notice{padding:.75rem 1rem;border:1px solid var(--ok);border-radius:.5rem;color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.error{padding:.75rem 1rem;border:1px solid var(--bad);border-radius:.5rem;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.empty{color:var(--muted)}
+form.answer-form{display:grid;gap:.5rem}
+label.opt{display:flex;align-items:center;gap:.75rem;min-height:48px;padding:.6rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
+label.opt:hover{border-color:var(--accent)}
+label.opt:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+label.opt input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--accent)}
+.field{display:grid;gap:.35rem;margin-top:.5rem}
+.field label{font-size:.9rem;color:var(--muted)}
+textarea{width:100%;min-height:7rem;font:inherit;padding:.65rem .8rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.6rem}
+textarea:focus,label.opt:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
+button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
+.top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
+.btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
+.back{margin-top:2.5rem}
+.answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
+.answer strong{display:block;margin:.2rem 0}
+.answer .md{margin-top:.35rem}
+.filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
+.filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
+.filters a[aria-current]{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
 .shot{margin:1rem 0}
-.stage{position:relative;line-height:0;max-width:100%}
+.stage{position:relative;line-height:0;max-width:100%;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .stage img{display:block;width:100%;height:auto}
 .overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .layer{position:absolute;inset:0}
 .armed .layer{cursor:crosshair;touch-action:none}
 .tools{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
-.tools button[aria-pressed=true]{font-weight:700;border-width:2px}
-.mark{position:absolute;box-sizing:border-box;min-width:1.6rem;min-height:1.6rem;border:2px solid #e00000;background:#e0000040;color:#e00000;font:700 .9rem/1.4rem system-ui,sans-serif;text-align:center;touch-action:none;cursor:grab;user-select:none}
+.tools button{border:1px solid var(--line);border-radius:.5rem;background:var(--surface);color:var(--text)}
+.tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:650}
+.mark{position:absolute;box-sizing:border-box;min-width:1.6rem;min-height:1.6rem;border:2px solid var(--mark);background:#e0000040;color:var(--mark);font:700 .9rem/1.4rem system-ui,sans-serif;text-align:center;touch-action:none;cursor:grab;user-select:none}
 .mark.point{width:1.6rem;height:1.6rem;margin:-.8rem 0 0 -.8rem;border-radius:50%}
 .mark.box{border-radius:2px;text-align:left;padding-left:.2rem}
 .mark:focus-visible,.mark.selected{outline:3px solid #06f;outline-offset:2px}
 .mark.draft{pointer-events:none;border-style:dashed}
 .notes{list-style:none;margin:.5rem 0;padding:0}
 .notes li{display:flex;gap:.5rem;align-items:center;margin:.25rem 0}
-.notes input{flex:1;min-height:44px;box-sizing:border-box;font:inherit;padding:0 .5rem}
+.notes input{flex:1;min-height:44px;font:inherit;padding:0 .5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.4rem}
 .marklist{margin:.25rem 0;padding-left:1.5rem;font-size:.9rem}
 `;
 
@@ -106,7 +142,7 @@ async function htmlResponse(status, title, inner, { nav = '', cookies = [], anno
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/htmx.min.js" defer></script>${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header><h1>${esc(title)}</h1>${nav}</header><main><div id="feedback" aria-live="polite"></div>${inner}</main></body></html>`;
+<style>${CSS}</style><script src="/static/htmx.min.js" defer></script>${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a>${nav}</header><main><h1>${esc(title)}</h1><div id="feedback" aria-live="polite"></div>${inner}</main></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8');
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -234,12 +270,12 @@ function linksHtml(links) {
   });
   if (!safe.length) return '';
   const items = safe.map((l) => `<li><a href="${esc(l)}" rel="noopener noreferrer">${esc(l)}</a></li>`).join('');
-  return `<h2>${esc(copy.links)}</h2><ul>${items}</ul>`;
+  return `<h2>${esc(copy.links)}</h2><ul class="links">${items}</ul>`;
 }
 
 const metaHtml = (card, { oob = false } = {}) =>
-  `<p class="meta" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}>${esc(copy.kind)}: ${esc(copy.kinds[card.kind] ?? card.kind)} · ${esc(copy.status)}: ${esc(card.status)}<br>
-${esc(copy.askedBy)}: ${esc(card.created_by)} · ${esc(copy.askedAt)}: ${esc(when(card.created_at))}</p>`;
+  `<p class="tags" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}><span class="tag" title="${esc(copy.kind)}">${esc(copy.kinds[card.kind] ?? card.kind)}</span><span class="tag ${card.status === 'open' ? 'open' : ''}" title="${esc(copy.status)}">${esc(card.status)}</span>
+<span>${esc(copy.askedBy)}: ${esc(card.created_by)} · ${esc(copy.askedAt)}: ${esc(when(card.created_at))}</span></p>`;
 
 const fill = (template, values) => template.replace(/\{(\w+)\}/g, (whole, key) => (Object.hasOwn(values, key) ? String(values[key]) : whole));
 
@@ -297,10 +333,10 @@ async function answersSection(card, env, session, { saved = false } = {}) {
 
   let inner = saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : '';
   inner += `<h2>${esc(copy.earlierAnswers)}</h2>`;
-  if (answers.length === 0) inner += `<p>${esc(copy.noAnswers)}</p>`;
+  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<strong>${esc(a.choice ?? copy.noChoice)}</strong>${a.note ? `<div class="body">${esc(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
+<strong>${esc(a.choice ?? copy.noChoice)}</strong>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
 
@@ -315,9 +351,9 @@ async function answersSection(card, env, session, { saved = false } = {}) {
       .map((o) => `<label class="opt"><input type="radio" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
-<form method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML" hx-disabled-elt="find button">
+<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML" hx-disabled-elt="find button">
 <input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
-<p><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></p>
+<div class="field"><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></div>
 <button type="submit">${esc(copy.submit)}</button></form>`;
   }
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
@@ -328,11 +364,11 @@ async function cardPage(id, env, session, saved) {
   let inner = '';
   if (saved) inner += `<p class="notice" role="status">${esc(copy.saved)}</p>`;
   inner += metaHtml(card);
-  if (card.body_md) inner += `<div class="body">${esc(card.body_md)}</div>`;
+  if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   const section = await answersSection(card, env, session);
   inner += section.html;
-  inner += `<p><a class="btn" href="/">${esc(copy.back)}</a></p>`;
+  inner += `<p class="back"><a class="btn" href="/">${esc(copy.back)}</a></p>`;
   return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages });
 }
 

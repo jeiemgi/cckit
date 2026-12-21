@@ -188,7 +188,7 @@ test('/ lists newest first and groups by kind', async () => {
   assert.ok(text.indexOf('Plan drafts') < text.indexOf('Trace notes'));
 });
 
-test('the card page escapes a script body, quotes in the title and hostile links', async () => {
+test('the card page escapes a script body, formats its Markdown, quotes in the title and hostile links', async () => {
   const d = await makeDesk();
   const card = await seedCard(d, {
     title: 'He said "hi" & <b>left</b>',
@@ -200,7 +200,7 @@ test('the card page escapes a script body, quotes in the title and hostile links
   const { status, text, res } = await page(d, 'GET', `/cards/${card.id}`, { jar });
   assert.equal(status, 200);
   assert.ok(!text.includes('<script>'));
-  assert.ok(text.includes('&lt;script&gt;alert(1)&lt;/script&gt;\nline two\n**not bold**'));
+  assert.ok(text.includes('<p>&lt;script&gt;alert(1)&lt;/script&gt;<br>line two<br><strong>not bold</strong></p>'));
   assert.ok(!text.includes('<b>left</b>'));
   assert.ok(text.includes('He said &quot;hi&quot; &amp; &lt;b&gt;left&lt;/b&gt;'));
   assert.ok(text.includes('value="&lt;i&gt;yes&lt;/i&gt;"') && text.includes('value="no&quot;"'));
