@@ -1,6 +1,6 @@
 # kit/skills/routing.yaml — what a person wants → the skill that does it → the term it serves.
 #
-# Read by scripts/terms-check.sh with awk, so this file is a STRICT flat subset of YAML:
+# Read by lib/core/terms-check.sh with awk, so this file is a STRICT flat subset of YAML:
 #   - one entry is exactly three lines, in this order, no other keys:
 #       - task: "<what the person wants, in their words>"
 #         skill: <a folder name under skills/>

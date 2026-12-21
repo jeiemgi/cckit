@@ -26,18 +26,20 @@ when an agent rediscovers something it should have been handed, add it here.
 - **Board finder paginates the full board.** `project_find_item_by_issue` (gh-project.sh) pages the
   whole board — use it; don't hand-roll a `first:100` query that misses recent issues.
 - **Never hard-code the config path.** Two layouts exist and both are current, so
-  `.claude/kit.config.json` is a guess, not the answer. `kit_config_path` (`scripts/lib/config-path.sh`)
-  resolves it in this order, walking up from the start dir: `$KIT_CONFIG` if set → a root
+  `.claude/kit.config.json` is a guess, not the answer. `kit_config_path` (`scripts/lib/config-path.sh`
+  in a scaffolded project, `lib/core/config-path.sh` in the cckit repo) resolves it in this order,
+  walking up from the start dir: `$KIT_CONFIG` if set → a root
   `cckit.config.json` (self-host layout) → `.claude/kit.config.json` (scaffolded layout). Read
   `.github.owner` / `.github.projectNumber` / `.github.baseBranch` out of whatever it prints, or let
-  `load_kit_config` (`scripts/lib/kit-config.sh`) export `KIT_REPO` / `KIT_OWNER` /
+  `load_kit_config` (`kit-config.sh`, in the same directory) export `KIT_REPO` / `KIT_OWNER` /
   `KIT_BASE_BRANCH` / `KIT_PROJECT_NUMBER` for you.
 - **Read the board from the local snapshot.** After `cckit status --board`, grep `.cckit/board.md` (the
   primary checkout's, shared by every worktree; sync prints its absolute path) with
   `rg '#572' <path>`: one line per open issue — status, kind, token, labels, title. `.cckit/`
   is gitignored, so give `rg` the path.
-- **Project IDs are worktree-durable.** `source scripts/lib/gh-project.sh; load_project_ids` reads
-  the captured IDs from the shared git-common-dir, so worktrees see them too.
+- **Project IDs are worktree-durable.** `source scripts/lib/gh-project.sh; load_project_ids`
+  (`lib/forge/gh-project.sh` in the cckit repo) reads the captured IDs from the shared
+  git-common-dir, so worktrees see them too.
 
 ## Durable prose — the concrete pass
 

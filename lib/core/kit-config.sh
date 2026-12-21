@@ -26,7 +26,7 @@ load_kit_config() {
   local cfg; cfg="$(kit_config_path 2>/dev/null || true)"
   [[ -n "$cfg" ]] || cfg=".claude/kit.config.json"
   if [[ ! -f "$cfg" ]]; then
-    echo "✗ $cfg not found. Run /kit-init (or scripts/init.sh) first." >&2
+    echo "✗ $cfg not found. Run cckit init first." >&2
     return 1
   fi
   command -v jq >/dev/null 2>&1 || { echo "✗ jq is required." >&2; return 1; }

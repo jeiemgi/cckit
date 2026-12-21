@@ -574,7 +574,7 @@ t "the second verdict appended its own event" "$(( $(events qa.verdict) - ev0 ))
 t "the verdict reads pass against the reviewed commit" "$(qa_verdict_state 7 "$sha1")" "pass"
 qa_verdict_state 7 "$sha1" >/dev/null; t "a fresh pass is rc 0" "$?" "0"
 t "the verb reads pass on the lane's head" "$(qa_cli verdict 2>/dev/null)" "pass"
-t "receipt show prints the qa receipt" "$("$ROOT/bin/cckit" receipt show 7 qa | jq -r '.head_sha')" "$sha1"
+t "receipt show prints the qa receipt" "$("$ROOT/bin/cckit" agent receipt show 7 qa | jq -r '.head_sha')" "$sha1"
 t "the same receipt against another head reads stale" "$(qa_verdict_state 7 0000000000000000000000000000000000000000)" "stale"
 t "a verdict with no head to compare reads stale" "$(qa_verdict_state 7 '')" "stale"
 t "a lane nobody reviewed reads none" "$(qa_verdict_state 99 "$sha1")" "none"

@@ -17,18 +17,18 @@ model. Never eyeball a codebase for something a script already finds — run it,
 | Lane | What it does | Detector | Judge | Heuristics |
 | --- | --- | --- | --- | --- |
 | `flows` (default) | Confusing / erratic flows, IA, edit surfaces, forms | graph (deterministic scan) | **ux** agent | `references/heuristics.md` (H1–H12) |
-| `consistency` | Design-system consistency: hand-rolled UI, primitive className drift, sibling-screen drift, variants-in-disguise, dead CSS | `scripts/ux-ds-audit.sh` | **ux** agent → routes decisions to designer/frontend | `references/consistency.md` (C1–C8) |
-| `a11y` | Semantic HTML + accessibility: non-semantic interactives, missing text alternatives, unlabeled controls, heading/landmark gaps, focus/keyboard | `scripts/ux-a11y-scan.sh` | **ux** agent | `references/a11y.md` (A1–A5) |
+| `consistency` | Design-system consistency: hand-rolled UI, primitive className drift, sibling-screen drift, variants-in-disguise, dead CSS | `${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-ds-audit.sh` | **ux** agent → routes decisions to designer/frontend | `references/consistency.md` (C1–C8) |
+| `a11y` | Semantic HTML + accessibility: non-semantic interactives, missing text alternatives, unlabeled controls, heading/landmark gaps, focus/keyboard | `${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-a11y-scan.sh` | **ux** agent | `references/a11y.md` (A1–A5) |
 | `all` | All three lanes, merged into one report | all | | all |
 
 Kit lives at `${CLAUDE_PLUGIN_ROOT}`. Engines:
-- `scripts/ux-graph-scan.sh` — `--apps <root>` (enumerate app-like packages) · `--scan <dir>`
+- `${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-graph-scan.sh` — `--apps <root>` (enumerate app-like packages) · `--scan <dir>`
   (deterministic, dependency-free flows graph: routes, renders, nav, data reads/writes, forms).
-  No LLM, no API key. Sources `scripts/lib/react-detect.sh`.
-- `scripts/ux-ds-audit.sh` — deterministic design-system occurrence lists (grep/perl, macOS-safe).
+  No LLM, no API key. Sources `${CLAUDE_PLUGIN_ROOT}/lib/core/react-detect.sh`.
+- `${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-ds-audit.sh` — deterministic design-system occurrence lists (grep/perl, macOS-safe).
   Parameterized: `--primitives <ui-barrel>` `--css <theme.css>` `--css-prefix <p>` — so it runs
   against any design system, nothing hardcoded.
-- `scripts/ux-a11y-scan.sh` — deterministic semantic-HTML / accessibility smell lists (grep/perl,
+- `${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-a11y-scan.sh` — deterministic semantic-HTML / accessibility smell lists (grep/perl,
   macOS-safe). No parameters beyond `--exclude`.
 
 There is **no report renderer**. The report is written by hand from `findings.json` following the

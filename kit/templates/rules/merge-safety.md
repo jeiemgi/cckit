@@ -37,7 +37,7 @@ git push                                  # plain; no push needs --force
 - **Never force-push, never rebase a pushed branch.** A pushed branch is brought onto the base with
   `git merge origin/<base>`, so every push is a plain one. The squash merge keeps history linear
   anyway, and a rebase would also rewrite the commits that branches cut from it sit on.
-  `scripts/force-push-fence.sh` (in `check.sh`) fails the gate on a force push in `bin/` or `scripts/`.
+  `lib/core/force-push-fence.sh` (in `check.sh`) fails the gate on a force push in `bin/` or `scripts/`.
 - **After every landing, the remaining open PRs are stale again.** Repeat for the next one in
   `branch-naming.md`'s merge order; do not merge a batch that was current only before the first of
   them landed.

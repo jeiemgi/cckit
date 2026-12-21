@@ -98,7 +98,7 @@ An issue's `role:<slug>` label names the role the work is written for. `cckit pr
 (`Editor (agent) <editor@agents.local>` — a synthetic address, not an inbox), a signature line at
 the end of the pull request body, and the board's Role option when Projects v2 is on.
 
-The slug resolves to a display name in two steps (`role_display`, `scripts/lib/role-identity.sh`):
+The slug resolves to a display name in two steps (`role_display`, `lib/core/role-identity.sh`):
 
 1. a fixed list covering every role the shipped profiles declare — `pm`, `tech-lead`, `designer`,
    `devops`, `backend`, `frontend`, `qa`, `security`, `editor`, `researcher`, `analyst`,

@@ -18,7 +18,7 @@ vendors none of Agentation's code; it installs it as the project's own dev depen
 but the kit wires and maintains the Claude path only — say so if asked about other agents.
 
 The kit lives at `${CLAUDE_PLUGIN_ROOT}`; the setup engine is
-`${CLAUDE_PLUGIN_ROOT}/lib/verbs/annotate-setup.sh` (which sources `scripts/lib/react-detect.sh`).
+`${CLAUDE_PLUGIN_ROOT}/lib/verbs/annotate-setup.sh` (which sources `lib/core/react-detect.sh`).
 
 ## 0. Orient
 

@@ -77,16 +77,7 @@ commands	verb	-	catalog	git	-	no	Which verbs exist?	List every cckit verb with t
 agent	verb	-	catalog	forge	-	no	Which plumbing does an agent call: helpers, receipts, session mail, TOON, rendering?	Find the cckit helper that already does this before writing one.	cckit agent lib [--all] [--reasons] [--root <dir>]\ncckit agent receipt <issue> --stage <s> [--no-remote]\ncckit agent receipt <issue> --report <file> [--dry-run]\ncckit agent receipt list [<issue>] · cckit agent receipt show <issue> <stage> [<attempt>]\ncckit agent msg <send|read|list|hook-check>\ncckit agent encode-context < data.json\ncckit agent render < notes.md
 scan	verb	-	catalog	git	-	no	What stack is this repo, and what kit state does it have?	Scan this repo's stack and kit state.	cckit scan
 
-# Old names. Each runs its target after a one-line notice on stderr; none is removed before 1.0.
+# Old names. Each runs its target after a one-line notice on stderr. The owner retired the others
+# on 2026-12-21 (#737); `effort` stays while efforts' old subcommands still answer with the reason.
 # A target may carry words after the verb; they go in front of the typed arguments (#588).
-copilot	alias	plan --wave	-	forge	-	-	-	-	-
 effort	alias	plan	-	forge	-	-	-	-	-
-plan-next	alias	plan --next	-	git	-	-	-	-	-
-wave	alias	plan --wave	-	forge	-	-	-	-	-
-ui	alias	status	-	forge	-	-	-	-	-
-sync	alias	status --board	-	forge	-	-	-	-	-
-lib	alias	agent lib	-	git	-	-	-	-	-
-encode-context	alias	agent encode-context	-	git	-	-	-	-	-
-render	alias	agent render	-	git	-	-	-	-	-
-receipt	alias	agent receipt	-	forge	-	-	-	-	-
-msg	alias	agent msg	-	git	-	-	-	-	-

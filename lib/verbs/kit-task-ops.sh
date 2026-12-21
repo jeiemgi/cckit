@@ -38,12 +38,14 @@ if ! command -v gh_rest_issue_json >/dev/null 2>&1; then
 fi
 
 if [[ -z "${KIT_REPO:-}" ]]; then
-  _kto_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-  if [[ -n "$_kto_root" && -f "$_kto_root/scripts/lib/kit-config.sh" ]]; then
+  # kit-config.sh resolves the config from the working directory, so the copy beside this library
+  # reads the invoking project's config (#737: the scripts/lib/ stub it used to reach is gone).
+  _kto_cfg="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/kit-config.sh"
+  if [[ -f "$_kto_cfg" ]]; then
     # shellcheck source=/dev/null
-    source "$_kto_root/scripts/lib/kit-config.sh" && load_kit_config >/dev/null 2>&1 || true
+    source "$_kto_cfg" && load_kit_config >/dev/null 2>&1 || true
   fi
-  unset _kto_root
+  unset _kto_cfg
 fi
 
 # The GitHub transport switch (#396): in rest mode every gh call below is `forge_rest repos/…`.
@@ -160,7 +162,7 @@ _kto_pr_title_subject() {
   # Reuse the ONE commit-lint implementation. bin/cckit sources it; if a bare caller hasn't, pull it
   # from the repo (kto_task_pr always runs in-repo). Degrades gracefully if it can't be found.
   if ! type commitlint_check >/dev/null 2>&1; then
-    local _cl; _cl="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/lib/commitlint.sh"
+    local _cl; _cl="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/commitlint.sh"
     [ -f "$_cl" ] && . "$_cl" 2>/dev/null || true
   fi
   # 1) Prefer an author-provided conventional summary. Without commitlint.sh (a project that is not

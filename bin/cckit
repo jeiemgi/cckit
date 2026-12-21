@@ -69,13 +69,13 @@ set -- "${args[@]+"${args[@]}"}"
 cmd="${1:-resume}"; shift || true
 # The verb name, for a forge refusal that names it (lib/forge/forge.sh forge_need).
 export CCKIT_VERB="$cmd"
-# The first argument as typed, before an alias adds words in front of it: `cckit sync --help` is help.
+# The first argument as typed, before an alias adds words in front of it: `cckit <old> --help` is help.
 _first_arg="${1:-}"
 
 # An old verb name (a `kind=alias` row of lib/core/verbs.tsv) still works (#557): it prints a
 # one-line notice on stderr and runs the verb it was renamed to. A target may carry words after the
-# verb (`status --board`, `agent lib`, #588); they go in front of the typed arguments. CCKIT_VERB
-# keeps the typed name, so a refusal names what the user ran. Aliases are never removed before 1.0.
+# verb (#588); they go in front of the typed arguments. CCKIT_VERB keeps the typed name, so a
+# refusal names what the user ran. The owner retired every alias but `effort` on 2026-12-21 (#737).
 if _alias_target="$(verbs_alias_target "$cmd")"; then
   verbs_alias_notice "$cmd" "$_alias_target" >&2
   # shellcheck disable=SC2086 # the target's words split on purpose: "status --board" → status, --board

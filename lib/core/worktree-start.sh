@@ -763,7 +763,8 @@ wt_start() {
   # lookup on the org board, not a full-board scan. Best-effort — a board hiccup never fails the start.
   if cckit_gh_rest; then
     command -v cckit_board_skipped >/dev/null 2>&1 && cckit_board_skipped
-  elif source "$root/scripts/lib/gh-project.sh" 2>/dev/null; then
+  elif source "$root/scripts/lib/gh-project.sh" 2>/dev/null \
+       || source "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." 2>/dev/null && pwd)/forge/gh-project.sh" 2>/dev/null; then
     [[ -n "${STATUS_FIELD_ID:-}" ]] || load_project_ids >/dev/null 2>&1 || true
     # Board precheck (#124, #384): an issue ALREADY In Progress or In Review may belong to someone
     # the local claims registry cannot see (a teammate's machine). Warn only — wt_start writes In

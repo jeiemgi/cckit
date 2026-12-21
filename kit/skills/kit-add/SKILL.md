@@ -8,7 +8,7 @@ when_to_use: When the user wants to add, enable, set up or try an integration or
 # kit-add — one entry to every integration and module
 
 Plugin-direct skill — helpers resolve from `${CLAUDE_PLUGIN_ROOT}`. The verb is `cckit add`
-(`scripts/kit-add.sh`); this skill is the conversational way in, and it never writes config by hand.
+(`${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-add.sh`); this skill is the conversational way in, and it never writes config by hand.
 
 Two kinds of thing can be added, through the same entry:
 
@@ -26,7 +26,7 @@ separate step.
    `{"integrations":[{id,label,summary,key,enabled,applies}],"modules":[{id,label}]}`.
    If the user named nothing, show the list and let them pick. Do not offer an integration whose
    `applies` is `false` — the tool cannot work on this repo — and say which one was left out.
-2. **Render the question.** `scripts/lib/kit-interview.sh --render <name> --dir <project-dir>`.
+2. **Render the question.** `bash ${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-interview.sh --render <name> --dir <project-dir>`.
    A module returns its wizard. An integration returns one question, `enable`, derived from its
    descriptor, with the attribution notice in `intro` and the tool's docs link in `docs`.
 3. **Ask with AskUserQuestion** — one batched round, using each question's `header`, `question`
@@ -47,7 +47,7 @@ separate step.
    When a module's config already exists and the kit does not track it (every `cckit init`
    config), the script prints the diff and asks `overwrite? [y/N]` on stdin — an unattended run
    (`KIT_ASSUME_YES`) keeps the file. Show the user the proposed block, and on their yes run
-   `printf 'y\n' | scripts/kit-add.sh <module> --answers <file>`.
+   `printf 'y\n' | ${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-add.sh <module> --answers <file>`.
 5. **Report** the config path, the key that changed and any rule file written. For an
    integration, say that nothing was installed.
 

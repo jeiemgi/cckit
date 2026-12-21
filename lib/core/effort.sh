@@ -32,12 +32,13 @@ command -v cckit_gh_rest >/dev/null 2>&1 || cckit_gh_rest() { return 1; }
 
 # Repo resolves from kit.config.json (KIT_REPO) — load it if a caller hasn't already.
 if [[ -z "${KIT_REPO:-}" ]]; then
-  _eff_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-  if [[ -n "$_eff_root" && -f "$_eff_root/scripts/lib/kit-config.sh" ]]; then
+  # The kit-config.sh beside this library reads the invoking project's config (#737).
+  _eff_cfg="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/kit-config.sh"
+  if [[ -f "$_eff_cfg" ]]; then
     # shellcheck source=/dev/null
-    source "$_eff_root/scripts/lib/kit-config.sh" && load_kit_config >/dev/null 2>&1 || true
+    source "$_eff_cfg" && load_kit_config >/dev/null 2>&1 || true
   fi
-  unset _eff_root
+  unset _eff_cfg
 fi
 # The kind vocabulary (kinds.sh): effort_pr_title takes the commit type from kit_kind_commit_type.
 if ! command -v kit_kind_commit_type >/dev/null 2>&1; then
