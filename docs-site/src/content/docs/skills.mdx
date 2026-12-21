@@ -1,273 +1,65 @@
 ---
-title: Skills cckit ships
-description: The skills cckit installs, grouped by the term each one serves — what each does, and how it's triggered.
+title: Skills
+description: Every skill cckit ships or installs, what it does, and who made it.
 ---
 
-import { CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
+A skill is a set of instructions your agent loads when a request matches it. You never call one by
+name: say what you want and the agent picks it. [What to ask your agent](/what-to-ask/) groups them
+by step of the loop.
 
-<TagRow kinds={["skill", "conversational"]} />
+## cckit's own
 
-The skills cckit installs, grouped by the term each one serves — the word for the thing it acts
-on, defined in one file under `ontology/terms/`. The route from what you want to the skill is
-`skills/routing.yaml`; `bash lib/core/terms-check.sh` keeps this page, that file and `AGENTS.md` in
-step. Eight skills serve the kit's own setup and no process term yet; they are the last group.
+Made by [cckit](https://github.com/jeiemgi/cckit). Installed with the plugin.
 
-A **skill** is a packaged instruction set Claude Code can run. Every skill here you can run with a
-`/` (for example `/kit-next`) — that's the <Tag kind="skill" text>Skill</Tag> tag. Some also trigger
-when you just **describe the task in plain words** — that's the
-<Tag kind="conversational" text>Conversational</Tag> tag. New to the tags? See
-[How to read this guide](/tags/).
-
-## Report
-
-What comes back when delegated work stops, or when you ask where things stand.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-status` | <Tag kind="skill" /> | Where are we? Local undone work, PRs waiting on a human, cleanup available. |
-
-</div>
-
-## Backlog
-
-The open work on the board, read from GitHub by `cckit status --board`, which writes nothing to it.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-task-sync` | <Tag kind="skill" /> | Print the board by role; flag blockers. |
-
-</div>
-
-## Task
-
-One self-contained change tracked as one issue: one branch, one worktree, one PR.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-next` | <Tag kind="skill" /> | Pick up the next unblocked issue, or fan the wave out to builders. |
-| `kit-task-new` | <Tag kind="skill" /> | Create an issue with labels and board fields. |
-| `kit-task-pr` | <Tag kind="skill" /> | Commit, push, open a PR linked to the issue. |
-| `kit-task-pr-auto` | <Tag kind="skill" /> | Open the PR and merge it in one step. |
-| `kit-task-close` | <Tag kind="skill" /> | Close the issue; set the board to Done. |
-| `kit-ship` | <Tag kind="skill" /> | One request, code to merged. |
-
-</div>
-
-## Effort
-
-One goal that decomposes into sub-issues and ships as one PR.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-plan-next` | <Tag kind="skill" /> | Inventory what the kit can already do; propose what to build next, then hand the choice to `kit-task-new`. |
-
-</div>
-
-## Captain
-
-Whoever drives an approved plan: merges each wave once the gate is green and pings a person only
-on a genuine blocker.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-autopilot` | <Tag kind="skill" /> | Run an approved plan hands-off, under a verifiable stop condition. |
-
-</div>
-
-## Advisor
-
-The role that helps the owner decide the work, then keeps it honest. It writes no code.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-advisor` | <Tag kind="skill" /> <Tag kind="conversational" /> | Route a request to its stage (grill, plan, orchestrate, review, close), run it with the cckit verbs, and end it with a step report. |
-
-</div>
-
-## Worktree
-
-The directory one branch is checked out in; one agent works in one worktree.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-task-start` | <Tag kind="skill" /> | Isolated worktree + branch (via `cckit start`); mark it in progress. |
-| `kit-gc` | <Tag kind="skill" /> | Report prunable branches and worktrees — classifies, deletes nothing. |
-| `kit-cleanup` | <Tag kind="skill" /> | Act on that report — plan first, then delete only the SAFE and LANDED rows and prune the listed zombies. |
-
-</div>
-
-## Gate
-
-The bar a change must pass before it lands: the project's check command on the current base.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-task-pr-merge` | <Tag kind="skill" /> | Squash-merge the PR, switch to base, pull. |
-
-</div>
-
-## Check
-
-One verification with a pass or fail answer and a named subject.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-security-sweep` | <Tag kind="skill" /> | Audit for injection, auth, CORS/CSP, deps. |
-| `kit-ux-audit` | <Tag kind="skill" /> | Graph-driven UX audit: flows, DS consistency, a11y. |
-| `kit-annotate` | <Tag kind="skill" /> | Set up click-to-annotate feedback on a running React app (Agentation), then triage the notes. Claude Code only. |
-
-</div>
-
-## The kit itself
-
-Skills that set up, extend or document cckit and a project's use of it. None serves a process term
-yet; each is a candidate for a term or for a merge.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Activates | What it does |
-| ----- | --------- | ------------ |
-| `kit-onboard` | <Tag kind="skill" /> | First-contact setup on a new machine. |
-| `kit-add` | <Tag kind="conversational" /> | Add an [integration](/integrations/) or a module: list what can be added, ask the descriptor's one question, run `cckit add`. |
-| `kit-customize` | <Tag kind="conversational" /> | Add or edit agents and skills in a project. |
-| `kit-contribute` | <Tag kind="conversational" /> | Open a PR to contribute your additions upstream. |
-| `kit-dev` | <Tag kind="skill" /> | Change cckit itself and test it live with `claude --plugin-dir`, then ship the bump. |
-| `kit-docs-writer` | <Tag kind="conversational" /> | Write docs in the house voice. |
-| `kit-digest` | <Tag kind="skill" /> | Pre-digest long inputs with a local model. |
-| `kit-page` | <Tag kind="conversational" /> | Open a plan, a decision or a grilling round as a [review page](/project-management/plan-pages/), fall back to the terminal where there is no browser, and write the answer back. |
-
-</div>
-
-## Skills a profile scaffolds
-
-The skills above ship with the plugin. `cckit init` also copies these into the project
-(`.claude/skills/<name>/SKILL.md`), chosen by the profile, so they can be edited there.
-
-<div class="cckit-nowrap-2">
-
-| Skill | Profiles | What it does |
-| ----- | -------- | ------------ |
-| `concrete` | all | Cut padding, hedges and unverifiable claims from durable prose: commits, PR and issue bodies, rules, docs. |
-| `karpathy-guidelines` | all | Guidelines against overcomplicated changes: state assumptions, change only what was asked, define what done means. |
-| `morning-briefing` | software, content, marketing, research, automation | What is active, what is blocked, what to focus on today. |
-| `copywriting` | content, marketing | Write or rewrite a page meant to persuade: homepage, landing, pricing, feature, headline, call to action. The `editor` agent lists it in `skills:`, so the Editor follows it for marketing copy. |
-| [`brand-voice`](#brand-voice) | marketing | Record the brand's voice, key messages and banned phrasings in `brand/voice.md`; check a draft against it. `copywriting` reads the file before it writes. |
-| [`campaign`](#campaign) | marketing | Turn one goal into a campaign plan, get it approved, then record its pieces as light tasks or as an effort's sub-issues. |
-| [`page-design`](#page-design) | marketing; the `nextjs-shadcn` recipe; an existing project with `cckit add page-design` | Build or change a page with three named third-party design skills in a fixed order — `impeccable`, `emil-design-eng`, `web-design-guidelines` — with a design brief before any code and a self-review after. |
-| `speckit` | software | Install or identify Spec Kit and drive the spec-driven lifecycle. |
-| `feature-build-refine` | software | Build strategy for a Next.js + RefineDev project; applies only when the stack matches. |
-| `supabase-patterns` | software | Supabase access conventions; applies only when the project uses Supabase. |
-
-</div>
-
-### brand-voice
-
-One tracked file, `brand/voice.md`, holds how the brand sounds. The skill does three things with
-it:
-
-| Job | When | What happens |
-| --- | --- | --- |
-| Record | the file does not exist, or you ask to set the voice down | reads the site and recent posts first, asks only what they do not answer, writes the file from `references/voice-template.md` |
-| Check | "does this sound like us?" | lists banned phrasings found, claims that go beyond a key message, and up to five off-voice passages with a rewrite, then a one-line verdict |
-| Change | a trait, a message or a banned phrase changes | records a `kind: brand` task, edits the file in that task's folder, and sends it for review — the new voice applies once the review merges |
-
-The file has seven sections — Audience, Voice, Key messages, Banned phrasings, Words we use,
-Examples, Changes. `copywriting` reads the middle four before it writes and does not ask you to
-decide them again. A key message with no proof is recorded as `unproven` and is not stated as fact.
-
-### campaign
-
-One goal, one plan file, and the pieces that deliver it. The skill does not write the pieces.
-
-1. Reads `brand/voice.md`, the plans folder and the open work.
-2. Fills a five-line brief — goal (one number with a date), audience, message, channels,
-   approver — asking one question at a time.
-3. Writes the plan to the plans folder from `references/plan-template.md`. Its **Pieces** table
-   has one row per piece, at most eight, each with a kind, one reader action and an order.
-4. Shows the plan for approval, as a [review page](/project-management/plan-pages/) where there is a browser.
-   Nothing is recorded before the approver says yes.
-5. Records the pieces in the list `cckit task default` names:
-
-| `cckit task default` prints | Pieces become | The plan is reviewed as |
-| --- | --- | --- |
-| `light` | one [light task](/project-management/light-tasks/) per piece, created inside the plan task's folder | one pull request carrying the plan file and every piece's task file (`cckit task finish <id> "<summary>" --all`) |
-| `issues` | one issue per piece, under a parent issue (`cckit new --kind campaign`) | one pull request per piece |
-
-`tasks.default` in the config decides which; see [Light tasks](/config-and-permissions/#light-tasks).
-
-### page-design
-
-cckit's own skill for a page. It coordinates three third-party design skills and contains none of
-their content. Each of the three is an [integration](/integrations/#the-design-skills): off until
-you add it, installed only with your consent.
-
-| Order | Skill | Decides | Source · licence |
-| --- | --- | --- | --- |
-| 1 | `impeccable` | direction: what the page is for, its type, layout and colour, and what it must not look like | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) · Apache-2.0 |
-| 2 | `emil-design-eng` | interaction and motion on the chosen design; it may remove an animation step 1 added without a purpose | [emilkowalski/skills](https://github.com/emilkowalski/skills) · MIT |
-| 3 | `web-design-guidelines` | the audit of the finished code; its accessibility and reduced-motion findings win a disagreement | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) · MIT per its README |
-
-What the skill has the agent do, in order:
-
-1. **Check what is installed** and whether the run is unattended (`CCKIT_HEADLESS` is set by
-   `cckit autopilot run` and `cckit task run`).
-2. **Write the design brief before any code**, in `docs/design/<task-id>.md`: the audience, ONE
-   visual idea, type, colour, and at least four concrete patterns the page refuses to have, picked
-   from the skill's list of what a generic generated page looks like (a centred hero with two
-   buttons, three icon cards in a row, one default sans-serif for everything, a fade-in on every
-   section). A fact it does not have is written `not known`.
-3. **Apply the three skills** in the order of the table, each for what it decides.
-4. **Write the self-review** into the same file: whether the one idea is on the page, each refusal
-   as `absent` or `present at <file:line>`, the final state of each skill, and what was not
-   verified.
-
-The limits it holds the agent to:
-
-| Case | What the skill says |
+| Skill | What it does |
 | --- | --- |
-| An unattended run | never `impeccable`'s live mode (`live`, `generate`): it opens a browser session and can start the agent CLI with permission checks off |
-| No network, or the rules cannot be fetched | `audit: not run`, never passed. `web-design-guidelines` fetches its rules from GitHub on every run |
-| One of the three is not installed | `<skill>: not installed` in the design file, then cckit's own minimum rules for that step (`references/minimum-rules.md`). The missing skill is never written as used |
-| Any page, whichever skill decides direction | the interface rules the skill ships (`references/interface-rules.md`): a 4px grid for every size, radius tokens with a nested-corner rule, one table pattern (sticky head, body scrolls inside, pager always visible, named empty, error and pending states) and one job per error surface. A value that breaks one is listed in the design file with its reason, or fixed |
+| `kit-status` | where we are: undone local work, PRs waiting, cleanup |
+| `kit-task-sync` | the board by role, and what is blocked |
+| `kit-next` | the next unblocked issue, or the whole wave in parallel |
+| `kit-plan-next` | what to build next, from what the kit already does |
+| `kit-autopilot` | runs an approved plan unattended, merging as it goes |
+| `kit-advisor` | grills, plans and reviews a larger piece of work |
+| `kit-task-new` | files an issue |
+| `kit-task-start` | starts an issue in its own folder and branch |
+| `kit-task-pr` | opens the pull request |
+| `kit-task-pr-merge` | merges once the checks pass |
+| `kit-task-pr-auto` | opens and merges in one step |
+| `kit-task-close` | closes an issue whose pull request merged |
+| `kit-ship` | one issue from code to merged |
+| `kit-gc` | what branches and folders can go |
+| `kit-cleanup` | deletes them, after you confirm |
+| `kit-security-sweep` | a security audit of the project |
+| `kit-annotate` | click on the running UI, leave notes, the agent fixes them |
+| `kit-page` | shows a plan, a decision or a grilling round as a page |
+| `kit-onboard` | sets cckit up on a new machine |
+| `kit-add` | adds an integration to the project |
+| `kit-customize` | adds or edits a skill in your project |
+| `kit-contribute` | sends a change upstream to cckit |
+| `kit-dev` | changes cckit itself and tests it live |
+| `kit-docs-writer` | writes a docs page in the house voice |
+| `kit-digest` | shortens a long input before the agent reads it |
+| `concrete` | cuts padding and unverifiable claims from durable prose |
+| `page-design` | builds a page in three steps: direction, motion, audit |
 
-The skill's instructions are not the check. For a page task, [`cckit task run`](/cli-reference/)
-reads which skills the run loaded from the events the agent CLI prints and puts that list in the
-pull request, with `docs/design/<id>.md` named beside it. A page task is a task whose kind is
-`page` (`cckit task new --kind page "<title>"`), or any task in a project whose config sets
-`tasks.design: true`.
+## From other authors
 
-In a project that already exists, `cckit add page-design` sets that key and copies the skill into
-the skills folder of each adapter the project selects. It needs no version bump: `cckit init
---upgrade` adds nothing to a project already at the installed version. With the key on and the
-folder absent, `cckit doctor` prints a failing `page-design skill` row naming the command.
+Copied into your project by `cckit init`, with credit and licence kept.
 
-<Aside type="caution" title="Not measured yet">
-No page built with the three skills installed has been compared with one built without them. This
-section describes what the skill instructs and what cckit records, not a result.
-</Aside>
+| Skill | What it does | Author |
+| --- | --- | --- |
+| `karpathy-guidelines` | small, surgical code changes; assumptions stated; success defined | [forrestchang](https://github.com/multica-ai/andrej-karpathy-skills), from [Andrej Karpathy's notes](https://x.com/karpathy/status/2015883857489522876) · MIT |
 
-<Aside type="note" title="Running a skill">
-In Claude Code, type `/` and the skill name (for example `/kit-next`). A
-<Tag kind="conversational" text>conversational</Tag> skill also triggers when you describe the task —
-for instance, asking to "contribute this upstream" starts `kit-contribute`.
-</Aside>
+## Installed on request
+
+Added with `cckit add <name>`. cckit copies none of their content; each is fetched from its author.
+
+| Skill or tool | What it does | Author |
+| --- | --- | --- |
+| `lavish` | the page a plan or decision opens in | [Kun Chen](https://github.com/kunchenguid/lavish-axi) |
+| `impeccable` | design direction: type, layout, colour | [pbakaus](https://github.com/pbakaus/impeccable) · Apache-2.0 |
+| `emil-design-eng` | interaction and motion rules | [Emil Kowalski](https://github.com/emilkowalski/skills) · MIT |
+| `web-design-guidelines` | an accessibility and focus audit of a finished page | [Vercel](https://github.com/vercel-labs/agent-skills) · MIT |
+| `graft` | a code index: where code lives, who calls a symbol | [NanoNets / Trail](https://github.com/trailhq/Trail-Code) |
+| `mlx-lm` | a local model on Apple silicon for digest and summaries | [Apple, ml-explore](https://github.com/ml-explore/mlx-lm) |
+
+Details on each install: [Integrations](/integrations/).

@@ -32,12 +32,13 @@ command -v cckit_gh_rest >/dev/null 2>&1 || cckit_gh_rest() { return 1; }
 
 # Repo resolves from kit.config.json (KIT_REPO) — load it if a caller hasn't already.
 if [[ -z "${KIT_REPO:-}" ]]; then
-  _eff_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-  if [[ -n "$_eff_root" && -f "$_eff_root/scripts/lib/kit-config.sh" ]]; then
+  # The kit-config.sh beside this library reads the invoking project's config (#737).
+  _eff_cfg="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/kit-config.sh"
+  if [[ -f "$_eff_cfg" ]]; then
     # shellcheck source=/dev/null
-    source "$_eff_root/scripts/lib/kit-config.sh" && load_kit_config >/dev/null 2>&1 || true
+    source "$_eff_cfg" && load_kit_config >/dev/null 2>&1 || true
   fi
-  unset _eff_root
+  unset _eff_cfg
 fi
 # The kind vocabulary (kinds.sh): effort_pr_title takes the commit type from kit_kind_commit_type.
 if ! command -v kit_kind_commit_type >/dev/null 2>&1; then
@@ -205,7 +206,7 @@ EOF_ROWS
 # PR is titled identically no matter who opens it. The MANDATORY element is the trailing [E<n>]
 # effort token (rules/naming-and-ids.md), enforced by naming_title_lint pr and effort_pr_title_check.
 #
-# effort_pr_title <num> <name> [labels_csv] [type] [role_display] — compose the title (#237).
+# effort_pr_title <num> <name> [labels_csv] [type] — compose the title (#237).
 # PRs are squash-merged, so the title becomes the commit release-please reads and the commitlint
 # gate (.github/workflows/commitlint.yml) checks. The default is therefore a Conventional Commit
 # subject with the token trailing:
@@ -219,15 +220,14 @@ EOF_ROWS
 #          maps it (kind:task and anything unknown -> feat; a content kind -> docs; a `bug` label -> fix).
 # A full parent title, new or legacy, is accepted: its prefix is peeled so the id is never doubled.
 # pr.titleStyle = issue-title (KIT_PR_TITLE_STYLE) keeps the non-conventional form, for a repo with
-# no commitlint gate: "[Role] [#N] <name>" (the role prefix only when <role_display> is given).
+# no commitlint gate: "[#N] <name>".
 effort_pr_title() {
-  local num="${1:-}" name="${2:-}" labels="${3:-}" ctype="${4:-}" role="${5:-}" tag scope kind
+  local num="${1:-}" name="${2:-}" labels="${3:-}" ctype="${4:-}" tag scope kind
   num="${num#\#}"
   name="$(naming_strip_structural "$name")"
   [ -n "$name" ] || name="effort"
   if [ "${KIT_PR_TITLE_STYLE:-conventional}" = "issue-title" ]; then
-    if [ -n "$role" ]; then printf '[%s] [#%s] %s' "$role" "$num" "$name"
-    else printf '[#%s] %s' "$num" "$name"; fi
+    printf '[#%s] %s' "$num" "$name"
     return 0
   fi
   tag="$(printf '%s' "$name" | sed -nE 's/^\[([^]]+)\] +.*$/\1/p')"

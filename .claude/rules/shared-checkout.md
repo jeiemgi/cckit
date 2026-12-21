@@ -6,7 +6,7 @@ before it was written down; they were recorded as cckit effort `E231` on 2026-09
 
 Complements `branch-naming.md` § *Parallel work — one worktree per agent* (two agents never share a
 directory) and § *Branch lifecycle* (never work on the base branch), and `delegation-brief.md`
-§ *Standing gotchas* (refresh a worktree's base; commit through a literal path). A profile may
+§ *Standing gotchas* (refresh a worktree's base; commit through a literal path). A project may
 install only some of those; the precedence stated under each convention applies to whichever are
 present.
 
@@ -42,7 +42,7 @@ tree: `checkout`, `switch`, `pull`, `merge`, `rebase`, `reset`, `stash`.** It st
   WIP commit on your own branch.
 
 **How this squares with the merge op.** The kit's merge op does check out and pull the base in the
-primary checkout — `cckit merge` (`scripts/lib/kit-task-ops.sh:641-642`: `git checkout <base>`
+primary checkout — `cckit merge` (`lib/verbs/kit-task-ops.sh:744-745`: `git checkout <base>`
 then `git pull --ff-only origin <base>`). It is the one sanctioned mover, and this rule is what
 makes it safe: with the primary checkout already on `develop` and clean, the checkout
 switches nothing and the pull is a fast-forward. Both lines end in `|| true`, so when a session has

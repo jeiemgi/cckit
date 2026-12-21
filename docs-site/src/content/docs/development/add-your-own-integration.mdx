@@ -6,7 +6,7 @@ tutorial:
   difficulty: advanced
   time: "10 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "`git` and `jq` are installed"
     - "The tool you add has a one-line install command"
   ogTag: Integrations
@@ -15,15 +15,9 @@ tutorial:
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["flow"]} />
-
-<TutorialMeta />
 
 Every team has a tool it wants on each project and on each machine: a formatter, a linter, a
 search index. Installing it by hand works once. The next project or the next teammate starts
@@ -38,7 +32,7 @@ This guide writes that file for a tool cckit does not ship. The example is `shfm
 formatter. Replace it with your tool.
 
 Each step that runs a command starts with what you say to your agent in the chat. Below it is the
-command your agent runs. The example is a technical helper adding `shfmt` to the Bakery site.
+command your agent runs. The example is a technical helper adding `shfmt` to your project.
 
 **What you will have at the end:** a descriptor that passes validation, your tool switched on
 and installed in one of your projects, and the steps to propose it to cckit.
@@ -120,8 +114,8 @@ shfmt: config.key: names the tool (shfmt.enabled) — name the capability, e.g. 
 Point cckit at the directory you just edited, then preview from inside a project.
 
 <Chat
-  title="previewing shfmt on the Bakery site"
-  say="Preview switching on shfmt in the Bakery site, using the descriptor we just wrote."
+  title="previewing shfmt in your project"
+  say="Preview switching on shfmt in your project, using the descriptor we just wrote."
   ran={['export KIT_INTEGRATIONS_DIR=/path/to/cckit/integrations', 'cd /path/to/your/project', 'cckit add', 'KIT_DRY_RUN=1 cckit add shfmt']}
   output={[
     "shfmt: not installed. Candidates, tried in this order until one works:",
@@ -138,8 +132,8 @@ Point cckit at the directory you just edited, then preview from inside a project
 Keep `KIT_INTEGRATIONS_DIR` exported for both commands.
 
 <Chat
-  title="switching on and installing shfmt on the Bakery site"
-  say="Switch on shfmt for the Bakery site and install it."
+  title="switching on and installing shfmt in your project"
+  say="Switch on shfmt for your project and install it."
   ran={['cckit add shfmt', 'cckit doctor']}
   output={['shfmt is on: shellFormat.provider = "shfmt". Nothing was installed.']}
   means="`cckit doctor` asks, then installs on yes; `--fix` skips the prompt. The doctor prints a `shfmt` row under Integrations: `missing` before the install, `installed` after it."

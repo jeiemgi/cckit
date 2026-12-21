@@ -123,7 +123,7 @@ fx="$tmp/recipes"; mkdir -p "$fx"
 cat > "$fx/demo.json" <<'JSON'
 {
   "id": "demo", "label": "Demo app", "summary": "A fixture.", "recommended": true,
-  "profile": "minimal", "stack": "nextjs", "folderName": "^[a-z0-9][a-z0-9._-]*$",
+  "stack": "nextjs", "folderName": "^[a-z0-9][a-z0-9._-]*$",
   "requires": [{ "command": "jq", "why": "fixture" }],
   "steps": [
     { "label": "Write the app", "run": "printf '{\"name\":\"demo\",\"dependencies\":{\"next\":\"1.0.0\"}}\\n' > package.json && mkdir -p app && echo page > app/page.tsx" },
@@ -172,7 +172,7 @@ t "the repository name comes from the origin remote (https)" "$(HOME="$tmp/plain
 t "the repository name comes from the origin remote (ssh), not the folder" "$(HOME="$tmp/plainhome" bash -c '. "$1/lib/forge/forge.sh"; forge_repo_from_git "$2"' _ "$ROOT" "$tmp/d/renamed")" "tester/the-real-name"
 
 # ── 2. home directory ───────────────────────────────────────────────────────────────────────────
-run "$HOME" --profile minimal
+run "$HOME"
 t   "home, no terminal, no answers: refused (rc 2)" "$RC" "2"
 has "home: says it is not a project folder" "$OUT" "not a project folder"
 yes_if "home: nothing was scaffolded into it" '[ ! -e "$HOME/.claude" ] && [ ! -e "$HOME/CLAUDE.md" ] && [ ! -e "$HOME/scripts" ]'
@@ -197,7 +197,7 @@ yes_if "new project: lives in its own folder, named from the answer" '[ -d "$sho
 yes_if "new project: home itself got nothing" '[ ! -e "$HOME/.claude" ] && [ ! -e "$HOME/package.json" ]'
 yes_if "new project: the recipe ran" '[ -f "$shop/app/page.tsx" ]'
 yes_if "new project: the kit is installed" '[ -f "$shop/.claude/kit.config.json" ] && [ -f "$shop/CLAUDE.md" ]'
-t   "new project: profile comes from the recipe" "$(jq -r .profile "$shop/.claude/kit.config.json")" "minimal"
+t   "new project: no profile key is written (#742)" "$(jq -r 'has("profile") or has("roles")' "$shop/.claude/kit.config.json")" "false"
 t   "new project: the recipe's config keys are in the project config" "$(jq -r .tasks.check "$shop/.claude/kit.config.json")" "pnpm build && pnpm lint"
 t   "new project: base branch is develop" "$(jq -r .github.baseBranch "$shop/.claude/kit.config.json")" "develop"
 t   "new project: repo is <login>/<slug>" "$(jq -r .github.repo "$shop/.claude/kit.config.json")" "tester/my-shop"
@@ -246,21 +246,21 @@ hasnt "--upgrade: no project setup" "$OUT" "Project setup"
 t   "--upgrade: no GitHub write" "$(writes)" "$w0"
 
 # ── 5. empty folder, named on the command line ──────────────────────────────────────────────────
-printf '{"recipe":"none","profile":"minimal"}\n' > "$tmp/a-empty.json"
+printf '{"recipe":"none"}\n' > "$tmp/a-empty.json"
 : > "$GHS/writes.log"
 run "$tmp" "$tmp/p/blank" --answers "$tmp/a-empty.json" --yes --public
 t   "empty folder: rc 0" "$RC" "0"
 has "empty folder: asked whether it is a new project" "$OUT" "Is this a new project?"
 yes_if "empty folder: kit installed, no recipe" '[ -f "$tmp/p/blank/.claude/kit.config.json" ] && [ ! -f "$tmp/p/blank/package.json" ]'
 t   "no recipe: the config gets no tasks.check" "$(jq -r '.tasks.check // "absent"' "$tmp/p/blank/.claude/kit.config.json")" "absent"
-# A recipe's config keys merge with the profile's (#496): marketing sets tasks.default, the recipe tasks.check.
-run "$tmp" "$tmp/p/mk-site" --profile marketing --recipe demo --no-github
-t   "marketing + recipe: rc 0" "$RC" "0"
-t   "marketing + recipe: tasks.default and tasks.check are both written" "$(jq -c .tasks "$(ls "$tmp/p/mk-site/.claude/kit.config.json" "$tmp/p/mk-site/cckit.config.json" 2>/dev/null | sed -n 1p)")" '{"default":"light","check":"pnpm build && pnpm lint"}'
+# A recipe's config keys are written into the project config (#496).
+run "$tmp" "$tmp/p/mk-site" --recipe demo --no-github
+t   "recipe: rc 0" "$RC" "0"
+t   "recipe: tasks.check is written" "$(jq -c .tasks "$(ls "$tmp/p/mk-site/.claude/kit.config.json" "$tmp/p/mk-site/cckit.config.json" 2>/dev/null | sed -n 1p)")" '{"check":"pnpm build && pnpm lint"}'
 # A recipe whose config sets tasks.design installs the page-design skill and offers the three
 # third-party design skills as integrations; nothing third-party is installed by init (#504).
 jq '.id = "demopage" | .recommended = false | .config.tasks.design = true' "$fx/demo.json" > "$fx/demopage.json"
-run "$tmp" "$tmp/p/pg-site" --profile minimal --recipe demopage --no-github
+run "$tmp" "$tmp/p/pg-site" --recipe demopage --no-github
 t   "recipe with tasks.design: rc 0" "$RC" "0"
 t   "recipe with tasks.design: the key is written" "$(jq -r '.tasks.design' "$tmp/p/pg-site/.claude/kit.config.json")" "true"
 yes_if "recipe with tasks.design: page-design is installed with its references" '[ -f "$tmp/p/pg-site/.claude/skills/page-design/SKILL.md" ] && [ -f "$tmp/p/pg-site/.claude/skills/page-design/references/minimum-rules.md" ]'
@@ -276,12 +276,12 @@ mkdir -p "$tmp/p/loose"; echo "my notes" > "$tmp/p/loose/notes.txt"
 printf '{"folder_use":"cancel"}\n' > "$tmp/a-cancel.json"
 run "$tmp/p/loose" --answers "$tmp/a-cancel.json" --yes
 t   "files, cancel: rc 0, nothing written" "$RC:$(ls -A "$tmp/p/loose" | tr '\n' ' ')" "0:notes.txt "
-printf '{"folder_use":"here","profile":"minimal"}\n' > "$tmp/a-here2.json"
+printf '{"folder_use":"here"}\n' > "$tmp/a-here2.json"
 run "$tmp/p/loose" --answers "$tmp/a-here2.json" --yes
 t   "files, set up here: rc 0" "$RC" "0"
 t   "files, set up here: the existing file is untouched" "$(cat "$tmp/p/loose/notes.txt")" "my notes"
 yes_if "files, set up here: kit installed and committed" '[ -f "$tmp/p/loose/.claude/kit.config.json" ] && [ "$(git -C "$tmp/p/loose" rev-list --count HEAD)" = "1" ]'
-printf '{"folder_use":"new","project_name":"Side Thing","profile":"minimal","recipe":"none"}\n' > "$tmp/a-new2.json"
+printf '{"folder_use":"new","project_name":"Side Thing","recipe":"none"}\n' > "$tmp/a-new2.json"
 mkdir -p "$tmp/p/loose2"; echo x > "$tmp/p/loose2/x.txt"
 run "$tmp/p/loose2" --answers "$tmp/a-new2.json" --no-github
 t   "files, new project elsewhere: rc 0" "$RC" "0"
@@ -291,7 +291,7 @@ yes_if "files, new project elsewhere: made in a sub-folder, the original left al
 mkdir -p "$tmp/p/local"; git -C "$tmp/p/local" init -q
 echo hi > "$tmp/p/local/README.md"; git -C "$tmp/p/local" add -A; git -C "$tmp/p/local" commit -q -m first
 : > "$GHS/writes.log"
-run "$tmp/p/local" --profile minimal --yes
+run "$tmp/p/local" --yes
 t   "git, no remote: rc 0" "$RC" "0"
 has "git, no remote: first commit skipped" "$OUT" "first commit — the repository already has commits"
 has "git, no remote: repository created" "$(cat "$GHS/writes.log")" "repo create tester/local --private"
@@ -318,7 +318,7 @@ t   "git, no remote: no gh subcommand was run" "$(grep -c '^GH-SUBCOMMAND' "$GH_
 # first step because the file it reads the protocol from is not there.
 mkdir -p "$tmp/p/nogh"; git -C "$tmp/p/nogh" init -q
 echo hi > "$tmp/p/nogh/README.md"; git -C "$tmp/p/nogh" add -A; git -C "$tmp/p/nogh" commit -q -m first
-OUT="$(cd "$tmp/p/nogh" && env -u CCKIT_GIT_PROTOCOL CLAUDE_PLUGIN_ROOT="$ROOT" bash "$INIT" --profile minimal --yes 2>&1)"; RC=$?
+OUT="$(cd "$tmp/p/nogh" && env -u CCKIT_GIT_PROTOCOL CLAUDE_PLUGIN_ROOT="$ROOT" bash "$INIT" --yes 2>&1)"; RC=$?
 t   "no gh config, no protocol variable: rc 0" "$RC" "0"
 has "no gh config, no protocol variable: the setup ran" "$OUT" "Project setup"
 t   "no gh config, no protocol variable: https is the default" "$(git -C "$tmp/p/nogh" config remote.origin.url 2>/dev/null)" "https://github.com/tester/nogh.git"
@@ -330,7 +330,7 @@ git -C "$tmp/p/adopted" init -q; git -C "$tmp/p/adopted" symbolic-ref HEAD refs/
 echo hi > "$tmp/p/adopted/README.md"; git -C "$tmp/p/adopted" add -A; git -C "$tmp/p/adopted" commit -q -m first
 git -C "$tmp/p/adopted" remote add origin "https://github.com/tester/adopted.git"; git -C "$tmp/p/adopted" push -q -u origin main
 : > "$GHS/writes.log"
-run "$tmp/p/adopted" --profile minimal --yes
+run "$tmp/p/adopted" --yes
 t   "existing remote: rc 0" "$RC" "0"
 has "existing remote: adopted, not created" "$OUT" "GitHub repository — already connected to"
 hasnt "existing remote: no repo create" "$(cat "$GHS/writes.log")" "repo create"
@@ -353,7 +353,7 @@ git -C "$tmp/p/mixed" remote add origin "https://github.com/tester/mixed.git"; g
 echo "SECRET=1" > "$tmp/p/mixed/.env"; echo "SECRET=2" > "$tmp/p/mixed/scripts/.env.local"
 echo "mine" > "$tmp/p/mixed/scripts/my-own.sh"; echo "notes" > "$tmp/p/mixed/notes.txt"
 echo "staged" > "$tmp/p/mixed/staged.txt"; git -C "$tmp/p/mixed" add staged.txt
-run "$tmp/p/mixed" --profile minimal --yes
+run "$tmp/p/mixed" --yes
 t   "mixed project: rc 0" "$RC" "0"
 in_commit="$(git -C "$tmp/p/mixed" show --name-only --format= HEAD)"
 has   "mixed project: the commit holds the cckit files" "$in_commit" ".claude/kit.config.json"
@@ -371,14 +371,14 @@ git -C "$tmp/p/parked" init -q; git -C "$tmp/p/parked" symbolic-ref HEAD refs/he
 echo hi > "$tmp/p/parked/README.md"; git -C "$tmp/p/parked" add -A; git -C "$tmp/p/parked" commit -q -m first
 git -C "$tmp/p/parked" remote add origin "https://github.com/tester/parked.git"; git -C "$tmp/p/parked" push -q -u origin main
 git -C "$tmp/p/parked" checkout -q -b side
-run "$tmp/p/parked" --profile minimal --yes
+run "$tmp/p/parked" --yes
 t   "parked on another branch: rc 1" "$RC" "1"
 has "parked on another branch: says which branch the files belong on" "$OUT" "this folder is on 'side' and the files belong on 'main'"
 t   "parked on another branch: no commit was made" "$(git -C "$tmp/p/parked" rev-list --count side)" "1"
 
 # ── 9. --dry-run writes nothing ─────────────────────────────────────────────────────────────────
 : > "$GHS/writes.log"
-run "$tmp" "$tmp/p/dry" --profile minimal --recipe demo --database supabase --dry-run
+run "$tmp" "$tmp/p/dry" --recipe demo --database supabase --dry-run
 t   "dry run: rc 0" "$RC" "0"
 yes_if "dry run: the folder was not created" '[ ! -e "$tmp/p/dry" ]'
 t   "dry run: no GitHub write" "$(writes)" "0"
@@ -387,7 +387,7 @@ has "dry run: lists the recipe commands" "$OUT" "app/page.tsx"
 has "dry run: lists the database files" "$OUT" "lib/supabase/client.ts"
 
 # ── 10. no terminal and no --yes: the setup needs a confirmation it cannot get ──────────────────
-run "$tmp" "$tmp/p/zzbravo" --profile minimal
+run "$tmp" "$tmp/p/zzbravo"
 t   "no --yes, no terminal: rc 0 (the files are written)" "$RC" "0"
 has "no --yes, no terminal: says the setup did not run and how to run it" "$OUT" "cckit init --yes"
 has "no --yes, no terminal: says no task can be started yet" "$OUT" "is not a git repository yet, so no task can be started in it"
@@ -395,23 +395,22 @@ has "no --yes, no terminal: says no task can be started yet" "$OUT" "is not a gi
 # has, and the closing lines name what was left undone with the command that does it.
 mkdir -p "$tmp/p/quiet"; git -C "$tmp/p/quiet" init -q; git -C "$tmp/p/quiet" symbolic-ref HEAD refs/heads/trunk
 echo hi > "$tmp/p/quiet/README.md"; git -C "$tmp/p/quiet" add -A; git -C "$tmp/p/quiet" commit -q -m first
-run "$tmp/p/quiet" --profile marketing
+run "$tmp/p/quiet"
 t   "commits, no --yes: rc 0" "$RC" "0"
+has "--profile is refused (#742)" "$(cd "$tmp" && CLAUDE_PLUGIN_ROOT="$ROOT" bash "$INIT" --profile software --no-github 2>&1; echo "rc=$?")" "rc=2"
 t   "commits, no --yes: the base branch is the one the repository has" "$(jq -r .github.baseBranch "$tmp/p/quiet/.claude/kit.config.json")" "trunk"
 has "commits, no --yes: says the cckit files are not committed" "$OUT" "Not done: the cckit files are not committed."
 has "commits, no --yes: names the command" "$OUT" "To commit them on 'trunk' and push:  cckit init --yes"
 hasnt "commits, no --yes: no missing-branch notice, the branch exists" "$OUT" "does not exist in this repository"
-hasnt "marketing next steps: no label or milestone script" "$OUT" "setup-labels.sh"
-has "marketing next steps: the first task" "$OUT" 'cckit task new "<title>"'
 t   "commits, no --yes: nothing was committed" "$(git -C "$tmp/p/quiet" rev-list --count HEAD)" "1"
 jq '.github.baseBranch = "develop"' "$tmp/p/quiet/.claude/kit.config.json" > "$tmp/q.json" && mv "$tmp/q.json" "$tmp/p/quiet/.claude/kit.config.json"
-run "$tmp/p/quiet" --profile marketing --force
+run "$tmp/p/quiet" --force
 has "a base branch the repository lacks: said before exiting" "$OUT" "Not done: the branch 'develop' (github.baseBranch in .claude/kit.config.json) does not exist in this repository."
 has "a base branch the repository lacks: names the command" "$OUT" "To create it and push it: cckit init --yes"
 yes_if "no --yes, no terminal: no git repository, no GitHub write" '[ ! -e "$tmp/p/zzbravo/.git" ] && [ "$(writes)" = "0" ]'
 
 # ── 11. --no-github is the scaffold-only run ────────────────────────────────────────────────────
-run "$tmp" "$tmp/p/zzalpha" --profile minimal --no-github
+run "$tmp" "$tmp/p/zzalpha" --no-github
 t   "--no-github: rc 0" "$RC" "0"
 yes_if "--no-github: no git repository, no GitHub write" '[ ! -e "$tmp/p/zzalpha/.git" ] && [ "$(writes)" = "0" ]'
 has "--no-github: prints the manual next steps" "$OUT" "./scripts/setup-labels.sh && ./scripts/setup-milestones.sh"
@@ -424,13 +423,13 @@ t   "--no-github: base branch as before (main)" "$(jq -r .github.baseBranch "$tm
 norm() { ( cd "$1" && find . -type f ! -name kit.manifest.json | sort | while read -r f; do printf '%s %s\n' "$f" "$(sed -e "s#$2#NAME#g" "$f" | cksum)"; done ) }
 t   "--no-github: the same file list as a run with no setup" "$(cd "$tmp/p/zzalpha" && find . -type f | sort)" "$(cd "$tmp/p/zzbravo" && find . -type f | sort)"
 t   "--no-github: the same file contents (project name aside)" "$(norm "$tmp/p/zzalpha" zzalpha)" "$(norm "$tmp/p/zzbravo" zzbravo)"
-run "$tmp" --target "$tmp/p/zzalpha" --profile minimal --no-github
+run "$tmp" --target "$tmp/p/zzalpha" --no-github
 t   "--no-github on an initialized project: refused as before (rc 1)" "$RC" "1"
 has "--no-github on an initialized project: the same message" "$OUT" "already initialized"
 
 # ── 12. a plan that refuses branch protection is a skip, not a failure ──────────────────────────
 : > "$GHS/plan-refuses"; : > "$GHS/writes.log"
-run "$tmp" "$tmp/p/free" --profile minimal --yes
+run "$tmp" "$tmp/p/free" --yes
 t   "protection refused by the plan: rc 0" "$RC" "0"
 has "protection refused by the plan: skipped, with the reason" "$OUT" "[skipped] protect develop"
 has "protection refused by the plan: names HTTP 403" "$OUT" "HTTP 403"
@@ -439,7 +438,7 @@ rm -f "$GHS/plan-refuses"
 
 # ── 13. a failed step does not hide the ones after it ───────────────────────────────────────────
 : > "$GHS/fail-labels"; : > "$GHS/writes.log"
-run "$tmp" "$tmp/p/partial" --profile minimal --yes
+run "$tmp" "$tmp/p/partial" --yes
 t   "failed step: rc 1" "$RC" "1"
 has "failed step: labels reported failed" "$OUT" "[failed ] labels"
 has "failed step: a later step still ran" "$(cat "$GHS/writes.log")" "protect tester/partial develop"
@@ -451,7 +450,7 @@ has "failed step, re-run: only the missing labels are created" "$OUT" "[done   ]
 hasnt "failed step, re-run: the repository is not created twice" "$(grep -c 'repo create tester/partial' "$GHS/writes.log")" "2"
 
 : > "$GHS/fail-create"
-run "$tmp" "$tmp/p/nocreate" --profile minimal --yes
+run "$tmp" "$tmp/p/nocreate" --yes
 t   "repository cannot be created: rc 1" "$RC" "1"
 has "repository cannot be created: later steps are reported, not hidden" "$OUT" "[skipped] labels — needs the GitHub repository"
 rm -f "$GHS/fail-create"
@@ -461,11 +460,11 @@ printf '{"new_project":"maybe"}\n' > "$tmp/a-bad.json"
 run "$tmp" "$tmp/p/bad" --answers "$tmp/a-bad.json" --yes
 t   "an answer that is not an option: rc 2" "$RC" "2"
 has "an answer that is not an option: lists the options" "$OUT" "Choose one of: yes no"
-run "$tmp" "$tmp/p/bad" --profile minimal --recipe nope --no-github
+run "$tmp" "$tmp/p/bad" --recipe nope --no-github
 t   "unknown recipe: rc 2" "$RC" "2"
 run "$tmp" --target "$tmp/p/loose" --recipe demo --force --no-github
 t   "recipe on a folder with files: rc 2" "$RC" "2"
-run "$tmp" "$tmp/p/Bad_Name" --profile minimal --recipe demo --no-github
+run "$tmp" "$tmp/p/Bad_Name" --recipe demo --no-github
 t   "recipe with a folder name it cannot use: rc 2" "$RC" "2"
 run "$tmp" "$tmp/p/bad" --answers "$tmp/nope.json"
 t   "answers file missing: rc 2" "$RC" "2"

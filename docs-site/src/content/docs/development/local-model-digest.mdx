@@ -6,7 +6,7 @@ tutorial:
   difficulty: intermediate
   time: "7 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "You are on an Apple silicon Mac"
     - "About 4.5 GB of disk space is free"
   ogTag: Integrations
@@ -15,15 +15,9 @@ tutorial:
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["flow"]} />
-
-<TutorialMeta />
 
 A long CI log holds a handful of lines that matter. An agent that reads the whole log to find
 them pays for every line, and has less room left for the fix.
@@ -37,7 +31,7 @@ The runtime is mlx-lm, third-party software that cckit adopts and does not build
 Apple silicon only.
 
 Each step starts with what you say to your agent in the chat. Below it is the command your agent
-runs. The example is the Bakery site, with a long build log to read.
+runs. The example is your project, with a long build log to read.
 
 **What you will have at the end:** a model server on your Mac, and one verb, `cckit digest`,
 that the agent runs before a long read.
@@ -50,8 +44,8 @@ that the agent runs before a long read.
 config.
 
 <Chat
-  title="switching on the local model for the Bakery site"
-  say="Switch on the local model for the Bakery site."
+  title="switching on the local model for your project"
+  say="Switch on the local model for your project."
   ran={['KIT_DRY_RUN=1 cckit add mlx-lm', 'cckit add mlx-lm']}
   means="The first line is the preview: the config diff and the install commands. Nothing is installed by this step. On a machine that is not Darwin and arm64 the command declines, exits 0 and writes nothing."
 >
@@ -94,7 +88,7 @@ config.
 ### 4. Digest a long input
 
 <Chat
-  title="digesting a long Bakery site build log"
+  title="digesting a long your project build log"
   say="The build log is long. Digest it and tell me what matters."
   ran={['cckit digest build.log --lang en', 'cckit digest https://example.com/long-article --lang en --focus "breaking changes"']}
   means="You get a heading `# Digest (local: <model>) — <source>`, the bullets, and a last line naming the original with its word count. `--focus` weights the digest toward one topic. `--lang` takes `es` or `en`; without it the digest is written in Spanish."

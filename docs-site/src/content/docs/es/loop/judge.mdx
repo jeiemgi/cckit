@@ -1,0 +1,60 @@
+---
+sourceHash: ca98bf6d86b1
+title: Judge
+description: La revisión en el ciclo son tres lectores en orden — tus checks, un modelo judge que califica el cambio con tus preguntas, y tú. El judge solo aconseja hasta demostrar que coincide contigo.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../../components/Prompt.astro';
+
+**Que un agente diga "funciona" es una afirmación.** La revisión la vuelve evidencia, con tres
+lectores, del más barato al más caro:
+
+```text
+tus checks ──► un modelo judge ──► tú
+   gate             Judge          Label
+```
+
+| Lector | Qué hace | Estado |
+| --- | --- | --- |
+| **Tus checks** | Tu comando gate (tests, tipos, lint) y el secret guard. Un check que falla detiene el push. | ✅ Listo |
+| **Un modelo judge** | Un modelo distinto califica el cambio mergeado con las preguntas que escribiste. | 🚧 [#726](https://github.com/jeiemgi/cckit/issues/726) |
+| **Tú** | Dices si el judge tenía razón. Ver [Label](/es/loop/label/). | 🚧 [#727](https://github.com/jeiemgi/cckit/issues/727) |
+
+## Tus checks — funcionan hoy
+
+<Prompt>Configura mi **gate**: córrelo antes de cada push.</Prompt>
+
+Un push se detiene cuando falla el gate, y su salida queda en el pull request como prueba. Tu agente
+puede agregar el mismo comando a CI para que se revise cada pull request. El secret guard revisa lo
+que commiteas en busca de llaves, archivos env y las palabras privadas que listes.
+→ [El comando gate](/es/review/gate-command/) · [El secret guard](/es/review/secret-guard/)
+
+## El judge — en camino
+
+Un judge es un modelo que califica cada pull request mergeado de la misma forma, siempre. Tú
+escribes sus preguntas en un archivo de configuración del judge, una por cada cosa que te importa:
+
+| Pregunta | Calificación |
+| --- | --- |
+| ¿El cambio se quedó dentro del scope del issue? | pasa / falla |
+| ¿El pull request nombra las reglas que siguió? | pasa / falla |
+| ¿Cada línea de aceptación tiene evidencia? | pasa / falla |
+
+Tres reglas que sigue:
+
+- **Nunca es el modelo que construyó.** Un modelo no califica su propio trabajo.
+- **Corre en tu máquina**, con tu propia suscripción de Claude. No necesita llave de API.
+- **Solo aconseja** hasta coincidir con tus labels en al menos 8 de 10 ejemplos apartados. Entonces
+  puede bloquear un merge. Ver [Bench](/es/loop/bench/).
+
+## Lo que siempre necesita a una persona
+
+Una dependencia nueva, un cambio de autenticación o de secretos, y una edición a un workflow de CI
+nunca se mergean sin tu sí, digan lo que digan los checks o el judge.
+
+<Aside type="note" title="En camino">
+Judges y el archivo de configuración del judge: [#726](https://github.com/jeiemgi/cckit/issues/726).
+</Aside>
+
+**Siguiente:** [Label](/es/loop/label/)

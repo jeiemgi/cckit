@@ -1,0 +1,72 @@
+---
+sourceHash: 45ed5e0f45d8
+title: Primeros pasos
+description: Instala cckit y deja que tu agente revise la máquina, entre a GitHub y prepare tu proyecto. Tú hablas; el agente corre todo.
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Prompt from '../../../../components/Prompt.astro';
+
+**Nunca tecleas comandos de cckit.** Lo instalas una vez y después le dices a tu agente qué quieres;
+él corre todo. Funciona con Claude Code y Codex.
+
+<Steps>
+
+1. **Instala cckit**
+
+   <Tabs syncKey="install">
+   <TabItem label="Homebrew">
+
+   ```bash
+   brew install jeiemgi/cckit/cckit
+   ```
+
+   Homebrew también instala `git` y `jq` si faltan.
+
+   </TabItem>
+   <TabItem label="Script de instalación">
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/jeiemgi/cckit/main/scripts/web-install.sh | bash
+   ```
+
+   </TabItem>
+   </Tabs>
+
+2. **Revisa la instalación**
+
+   <Prompt>Haz un **check** de cckit y dime qué falta.</Prompt>
+
+3. **Entra a GitHub**
+
+   <Prompt>Conecta cckit con GitHub.</Prompt>
+
+   Entrar abre un navegador, así que ese paso es tuyo. Mientras no lo hagas, cckit sigue funcionando
+   solo con git y te dice qué se saltó.
+
+4. **Prepara tu proyecto**
+
+   <Prompt>Configura cckit aquí. Muéstrame el plan primero.</Prompt>
+
+   Funciona igual en una carpeta nueva y en un repositorio que ya tiene código o archivos viejos de
+   cckit: el agente revisa primero y te dice qué encontró.
+
+</Steps>
+
+## Comprueba que funcionó
+
+<Prompt>Dame un **report**: ¿dónde estamos?</Prompt>
+
+## Después: mantenlo al día
+
+<Prompt>Actualiza cckit en este proyecto. Muéstrame primero qué cambia.</Prompt>
+
+Una actualización nunca sobrescribe un archivo que cambiaste, y pregunta antes de quitar algo
+retirado.
+
+<Aside type="tip" title="¿Atorado?">
+Pídele a tu agente: *"Corre el doctor de cckit y arregla lo que pueda."* Cada comando que usa el
+agente está en la [referencia de la CLI](/es/cli-reference/).
+</Aside>
+
+**Siguiente:** [Planea tu primer issue](/es/loop/plan/)

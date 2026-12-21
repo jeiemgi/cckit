@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # claude-kit init — scaffold a tailored .claude/ into a target project.
-# Substitutes {{VARS}} and resolves <!-- IF:FLAG --> blocks from a role profile.
+# Substitutes {{VARS}} and resolves <!-- IF:FLAG --> blocks. One fixed default set: the workflow
+# rules, concrete and karpathy-guidelines. Role profiles were removed (#742); a project builds its
+# own agents and skills with kit-customize.
 #
 # Usage:
 #   scripts/init.sh [<folder>] [flags]                # guided setup: detect, ask, scaffold, git + GitHub
-#   scripts/init.sh --profile software --no-github    # scaffold only, nothing outside the folder
+#   scripts/init.sh --no-github                       # scaffold only, nothing outside the folder
 #   scripts/init.sh --upgrade --target <dir>          # merge new features into an existing setup
 #
 # Flags (all optional; sensible defaults derived otherwise):
@@ -15,21 +17,18 @@
 #   --answers <file>          JSON {"<question key>":"<answer>"} for the guided questions
 #   --recipe <id|none>        start a NEW project from kit/recipes/<id>.json
 #   --database <id|none>      add the database option kit/databases/<id>.json
-#   --profile <name>          role profile, one of kit/profiles/*.json: software · content · marketing ·
-#                             research · automation · minimal (asked when a terminal or an
-#                             answers file is there; else required unless --upgrade)
 #   --name <str>              human project name                  (default: target basename)
 #   --slug <str>             short slug                           (default: lowercased basename)
 #   --repo <owner/repo>       GitHub repo                          (default: <owner>/<slug>)
 #   --owner-login <login>     GitHub user/org login                (default: forge_rest user)
 #   --owner-name <str>        human owner name                     (default: owner-login)
 #   --project-number <int>    Projects v2 number (enables board)   (default: none -> board off)
-#   --plans <mdx|markdown|none>  plan file format                  (default: profile default)
+#   --plans <mdx|markdown|none>  plan file format; anything but none also installs the
+#                             plan-output-format rule              (default: none)
 #   --plans-dir <dir>         where plans live                     (default: per format)
 #   --memory <on|off>         retired: accepted and ignored
-#   --speckit <on|off>        add the Spec-Driven Development flow  (default: off)
 #   --plain-language <on|off> install the plain-language rule: the agent says draft, review and
-#                             approve, and names git mechanics only when asked (default: profile default)
+#                             approve, and names git mechanics only when asked (default: off)
 #   --prepush "<command>"     install an opt-in pre-push gate that runs <command> before
 #                             `git push` and blocks on failure     (default: none -> no gate)
 #   --local <on|off>          local model layer (mlx_lm.server) for NL chores at $0 API cost
@@ -267,11 +266,11 @@ fi
 
 # ---- parse flags ---------------------------------------------------------
 _INIT_ARGS=("$@")   # as typed — the --upgrade dry run replays them against a copy (#448)
-PROFILE=""; TARGET="$PWD"; NAME=""; SLUG=""; REPO=""; GH_OWNER=""; OWNER_NAME=""
+TARGET="$PWD"; NAME=""; SLUG=""; REPO=""; GH_OWNER=""; OWNER_NAME=""
 PROJECT_NUMBER=""; PLANS_FORMAT=""; PLANS_DIR=""; LANG_PREF="English"; FORCE=0
 PLAIN_LANGUAGE=""
-TASKS_DEFAULT=""   # light | issues — the profile's defaults.tasks; on --upgrade, the stored tasks.default
-SPECKIT=""; PREPUSH_CMD=""; LOCAL_LAYER=""; LOCAL_EXPLICIT=0; DRY_RUN=0; UPGRADE=0
+TASKS_DEFAULT=""   # light | issues — issues on a fresh init; on --upgrade, the stored tasks.default
+PREPUSH_CMD=""; LOCAL_LAYER=""; LOCAL_EXPLICIT=0; DRY_RUN=0; UPGRADE=0
 ADAPTER_ARG=""    # --adapter as typed; resolved to ADAPTERS below (stored selection wins on upgrade)
 # Guided setup (#456): the folder as typed, the git + GitHub steps, the advisor's answers.
 FOLDER_GIVEN=0; NO_GITHUB=0; ASSUME_YES=0; REPO_VISIBILITY="private"; INIT_ANSWERS=""
@@ -279,7 +278,10 @@ RECIPE_ARG=""; DATABASE_ARG=""
 SKILL_PREFIX=""   # namespace applied to kit-namespaced skill templates (from kit.config .skillPrefix on upgrade)
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --profile) PROFILE="$2"; shift 2 ;;
+    --profile|--profile=*)
+      # Role profiles were removed (#742): refused, so a script that passes one learns it here.
+      echo "x --profile was removed: cckit init installs one default set; build your own agents and skills with /kit-customize." >&2
+      exit 2 ;;
     --target) TARGET="$2"; FOLDER_GIVEN=1; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --slug) SLUG="$2"; shift 2 ;;
@@ -290,7 +292,6 @@ while [[ $# -gt 0 ]]; do
     --plans) PLANS_FORMAT="$2"; shift 2 ;;
     --plans-dir) PLANS_DIR="$2"; shift 2 ;;
     --memory) shift 2 ;;  # retired: the memory integration is gone
-    --speckit) SPECKIT="$2"; shift 2 ;;
     --plain-language) PLAIN_LANGUAGE="$2"; shift 2 ;;
     --prepush) PREPUSH_CMD="$2"; shift 2 ;;
     --local) LOCAL_LAYER="$2"; LOCAL_EXPLICIT=1; shift 2 ;;
@@ -305,7 +306,7 @@ while [[ $# -gt 0 ]]; do
     --answers) INIT_ANSWERS="$2"; shift 2 ;;
     --recipe) RECIPE_ARG="$2"; shift 2 ;;
     --database) DATABASE_ARG="$2"; shift 2 ;;
-    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     -*) echo "x unknown flag: $1" >&2; exit 1 ;;
     *) if [[ $FOLDER_GIVEN -eq 1 ]]; then echo "x one folder only (got '$TARGET' and '$1')" >&2; exit 1; fi
        TARGET="$1"; FOLDER_GIVEN=1; shift ;;
@@ -380,20 +381,28 @@ if [[ $UPGRADE -eq 1 ]]; then
     exit 0
   fi
 
-  [[ -z "$PROFILE" ]]      && PROFILE="$(jq -r '.profile // "minimal"' "$UP_CFG")"
+  # A config made with a role profile keeps working: `profile` and `roles` are ignored, said once
+  # (#742). The profile's agents and skills are listed under upgrade.retired (kit/upgrade.json).
+  if jq -e 'has("profile") or has("roles")' "$UP_CFG" >/dev/null 2>&1; then
+    echo "! $(basename "$UP_CFG"): \`profile\` and \`roles\` are ignored: role profiles and roles were removed (#742)" >&2
+  fi
+  # The QA lane left cckit (#744): a stored `qa` block or captain.mergePolicy.requireQa is ignored,
+  # said once. The QA module installed no file, only these keys and `modules: ["qa"]`.
+  if jq -e 'has("qa") or ((.captain.mergePolicy // {}) | has("requireQa")) or ((.modules // []) | index("qa"))' "$UP_CFG" >/dev/null 2>&1; then
+    echo "! $(basename "$UP_CFG"): \`qa\` and \`captain.mergePolicy.requireQa\` are ignored: the QA lane was removed (#744)" >&2
+  fi
   [[ -z "$NAME" ]]         && NAME="$(jq -r '.project.name // ""' "$UP_CFG")"
   [[ -z "$SLUG" ]]         && SLUG="$(jq -r '.project.slug // ""' "$UP_CFG")"
   [[ -z "$REPO" ]]         && REPO="$(jq -r '.github.repo // ""' "$UP_CFG")"
   [[ -z "$GH_OWNER" ]]     && GH_OWNER="$(jq -r '.github.owner // ""' "$UP_CFG")"
-  [[ -z "$SPECKIT" ]]      && SPECKIT="$(jq -r 'if (.specKit.enabled // false) then "on" else "off" end' "$UP_CFG")"
   [[ -z "$LOCAL_LAYER" ]]  && LOCAL_LAYER="$(jq -r 'if (.local.enabled // false) then "on" else "off" end' "$UP_CFG")"
   # The stored switch is the truth on upgrade: a project that turned plain language off keeps it
-  # off whatever its profile defaults to.
+  # off.
   [[ -z "$PLAIN_LANGUAGE" ]] && PLAIN_LANGUAGE="$(jq -r 'if (.plainLanguage.enabled // false) then "on" else "off" end' "$UP_CFG")"
-  # Same for the default task list: the project's tasks.default, never the profile default.
+  # Same for the default task list: the project's tasks.default.
   TASKS_DEFAULT="$(jq -r '.tasks.default // "issues"' "$UP_CFG")"
   # A config with NO plans key at all deliberately runs without plan files — upgrade must not
-  # resurrect the profile default (and with it the plans rule + config block) (#149).
+  # resurrect a default (and with it the plans rule + config block) (#149).
   [[ -z "$PLANS_FORMAT" ]] && PLANS_FORMAT="$(jq -r 'if has("plans") then (.plans.format // "") else "none" end' "$UP_CFG")"
   [[ "$LANG_PREF" == "English" ]] && LANG_PREF="$(jq -r '.project.language // "English"' "$UP_CFG")"
   # Skill-name prefix: projects that namespace their kit skills (e.g. "kit-task-close") set
@@ -427,12 +436,6 @@ if [[ $UPGRADE -eq 1 ]]; then
     fi
   fi
 fi
-
-# The profile names come from kit/profiles/*.json, so a profile added there is offered here.
-_PROFILE_NAMES="$(for _pf in "$KIT_ROOT"/kit/profiles/*.json; do [[ -f "$_pf" ]] && basename "$_pf" .json; done | paste -sd '|' -)"
-[[ -z "$PROFILE" ]] && { echo "x --profile is required ($_PROFILE_NAMES)"; exit 1; }
-PROFILE_FILE="$KIT_ROOT/kit/profiles/$PROFILE.json"
-[[ -f "$PROFILE_FILE" ]] || { echo "x no such profile: $PROFILE — one of: $_PROFILE_NAMES"; exit 1; }
 
 # ---- resolve target + defaults ------------------------------------------
 # A folder that is not there yet is created when the first file is written, not here: a dry run
@@ -511,23 +514,19 @@ _init_fallback_base() {
 }
 [[ -z "$BASE_BRANCH" ]] && BASE_BRANCH="$(_init_fallback_base)"
 
-# profile defaults
-[[ -z "$PLANS_FORMAT" ]] && PLANS_FORMAT="$(jq -r '.defaults.plans_format' "$PROFILE_FILE")"
-[[ -z "$SPECKIT" ]] && SPECKIT="$(jq -r '.defaults.speckit // "off"' "$PROFILE_FILE")"
-[[ -z "$LOCAL_LAYER" ]] && LOCAL_LAYER="$(jq -r '.defaults.local // "off"' "$PROFILE_FILE")"
-# Content work (E415). Profile defaults only — no flag: a project changes them in its config.
-#   content_kinds on  -> kinds.content: true   (setup-labels.sh provisions the content kind labels)
-CONTENT_KINDS="$(jq -r '.defaults.content_kinds // "off"' "$PROFILE_FILE")"
-#   pr_body content   -> pr.bodyStyle: "content" (draft-and-review wording in generated PR bodies)
-case "$CONTENT_KINDS" in on|true|yes) CONTENT_KINDS_ON="true";; *) CONTENT_KINDS_ON="false";; esac
-#   plain_language on -> plainLanguage.enabled: true + the plain-language rule (--plain-language wins)
-PR_BODY_STYLE="$(jq -r '.defaults.pr_body // "code"' "$PROFILE_FILE")"
-[[ -z "$PLAIN_LANGUAGE" ]] && PLAIN_LANGUAGE="$(jq -r '.defaults.plain_language // "off"' "$PROFILE_FILE")"
+# Defaults: one set for every project (#742 removed the role profiles that varied them).
+[[ -z "$PLANS_FORMAT" ]] && PLANS_FORMAT="none"
+[[ -z "$LOCAL_LAYER" ]] && LOCAL_LAYER="off"
+# Content work (E415): off on a fresh init. A project turns it on in its config (`kinds.content`,
+# `pr.bodyStyle`); a recipe can carry those keys in its `config`.
+CONTENT_KINDS_ON="false"
+PR_BODY_STYLE="code"
+#   plain_language on -> plainLanguage.enabled: true + the plain-language rule
+[[ -z "$PLAIN_LANGUAGE" ]] && PLAIN_LANGUAGE="off"
 case "$PLAIN_LANGUAGE" in on|true|yes) PLAIN_ON="true";; *) PLAIN_ON="false";; esac
 #   tasks light       -> tasks.default: "light" (a bare `cckit next` answers from `cckit task`)
-[[ -z "$TASKS_DEFAULT" ]] && TASKS_DEFAULT="$(jq -r '.defaults.tasks // "issues"' "$PROFILE_FILE")"
+[[ -z "$TASKS_DEFAULT" ]] && TASKS_DEFAULT="issues"
 [[ "$TASKS_DEFAULT" == "light" ]] || TASKS_DEFAULT="issues"
-[[ "$PR_BODY_STYLE" == "content" ]] || PR_BODY_STYLE="code"
 if [[ -z "$PLANS_DIR" ]]; then
   case "$PLANS_FORMAT" in
     mdx) PLANS_DIR="apps/plans/src/briefs" ;;
@@ -535,13 +534,19 @@ if [[ -z "$PLANS_DIR" ]]; then
   esac
 fi
 
-# arrays from profile
-ROLES_NL="$(jq -r '.roles[]' "$PROFILE_FILE")"
-MS_NL="$(jq -r '.milestones[]' "$PROFILE_FILE")"
-AGENTS="$(jq -r '.agents[]' "$PROFILE_FILE")"
-SKILLS="$(jq -r '.skills[]' "$PROFILE_FILE")"
-# page-design (#504) is installed wherever pages are designed: a profile that lists it (marketing),
-# a recipe whose config sets `tasks.design: true` (nextjs-shadcn), or, on --upgrade, a project
+# The default set (#742). Milestones start at three stages; the project edits them in its config.
+# No agent is installed; a project adds its own with /kit-customize.
+MS_NL="Backlog
+Doing
+Done"
+# An upgrade renders a newly added rule with the project's own milestones.
+if [[ $UPGRADE -eq 1 && -n "${UP_CFG:-}" && -f "${UP_CFG:-}" ]]; then
+  _up_ms="$(jq -r '.milestones[]? // empty' "$UP_CFG" 2>/dev/null || true)"
+  [[ -n "$_up_ms" ]] && MS_NL="$_up_ms"
+fi
+SKILLS="karpathy-guidelines
+concrete"
+# page-design (#504) is installed wherever pages are designed: a recipe whose config sets `tasks.design: true` (nextjs-shadcn), or, on --upgrade, a project
 # config that holds that key. One switch, so the skill and the page-task rule of `cckit task run`
 # cannot disagree.
 DESIGN_SKILL_ON=""
@@ -551,10 +556,22 @@ if [[ "$DESIGN_SKILL_ON" == "true" ]] && ! grep -qx "page-design" <<<"$SKILLS"; 
   SKILLS="$SKILLS
 page-design"
 fi
-RULES="$(jq -r '.rules[]' "$PROFILE_FILE")"
+# The rules every project gets. plain-language follows its switch and plan-output-format follows
+# --plans (both added below); the other rule templates (knowledge-base, delegation-brief,
+# naming-and-ids, …) stay in kit/templates/rules/ for a project to copy in.
+RULES="branch-naming
+communication-style
+task-management
+issue-lifecycle
+merge-safety
+gate-and-review
+authoring
+shared-checkout
+review-pages
+ticket-model"
 
 # Kit-namespaced skill set: templates whose names take $SKILL_PREFIX (the workflow skills:
-# task-*, effort-*). Content skills (morning-briefing, karpathy-…) are NOT listed and stay bare.
+# task-*, effort-*). Content skills (concrete, karpathy-…) are NOT listed and stay bare.
 # Listed in kit/templates/skills/NAMESPACED (one name per line) so the marker lives outside the artifact.
 NAMESPACED_SKILLS="$(grep -vE '^\s*(#|$)' "$KIT_ROOT/kit/templates/skills/NAMESPACED" 2>/dev/null || true)"
 _is_namespaced() {  # <skill-name> -> 0 if it takes the prefix
@@ -576,28 +593,18 @@ _prefix_skill_file() {  # <file>
   done
 }
 
-ROLES_JSON="$(printf '%s' "$ROLES_NL" | jq -Rs 'split("\n")|map(select(length>0))')"
 MS_JSON="$(printf '%s' "$MS_NL" | jq -Rs 'split("\n")|map(select(length>0))')"
-ROLES_HUMAN="$(printf '%s' "$ROLES_NL" | paste -sd '·' - | sed 's/·/ · /g')"
 MILESTONES_HUMAN="$(printf '%s' "$MS_NL" | paste -sd '·' - | sed 's/·/ · /g')"
 
 # flags / booleans
 if [[ -n "$PROJECT_NUMBER" ]]; then PROJECTS_V2="true"; PNUM_JSON="$PROJECT_NUMBER"; else PROJECTS_V2="false"; PNUM_JSON="null"; PROJECT_NUMBER="null"; fi
 if [[ "$PLANS_FORMAT" == "none" ]]; then PLANS_ON="false"; else PLANS_ON="true"; fi
-if grep -qx "Designer" <<<"$ROLES_NL"; then DESIGN_ON="true"; else DESIGN_ON="false"; fi
-
-# spec kit
-case "$SPECKIT" in on|true|yes) SPECKIT_ON="true";; *) SPECKIT_ON="false";; esac
-SPECKIT_JSON="$SPECKIT_ON"
 
 # pre-push gate (opt-in: enabled when a check command is provided)
 if [[ -n "$PREPUSH_CMD" ]]; then PREPUSH_ENABLED="true"; else PREPUSH_ENABLED="false"; fi
 
 # local model layer (opt-in: mlx_lm.server for NL chores)
 case "$LOCAL_LAYER" in on|true|yes) LOCAL_ON="true";; *) LOCAL_ON="false";; esac
-
-# stack-gated build skills present in this profile?
-if grep -qE '^(feature-build-refine|supabase-patterns)$' <<<"$SKILLS"; then STACK_SKILLS_ON="true"; else STACK_SKILLS_ON="false"; fi
 
 # code graph (an integration, switched on by `cckit add <id>` — never by an init flag). A fresh
 # scaffold therefore has it off; only --upgrade can find it on, in the project's existing config.
@@ -611,9 +618,6 @@ fi
 FLAGS_ON=""
 [[ "$PROJECTS_V2" == "true" ]]  && FLAGS_ON="${FLAGS_ON}PROJECTS_V2,"
 [[ "$PLANS_ON" == "true" ]]         && FLAGS_ON="${FLAGS_ON}PLANS,"
-[[ "$DESIGN_ON" == "true" ]]        && FLAGS_ON="${FLAGS_ON}DESIGN,"
-[[ "$SPECKIT_ON" == "true" ]]       && FLAGS_ON="${FLAGS_ON}SPECKIT,"
-[[ "$STACK_SKILLS_ON" == "true" ]]  && FLAGS_ON="${FLAGS_ON}STACK_SKILLS,"
 [[ "$CODEGRAPH_ON" == "true" ]]     && FLAGS_ON="${FLAGS_ON}CODEGRAPH,"
 [[ "$TASKS_DEFAULT" == "light" ]]   && FLAGS_ON="${FLAGS_ON}LIGHT_TASKS,"
 # The counterpart, so the instruction file can say "GitHub issues are the task list" only where
@@ -639,14 +643,6 @@ short_desc() {
     }
     END { print out }' "$1" | cut -c1-92
 }
-AGENT_TABLE="| Agent | Role |
-| ----- | ---- |"
-for a in $AGENTS; do
-  f="$KIT_ROOT/kit/templates/agents/$a.md"
-  [[ -f "$f" ]] || { echo "  missing agent template: $a" >&2; continue; }
-  AGENT_TABLE="$AGENT_TABLE
-| \`$a\` | $(short_desc "$f") |"
-done
 SKILL_TABLE="| Skill | When |
 | ----- | ---- |"
 for s in $SKILLS; do
@@ -658,10 +654,10 @@ done
 
 # ---- export vars for substitution ---------------------------------------
 export PROJECT_NAME="$NAME" PROJECT_SLUG="$SLUG" OWNER_NAME="$OWNER_NAME" COMMS_LANG="$LANG_PREF"
-export PROFILE GH_REPO="$REPO" GH_OWNER="$GH_OWNER" PROJECT_NUMBER PROJECT_BOARD_TITLE="$NAME"
+export GH_REPO="$REPO" GH_OWNER="$GH_OWNER" PROJECT_NUMBER PROJECT_BOARD_TITLE="$NAME"
 export BASE_BRANCH
 export PLANS_DIR PLANS_FORMAT KNOWLEDGE_DIR="knowledge"
-export MILESTONES_HUMAN ROLES_HUMAN AGENT_TABLE SKILL_TABLE
+export MILESTONES_HUMAN SKILL_TABLE
 export KIT_FLAGS_ON="$FLAGS_ON"
 
 # ---- per-adapter layout --------------------------------------------------
@@ -674,17 +670,19 @@ MANIFEST_REL="$(adapter_manifest_rel "$TARGET" "$ADAPTERS")"
 export CONFIG_REL
 _rule_enabled() {  # <rule> -> 0 unless its feature is off for this project
   case "$1" in
-    design-routing)     [[ "$DESIGN_ON"   == "true" ]] || return 1 ;;
     plan-output-format) [[ "$PLANS_ON"    == "true" ]] || return 1 ;;
     plain-language)     [[ "$PLAIN_ON"    == "true" ]] || return 1 ;;
   esac
   return 0
 }
-# The plain-language rule follows its switch, not the profile list: a profile that lists it gets it
-# only while the switch is on, and `--plain-language on` adds it to a profile that does not list it.
-if [[ "$PLAIN_ON" == "true" ]] && ! grep -qx 'plain-language' <<<"$RULES"; then
+# The plain-language rule follows its switch, and the plan-output-format rule follows --plans.
+if [[ "$PLAIN_ON" == "true" ]]; then
   RULES="$RULES
 plain-language"
+fi
+if [[ "$PLANS_ON" == "true" ]]; then
+  RULES="$RULES
+plan-output-format"
 fi
 RULE_LIST=""
 for r in $RULES; do
@@ -874,14 +872,13 @@ if [[ $DRY_RUN -eq 1 ]]; then
   [[ $UPGRADE -eq 1 ]] && echo "  (UPGRADE: existing files are PRESERVED; only genuinely-missing files are added; config keys merged.)"
   [[ $UPGRADE -eq 1 && -n "${UPGRADE_EXCLUDE:-}" ]] && { echo "  (SKIPPED by kit.config upgrade.removed/renamed — never re-added:)"; printf '%s\n' "${UPGRADE_EXCLUDE}" | sed 's/^/      - /'; }
   echo ""
-  echo "  Profile : $PROFILE"
   echo "  Project : $NAME ($SLUG)"
   echo "  Repo    : $REPO"
   echo "  Base    : $BASE_BRANCH   (rules that name the integration branch render this)"
   echo "  Adapters: $ADAPTERS$([[ $ADAPTER_ADDED -eq 1 ]] && echo "   (adding to stored: $ADAPTERS_HAVE)")"
   echo "  Board   : $([[ "$PROJECTS_V2" == "true" ]] && echo "Projects v2 #$PROJECT_NUMBER" || echo "off (gh issues only)")"
   echo "  Plans   : $PLANS_FORMAT   Lang: $LANG_PREF"
-  echo "  Spec Kit: $SPECKIT_ON   Pre-push gate: $PREPUSH_ENABLED   Local model: $LOCAL_ON   kitVersion: $PLUGIN_VERSION"
+  echo "  Pre-push gate: $PREPUSH_ENABLED   Local model: $LOCAL_ON   kitVersion: $PLUGIN_VERSION"
   [[ "$CONTENT_KINDS_ON" == "true" ]] && echo "  Content : kind labels post · campaign · brand · research"
   [[ "$PR_BODY_STYLE" == "content" ]] && echo "  PR text : content (draft and review wording)"
   [[ "$PLAIN_ON" == "true" ]] && echo "  Wording : plain language (draft, review, approve)"
@@ -924,9 +921,6 @@ if [[ $DRY_RUN -eq 1 ]]; then
   echo "    .claude/hooks/guard-raw-git-ops.sh   (PreToolUse Bash, tracked settings.json: raw gh/git -> cckit verb)"
   echo "    .claude/hooks/kit_version_check.sh   (SessionStart: update check)"
   echo "    .claude/hooks/kit-mail-check.sh      (session mail, tracked settings.json: PostToolUse / UserPromptSubmit / SessionStart / Stop)"
-  for a in $AGENTS; do
-    [[ -f "$KIT_ROOT/kit/templates/agents/$a.md" ]] && echo "    .claude/agents/$a/AGENT.md"
-  done
   fi
   for _ad in $ADAPTERS; do
     _add="$(adapter_dir "$_ad")"
@@ -945,12 +939,9 @@ if [[ $DRY_RUN -eq 1 ]]; then
   if adapter_has "$ADAPTERS" codex; then
   echo "    .codex/hooks/ (repo-hygiene.sh, kit_version_check.sh, kit-mail-check.sh, guard-base-branch-commit.sh, guard-raw-git-ops.sh$([[ "$PREPUSH_ENABLED" == "true" ]] && echo ", prepush_gate.sh")$([[ "$LOCAL_ON" == "true" ]] && echo ", kit-local-status.sh"))"
   echo "    .codex/hooks.json                         (merged: cckit's registrations are added, yours are kept; trust them in Codex with /hooks)"
-  for a in $AGENTS; do
-    [[ -f "$KIT_ROOT/kit/templates/agents/$a.md" ]] && echo "    .codex/agents/$a.toml"
-  done
   fi
   echo "    scripts/ (kit-config.sh, gh-project.sh, kit-version-check.sh, setup-labels.sh, setup-milestones.sh, capture-project-ids.sh, task-sync.sh, knowledge-lint.sh, review-lint.sh + review-rules.conf, skill-frontmatter-lint.sh, instruction-budget-lint.sh)"
-  echo "    knowledge/INDEX.md                        (knowledge-base manifest — rules/knowledge-base.md)"
+  echo "    knowledge/INDEX.md                        (knowledge-base manifest)"
   if adapter_has "$ADAPTERS" claude; then
   echo "    .claude/lib/kit-sigil.sh                  (claude-kit attribution sigil helper, sourced by task-* footers)"
   [[ "$PREPUSH_ENABLED" == "true" ]] && echo "    .claude/hooks/prepush_gate.sh   (PreToolUse Bash gate: $PREPUSH_CMD)"
@@ -1030,9 +1021,9 @@ _UP_SNAP=""
 if [[ $UPGRADE -eq 1 && -z "${KIT_UPGRADE_SIMULATED:-}" ]]; then
   _UP_SNAP="$(mktemp -d)" && upgrade_snapshot "$TARGET" > "$_UP_SNAP/before"
 fi
-echo "-> $([[ $UPGRADE -eq 1 ]] && echo Upgrading || echo Scaffolding) $PROFILE profile $([[ $UPGRADE -eq 1 ]] && echo in || echo into) $TARGET"
+echo "-> $([[ $UPGRADE -eq 1 ]] && echo Upgrading || echo Scaffolding) cckit $([[ $UPGRADE -eq 1 ]] && echo in || echo into) $TARGET"
 mkdir -p "$TARGET/scripts/lib" "$(dirname "$KITCFG")"
-adapter_has "$ADAPTERS" claude && mkdir -p "$TARGET/.claude/agents" "$TARGET/.claude/skills" "$TARGET/.claude/rules"
+adapter_has "$ADAPTERS" claude && mkdir -p "$TARGET/.claude/skills" "$TARGET/.claude/rules"
 
 # ---- kit.config.json (built with jq for correctness) --------------------
 RECIPE_CFG='{}'
@@ -1043,13 +1034,11 @@ jq -n \
   --argjson adapters "$(adapter_json "$ADAPTERS")" \
   --arg kitver "$PLUGIN_VERSION" \
   --arg name "$NAME" --arg slug "$SLUG" --arg owner "$OWNER_NAME" --arg lang "$LANG_PREF" --arg path "$TARGET" \
-  --arg profile "$PROFILE" --argjson roles "$ROLES_JSON" \
   --arg repo "$REPO" --arg ghowner "$GH_OWNER" \
   --arg base "$BASE_BRANCH" \
   --argjson pv2 "$PROJECTS_V2" --argjson pnum "$PNUM_JSON" --arg ptitle "$NAME" \
   --argjson milestones "$MS_JSON" \
   --arg pfmt "$PLANS_FORMAT" --arg pdir "$PLANS_DIR" \
-  --argjson speckit "$SPECKIT_JSON" \
   --argjson ppen "$PREPUSH_ENABLED" --arg ppcmd "$PREPUSH_CMD" \
   --argjson localon "$LOCAL_ON" \
   --argjson ckinds "$CONTENT_KINDS_ON" --arg prbody "$PR_BODY_STYLE" --argjson plain "$PLAIN_ON" \
@@ -1058,16 +1047,14 @@ jq -n \
   '{kitVersion:$kitver,
     adapters:$adapters,
     project:{name:$name,slug:$slug,owner:$owner,language:$lang,path:$path},
-    profile:$profile, roles:$roles,
     github:{repo:$repo,owner:$ghowner,baseBranch:$base,projectsV2:$pv2,projectNumber:$pnum,projectTitle:$ptitle},
     milestones:$milestones,
     plans:{format:$pfmt,dir:$pdir},
     knowledge:{dir:"knowledge"},
-    specKit:{enabled:$speckit},
     prePush:{enabled:$ppen,command:$ppcmd},
     local:{enabled:$localon,port:8080,model:"mlx-community/Qwen3-8B-4bit"}}
-   # Content-work keys are written only when the profile turns them on, so the config of a
-   # software project does not gain keys it never reads (E415).
+   # Content-work keys are written only when they are on, so a config does not gain keys it never
+   # reads (E415).
    | if $ckinds then .kinds = {content:true} else . end
    | if $prbody == "content" then .pr = {bodyStyle:"content"} else . end
    | if $plain then .plainLanguage = {enabled:true} else . end
@@ -1080,9 +1067,9 @@ jq -n \
   > "$KITCFG.kit-new"
 if [[ $UPGRADE -eq 1 && -f "$KITCFG" ]]; then
   # deep-merge: existing values win (preserve user choices), new REQUIRED keys added, version
-  # bumped. FEATURE blocks (plans/specKit/prePush/local) are additive only when the
+  # bumped. FEATURE blocks (plans/prePush/local) are additive only when the
   # project's config ALREADY has them — a missing feature key is a deliberate absence, and an
-  # upgrade must never inject profile defaults over it (#149). `adapters` follows the same rule: a
+  # upgrade must never inject defaults over it (#149). `adapters` follows the same rule: a
   # config without the key means Claude, and an upgrade that changes nothing must not write it.
   # The project's key order is kept: a key the template adds goes after the keys already there, at
   # every depth. (`$tmpl * $have` gave the same values in the TEMPLATE's order, which moved the
@@ -1095,7 +1082,7 @@ if [[ $UPGRADE -eq 1 && -f "$KITCFG" ]]; then
       else $h end;
     .[1] as $have
     | (.[0] | with_entries(.key as $k | select(
-        (["plans","specKit","prePush","local","adapters","plainLanguage"] | index($k)) == null
+        (["plans","prePush","local","adapters","plainLanguage"] | index($k)) == null
         or ($have | has($k))))) as $tmpl
     | fill($have; $tmpl) | .kitVersion = $kitver' "$KITCFG.kit-new" "$KITCFG" \
     > "$KITCFG.merged"
@@ -1119,48 +1106,10 @@ else
   echo "  + $CONFIG_REL"
 fi
 
-# ---- agents: one role source, one definition per selected runtime (E257.6) ----
-# kit/templates/agents/<role>.md is the role. Claude Code reads it as markdown; Codex reads a custom
-# agent as TOML, so the SAME rendered role is translated by agent_def_codex (scripts/lib/agent-def.sh).
-if adapter_has "$ADAPTERS" claude; then
-use_adapter claude
-for a in $AGENTS; do
-  src="$KIT_ROOT/kit/templates/agents/$a.md"
-  [[ -f "$src" ]] || continue
-  safe_write "$src" "$TARGET/.claude/agents/$a/AGENT.md"
-  echo "  + .claude/agents/$a/AGENT.md"
-done
-fi
-if adapter_has "$ADAPTERS" codex; then
-use_adapter codex
-# shellcheck source=/dev/null
-. "$KIT_ROOT/lib/core/agent-def.sh"
-for a in $AGENTS; do
-  src="$KIT_ROOT/kit/templates/agents/$a.md"
-  [[ -f "$src" ]] || continue
-  _ca_rel=".codex/agents/$a.toml"; _ca_dst="$TARGET/$_ca_rel"
-  if _upgrade_excluded "$_ca_rel"; then UPGRADE_SKIPPED+=("$_ca_rel"); continue; fi
-  if [[ $UPGRADE -eq 1 && -e "$_ca_dst" ]]; then UPGRADE_PRESERVED+=("$_ca_rel"); continue; fi
-  if [[ $UPGRADE -eq 0 && $FORCE -eq 0 && -e "$_ca_dst" ]]; then
-    # A fresh init over a .codex/agents/ the user already keeps: their file wins, as AGENTS.md does.
-    echo "  = $_ca_rel (already there — kept; --force replaces it)"; continue
-  fi
-  _ca_tmp="$(mktemp)"
-  render_tpl "$src" > "$_ca_tmp"
-  mkdir -p "$TARGET/.codex/agents"
-  if agent_def_codex "$_ca_tmp" > "$_ca_dst.kit-new"; then
-    mv "$_ca_dst.kit-new" "$_ca_dst"
-    WRITTEN+=("$_ca_rel")
-    [[ $UPGRADE -eq 1 ]] && UPGRADE_ADDED+=("$_ca_rel")
-    echo "  + $_ca_rel"
-  else
-    rm -f "$_ca_dst.kit-new"
-    echo "  ! $_ca_rel not written — kit/templates/agents/$a.md has no name or description" >&2
-  fi
-  rm -f "$_ca_tmp"
-done
-fi
-use_adapter "${ADAPTERS%% *}"
+# ---- agents ---------------------------------------------------------------
+# None by default (#742): a project builds its own with /kit-customize. An upgrade leaves the agents
+# a project already has; the ones a role profile installed are offered for removal under
+# upgrade.retired (kit/upgrade.json).
 
 # ---- instructions + rules + skills, once per selected adapter ------------
 # Same templates, same loop: the adapter decides the destination dir and the IF:ADAPTER_* blocks.
@@ -1188,7 +1137,7 @@ for r in $RULES; do
   safe_write "$src" "$TARGET/$AD/rules/$r.md"
   echo "  + $AD/rules/$r.md"
 done
-# code-retrieval is in no profile: `cckit add <id>` writes it when a code-graph integration is
+# code-retrieval is not in the default set: `cckit add <id>` writes it when a code-graph integration is
 # switched on. An upgrade re-adds it only for a project whose config already has one on.
 if [[ "$CODEGRAPH_ON" == "true" ]]; then
   safe_write "$KIT_ROOT/kit/templates/rules/code-retrieval.md" "$TARGET/$AD/rules/code-retrieval.md"
@@ -1236,7 +1185,6 @@ safe_copy "$KIT_ROOT/lib/core/kit-config.sh"     "$TARGET/scripts/lib/kit-config
 safe_copy "$KIT_ROOT/lib/core/config-path.sh"    "$TARGET/scripts/lib/config-path.sh"
 safe_copy "$KIT_ROOT/lib/forge/gh-project.sh"     "$TARGET/scripts/lib/gh-project.sh"
 safe_copy "$KIT_ROOT/lib/core/worktree-issue.sh" "$TARGET/scripts/lib/worktree-issue.sh"
-safe_copy "$KIT_ROOT/lib/core/role-identity.sh"  "$TARGET/scripts/lib/role-identity.sh"
 safe_copy "$KIT_ROOT/lib/core/kit-local.sh"      "$TARGET/scripts/lib/kit-local.sh"
 safe_copy "$KIT_ROOT/lib/core/effort-metrics.sh" "$TARGET/scripts/lib/effort-metrics.sh"
 safe_copy "$KIT_ROOT/lib/forge/gh-log.sh"         "$TARGET/scripts/lib/gh-log.sh"
@@ -1250,6 +1198,8 @@ safe_copy "$KIT_ROOT/lib/core/worktree-start.sh" "$TARGET/scripts/lib/worktree-s
 safe_copy "$KIT_ROOT/lib/core/pr-evidence.sh"    "$TARGET/scripts/lib/pr-evidence.sh"
 safe_copy "$KIT_ROOT/lib/core/session-registry.sh" "$TARGET/scripts/lib/session-registry.sh"
 safe_copy "$KIT_ROOT/lib/core/kinds.sh"          "$TARGET/scripts/lib/kinds.sh"
+# kit-cli.sh holds kit_lib_path, which the scripts/*.sh below source to find these helpers (#737).
+safe_copy "$KIT_ROOT/lib/core/kit-cli.sh"        "$TARGET/scripts/lib/kit-cli.sh"
 safe_copy "$KIT_ROOT/lib/verbs/kit-version-check.sh"  "$TARGET/scripts/kit-version-check.sh" exec
 for sc in setup-labels.sh setup-milestones.sh capture-project-ids.sh task-sync.sh knowledge-lint.sh \
           review-lint.sh skill-frontmatter-lint.sh instruction-budget-lint.sh; do
@@ -1302,7 +1252,7 @@ echo "  + benchmarks/ (example dataset + schema — grow your own; run: scripts/
 # ---- knowledge base (governed dir: INDEX manifest; upgrade-safe) ---------
 mkdir -p "$TARGET/knowledge"
 safe_write "$KIT_ROOT/kit/templates/knowledge-INDEX.md.tmpl" "$TARGET/knowledge/INDEX.md"
-echo "  + knowledge/INDEX.md (manifest — see $ADAPTER_DIR/rules/knowledge-base.md)"
+echo "  + knowledge/INDEX.md (knowledge-base manifest)"
 
 # ==== Claude adapter only: sigil lib, settings, hooks, statusline wiring ====
 # Everything from here to the matching `fi` is Claude Code configuration. A Codex-only project gets
@@ -1510,6 +1460,17 @@ if [[ -f "$KIT_ROOT/lib/verbs/kit-wire.sh" ]] && adapter_has "$ADAPTERS" claude;
   fi
 fi
 
+# ---- retired copies (#737) -------------------------------------------------
+# Installed copies a kit version removed or merged, from ONE manifest (kit/upgrade.json, rows under
+# `retired`). Each is listed with what replaces it; nothing changes without a yes: one confirmation
+# on a terminal, or --yes. A file the project edited is listed and kept unless picked on a terminal.
+if [[ $UPGRADE -eq 1 ]]; then
+  # shellcheck source=/dev/null
+  . "$KIT_ROOT/lib/core/upgrade-retired.sh"
+  _ur_tty=0; [[ -z "${KIT_UPGRADE_SIMULATED:-}" ]] && _ig_tty && _ur_tty=1
+  upgrade_retired_run "$TARGET" "$KIT_ROOT" "$TARGET/$MANIFEST_REL" "$ASSUME_YES" "$_ur_tty"
+fi
+
 # ---- ownership manifest: record what this run wrote ----------------------
 # Only the adapter files written NOW (never a preserved one — its content may be the user's), hashed
 # after every merge above so the recorded hash is the file as it was left. Keyed by path, so a
@@ -1526,14 +1487,14 @@ fi
 
 # ---- summary -------------------------------------------------------------
 echo ""
-echo "claude-kit $([[ $UPGRADE -eq 1 ]] && echo upgraded || echo scaffolded) — profile: $PROFILE"
+echo "claude-kit $([[ $UPGRADE -eq 1 ]] && echo upgraded || echo scaffolded)"
 echo "  Project : $NAME ($SLUG)"
 echo "  Repo    : $REPO"
 echo "  Adapters: $ADAPTERS"
 echo "  Board   : $([[ "$PROJECTS_V2" == "true" ]] && echo "Projects v2 #$PROJECT_NUMBER" || echo "off (gh issues only)")"
-echo "  Agents  : $(echo $AGENTS | tr '\n' ' ')"
+echo "  Skills  : $(echo $SKILLS | tr '\n' ' ')   Agents: none (add your own with /kit-customize)"
 echo "  Plans   : $PLANS_FORMAT   Lang: $LANG_PREF   kitVersion: $PLUGIN_VERSION"
-echo "  Spec Kit: $SPECKIT_ON   Pre-push gate: $PREPUSH_ENABLED   Local model: $LOCAL_ON   Stack skills self-gate by package.json"
+echo "  Pre-push gate: $PREPUSH_ENABLED   Local model: $LOCAL_ON"
 [[ "$PLAIN_ON" == "true" ]] && echo "  Wording : plain language (draft, review, approve)"
 [[ "$TASKS_DEFAULT" == "light" ]] && echo "  Tasks   : light tasks are the default list (cckit task; no GitHub issue per task)"
 

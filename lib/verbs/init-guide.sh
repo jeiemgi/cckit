@@ -222,7 +222,6 @@ recipe_validate() {
     'id: must equal the file name|.id == $id' \
     'label: required text|(.label | type) == "string" and (.label | length) > 0' \
     'summary: required text|(.summary | type) == "string" and (.summary | length) > 0' \
-    'profile: required text|(.profile | type) == "string" and (.profile | length) > 0' \
     'stack: required text|(.stack | type) == "string" and (.stack | length) > 0' \
     'recommended: must be true or false|(.recommended | type) == "boolean"' \
     'steps: one or more {label, run}|(.steps | type) == "array" and (.steps | length) > 0 and all(.steps[]; (.label | type) == "string" and (.run | type) == "string" and (.run | length) > 0)' \
@@ -463,8 +462,8 @@ database_guide() {
 }
 
 # ── the guided resolution init.sh calls before anything is written ──────────────────────────────
-# Reads the caller's globals TARGET, FOLDER_GIVEN, NAME, PROFILE, FORCE, RECIPE_ARG, DATABASE_ARG and
-# sets: TARGET (absolute), NAME, PROFILE, INIT_CLASS, INIT_NEW (1 = a new project), INIT_ALREADY
+# Reads the caller's globals TARGET, FOLDER_GIVEN, NAME, FORCE, RECIPE_ARG, DATABASE_ARG and
+# sets: TARGET (absolute), NAME, INIT_CLASS, INIT_NEW (1 = a new project), INIT_ALREADY
 # (1 = the kit config is already there), RECIPE_FILE, DB_FILE, DB_STACK. Exits 0 when the user
 # stops, 2 on an answer or a folder it has to refuse. It writes nothing.
 
@@ -545,11 +544,10 @@ init_guide_resolve() {
       ;;
   esac
 
-  # A kit config that is already there makes this a re-run: the profile comes from it.
+  # A kit config that is already there makes this a re-run.
   cfg="$(adapter_config_existing "$TARGET" 2>/dev/null || true)"
   if [ -n "$cfg" ] && [ -f "$cfg" ] && [ "${FORCE:-0}" -eq 0 ]; then
     INIT_ALREADY=1
-    [ -n "${PROFILE:-}" ] || PROFILE="$(jq -r '.profile // "minimal"' "$cfg" 2>/dev/null || echo minimal)"
   fi
 
   # ---- recipe ----
@@ -581,7 +579,6 @@ init_guide_resolve() {
       echo "x This recipe needs a folder name in lowercase letters, digits and dashes; '$(basename "$TARGET")' is not. Try: $(dirname "$TARGET")/$(init_slugify "$(basename "$TARGET")")" >&2
       exit 2
     fi
-    [ -n "${PROFILE:-}" ] || PROFILE="$(jq -r .profile "$RECIPE_FILE")"
   fi
 
   # ---- database ----
@@ -615,16 +612,5 @@ init_guide_resolve() {
       echo "x $(jq -r .label "$DB_FILE") has no setup for this project. It supports: $(jq -r '.stacks | keys | join(", ")' "$DB_FILE")" >&2; exit 2; }
   fi
 
-  # ---- profile ----
-  if [ -z "${PROFILE:-}" ] && [ "$adv" -eq 1 ]; then
-    set --
-    for f in "$_ig_kit_root"/kit/profiles/*.json; do
-      [ -f "$f" ] || continue
-      id="$(basename "$f" .json)"
-      set -- "$@" "$id|$(_ig_opt_text "$(jq -r '.label // .name' "$f")")|$(_ig_opt_text "$(jq -r '.description // ""' "$f")")|$([ "$id" = software ] && echo R)"
-    done
-    PROFILE="$(init_ask profile "What kind of work is this project?" \
-      "It decides which helpers (agents, skills, rules) are installed. It can be changed later." "$@")" || exit $?
-  fi
   return 0
 }

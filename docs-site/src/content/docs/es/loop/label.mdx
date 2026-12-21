@@ -1,0 +1,31 @@
+---
+sourceHash: c529f43653e7
+title: Label
+description: Etiquetar es decir si el judge tenía razón. Cada respuesta se guarda como ejemplo, y los ejemplos son la forma en que cckit mide si se puede confiar en un judge.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**Un label es tu veredicto sobre el veredicto del judge.** El judge dijo "pasa" o "falla"; tú dices
+si tenía razón, y por qué en una frase si se equivocó.
+
+| El judge dijo | Tú dices | Qué se guarda |
+| --- | --- | --- |
+| pasa | bien | un ejemplo de un buen pasa |
+| pasa | mal: cambió archivos fuera del scope | un ejemplo que el judge no vio |
+| falla | bien | un ejemplo de un buen falla |
+
+## Por qué importa
+
+- **Cada label se vuelve un case**: un archivo chico con el pull request, la calificación del judge
+  y tu respuesta. Los cases son el conjunto de prueba del [Bench](/es/loop/bench/).
+- **Respondes antes de ver la calificación**, para que el judge no te influya.
+- **Basta con unos minutos al día.** Unos 20 labels te dicen si un judge está cerca de ser útil.
+
+<Aside type="note" title="En camino">
+Labels y cases: [#727](https://github.com/jeiemgi/cckit/issues/727) y
+[#728](https://github.com/jeiemgi/cckit/issues/728). Etiquetar desde tu teléfono en el review desk:
+[#733](https://github.com/jeiemgi/cckit/issues/733).
+</Aside>
+
+**Siguiente:** [Ship](/es/loop/ship/)

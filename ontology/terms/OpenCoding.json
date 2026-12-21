@@ -1,0 +1,20 @@
+{
+  "id": "OpenCoding",
+  "label": [
+    "open coding"
+  ],
+  "definition": "The step where the owner reads whole traces one at a time and writes an observation on each, with no categories decided in advance, then groups the observations into failure groups ranked by how often they happen times how much they cost. The method comes from qualitative research.",
+  "is_not": [
+    "Labelling: labelling judges cases against a criterion that already exists; open coding finds the criteria.",
+    "An evaluator: an evaluator scores automatically; open coding is a person reading.",
+    "A failure group: the group is the output of open coding, not the step."
+  ],
+  "avoid": [
+    "axial coding",
+    "triage",
+    "tagging",
+    "classification"
+  ],
+  "home": {},
+  "status": "seed"
+}

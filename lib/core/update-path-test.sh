@@ -5,8 +5,8 @@
 # Builds a project the way an OLDER cckit left it (a `task-*` skill dir, a config at an earlier
 # kitVersion in the project's own formatting, a tracked settings.json that predates the mail hook),
 # adds the customizations a real project has (an edited rule, hook, script and CLAUDE.md, paths
-# registered under `upgrade.removed`), and runs the path docs-site/src/content/docs/getting-started/update.mdx
-# gives a user, through bin/cckit:
+# registered under `upgrade.removed`), and runs the path the "Later: keep it up to date" section of
+# docs-site/src/content/docs/getting-started/index.mdx gives a user, through bin/cckit:
 #
 #   cckit update  ->  cckit migrate  ->  cckit init --upgrade --dry-run  ->  cckit init --upgrade
 #   ->  cckit update  ->  cckit init --upgrade (again)
@@ -30,7 +30,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=/dev/null
 . "$ROOT/lib/core/test-env.sh" && test_env_seal
 CCKIT="$ROOT/bin/cckit"
-PAGE="$ROOT/docs-site/src/content/docs/getting-started/update.mdx"
+PAGE="$ROOT/docs-site/src/content/docs/getting-started/index.mdx"
+PAGE_SECTION="## Later: keep it up to date"   # only this section of the page describes the update path
 fail=0
 t()     { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAIL: $1 -> got '[$2]' want '[$3]'"; fail=1; fi; }
 has()   { if grep -qF -- "$3" <<<"$2"; then echo "ok: $1"; else echo "FAIL: $1 -> '$3' not in: $2"; fail=1; fi; }
@@ -258,7 +259,8 @@ t "converged project: one line" "$(git -C "$proj" diff --numstat -- .claude/kit.
 has "converged project: settings.json is preserved, and says so" "$real" "= .claude/settings.json"
 
 # ── 8. the docs page names only commands this test runs ────────────────────────────────────────
-# Every `cckit …` / `git …` line inside a ```bash fence of the page must appear in this file.
+# Every `cckit …` / `git …` line inside a ```bash fence of the page's update section must appear in
+# this file.
 if [ -f "$PAGE" ]; then
   n=0
   while IFS= read -r line; do
@@ -269,9 +271,11 @@ if [ -f "$PAGE" ]; then
       echo "FAIL: docs page command not run by this test: $line"; fail=1
     fi
   done <<EOF
-$(awk '/^```bash/ { on = 1; next } /^```/ { on = 0 } on && /^(cckit|git) / { sub(/[[:space:]]+#.*$/, ""); print }' "$PAGE" | LC_ALL=C sort -u)
+$(awk -v sec="$PAGE_SECTION" '$0 == sec { in_sec = 1; next } in_sec && /^## / { in_sec = 0 } !in_sec { next } /^```bash/ { on = 1; next } /^```/ { on = 0 } on && /^(cckit|git) / { sub(/[[:space:]]+#.*$/, ""); print }' "$PAGE" | LC_ALL=C sort -u)
 EOF
-  t "the docs page has commands to check" "$([ "$n" -ge 6 ] && echo yes || echo no)" "yes"
+  # The page may describe the update as a prompt to the agent, with no commands; any it does show
+  # must be ones this test runs (checked above).
+  t "the docs page has its update section" "$(grep -qxF -- "$PAGE_SECTION" "$PAGE" && echo yes || echo no)" "yes"
 else
   echo "FAIL: docs page missing: $PAGE"; fail=1
 fi

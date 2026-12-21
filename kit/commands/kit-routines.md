@@ -16,25 +16,25 @@ created without your explicit opt-in.
 
 ### No argument (or `list`)
 
-1. Run `scripts/kit-routines.sh list` and display the catalogue table.
+1. Run `${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-routines.sh list` and display the catalogue table.
 2. For each routine mark it `accepted` (already in crontab) or `available`.
 3. Offer to accept any available ones via `AskUserQuestion` — one batched ask.
-4. For each accepted id run `scripts/kit-routines.sh accept <id>`.
+4. For each accepted id run `${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-routines.sh accept <id>`.
 5. Report what changed.
 
 ### `accept <id>`
 
-Run `scripts/kit-routines.sh accept <id>` (interactive confirm unless `KIT_ASSUME_YES`).
+Run `${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-routines.sh accept <id>` (interactive confirm unless `KIT_ASSUME_YES`).
 Reports the cron expression and command that will be added before doing anything.
 
 ### `remove <id>`
 
-Run `scripts/kit-routines.sh remove <id>`.
+Run `${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-routines.sh remove <id>`.
 Removes the crontab entry and clears the id from `kit.config.json`.
 
 ### `verify`
 
-Run `scripts/kit-routines.sh verify`. Reports which accepted routines have their cron entry
+Run `${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-routines.sh verify`. Reports which accepted routines have their cron entry
 installed and flags any that are missing (drift from a manual crontab edit or machine change).
 
 ## Catalogue

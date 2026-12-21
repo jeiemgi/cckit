@@ -32,7 +32,6 @@
 #   lib/verbs/kit-add.sh software [--dir DIR] --answers FILE     # non-interactive (skill/CI/tests)
 #   lib/verbs/kit-add.sh software --set versioning=github --set deploy=vercel --set ci=github-actions
 #   KIT_ASSUME_YES=1 lib/verbs/kit-add.sh software               # accept every recommended default
-#   lib/verbs/kit-add.sh qa --answers FILE                       # how this project's review stack boots (#294)
 #   KIT_DRY_RUN=1 lib/verbs/kit-add.sh software                  # preview only
 # Requires: jq.
 

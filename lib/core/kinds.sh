@@ -25,7 +25,7 @@
 #   kit_label_desc <family> [value]   echo the ONE description a kit label carries (#639). Both
 #                             writers of kit labels — setup-labels.sh and `cckit new` —
 #                             call it, so a label reads the same whichever created it. Families:
-#                             effort backlog kind priority ctx flow role agent.
+#                             effort backlog kind priority ctx flow agent.
 #   kit_label_color <family> [value]  echo the hex colour setup-labels.sh gives that label.
 #
 # Sourced by bash AND zsh (no arrays, no glob held in a variable). Requires: nothing.
@@ -88,7 +88,6 @@ kit_label_desc() {
       esac ;;
     ctx)    printf 'Session weight: %s\n' "${2:-}" ;;
     flow)   printf 'Flow: an area of the product\n' ;;
-    role)   printf 'Role: who builds it\n' ;;
     agent)  printf 'Agent profile: %s\n' "${2:-}" ;;
     *)      printf '%s\n' "${2:-}" ;;
   esac
@@ -100,7 +99,6 @@ kit_label_color() {
       case "${2:-}" in p0) printf '8b0000\n' ;; p1) printf 'b60205\n' ;; p2) printf 'fbca04\n' ;; *) printf '0e8a16\n' ;; esac ;;
     ctx)  printf 'c5def5\n' ;;
     flow) printf '0e8a16\n' ;;
-    role) printf '1d76db\n' ;;
     backlog) printf 'ededed\n' ;;
     *)    printf '5319e7\n' ;;   # effort, kind, agent
   esac

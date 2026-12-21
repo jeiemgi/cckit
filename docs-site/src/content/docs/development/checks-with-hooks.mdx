@@ -6,22 +6,16 @@ tutorial:
   difficulty: beginner
   time: "5 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
   ogTag: Hooks
   keywords: [claude code hooks, claude code pre-commit, automate checks ai agent]
   related: [review/stop-committing-secrets, review/control-what-agents-can-do]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["hook"]} />
-
-<TutorialMeta />
 
 A rule that depends on someone remembering it gets skipped. "Never commit straight to the base
 branch" holds until the one busy afternoon when an agent does. A team that wants a check to
@@ -32,7 +26,7 @@ session starting, a command about to run, or a session ending. cckit installs a 
 `init`. You never call a hook. Your agent's runtime fires it on the event.
 
 Each step starts with what you say to your agent in the chat. Below it is the command your agent
-runs. The example is the Bakery site.
+runs. The example is your project.
 
 **What you will have at the end:** five hooks that run without being asked, and, if you choose
 it, a sixth that runs your tests before a push.
@@ -44,8 +38,8 @@ it, a sixth that runs your tests before a push.
 `cckit init` installs the always-on set into `.claude/hooks/`.
 
 <Chat
-  title="setting up the checks on the Bakery site"
-  say="Set up the checks that run on their own in the Bakery site."
+  title="setting up the checks in your project"
+  say="Set up the checks that run on their own in your project."
   ran="cckit init"
   means="You get five by default: a session-start repo-hygiene report (stale branches, worktrees, stashes), a quiet version check, a base-branch commit guard that blocks a commit made straight to the base branch so work always goes through a branch and a PR, a raw-git guard that blocks a raw `gh issue create` or `gh pr create` and prints the cckit verb to run instead, and the session-mail hook."
 >
@@ -59,8 +53,8 @@ its prompt, it refreshes a stale memory session-start hook. It does not read the
 registrations: check those in `.claude/settings.local.json`.
 
 <Chat
-  title="checking the Bakery site setup is healthy"
-  say="Is everything the Bakery site needs in place?"
+  title="checking your project setup is healthy"
+  say="Is everything your project needs in place?"
   ran="cckit doctor"
   output={[
     "…",

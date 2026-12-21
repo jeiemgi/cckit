@@ -16,12 +16,6 @@
   and `cckit task` keeps it: the "never maintain task lists in markdown" line does not cover it.
 <!-- /IF:LIGHT_TASKS -->
 
-## Roles
-
-Every issue carries a `role:` label. Active roles for this project: {{ROLES_HUMAN}}.
-
-The role determines which agent owns the work. Spawn that agent for the actual execution.
-
 ## Kinds
 
 `task` · `plan` · `adr` · `scaffold` · `spike` — drives the branch prefix `<kind>/<N>-<slug>`.
@@ -40,7 +34,7 @@ Content kinds `post` · `campaign` · `brand` · `research` are labels only: the
 
 1. `/kit-task-sync` — see the board, pick an unblocked issue
 2. `/kit-task-start <N>` — isolated worktree + branch from the base, mark In Progress
-3. Do the work (spawn the owning agent)
+3. Do the work
 4. `/kit-task-pr <N>` — commit, push, open PR
 5. `/kit-task-pr-merge` — squash-merge, back to `{{BASE_BRANCH}}`
 6. `/kit-task-close <N>` — close issue<!-- IF:PLANS -->, archive plan if all deliverables merged<!-- /IF:PLANS -->

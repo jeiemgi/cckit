@@ -31,7 +31,7 @@ for id in $(recipes_list); do
   f="$(recipe_file "$id")"
   t "recipe $id: valid" "$(recipe_validate "$f" 2>&1; echo "rc=$?")" "rc=0"
   [ "$(jq -r .recommended "$f")" = "true" ] && rec=$((rec + 1))
-  t "recipe $id: its profile exists" "$([ -f "$ROOT/kit/profiles/$(jq -r .profile "$f").json" ] && echo yes)" "yes"
+  t "recipe $id: names no profile (#742)" "$(jq -r 'has("profile")' "$f")" "false"
   t "recipe $id: lists its sources" "$(jq -r '(.sources // []) | length > 0' "$f")" "true"
 done
 t "recipes: exactly one is recommended" "$rec" "1"

@@ -1,0 +1,42 @@
+---
+sourceHash: cf1982d942b2
+title: Ship
+description: Haz merge de un pull request cuando pasen sus checks, cierra su issue, limpia y saca un release.
+---
+
+import Prompt from '../../../../components/Prompt.astro';
+
+**Hacer merge es una decisión; el agente hace el resto.**
+
+## Merge
+
+<Prompt>Haz merge cuando pase el **gate**.</Prompt>
+
+El agente lo integra, cierra los issues que nombra y borra su carpeta. Con varios pull requests
+aprobados, mergea los que están en verde y se salta el resto.
+
+## Limpieza
+
+<Prompt>Limpia los **worktrees** ya mergeados. Pregúntame primero.</Prompt>
+
+Ramas mergeadas y carpetas sobrantes. No se borra nada hasta que digas que sí.
+
+## Release
+
+<Prompt>Saca un release.</Prompt>
+
+La versión sale de los títulos de los pull requests desde el último release: una función nueva sube
+la versión menor, un arreglo el patch, un cambio que rompe compatibilidad la mayor.
+
+## Cuando algo no se cerró
+
+Un pull request mergeado fuera de cckit (la página de GitHub, otra herramienta) puede dejar su issue
+abierto:
+
+<Prompt>Cierra los **issues** cuyo PR ya se mergeó.</Prompt>
+
+Un arreglo que tiene que llegar a un release anterior:
+
+<Prompt>Haz hotfix del PR que elija hacia la rama de release.</Prompt>
+
+**Siguiente:** [Bench](/es/loop/bench/)

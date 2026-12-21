@@ -6,24 +6,18 @@ tutorial:
   difficulty: advanced
   time: "8 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "The `claude` or `codex` CLI is installed and runs from your terminal"
     - "You have a command that exits 0 when the work is done"
   ogTag: Unattended
   keywords: [claude code headless loop, claude -p until tests pass, codex exec loop, bounded ai agent run]
-  related: [development/run-unattended, getting-started/codex, development/issue-to-merged-pr]
+  related: [development/run-unattended, getting-started, loop/build]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["flow"]} />
-
-<TutorialMeta />
 
 Some work has a clear finish line and no need for conversation: make the failing tests pass,
 clear the lint errors, finish a migration. Leaving an agent alone on it raises one worry. An
@@ -35,7 +29,7 @@ whether another round starts: a command you chose passed, or a limit you set was
 the agent says ends or extends the run, and the run never merges and never closes an issue.
 
 Each step starts with what you say to your agent in the chat. Below it is the command your agent
-runs. The example is the Bakery site: the `/menu` page has to build and lint clean.
+runs. The example is your project: the `/menu` page has to build and lint clean.
 
 **What you will have at the end:** a branch where your completion check passes, optionally with
 its pull request open, or a stopped run whose exit code tells you which limit ended it.
@@ -59,7 +53,7 @@ A run works on the current branch and refuses the base branch.
 
 It is a command that exits 0 when the objective is met: the test command, a linter, a script of your
 own. Run it once by hand. It should fail now, for the reason the objective describes. For the
-Bakery site it is `pnpm build && pnpm lint`, the check the recipe sets.
+your project it is `pnpm build && pnpm lint`, the check the recipe sets.
 
 ### 3. Print the plan
 
@@ -214,8 +208,8 @@ still running on this branch. Wait for it to exit, or stop that process yourself
 
 <CardGrid>
   <LinkCard title="Run agents unattended overnight" href="/development/run-unattended/" description="Many issues at once, in panes, under a concurrency cap." />
-  <LinkCard title="Use cckit with Codex" href="/getting-started/codex/" description="Install the Codex adapter the --agent codex form needs." />
-  <LinkCard title="Take an issue to merged" href="/development/issue-to-merged-pr/" description="The same loop with a person at the keyboard." />
+  <LinkCard title="Use cckit with Codex" href="/getting-started/" description="Install the Codex adapter the --agent codex form needs." />
+  <LinkCard title="Take an issue to merged" href="/loop/build/" description="The same loop with a person at the keyboard." />
 </CardGrid>
 
 <TutorialSchema

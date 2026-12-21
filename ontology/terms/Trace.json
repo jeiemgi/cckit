@@ -1,0 +1,20 @@
+{
+  "id": "Trace",
+  "label": [
+    "trace"
+  ],
+  "definition": "The stored record of one session: its messages, tool calls and results, kept on the machine by default and linked to the PR and brief it produced. It is what an observation is written about and what a case is cut from.",
+  "is_not": [
+    "A session: the session is the conversation; the trace is what is kept of it after it ends (see Session).",
+    "A report: a report is the summary a builder writes; a trace is the whole record, unedited.",
+    "A log: a log is a program's output lines; a trace is one session's full exchange."
+  ],
+  "avoid": [
+    "transcript (for the stored record)",
+    "log",
+    "history",
+    "recording"
+  ],
+  "home": {},
+  "status": "seed"
+}

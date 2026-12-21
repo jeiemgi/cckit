@@ -1,0 +1,20 @@
+{
+  "id": "Dataset",
+  "label": [
+    "dataset"
+  ],
+  "definition": "A named set of cases that evaluators and experiments run on. cckit has no separate word for its bench: the bench is an experiment over a dataset of cases (decision D1 of #719). The existing benchmarks/ folder is planned to become one dataset in the next cycle.",
+  "is_not": [
+    "The bench (cckit bench): it is not a second thing; the bench is an experiment run over a dataset.",
+    "A failure group: a group is observations; a dataset is labelled cases.",
+    "A test suite: tests gate every change; a dataset is scored during a lap or an experiment."
+  ],
+  "avoid": [
+    "regression set",
+    "test set",
+    "corpus",
+    "benchmark (for the set of cases)"
+  ],
+  "home": {},
+  "status": "seed"
+}

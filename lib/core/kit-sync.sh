@@ -15,7 +15,7 @@
 # .claude/rules/ is matched by BASENAME, not as a directory (#218): init.sh writes a rule only from
 # kit/templates/rules/<name>.md, so any other file there is the project's own and no /kit-update can
 # touch it. The list is the kit/templates/rules basenames; kit-sync-test.sh fails when they differ.
-KIT_SYNC_MANAGED_RE='^(scripts/(lib/|kit$|kit-)|\.claude/(skills|hooks|lib|agents)/|\.claude/rules/(authoring|branch-naming|code-retrieval|communication-style|delegation-brief|design-routing|gate-and-review|issue-lifecycle|knowledge-base|merge-safety|naming-and-ids|plain-language|plan-next|plan-output-format|react-annotate|review-pages|risk-tiered-review|shared-checkout|skill-gaps|task-management|ticket-model)\.md$)'
+KIT_SYNC_MANAGED_RE='^(scripts/(lib/|kit$|kit-)|\.claude/(skills|hooks|lib|agents)/|\.claude/rules/(authoring|branch-naming|code-retrieval|communication-style|delegation-brief|gate-and-review|issue-lifecycle|knowledge-base|merge-safety|naming-and-ids|plain-language|plan-next|plan-output-format|react-annotate|review-pages|risk-tiered-review|shared-checkout|skill-gaps|task-management|ticket-model)\.md$)'
 
 # kit_sync_manifest_file [<dir>] — the project's ownership manifest (kit-manifest.sh), or nothing:
 # `$KIT_MANIFEST` when it names a file, else <dir>/.claude/kit.manifest.json, else the Codex-only

@@ -75,11 +75,11 @@ cckit gc                                        # what can be pruned (report onl
 verb's usage, its question and a prompt to paste into an agent.
 
 **Already have a repo?** `cckit scan` detects the stack, `cckit adopt` records the kit-shaped files
-it already has. → [Existing repo](https://cckit.dev/getting-started/existing-repo/)
+it already has. → [Getting started](https://cckit.dev/getting-started/)
 
 **Scaffolded by an older cckit?** `cckit update` says whether the project is behind;
 `cckit init --upgrade --dry-run` prints what an upgrade would change, without changing it.
-→ [Update a project](https://cckit.dev/getting-started/update/)
+→ [Getting started](https://cckit.dev/getting-started/)
 
 ## Set up a project
 
@@ -88,7 +88,9 @@ without a remote — to a project `cckit start` can work on. It names what it fo
 anything, asks in plain language, and every question has one recommended answer. It never
 scaffolds in your home directory, `~/Desktop`, `~/Documents`, `~/Downloads` or `/`.
 
-- **Profiles:** `software` · `content` · `marketing` · `research` · `automation` · `minimal`.
+- **One default set:** the `kit-*` workflow skills, `concrete`, `karpathy-guidelines` and the
+  workflow rules. No role profiles and no agents: build your own with `/kit-customize`. A config
+  that still names a `profile` is upgraded with one warning line.
 - **Agents:** `--adapter claude|codex|both`. Codex gets `AGENTS.md` and `.agents/` instead of `.claude/`.
 - **Recipes** for a new project live in `kit/recipes/` (one ships: `nextjs-shadcn`), and databases
   in `kit/databases/` (one ships: `supabase`). cckit never reads or prints your secret values.
@@ -98,7 +100,7 @@ scaffolds in your home directory, `~/Desktop`, `~/Documents`, `~/Downloads` or `
 
 ```bash
 cckit init my-app --dry-run --recipe nextjs-shadcn --database supabase   # print every step, write nothing
-cckit init --profile software --no-github                                # scaffold only
+cckit init --no-github                                                   # scaffold only
 ```
 
 → [cckit init reference](https://cckit.dev/init-reference/)
@@ -125,8 +127,8 @@ Other recent changes to the loop:
 
 The weekly rhythm: `cckit plan --issues` on Monday for the week's order (blockers first, then
 `priority:p0` → `p3`), `cckit next` daily, `cckit gc` on Friday.
-→ [Issue to merged PR](https://cckit.dev/development/issue-to-merged-pr/) ·
-[Merge and close](https://cckit.dev/ship/merge-and-close/)
+→ [Build](https://cckit.dev/loop/build/) ·
+[Ship](https://cckit.dev/loop/ship/)
 
 ## Waves — several agents at once
 
@@ -144,12 +146,9 @@ cckit autopilot run <issue> --objective "make the tests pass" --until "pnpm test
 - **The captain holds PRs** that touch CI, lockfiles or secrets for a person. Set `review.command`
   and it also sends each PR to an agent reviewer and refuses to merge on `fail`; a PR with no
   verdict never merges silently.
-- **`cckit qa`** brings up a review stack per issue on its own ports, opens the changed screen, and
-  records a pass or fail against the reviewed commit.
 
-→ [Run a wave in parallel](https://cckit.dev/development/run-a-wave-in-parallel/) ·
-[Run unattended](https://cckit.dev/development/run-unattended/) ·
-[QA lane](https://cckit.dev/review/qa-lane/)
+→ [Build](https://cckit.dev/loop/build/) ·
+[Run unattended](https://cckit.dev/development/run-unattended/)
 
 ## Asking a person: review pages and the desk
 
@@ -159,7 +158,7 @@ Some output needs a person to compare, annotate and answer, not just read.
   annotate ([Lavish](https://github.com/kunchenguid/lavish-axi), third-party, run through `npx`).
   With no browser — CI, SSH, an unattended run — the same content prints to the terminal.
   `cckit page answer` writes the answer back to the issue. →
-  [Review pages](https://cckit.dev/project-management/plan-pages/)
+  [Review pages](https://cckit.dev/plan-pages/)
 - **The review desk** (`desk/`, new). A Cloudflare Worker with a D1 database where agents post
   **cards** — approve a plan, label a judged output, note a trace, approve a kit change — and people
   answer them on a page, from a phone if they like. Answers are append-only, and the asking agent
@@ -179,12 +178,9 @@ cckit task finish <id> "what was done"         # push and open the PR
 cckit task run <id> --check "pnpm build"       # or hand it to a headless agent: one round, then the PR
 ```
 
-The `marketing` profile makes light tasks the default list and has the agent speak plain language
-(draft, review, approve) instead of git terms. Page tasks run with the `page-design` skill, which
-coordinates three third-party design skills in a fixed order.
-→ [Light tasks](https://cckit.dev/project-management/light-tasks/) ·
-[The marketing profile](https://cckit.dev/init-reference/#the-marketing-profile) ·
-[Integrations](https://cckit.dev/integrations/)
+Set `tasks.default: "light"` to make light tasks the project's default list, and
+`--plain-language on` at init to have the agent say draft, review and approve instead of git terms.
+Page tasks run with the `page-design` skill. → [Light tasks](https://cckit.dev/light-tasks/)
 
 ## The forge and cloud sessions
 
@@ -216,8 +212,8 @@ cckit/
   lib/core/        # shared libraries and the gate's checks (check.sh, fences, lints)
   lib/verbs/       # one implementation per verb (start, pr, merge, orchestrate, …)
   lib/forge/       # the forge port: GitHub over REST, or none
-  scripts/         # forwarding stubs kept for old paths, plus the benchmark harness
-  kit/             # what cckit installs: profiles, templates, skills, commands, recipes, integrations
+  scripts/         # the gate (check.sh), the web installer and the benchmark harness
+  kit/             # what cckit installs: templates, skills, commands, recipes, integrations
   ontology/        # one JSON file per term the CLI, skills and rules share
   desk/            # the review desk (Cloudflare Worker + D1)
   docs-site/       # the documentation, deployed to cckit.dev (Astro/Starlight)

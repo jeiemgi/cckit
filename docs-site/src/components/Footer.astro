@@ -1,6 +1,7 @@
 ---
-// Starlight Footer override — renders the default footer plus a standing legal/trademark disclaimer
-// on every page (production included). This override carries NO client islands, so it is always
+import Ph from './Ph.astro';
+// Starlight Footer override — renders the default footer plus one quiet line: made-by, and a link
+// to the disclaimer page on every page (production included). This override carries NO client islands, so it is always
 // registered; the dev-only Agentation toolbar lives in DevAnnotate.astro instead.
 import Default from '@astrojs/starlight/components/Footer.astro';
 import SpeedInsights from '@vercel/speed-insights/astro';
@@ -9,28 +10,25 @@ import ConsentBanner from './ConsentBanner.astro';
 // PUBLIC_ var is exposed to components via import.meta.env — gate the "Cookie settings" re-open
 // trigger on the same signal as the banner so it only appears when GA (and thus consent) is live.
 const GA_ENABLED = Boolean(import.meta.env.PUBLIC_GA_MEASUREMENT_ID);
+const { t } = Astro.locals;
+const prefix = Astro.locals.starlightRoute.locale ? `/${Astro.locals.starlightRoute.locale}` : '';
 ---
 <Default />
 {/* Core Web Vitals sampling — zero-config on Vercel, free on Hobby; a ranking-relevant signal
     Google's tools otherwise give no visibility into. */}
 <SpeedInsights />
-<p class="cckit-disclaimer">
-  Not affiliated with Anthropic.
-  <a href="/disclaimer/">Disclaimer</a>
+<p class="cckit-madeby">
+  {t('cckit.footer.made')}
+  <Ph name="heart" weight="fill" size="12px" class="cckit-heart" />
+  <span class="sr-only">{t('cckit.footer.love')}</span>
+  {t('cckit.footer.by')} <a href="https://github.com/jeiemgi" target="_blank" rel="noopener noreferrer">jeiemgi</a>
+  {' · '}<a href={`${prefix}/disclaimer/`}>{t('cckit.footer.disclaimer')}</a>
   {GA_ENABLED && (
     <>
       {' · '}
-      <button type="button" class="cckit-cookie-settings" data-consent-open>Cookie settings</button>
+      <button type="button" class="cckit-cookie-settings" data-consent-open>{t('cckit.footer.cookies')}</button>
     </>
   )}
-</p>
-<p class="cckit-madeby">
-  From Mexico with
-  <svg class="cckit-heart" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-  </svg>
-  <span class="sr-only">love</span>
-  by <a href="https://github.com/jeiemgi" target="_blank" rel="noopener noreferrer">jeiemgi</a>
 </p>
 
 <ConsentBanner />
@@ -43,18 +41,28 @@ const GA_ENABLED = Boolean(import.meta.env.PUBLIC_GA_MEASUREMENT_ID);
     border: 0;
     padding: 0;
     font: inherit;
-    color: var(--sl-color-text-accent);
+    color: inherit;
     text-decoration: underline;
     cursor: pointer;
   }
   .cckit-cookie-settings:hover { text-decoration: none; }
 
   .cckit-madeby {
-    margin-top: 0.4rem;
+    margin-top: 2.5rem;
     text-align: center;
     font-size: var(--sl-text-xs);
     color: var(--sl-color-gray-4);
   }
+  .cckit-madeby a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cckit-tap);
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--sl-color-gray-5);
+    text-underline-offset: 2px;
+  }
+  .cckit-madeby a:hover { color: var(--sl-color-gray-3); }
   .cckit-heart {
     vertical-align: -2px;
     color: var(--sl-color-gray-4); /* muted, deliberately not red */

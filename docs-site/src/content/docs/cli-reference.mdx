@@ -4,15 +4,12 @@ description: The cckit verbs.
 ---
 
 import { CardGrid, LinkCard, Steps, Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
 
-<TagRow kinds={["command", "agent"]} />
 
 Open this page when you know which verb you want and need its exact flags, or when you want to
 see everything cckit can do in one place. It lists every cckit verb, with one line on what it does.
-To learn when and why to use a verb, start from its area: each area page in the
-[Software track](/software/) names its verbs and links here for the flags.
+To learn when and why to use a verb, start from its area: each area page on the
+[home page](/) names its verbs and links here for the flags.
 
 cckit is a thin bash dispatcher over a git-mechanics bundle. Every verb reads from `cckit.config.json` — no org or repo is hardcoded. Append `--json` to any verb for machine-readable output an agent can parse.
 
@@ -74,7 +71,6 @@ it drifts.
 
 | Verb | Answers | Paste | Needs | Skill |
 | --- | --- | --- | --- | --- |
-| `cckit qa` | Does the change work in the running app? | Bring up the review stack for this branch and open the screen the change touched. | git + forge | — |
 | `cckit page` | How do I review a plan or a decision as a page? | Open this plan as a review page and record my answer. | git + forge | `kit-page` |
 | `cckit debug` | What is the browser doing on this page? | Debug this page in the browser and tell me what fails. | git | — |
 | `cckit bench` | How well are this project's docs found and used? | Run the docs benchmark and report the score. | git + forge | — |
@@ -105,7 +101,7 @@ it drifts.
 | `cckit agent` | Which plumbing does an agent call: helpers, receipts, session mail, TOON, rendering? | Find the cckit helper that already does this before writing one. | git + forge | — |
 | `cckit scan` | What stack is this repo, and what kit state does it have? | Scan this repo's stack and kit state. | git | — |
 
-Old names that still work: `cckit copilot` runs `cckit plan --wave` · `cckit effort` runs `cckit plan` · `cckit plan-next` runs `cckit plan --next` · `cckit wave` runs `cckit plan --wave` · `cckit ui` runs `cckit status` · `cckit sync` runs `cckit status --board` · `cckit lib` runs `cckit agent lib` · `cckit encode-context` runs `cckit agent encode-context` · `cckit render` runs `cckit agent render` · `cckit receipt` runs `cckit agent receipt` · `cckit msg` runs `cckit agent msg`.
+Old names that still work: `cckit effort` runs `cckit plan`.
 
 {/* verbs:end */}
 
@@ -113,12 +109,23 @@ Old names that still work: `cckit copilot` runs `cckit plan --wave` · `cckit ef
 
 The top level only shrinks. `bash lib/core/check.sh` fails when `lib/core/verbs.tsv` holds more
 top-level verbs than `lib/core/verbs.baseline` (38 today), and fails when it holds fewer until the
-baseline is lowered to match. A renamed verb keeps its old name as an `alias` row: the old name still
-works and prints one line on stderr, for example
-`cckit: 'copilot' is an old name for 'plan --wave'; it still works. Use 'cckit plan --wave'.` An alias does not
-count toward the baseline and is not removed before 1.0. An alias may name a verb and its first
-words: `cckit sync` runs `cckit status --board`, and `cckit lib` runs `cckit agent lib`; the words you
-typed follow them.
+baseline is lowered to match. A renamed verb may keep its old name as an `alias` row: the old name
+still works and prints one line on stderr, for example
+`cckit: 'effort' is an old name for 'plan'; it still works. Use 'cckit plan'.` An alias does not
+count toward the baseline. An alias may name a verb and its first words; the words you typed follow
+them.
+
+`effort` is the one alias left. `copilot`, `wave`, `plan-next`, `ui`, `sync`, `lib`,
+`encode-context`, `render`, `receipt` and `msg` were removed in #737; each now answers
+`unknown command`. Their replacements:
+
+| Removed | Use |
+| --- | --- |
+| `cckit copilot`, `cckit wave` | `cckit plan --wave` |
+| `cckit plan-next` | `cckit plan --next` |
+| `cckit ui` | `cckit status` |
+| `cckit sync` | `cckit status --board` |
+| `cckit lib`, `cckit encode-context`, `cckit render`, `cckit receipt`, `cckit msg` | `cckit agent lib`, `cckit agent encode-context`, `cckit agent render`, `cckit agent receipt`, `cckit agent msg` |
 
 ## Ask cckit about its own verbs
 
@@ -167,8 +174,8 @@ this block under **Details:**.
 
 - **Paste:** "Read the cckit verb catalog and tell me which verbs work without GitHub."
 - **The agent runs:** `cckit commands --json`.
-- **You see:** an answer built from a JSON array with one object per name (50 today: 38 verbs, the
-bare `cckit`, eleven old names). One object:
+- **You see:** an answer built from a JSON array with one object per name (40 today: 38 verbs, the
+bare `cckit`, one old name). One object:
 
 ```json
 {"name":"merge","kind":"verb","target":null,"group":"git","needs":"forge","skill":"kit-task-pr-merge",
@@ -180,25 +187,29 @@ bare `cckit`, eleven old names). One object:
 ### I typed an old name. Does it still work?
 
 - **Paste:** nothing; this is what happens when you, or a script, use a verb's old name.
-- **The agent runs:** for example `cckit copilot`.
+- **The agent runs:** for example `cckit effort`.
 - **You see:** one line on stderr, then the new verb's normal output:
 
 ```text
-cckit: 'copilot' is an old name for 'plan --wave'; it still works. Use 'cckit plan --wave'.
+cckit: 'effort' is an old name for 'plan'; it still works. Use 'cckit plan'.
 ```
+
+A name removed in #737 (`cckit sync`, `cckit receipt`, …) prints
+`cckit: unknown command '<name>' — run 'cckit help'` and exits 2; the table under
+[Renaming a verb](#renaming-a-verb) names its replacement.
 
 ## Set up and install
 
 | Verb | Purpose |
 | --- | --- |
 | `cckit install [bin-dir]` | Symlink `cckit` onto your PATH. |
-| `cckit init [<folder>]` | Guided project setup ([Initialize](/getting-started/initialize/)): classifies the folder before writing anything, asks what is missing (each question has one recommended answer; `--answers <file>` answers them without a terminal), starts a new project from a recipe (`--recipe nextjs-shadcn`), optionally adds a database option (`--database supabase`), scaffolds the kit, then runs the git + GitHub steps after one confirmation (`--yes` with no terminal): `git init` + first commit, `gh repo create` (private; `--public`), `develop` created and pushed, labels, milestones, delete-head-branches, base-branch protection, Projects v2 ids, the doctor report. Each step prints `done`, `skipped` or `failed`; a re-run skips finished steps. `--no-github` scaffolds only. `--dry-run` prints every step and writes nothing. Exit 0 · 1 a step failed · 2 refused before any write. A home or system folder is never scaffolded into. |
-| `cckit init --profile <p> --no-github` | Scaffold the project config (`.claude/kit.config.json`; the root `cckit.config.json` for a Codex-only project) and the adapter files for this repo, and nothing else. `--adapter <claude\|codex\|both>` selects the agent (default `claude`): `codex` writes `AGENTS.md` + `.agents/{skills,rules}` and, alone, no `.claude/` tree. `--upgrade` brings an existing project to the installed version ([Update a project](/getting-started/update/)): it adds missing files, keeps existing ones, and prints the files it added or modified as `Changed on disk`; `--upgrade --dry-run` runs the same upgrade on a temporary copy and prints that list as `Would change`, writing nothing. `--upgrade` keeps the stored selection; `--upgrade --adapter <name>` adds one. Both adapters get the guard and session-mail hooks; for Codex they are merged into `.codex/hooks.json` and run once trusted (`/hooks`). Each profile role is installed for both from one source: `.claude/agents/<role>/AGENT.md` and `.codex/agents/<role>.toml`. See [Adapters](/adapters/#choosing-adapters-at-install) and [Hooks](/hooks/#codex). |
+| `cckit init [<folder>]` | Guided project setup ([Initialize](/getting-started/)): classifies the folder before writing anything, asks what is missing (each question has one recommended answer; `--answers <file>` answers them without a terminal), starts a new project from a recipe (`--recipe nextjs-shadcn`), optionally adds a database option (`--database supabase`), scaffolds the kit, then runs the git + GitHub steps after one confirmation (`--yes` with no terminal): `git init` + first commit, `gh repo create` (private; `--public`), `develop` created and pushed, labels, milestones, delete-head-branches, base-branch protection, Projects v2 ids, the doctor report. Each step prints `done`, `skipped` or `failed`; a re-run skips finished steps. `--no-github` scaffolds only. `--dry-run` prints every step and writes nothing. Exit 0 · 1 a step failed · 2 refused before any write. A home or system folder is never scaffolded into. |
+| `cckit init --profile <p> --no-github` | Scaffold the project config (`.claude/kit.config.json`; the root `cckit.config.json` for a Codex-only project) and the adapter files for this repo, and nothing else. `--adapter <claude\|codex\|both>` selects the agent (default `claude`): `codex` writes `AGENTS.md` + `.agents/{skills,rules}` and, alone, no `.claude/` tree. `--upgrade` brings an existing project to the installed version ([Update a project](/getting-started/)): it adds missing files, keeps existing ones, lists the installed copies a later version retired (`kit/upgrade.json`) with what replaces each and changes them only after one confirmation on a terminal or `--yes` (a copy the project edited only when picked on a terminal), and prints the files it added or modified as `Changed on disk`; `--upgrade --dry-run` runs the same upgrade on a temporary copy and prints that list as `Would change`, writing nothing. `--upgrade` keeps the stored selection; `--upgrade --adapter <name>` adds one. Both adapters get the guard and session-mail hooks; for Codex they are merged into `.codex/hooks.json` and run once trusted (`/hooks`). Each profile role is installed for both from one source: `.claude/agents/<role>/AGENT.md` and `.codex/agents/<role>.toml`. See [Adapters](/adapters/#choosing-adapters-at-install) and [Hooks](/hooks/#codex). |
 | `cckit scan` | Detect this repo's stack + kit state (JSON). |
 | `cckit doctor` | Onboarding preflight: deps present, the forge signed in (a GitHub token; `gh` is optional), one row per [integration](/integrations/) the config switches on, each installed from its descriptor by the shared runner, one `page-design skill` row per adapter when `tasks.design` is on (failing, and naming `cckit add page-design`, when the skill folder is absent). Asks before installing; `--fix` installs and seeds without the prompt. With no terminal and no `--fix` the run is report-only: no package is installed, `pnpm install` is not run, no file is seeded or refreshed and no server is started. An integration installs only after a yes or `--fix`; otherwise it is reported missing and the exit code is 1. Also reports the CLI of each selected adapter present or absent; `--agents` prints only those rows, offline, and exits 1 when one is absent. With `codex` selected it adds a row for the hooks registered in `.codex/hooks.json`. Also prints the resident instruction-file total against the 150k limit. Prints one `loose issues` row: the count of open issues that are no effort, no sub-issue, carry no relation line (`Depends on #N`, `Extends #N`, …) and are not parked in Backlog: Status = Backlog on the board, or the `backlog` label when the board is off (then every standalone issue with no relation and no `backlog` label counts; with the board on the label is ignored); skipped, and said so, with no forge. `cckit doctor --loose` lists them (`#N title`); `--loose --ratchet [--baseline=FILE]` exits 1 when the count rose above `lib/core/loose-issues.baseline` (the default, read from the repository root), 2 when it could not be judged. `cckit watch` runs the ratchet to close a wave. Not part of `lib/core/check.sh`, which stays offline. |
 | `cckit add [<name>]` | No name: list the integrations described in `integrations/`, the modules and the kit skills that can be added. With an integration: set the one config key its descriptor names and copy the rules it lists into `.claude/rules/`; nothing is installed. Six ship: `mlx-lm`, `graft`, `lavish`, and the three design skills `impeccable`, `emil-design-eng` and `web-design-guidelines`. With a module (`software`): write this directory's `.claude/kit.config.json`. With `page-design`: set `tasks.design: true` and copy the [`page-design`](/skills/#page-design) skill into the skills folder of each adapter in the config; it asks nothing, needs no version bump, and keeps a copy already there. `KIT_DRY_RUN=1` previews, and for an integration also prints the install and wire plan. See [Integrations](/integrations/). |
 | `cckit adopt` | Record kit-shaped files a repo already has. |
-| `cckit migrate` | Reshuffle an old kit layout to the current one. `--dry-run` previews. Step 2 of [Update a project](/getting-started/update/). |
+| `cckit migrate` | Reshuffle an old kit layout to the current one. `--dry-run` previews. Step 2 of [Update a project](/getting-started/). |
 | `scripts/setup-labels.sh [--dry-run]` | Create the kit's labels on the repo; existing labels are updated, never duplicated. It holds no list of its own: `kind:` comes from `KIT_KINDS` (plus `KIT_CONTENT_KINDS` when `kinds.content` is on) and `priority:p0`–`p3` from `KIT_PRIORITIES`, both in `kinds.sh`; `ctx:S` `M` `L` `XL` from `EFFORT_CTX_BUCKETS` in `effort-metrics.sh`; `flow:<flow>` from `EFFORT_FLOWS` (lowercased; `effort.flows` in the config overrides it); `role:` and `agent:` from the config; plus `effort` and `backlog` (the label that parks a standalone issue so `cckit doctor --loose` skips it when the project has no board). Every description comes from `kit_label_desc` in `kinds.sh`, the same one `cckit new` uses, so a label reads the same whichever created it. `--dry-run` prints `name<TAB>color<TAB>description` for each label and writes nothing. |
 
 ## The daily lifecycle
@@ -226,7 +237,7 @@ One issue becomes one branch, one worktree, one PR. These verbs walk that path.
 
 `cckit start <issue>` records one claim per issue and refuses the start while another live session
 holds it; `cckit claims` lists the live ones. The record, the refusal, `--force`, and when a claim
-ends are on [Multi-session safety](/development/many-sessions/#session-claims).
+ends are on [Multi-session safety](/loop/build/).
 
 ### Where are we?
 
@@ -256,7 +267,7 @@ cckit status --json    # the same verdicts as JSON: local_undone, worktrees, prs
 
 ### Light tasks
 
-In a project that has [light tasks](/project-management/light-tasks/), `cckit status` prints a **Light tasks** section
+In a project that has [light tasks](/light-tasks/), `cckit status` prints a **Light tasks** section
 after the board. A project with none gets no section.
 
 ```text
@@ -302,7 +313,7 @@ Below the table both `cckit status` and `cckit next` print the same weekly caden
 
 Work tracked in the project and not in GitHub issues: one file per task under `tasks/`, a worktree
 and a `light/<id>-<slug>` branch per task, a pull request for review. Guide:
-[Light tasks](/project-management/light-tasks/).
+[Light tasks](/light-tasks/).
 
 | Verb | Purpose |
 | --- | --- |
@@ -341,8 +352,8 @@ A **wave** is a set of issues with no blockers between them, so they can run at 
 | Verb | Purpose |
 | --- | --- |
 | `cckit agent receipt <issue> --stage <s>` | Record one stage receipt from stdin, locally and as a comment on the issue (`--no-remote` skips the comment). `receipt <issue> --report <file>` posts a step report's short trail comment instead: its `## Status` head, its URLs, its `## Waiting for a yes` items and the report's file name, capped at 1500 characters; it is refused when it would carry a leak-list word or a home path (a link to the issue's own repository is not a leak, even when that repository's name is on the list), `--dry-run` prints it, and with no forge it is printed and not posted. `receipt list [<issue>]` and `receipt show <issue> <stage> [<attempt>]` read them back. |
-| `cckit qa <up\|ready\|open\|stop\|verdict\|lanes> [--lane N]` | The [QA lane](/review/qa-lane/): `up` launches the stack command declared under `qa` on this lane's ports and exits 0 only once every readiness probe answers (`ready` waits on a launched lane), and refuses with exit 2 when a lane port is already in use; `open` opens the changed screen — the PR body's `QA route:` line, else `qa.route`; `stop` frees the lane's ports, leaving a listener the lane did not launch running unless `--force`; `verdict <pass\|fail>` records the verdict against the reviewed commit, and with no `pass\|fail` reads it back as `pass` · `fail` · `stale` · `none`; `lanes` takes no argument and prints one row per lane that has a port slot, a launch record or a verdict: branch, ports, `up` · `partial` · `down` · `unknown` by who listens on those ports, the verdict (`pass` · `fail` · `stale` · `none`, or `unknown` when a verdict exists and no local branch does) and the worktree. It is read-only — no launch, no stop, no write, no `gh` or `curl` call — and exits 0 with or without lanes (`--json` prints a JSON array). |
-| `cckit page <mode\|open\|poll\|reply\|end\|answer>` | [Review pages](/project-management/plan-pages/). `mode` prints `page`, or `terminal: <reason>` for a session with no browser (CI, `CCKIT_HEADLESS`, a headless agent session, SSH, no display, no terminal, `reviewPages.enabled: false`). `open <html-file> [--fallback <md-file>]` opens the page through `lavish-axi` (`npx -y lavish-axi` when the binary is absent); in terminal mode, or when the tool exits non-zero, it prints the fallback file and exits 0; flags after `--` go to the tool. `poll`, `reply` and `end` pass their arguments to the tool and do nothing in terminal mode. `answer --kind <plan\|decision\|grill> --title "<t>" [--issue <n>] [--body-file <file>]` records the answer: a comment on the issue when `github.repo` is set and `--issue` is given, else `docs/answers/<date>-<kind>-<slug>.md`; the same answer twice writes nothing. Exit 0 · 1 the answer could not be written · 2 usage error. `--json` → one JSON object. |
+| `cckit qa <up\|ready\|open\|stop\|verdict\|lanes> [--lane N]` | The [QA lane](/loop/judge/): `up` launches the stack command declared under `qa` on this lane's ports and exits 0 only once every readiness probe answers (`ready` waits on a launched lane), and refuses with exit 2 when a lane port is already in use; `open` opens the changed screen — the PR body's `QA route:` line, else `qa.route`; `stop` frees the lane's ports, leaving a listener the lane did not launch running unless `--force`; `verdict <pass\|fail>` records the verdict against the reviewed commit, and with no `pass\|fail` reads it back as `pass` · `fail` · `stale` · `none`; `lanes` takes no argument and prints one row per lane that has a port slot, a launch record or a verdict: branch, ports, `up` · `partial` · `down` · `unknown` by who listens on those ports, the verdict (`pass` · `fail` · `stale` · `none`, or `unknown` when a verdict exists and no local branch does) and the worktree. It is read-only — no launch, no stop, no write, no `gh` or `curl` call — and exits 0 with or without lanes (`--json` prints a JSON array). |
+| `cckit page <mode\|open\|poll\|reply\|end\|answer>` | [Review pages](/plan-pages/). `mode` prints `page`, or `terminal: <reason>` for a session with no browser (CI, `CCKIT_HEADLESS`, a headless agent session, SSH, no display, no terminal, `reviewPages.enabled: false`). `open <html-file> [--fallback <md-file>]` opens the page through `lavish-axi` (`npx -y lavish-axi` when the binary is absent); in terminal mode, or when the tool exits non-zero, it prints the fallback file and exits 0; flags after `--` go to the tool. `poll`, `reply` and `end` pass their arguments to the tool and do nothing in terminal mode. `answer --kind <plan\|decision\|grill> --title "<t>" [--issue <n>] [--body-file <file>]` records the answer: a comment on the issue when `github.repo` is set and `--issue` is given, else `docs/answers/<date>-<kind>-<slug>.md`; the same answer twice writes nothing. Exit 0 · 1 the answer could not be written · 2 usage error. `--json` → one JSON object. |
 | `cckit orchestrate <a> <b> …` | Run N flows in parallel worktrees (`--dry-run` / `--cap` / `--agent` / `--runtime tmux\|herdr`). |
 | `cckit orchestrate --results [--session=<s>] [--wait <secs>]` | Read how each worker of the wave ended: `success`, `failure` or `interrupted`; `launched` / `running` while unfinished; `untracked` on Herdr. rc 0 all success · 1 any failure/interrupted or no records · 3 none failed, some unfinished. `--json` → JSON. |
 | `cckit autopilot [<a> …]` | Select the passed issues, or the current unblocked set, then call `orchestrate --detach`. It accepts the same cap, agent, profile, and runtime flags. |
@@ -410,7 +421,7 @@ A test greps the shipped `scripts/lib` and `bin` for any vendor model id and req
 | `cckit commands [--json]` | List every verb, default and old name (the command catalog), read from `lib/core/verbs.tsv`. `--json` returns one object per name: `name`, `kind` (`verb`, `default` or `alias`), `target`, `group`, `needs` (`git` or `forge`), `skill`, `question`, `prompt`, `usage` (an array of lines). `--json` keeps the older shape, an array of names. |
 | `cckit agent lib [--all] [--reasons]` | List every `scripts/lib` helper: its public functions, its one-line purpose, and its declared error behaviour. The companion to `commands` — that lists the verbs, this lists the library they are built from. |
 | `cckit brief <issue>` | Generate an issue's delegation brief from real repo state: its worktree and branch, whether that branch's seed is stale, the files it owns, the helpers those files sit on, and the project's standing gotchas. |
-| `cckit update` | Report whether this project is behind the installed cckit: `up to date` (exit 0), or `update available` with the command to run, `cckit init --upgrade` (exit 10). Changes nothing. See [Update a project](/getting-started/update/). |
+| `cckit update` | Report whether this project is behind the installed cckit: `up to date` (exit 0), or `update available` with the command to run, `cckit init --upgrade` (exit 10); when behind it also lists the retired copies (`kit/upgrade.json`) the upgrade would change. Changes nothing. See [Update a project](/getting-started/). |
 | `cckit release <ver> [--publish] [--skip-bench-check]` | Cut a release (dry-run by default). Refused, exit 1, when the version has no recorded benchmark checkpoint or its last checkpoint scores lower than the one before it over the questions both asked; `--skip-bench-check` overrides and prints that it did. See [the benchmark check](/releasing-cckit/#the-benchmark-check). |
 
 ### Finding a helper before you write one

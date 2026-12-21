@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/lib/kit-events.sh — the kit event bus (append-only JSONL).
+# lib/core/kit-events.sh — the kit event bus (append-only JSONL).
 #
 # A durable, single-writer-safe event stream that kit ops emit to and the kit-ui
 # (packages/kit-ui) tails. Lives under $(git rev-parse --git-common-dir) so it is
@@ -16,13 +16,6 @@
 #   collision                            — a worktree/file collision between two flows
 #   update-available                     — a kit version update is available
 #   flow.status                          — an orchestrate flow changed state
-#
-# Ops emitted today:
-#   qa.launch (op.start) · qa.ready | qa.timeout | qa.exited (op.done) — the QA lane, qa-lane.sh.
-#     payload: {lane, ports} plus pid/log/worktree on launch, seconds on ready, log + the probes
-#     still not answering on timeout and exited.
-#   qa.verdict (op.done) — one line per recorded QA verdict, qa-lane.sh.
-#     payload: {lane, verdict, head, pr, attempt, comment, mailed}; `head` is the reviewed commit.
 #
 # Public API (source this file, then call):
 #   emit_event <type> <op> [payload-json]   -> appends one event line; payload defaults to {}

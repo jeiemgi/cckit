@@ -20,7 +20,7 @@ pre-push hook as `KIT_PR_BASE`.
 | -------------- | -------- | ---------------------------------------------------------- |
 | Issue number   | ✓        | Derived from branch name `<kind>/<N>-<slug>` if not passed |
 | Summary        | ✓        | 1–3 bullets — the PR body's `## Summary`                   |
-| Commit message | optional | Defaults to `<role>: <issue title>`                        |
+| Commit message | optional | Defaults to the PR title                                   |
 | `--base <branch>` | optional | Open this PR against this branch, not the configured base (`KIT_BASE_BRANCH`) — a release PR `develop` → `main`. To cherry-pick an already-merged PR onto `main`, use `cckit hotfix <pr>` instead |
 
 Ask via `AskUserQuestion` when the Summary is missing — never invent it.
@@ -29,7 +29,6 @@ Ask via `AskUserQuestion` when the Summary is missing — never invent it.
 
 ```bash
 source "${CLAUDE_PLUGIN_ROOT}/lib/core/kit-config.sh" && load_kit_config
-source "${CLAUDE_PLUGIN_ROOT}/lib/core/role-identity.sh"
 source "${CLAUDE_PLUGIN_ROOT}/lib/forge/gh-project.sh"
 source "${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-task-ops.sh"
 

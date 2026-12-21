@@ -6,7 +6,7 @@ tutorial:
   difficulty: intermediate
   time: "6 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "Node.js with `npm` is installed"
     - "The repository has code in a language Graft indexes"
   ogTag: Integrations
@@ -15,15 +15,9 @@ tutorial:
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["flow"]} />
-
-<TutorialMeta />
 
 An agent new to a repository finds code the slow way. It searches for a word, opens the matches,
 follows an import, searches again. Each file it opens to find out it was the wrong one uses up
@@ -36,7 +30,7 @@ the agent which question goes to which Graft command. The index is built by pars
 your machine: no model is called and no API key is needed.
 
 Each step starts with what you say to your agent in the chat. Below it is the command your agent
-runs. The example is the Bakery site, a Next.js project.
+runs. The example is your project, a Next.js project.
 
 **What you will have at the end:** a local index in `graft/`, and an agent that queries it
 before it searches file by file.
@@ -48,8 +42,8 @@ before it searches file by file.
 With no name, `cckit add` lists every integration and marks each one `on` or `off`.
 
 <Chat
-  title="listing the tools the Bakery site can add"
-  say="Which optional tools can the Bakery site switch on?"
+  title="listing the tools your project can add"
+  say="Which optional tools can your project switch on?"
   ran="cckit add"
   output={[
     "Integrations — optional third-party tools (cckit add <name>):",
@@ -66,7 +60,7 @@ With no name, `cckit add` lists every integration and marks each one `on` or `of
 A dry run writes nothing and installs nothing.
 
 <Chat
-  title="previewing the code graph on the Bakery site"
+  title="previewing the code graph in your project"
   say="Show me what switching on the code graph would change, without doing it."
   ran="KIT_DRY_RUN=1 cckit add graft"
   means="It prints the config diff (one new key, `codeGraph.provider`), the rule file it would write, the install commands in the order they would be tried, and the command that wires Graft into the repo."
@@ -79,8 +73,8 @@ A dry run writes nothing and installs nothing.
 `cckit add graft` asks one question. On yes it sets the key and writes one rule file.
 
 <Chat
-  title="switching on the code graph for the Bakery site"
-  say="Switch on the code graph for the Bakery site."
+  title="switching on the code graph for your project"
+  say="Switch on the code graph for your project."
   ran="cckit add graft"
   output={[
     'Graft is on: codeGraph.provider = "graft". Nothing was installed.',
@@ -116,7 +110,7 @@ file is never committed.
 The doctor leaves this step to you and prints the command.
 
 <Chat
-  title="wiring Graft into the Bakery site"
+  title="wiring Graft into your project"
   say="Wire Graft into this repo."
   ran="graft init --agents claude --no-statusline --no-global"
   means="It writes its hooks, a skill and an MCP entry inside the repo, builds the graph into `graft/` and adds `graft/` to `.gitignore`. Then restart Claude Code so the new session loads them."
@@ -127,7 +121,7 @@ The doctor leaves this step to you and prints the command.
 ### 6. Check the graph, then use it
 
 <Chat
-  title="checking that the code graph matches the Bakery site code"
+  title="checking that the code graph matches your project code"
   say="Is the code graph up to date with the code?"
   ran="graft check"
   means="Exit 0 means the graph matches the code."
