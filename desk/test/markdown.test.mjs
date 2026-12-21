@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import { renderMarkdown } from '../src/markdown.js';
 
 test('bold, italic, code, paragraphs and line breaks', () => {
-  const html = renderMarkdown('**Plan:** the *first* step uses `auth.tedos.dev`.\nNext line.\n\nSecond paragraph.');
+  const html = renderMarkdown('**Plan:** the *first* step uses `auth.example.com`.\nNext line.\n\nSecond paragraph.');
   assert.equal(
     html,
-    '<p><strong>Plan:</strong> the <em>first</em> step uses <code>auth.tedos.dev</code>.<br>Next line.</p><p>Second paragraph.</p>',
+    '<p><strong>Plan:</strong> the <em>first</em> step uses <code>auth.example.com</code>.<br>Next line.</p><p>Second paragraph.</p>',
   );
 });
 
