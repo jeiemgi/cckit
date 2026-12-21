@@ -16,7 +16,7 @@ command -v git >/dev/null 2>&1 || { echo "task-sync-test: git required" >&2; exi
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fix="$tmp/proj"; mkdir -p "$fix"; ( cd "$fix" && git init -q )
-printf '%s' '{"kitVersion":"9.9.9","project":{"name":"fix"},"roles":["Tech Lead","Docs"],"github":{"repo":"octo/fixture","owner":"octo","baseBranch":"main","projectsV2":false}}' \
+printf '%s' '{"kitVersion":"9.9.9","project":{"name":"fix"},"github":{"repo":"octo/fixture","owner":"octo","baseBranch":"main","projectsV2":false}}' \
   > "$fix/cckit.config.json"
 CACHE="$fix/.git/kit-sync-cache.json"
 EVENTS="$fix/.git/kit-events.jsonl"
@@ -72,15 +72,14 @@ sync() {  # run task-sync.sh against the fixture; extra env via leading VAR=val 
 calls() { if [ -f "$CALLS" ]; then wc -l < "$CALLS" | tr -d ' '; else echo 0; fi; }
 sum()   { cksum < "$1"; }
 
-# ── (1) --json: one JSON object — per role, merge queue, stale ──────────────────────────────────
+# ── (1) --json: one JSON object — open issues, merge queue, stale ──────────────────────────────────
 ENVV=""; doc="$(sync --json 2>/dev/null)"
 t "--json emits one JSON object" "$(printf '%s' "$doc" | jq -rs 'length, (.[0]|type)' | tr '\n' ' ')" "1 object "
 t "--json names the repo" "$(printf '%s' "$doc" | jq -r '.repo')" "octo/fixture"
 t "--json counts open issues" "$(printf '%s' "$doc" | jq -r '.open')" "3"
-t "--json lists roles in config order" "$(printf '%s' "$doc" | jq -r '[.roles[].role]|join(",")')" "Tech Lead,Docs"
-t "--json groups issues under their role" "$(printf '%s' "$doc" | jq -r '[.roles[]|(.issues|map(.number|tostring)|join("+"))]|join(",")')" "1,2"
-t "--json puts a role-less issue in unassigned" "$(printf '%s' "$doc" | jq -c '[.unassigned[].number]')" "[3]"
-t "--json carries priority + milestone" "$(printf '%s' "$doc" | jq -r '.roles[0].issues[0]|"\(.priority) \(.milestone)"')" "p1 v1"
+t "--json lists every open issue" "$(printf '%s' "$doc" | jq -c '[.issues[].number]')" "[1,2,3]"
+t "--json has no role grouping (#742)" "$(printf '%s' "$doc" | jq -r 'has("roles") or has("unassigned")')" "false"
+t "--json carries priority + milestone" "$(printf '%s' "$doc" | jq -r '.issues[0]|"\(.priority) \(.milestone)"')" "p1 v1"
 t "--json lists blocked issues" "$(printf '%s' "$doc" | jq -c '.blocked')" "[2]"
 t "--json stale section" "$(printf '%s' "$doc" | jq -c '.stale')" '{"days":14,"issues":[{"number":2,"days":20}]}'
 t "--json notOnBoard is null with the board off" "$(printf '%s' "$doc" | jq -r '.notOnBoard')" "null"
@@ -90,7 +89,7 @@ rendered="$(board_merge_queue "$(cat "$tmp/prs-view.json")" | grep -oE '#1[0-4]'
 t "--json merge queue order matches board_merge_queue" "$(printf '%s' "$doc" | jq -r '[.mergeQueue[].number|tostring]|join(" ")') " "$rendered"
 t "--json merge queue order is ready, draft, blocked" "$(printf '%s' "$doc" | jq -r '[.mergeQueue[].number|tostring]|join(" ")')" "14 13 12 11 10"
 t "--json does not write the cache on its own" "$([ -f "$CACHE" ] && echo yes || echo no)" "no"
-t "--json applies --role" "$(sync --json --role Docs 2>/dev/null | jq -r '([.roles[].role]|join(",")) + " " + (.unassigned|length|tostring)')" "Docs 0"
+t "--role is refused (#742)" "$(sync --json --role Docs >/dev/null 2>&1; echo $?)" "1"
 has "--json reads the open issues over REST" "$(cat "$CALLS")" "GET repos/octo/fixture/issues?state=open&per_page=100 "
 has "--json reads the open PRs over REST"    "$(cat "$CALLS")" "GET repos/octo/fixture/pulls?state=open&per_page=100 "
 t "no gh subcommand ran" "$(grep -c '^GH-SUBCOMMAND' "$CALLS")" "0"
@@ -114,7 +113,7 @@ ENVV="GH_FAIL_PR=1"; sync --write >/dev/null 2>&1; rc=$?
 t "a partial fetch (PR list down) exits non-zero" "$([ "$rc" -ne 0 ] && echo nz || echo z)" "nz"
 t "a partial fetch leaves the cache byte-identical" "$(sum "$CACHE")" "$before"
 t "a failed sync still emits op.done (ok:false)" "$(jq -rs '[.[]|select(.type=="op.done" and .op=="sync" and .payload.ok==false)]|length > 0' "$EVENTS")" "true"
-ENVV=""; sync --write --role Docs >/dev/null 2>&1; rc=$?
+ENVV=""; sync --write --milestone v1 >/dev/null 2>&1; rc=$?
 t "--write refuses a filtered document" "$rc" "2"
 t "the refusal leaves the cache byte-identical" "$(sum "$CACHE")" "$before"
 

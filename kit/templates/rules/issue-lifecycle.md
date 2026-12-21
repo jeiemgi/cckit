@@ -4,7 +4,7 @@ When an issue is open, who merges, what closes it, and who files new work. §§ 
 the maintainer repeated across projects, recorded as cckit effort `E231` on 2026-09-07.
 
 Complements `task-management.md`, `ticket-model.md`, `plan-output-format.md` and
-`risk-tiered-review.md`; each precedence below applies to whichever of them a profile installs.
+`risk-tiered-review.md`; each precedence below applies to whichever of them a project installs.
 
 ## 1. A deliverable is a native sub-issue, never a body checkbox
 

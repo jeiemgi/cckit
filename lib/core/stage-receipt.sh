@@ -50,7 +50,7 @@ command -v kit_state_dir >/dev/null 2>&1 || . "$_sr_dir/kit-state.sh"
 # a value outside them is not a receipt with a typo — it is a routing decision nobody can make.
 SR_OUTCOMES="merged pr-open closed-no-op blocked"
 SR_GATES="pass fail"
-SR_STAGES="build review design docs qa none"
+SR_STAGES="build review design docs none"
 
 _sr_need_jq() {
   command -v jq >/dev/null 2>&1 || { echo "stage-receipt: jq is required to read and write receipts" >&2; return 3; }
@@ -242,7 +242,7 @@ _sr_same_as_latest() {
     >/dev/null 2>&1
 }
 
-# sr_cli <args> — `cckit agent receipt` (old name `cckit receipt`).
+# sr_cli <args> — `cckit agent receipt`.
 #
 # The WORKER records its own receipt. Nothing else can: cckit does not read pane output, and #326
 # is explicit that pane history is off by default, may hold secrets, and must never be required.
@@ -275,7 +275,7 @@ cckit agent receipt <issue> --report <file> [--dry-run]
 cckit agent receipt list [<issue>]
 cckit agent receipt show <issue> <stage> [<attempt>]
 
-Stages:   build review design docs qa none
+Stages:   build review design docs none
 Outcomes: merged pr-open closed-no-op blocked
 
 The receipt is written locally AND mirrored as a comment on the issue. --no-remote (or
@@ -292,7 +292,7 @@ EOF
   esac
 
   n="$1"; shift
-  case "$n" in ''|*[!0-9]*) echo "cckit receipt: <issue> must be a number, got '$n'" >&2; return 2 ;; esac
+  case "$n" in ''|*[!0-9]*) echo "cckit agent receipt: <issue> must be a number, got '$n'" >&2; return 2 ;; esac
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --stage)         stage="$2"; shift 2 ;;
@@ -308,11 +308,11 @@ EOF
       --permissions)   perms="$2"; shift 2 ;;
       --permissions=*) perms="${1#*=}"; shift ;;
       --no-remote)     remote=0; shift ;;
-      --report)        [ -n "${2:-}" ] || { echo "cckit receipt: --report needs a file" >&2; return 2; }
+      --report)        [ -n "${2:-}" ] || { echo "cckit agent receipt: --report needs a file" >&2; return 2; }
                        trail="$2"; shift 2 ;;
       --report=*)      trail="${1#*=}"; shift ;;
       --dry-run)       dry=--dry-run; shift ;;
-      *) echo "cckit receipt: unknown arg '$1'" >&2; return 2 ;;
+      *) echo "cckit agent receipt: unknown arg '$1'" >&2; return 2 ;;
     esac
   done
   # The trail mode (#572): post a short comment from a step report file. No stdin, no receipt.
@@ -320,9 +320,9 @@ EOF
     sr_trail_post "$n" "$trail" "$dry"
     return $?
   fi
-  [ -z "$dry" ] || { echo "cckit receipt: --dry-run goes with --report <file>" >&2; return 2; }
-  [ -n "$stage" ] || { echo "cckit receipt: --stage is required (one of: $SR_STAGES)" >&2; return 2; }
-  _sr_in "$stage" "$SR_STAGES" || { echo "cckit receipt: stage '$stage' is not one of: $SR_STAGES" >&2; return 2; }
+  [ -z "$dry" ] || { echo "cckit agent receipt: --dry-run goes with --report <file>" >&2; return 2; }
+  [ -n "$stage" ] || { echo "cckit agent receipt: --stage is required (one of: $SR_STAGES)" >&2; return 2; }
+  _sr_in "$stage" "$SR_STAGES" || { echo "cckit agent receipt: stage '$stage' is not one of: $SR_STAGES" >&2; return 2; }
   _sr_need_jq || return $?
 
   report="$(cat)"
@@ -357,7 +357,7 @@ PARSED
 # source of truth" and #326 calls receipts the durable workflow record — a record that dies with
 # the clone is neither. So every receipt is ALSO posted as a comment on its issue.
 #
-# The local store is not moved. It is what makes `cckit receipt list` and `show` answer offline,
+# The local store is not moved. It is what makes `cckit agent receipt list` and `show` answer offline,
 # with no network round trip per read; the mirror is a second copy, not a relocation.
 #
 # UPSERT on the same marker pattern as pr-evidence.sh, keyed by issue+stage+ATTEMPT — the same key
@@ -473,7 +473,7 @@ sr_mirror() {
 # ── the agent trail (#572) ──────────────────────────────────────────────────────────────────────
 # A step report is the long form of what a worker did, kept in `.cckit/reports/`, which is local and
 # gitignored. Agents working in parallel cannot read each other's `.cckit/`, but they can all read
-# the issue. So `cckit receipt <issue> --report <file>` posts a SHORT comment built from the report:
+# the issue. So `cckit agent receipt <issue> --report <file>` posts a SHORT comment built from the report:
 # the head of its `## Status`, the bare URLs it names, its `## Waiting for a yes` items, and the
 # report's file name, so the trail is readable on GitHub and the full report stays local.
 #
@@ -535,9 +535,9 @@ _sr_trail_marker() { printf '%s%s -->' "$SR_TRAIL_MARKER_PREFIX" "$1"; }
 # Capped at $SR_TRAIL_MAX characters; a cut comment says so, and its last line still names the file.
 sr_trail_body() {
   local f="$1" shown="$2" status urls waiting body footer note line
-  [ -f "$f" ] || { echo "cckit receipt: no report at '$f'" >&2; return 2; }
+  [ -f "$f" ] || { echo "cckit agent receipt: no report at '$f'" >&2; return 2; }
   status="$(_sr_trail_section "$f" "Status" | sed -n "1,${SR_TRAIL_STATUS_LINES}p")"
-  [ -n "$status" ] || { echo "cckit receipt: the report has no '## Status' section — nothing to post" >&2; return 2; }
+  [ -n "$status" ] || { echo "cckit agent receipt: the report has no '## Status' section — nothing to post" >&2; return 2; }
   urls="$(grep -oE 'https?://[^][[:space:]<>()`"'"'"']+' "$f" | sed -E 's/[.,;:]+$//' | awk '!seen[$0]++')"
   waiting="$(_sr_trail_section "$f" "Waiting for a yes")"
 
@@ -615,15 +615,15 @@ sr_trail_check() {
   pat="$(leak_fence_patterns | paste -sd'|' -)"
   _sr_trail_mask_own_repo "$f" "$repo" | grep -iqE "$pat" 2>/dev/null; rc=$?
   if [ "$rc" -eq 0 ]; then
-    echo "cckit receipt: refused — the comment would carry a word from the private leak list (the word is not shown)" >&2
+    echo "cckit agent receipt: refused — the comment would carry a word from the private leak list (the word is not shown)" >&2
     return 1
   elif [ "$rc" -ge 2 ]; then
-    echo "cckit receipt: refused — the leak list did not compile, so the comment could not be checked" >&2
+    echo "cckit agent receipt: refused — the leak list did not compile, so the comment could not be checked" >&2
     return 1
   fi
   if grep -qE '(^|[^[:alnum:]_.])/(Users|home)/[^/[:space:]]+' "$f" \
     || { [ "${#HOME}" -gt 1 ] && grep -qF "$HOME" "$f"; }; then
-    echo "cckit receipt: refused — the comment would carry an absolute home path" >&2
+    echo "cckit agent receipt: refused — the comment would carry an absolute home path" >&2
     return 1
   fi
   return 0
@@ -635,37 +635,37 @@ sr_trail_check() {
 # forge failure; 2 a usage error or a report with no Status.
 sr_trail_post() {
   local n="$1" f="$2" dry="${3:-}" tmp repo marker listing ids id rc
-  tmp="$(mktemp 2>/dev/null)" || { echo "cckit receipt: no temp file" >&2; return 1; }
+  tmp="$(mktemp 2>/dev/null)" || { echo "cckit agent receipt: no temp file" >&2; return 1; }
   sr_trail_body "$f" "$(_sr_trail_shown_path "$f")" > "$tmp" || { rc=$?; rm -f "$tmp"; return "$rc"; }
   # The destination is resolved BEFORE the check, so a dry run exempts the same links a post does.
   repo="$(_sr_repo)"
   [ -n "$repo" ] || ! command -v forge_repo_from_git >/dev/null 2>&1 || repo="$(forge_repo_from_git 2>/dev/null)" || repo=""
-  sr_trail_check "$tmp" "$repo" || { rm -f "$tmp"; echo "cckit receipt: nothing was posted to #$n" >&2; return 1; }
+  sr_trail_check "$tmp" "$repo" || { rm -f "$tmp"; echo "cckit agent receipt: nothing was posted to #$n" >&2; return 1; }
 
   if [ "$dry" = "--dry-run" ]; then
-    echo "cckit receipt: dry run — the comment for #$n, not posted:" >&2
+    echo "cckit agent receipt: dry run — the comment for #$n, not posted:" >&2
     cat "$tmp"; rm -f "$tmp"; return 0
   fi
   case "${CCKIT_RECEIPT_REMOTE:-1}" in
     0|false|no|off|FALSE|NO|OFF)
-      echo "cckit receipt: CCKIT_RECEIPT_REMOTE is off — the comment was NOT posted to #$n; here it is:" >&2
+      echo "cckit agent receipt: CCKIT_RECEIPT_REMOTE is off — the comment was NOT posted to #$n; here it is:" >&2
       cat "$tmp"; rm -f "$tmp"; return 0 ;;
   esac
   if ! forge_available; then
-    echo "cckit receipt: no forge is configured — the comment was NOT posted to #$n; here it is:" >&2
+    echo "cckit agent receipt: no forge is configured — the comment was NOT posted to #$n; here it is:" >&2
     cat "$tmp"; rm -f "$tmp"; return 0
   fi
 
-  [ -n "$repo" ] || { rm -f "$tmp"; echo "cckit receipt: no repo (set github.repo or an origin remote) — nothing posted" >&2; return 1; }
+  [ -n "$repo" ] || { rm -f "$tmp"; echo "cckit agent receipt: no repo (set github.repo or an origin remote) — nothing posted" >&2; return 1; }
   marker="$(_sr_trail_marker "$(basename "$f")")"
   listing="$(_sr_mirror_list "$repo" "$n")" || {
-    rm -f "$tmp"; echo "cckit receipt: could not read the comments on #$n — not posting (a blind post would duplicate)" >&2; return 1; }
+    rm -f "$tmp"; echo "cckit agent receipt: could not read the comments on #$n — not posting (a blind post would duplicate)" >&2; return 1; }
   ids="$(printf '%s\n' "$listing" | _sr_mirror_match_id "$marker")" || ids=""
   if [ -n "$ids" ]; then
     id="$(printf '%s\n' "$ids" | sed -n 1p)"
-    _sr_mirror_edit "$repo" "$id" "$tmp" || { rm -f "$tmp"; echo "cckit receipt: could not edit comment $id on #$n" >&2; return 1; }
-    rm -f "$tmp"; echo "cckit receipt: trail comment on #$n updated"; return 0
+    _sr_mirror_edit "$repo" "$id" "$tmp" || { rm -f "$tmp"; echo "cckit agent receipt: could not edit comment $id on #$n" >&2; return 1; }
+    rm -f "$tmp"; echo "cckit agent receipt: trail comment on #$n updated"; return 0
   fi
-  _sr_mirror_create "$repo" "$n" "$tmp" || { rm -f "$tmp"; echo "cckit receipt: could not comment on #$n" >&2; return 1; }
-  rm -f "$tmp"; echo "cckit receipt: trail comment posted on #$n"
+  _sr_mirror_create "$repo" "$n" "$tmp" || { rm -f "$tmp"; echo "cckit agent receipt: could not comment on #$n" >&2; return 1; }
+  rm -f "$tmp"; echo "cckit agent receipt: trail comment posted on #$n"
 }

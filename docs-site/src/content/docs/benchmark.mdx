@@ -4,10 +4,6 @@ description: Score how well a kit-managed project finds and uses its own canonic
 ---
 
 import { Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
-
-<TagRow kinds={["command"]} />
 
 The documentation benchmark asks a cold agent your project's own questions and scores whether it
 points at the **right canonical document**. Run it on a kit version bump (or any docs change) to
@@ -192,7 +188,7 @@ The backend has **no hard dependency on a provider**. Selection is by environmen
 
 ## Autopilot objective mode
 
-Two scripts wire the harness into unattended objective runs (see [autopilot](/project-management/efforts-and-waves/)):
+Two scripts wire the harness into unattended objective runs (see [autopilot](/issues-and-waves/)):
 
 - **`scripts/benchmark/gate.sh`** — the per-round no-mistakes bundle: `bash -n` on every harness
   script, `--dry` on every set, and the project's `knowledge-lint`.

@@ -1,12 +1,12 @@
 ---
 title: cckit init reference
-description: "Every case cckit init handles: what it does to each kind of folder, the git and GitHub steps, the flags for a run with no terminal, the profiles, the files it writes, and the Claude Code and Codex adapters."
+description: "Every case cckit init handles: what it does to each kind of folder, the git and GitHub steps, the flags for a run with no terminal, the files it writes, and the Claude Code and Codex adapters."
 ---
 
 import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
 
-[Initialize a project](/getting-started/initialize/) is the five steps. This page is the lookup
-behind it: every folder case, the flags for a run with no terminal, the profiles, and the files
+[Initialize a project](/getting-started/) is the five steps. This page is the lookup
+behind it: every folder case, the flags for a run with no terminal, and the files
 `cckit init` writes.
 
 ## What init does, in order
@@ -76,13 +76,13 @@ An agent or a script has no terminal to answer on. Three flags cover it:
 ```bash
 cckit init my-app --dry-run --recipe nextjs-shadcn --database supabase   # print every step; write nothing
 cckit init my-app --answers answers.json --yes                           # answers from a file; setup confirmed
-cckit init --profile software --no-github                                # the kit files only
-cckit init --profile content --plain-language on --no-github             # + the plain-language rule
+cckit init --no-github                                                   # the kit files only
+cckit init --plain-language on --no-github                               # + the plain-language rule
 ```
 
 - `--answers <file>` is a JSON object keyed by question: `new_project` (`yes` / `no`), `folder_use`
   (`here` / `new` / `cancel`), `project_name`, `location`, `recipe`, `database_needed` (`yes` / `no`),
-  `database`, `profile`. A question the file leaves out takes the recommended answer, and the output
+  `database`. A question the file leaves out takes the recommended answer, and the output
   says so. A value that is not one of the choices exits 2 before anything is written.
 - `--yes` confirms the git and GitHub steps. With no terminal and no `--yes` they do not run: the
   kit files are written and the last lines say how to run the setup. They also name what the run
@@ -95,76 +95,26 @@ cckit init --profile content --plain-language on --no-github             # + the
   that is checked out. It is never a branch the repository lacks.
 - `--no-github` leaves git and GitHub out entirely. `--recipe <id>` and `--database <id>` choose
   without a question; `--public` creates the repository public.
-- With neither a terminal nor an answers file, a home folder exits 2 and `--profile` is required.
 
 Recipes and database options are data: one JSON file each in `recipes/` and `databases/` of the kit.
 A recipe may carry a `config` object, which init merges into the project config it writes:
 `nextjs-shadcn` sets [`tasks.check`](/config-and-permissions/#light-tasks) to `pnpm build && pnpm lint`,
-the gate of [`cckit task run`](/project-management/light-tasks/#hand-a-task-to-an-agent).
+the gate of [`cckit task run`](/light-tasks/#hand-a-task-to-an-agent).
 A database option is offered only when it ships its guide page and its setup test.
 
-## Profiles
+## No profiles
 
-A profile is one JSON file in the kit's `profiles/` folder: the agents, skills, rules, roles and
-milestones a project starts with, plus a few defaults. The guided setup asks for it ("What kind of
-work is this project?"); `--profile <name>` and the `profile` key of an answers file name it
-directly.
-
-| Profile | For | Roles |
-| --- | --- | --- |
-| `software` | a software product | PM, Tech Lead, Designer, DevOps, Backend, Frontend, QA, Security |
-| `content` | writing and publishing, tracked in GitHub issues | PM, Editor, Designer, Researcher |
-| `marketing` | a marketing team that does not use git | PM, Editor, Designer, Researcher |
-| `research` | research and analysis | PM, Researcher, Analyst |
-| `automation` | workflow automation | PM, Automation, Generalist |
-| `minimal` | the smallest setup | PM, Generalist |
-
-`cckit init --profile <name> --no-github --dry-run` prints everything a profile would write and
-writes nothing.
-
-### The marketing profile
-
-```bash
-cckit init --profile marketing --no-github     # the kit files only
-cckit init my-campaigns --profile marketing    # guided: folder, git and GitHub setup too
-```
-
-It is the `content` profile plus what a team that does not use git needs:
-
-| It adds | What that changes |
-| --- | --- |
-| `tasks.default: "light"` | Work is tracked as [light tasks](/project-management/light-tasks/) — one file per task in the project, no GitHub issue per task. A bare `cckit next` answers from that list. `CLAUDE.md` opens its task section with the four `cckit task` steps. |
-| the `plain-language` rule, `plainLanguage.enabled: true` | The agent says draft, review and approve, and names worktree, branch and pull request only when asked. `cckit task` words its progress lines the same way. See [plain-language](/rules/#plain-language). |
-| the `brand-voice` skill | Records the voice, key messages and banned phrasings in `brand/voice.md`. |
-| the `campaign` skill | Turns one goal into a plan file and its pieces. |
-| the `ticket-model` rule | One issue lands as one pull request; a campaign on GitHub issues is a parent issue over its pieces. |
-
-Like `content`, it sets `kinds.content: true` (the `kind:post`, `kind:campaign`, `kind:brand` and
-`kind:research` labels) and `pr.bodyStyle: "content"` (a review checklist for a draft in generated
-pull request bodies) — see [Content work](/config-and-permissions/#content-work).
-
-Review is still a pull request, which cckit opens; the person who approves it needs a GitHub
-account. Setting the project up needs a terminal once.
-
-**Say yes to the git and GitHub steps.** They commit the setup files to the base branch and push
-it, so each new draft (a worktree cut from that branch) and each teammate's clone has them. On a
-project that is new on GitHub they also create the base branch, `develop`; a project that is
-already on GitHub keeps the one it has.
-
-If the last lines of the output say `Git and GitHub setup: not run`, run `cckit init --yes` in the
-project folder. The lines after it name what was left undone. Until that has run, the marketer
-sees one of two things:
-
-| What the marketer reports | Cause | Fix |
-| --- | --- | --- |
-| Claude cannot start a draft because the base branch (`develop` or `main`) does not exist | The git and GitHub steps did not run | `cckit init --yes` in the project folder |
-| In a new draft Claude does not know the roles, the brand voice skill or the plain-language mode | The setup files were never committed to the base branch | `cckit init --yes`, then start the draft again |
+`cckit init` installs one small set in every project: the workflow skills, `concrete`,
+`karpathy-guidelines` and the default [rules](/rules/). There is no `--profile` to choose. Add the
+skills and agents your project needs with the `kit-customize` skill — ask your agent to add or edit
+a skill. A `profile` key left in an older config is ignored, with one warning line, and
+`cckit init --upgrade` offers to remove what the old profiles installed.
 
 ## What the kit writes
 
 `cckit init` writes two things:
 
-- **The project config**: your repository, owner, base branch, profile and enabled features. With
+- **The project config**: your repository, owner, base branch and enabled features. With
   the Claude Code adapter (the default) it is `.claude/kit.config.json`; a Codex-only project keeps
   it at the root as `cckit.config.json`. Nothing is hardcoded; every command reads from here.
 - **The adapter files**: agents, hooks, rules, skills and settings, so the agent and cckit know how
@@ -177,7 +127,7 @@ untouched; cckit adds its own:
 - your-repo/
   - CLAUDE.md    the instruction file, rendered for the project
   - .claude/
-    - kit.config.json    repo, owner, base branch, profile, enabled features
+    - kit.config.json    repo, owner, base branch, enabled features
     - settings.local.json    hook registrations
     - hooks/
       - repo-hygiene.sh    SessionStart: stale branches/worktrees
@@ -211,7 +161,7 @@ issues and did not run the git and GitHub steps.
 `cckit init` installs the Claude Code adapter unless you say otherwise:
 
 ```bash
-cckit init --profile software --adapter codex   # or: claude (default) · both
+cckit init --adapter codex   # or: claude (default) · both
 ```
 
 | `--adapter` | Instructions | Skills and rules | Config | Hooks, guards, agents |
@@ -232,11 +182,11 @@ adapters work and their current limits: [Adapters](/adapters/#choosing-adapters-
 
 <Aside type="note" title="Where those rules and skills come from">
 `.claude/rules/*.md` and `.claude/skills/*/SKILL.md` are copies of the kit's own
-`templates/rules/` and `templates/skills/`, selected by your profile and filled in with your project's
+`templates/rules/` and `templates/skills/`, and fills them in with your project's
 values. They become **yours** once written: `cckit init --upgrade` preserves every file that already
 exists and only adds missing ones, so your edits survive an upgrade. Run `cckit init --dry-run`
 to see the exact list before anything is written. [Rules cckit ships](/rules/) says what each rule
-governs and which profiles carry it.
+governs and whether it is installed by default.
 
 A rule with no `paths:` frontmatter loads into every session. When you add a rule that covers one
 kind of file, open it with `paths:` (a list of globs) so it loads only when a matching file is read;

@@ -47,7 +47,7 @@ cckit agent receipt <issue> --report .cckit/reports/<file>.md            # post 
 cckit agent receipt <issue> --report .cckit/reports/<file>.md --dry-run  # print, do not post
 ```
 
-(`cckit receipt` is the old name and still works.) The comment carries the Status head, the
+The comment carries the Status head, the
 report's links and the Waiting for a yes items, capped at 1500 characters. It refuses a report that
 holds a word from the private leak list or an absolute home path, so write paths relative to the
 repo.

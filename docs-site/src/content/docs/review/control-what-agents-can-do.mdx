@@ -6,22 +6,16 @@ tutorial:
   difficulty: intermediate
   time: "5 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
   ogTag: Security
   keywords: [claude code permissions, ai agent permissions, control what ai can do repo]
   related: [review/stop-committing-secrets, review/keep-private-data-out, development/checks-with-hooks]
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["concept"]} />
-
-<TutorialMeta />
 
 Handing a repository to an agent raises one question before any other: what can it change
 without asking me? A tool that writes config, installs software and pushes code on its own is hard
@@ -39,8 +33,8 @@ project, and you will know where the one recorded yes is stored and how to withd
 ### 1. Start read-only
 
 <Chat
-  title="looking at the Bakery site without granting anything"
-  say="Look at the Bakery site and tell me what you find. Change nothing."
+  title="looking at your project without granting anything"
+  say="Look at your project and tell me what you find. Change nothing."
   ran="cckit scan --json"
   means="The scan detects the repo root, stack hints and kit state. It only reads."
 >
@@ -55,7 +49,7 @@ project, and you will know where the one recorded yes is stored and how to withd
   say="Show me what adding the software module would change. Don't write anything."
   ran={[
     "KIT_DRY_RUN=1 cckit add software",
-    "cckit init --profile software --dry-run",
+    "cckit init --dry-run",
   ]}
   means="The first prints the proposed config and writes nothing. The second prints the scaffold plan and writes nothing."
 >
@@ -70,8 +64,8 @@ a file you edited.
 ### 3. An install is the one yes cckit records
 
 <Chat
-  title="letting cckit install a missing tool on the Bakery site"
-  say="Check what the Bakery site is missing. If a tool is missing, ask me before installing it."
+  title="letting cckit install a missing tool in your project"
+  say="Check what your project is missing. If a tool is missing, ask me before installing it."
   ran="cckit doctor"
   output={[
     "  ⡶ / claude-kit  kit-doctor",

@@ -1,16 +1,16 @@
 ---
 name: kit-contribute
 terms: none
-description: Contribute your additions and requests back upstream to claude-kit as a GitHub PR (or issue). Use AUTOMATICALLY whenever the user asks to contribute to claude-kit, submit a PR, open a PR upstream, propose a change to the kit, give back to the kit, share my agent / skill / profile with the kit, send or file a feature request, or request a feature. Opens a pull request (or, for a pure idea, an issue) against the kit's upstream repo. Works from a project scaffolded by /kit-init and customized with /kit-customize, but also stands alone.
-argument-hint: "[agent <name> | skill <name> | profile <name> | request]"
+description: Contribute your additions and requests back upstream to claude-kit as a GitHub PR (or issue). Use AUTOMATICALLY whenever the user asks to contribute to claude-kit, submit a PR, open a PR upstream, propose a change to the kit, give back to the kit, share my agent / skill with the kit, send or file a feature request, or request a feature. Opens a pull request (or, for a pure idea, an issue) against the kit's upstream repo. Works from a project scaffolded by /kit-init and customized with /kit-customize, but also stands alone.
+argument-hint: "[agent <name> | skill <name> | request]"
 allowed-tools: Bash, Read, Edit, Write, Glob, Grep, AskUserQuestion, Skill
 ---
 
 # kit-contribute — give your additions back to claude-kit
 
 You help a **downstream user submit a contribution upstream** to the claude-kit repo as a GitHub
-**PR** — a new agent, skill, or profile — or, for a pure idea, a GitHub **issue**. The kit (templates
-+ profiles) lives at `${CLAUDE_PLUGIN_ROOT}`; the user's project lives in `./.claude/`. You never push
+**PR** — a new agent or skill — or, for a pure idea, a GitHub **issue**. The kit (templates)
+lives at `${CLAUDE_PLUGIN_ROOT}`; the user's project lives in `./.claude/`. You never push
 to the installed plugin dir — you work in a fresh temp clone of the upstream repo.
 
 This is the **inverse of `/kit-customize`**: where customize *parameterizes a template into a project*,
@@ -27,14 +27,13 @@ you *de-parameterize a project artifact back into a reusable kit template*.
 
 ## 2. Pick a contribution type
 
-If `$ARGUMENTS` names one (`agent`, `skill`, `profile`, `request`), use it. Otherwise ask via
+If `$ARGUMENTS` names one (`agent`, `skill`, `request`), use it. Otherwise ask via
 `AskUserQuestion`:
 
 | Type                    | What it adds                                  | Target path                              |
 | ----------------------- | --------------------------------------------- | ---------------------------------------- |
 | **Agent**               | a reusable agent template                     | `kit/templates/agents/<name>.md`             |
 | **Skill**               | a `SKILL.md` (scaffolded or plugin)           | `kit/templates/skills/<name>/` or `skills/<name>/` |
-| **Profile**             | a preset role profile JSON                    | `kit/profiles/<name>.json`                   |
 | **Feature request / idea** | a proposal — GitHub **issue** by default   | (issue) or `requests/<slug>.md`          |
 
 ## 3. Assemble the artifact
@@ -60,28 +59,19 @@ Ask whether it's a **scaffolded skill** (lands in a project's `.claude/skills/` 
 `kit/templates/skills/<name>/SKILL.md`, or a **plugin skill** (ships with the plugin itself) →
 `skills/<name>/SKILL.md`. Strip project-specific paths/values.
 
-### Profile — a preset JSON
-
-Often the user already saved one via kit-customize at `~/.claude/kit-profiles/<name>.json`. Match the
-preset shape exactly (`name`, `label`, `description`, `agents`, `skills`, `rules`, `roles`,
-`milestones`, `defaults`) — see `kit/profiles/automation.json`. **Verify every agent it lists exists** as
-`kit/templates/agents/<agent>.md` in the upstream clone (step 4) — bundle any missing agent template in
-the **same PR**, or drop it from the list. Target: `kit/profiles/<name>.json`.
-
 ### Feature request / idea — a proposal
 
 Author a concise proposal with these sections: **Problem · Proposal · Scope · Why**. By default this
 goes as a GitHub **issue** (lowest friction — no clone needed). Offer the alternative of a PR that adds
 `requests/<slug>.md` with the same content if the user prefers a tracked file.
 
-### Lint before submitting (agent / skill / profile only)
+### Lint before submitting (agent / skill only)
 
 Validate before you ever push. Reuse existing tooling via the `Skill` tool:
 
 - **Agents** → run `claude-kit:kit-customize`'s lint (frontmatter, required keys, name↔file, tools
   shape, skills resolve, **no leftover `{{VAR}}`** except the intended template tokens).
 - **Skills** → defer to `agent-skills:skill-crafting`.
-- **Profiles** → validate JSON parses + agent references resolve (above).
 
 **Block on hard failures.** Fix or stop; don't submit a broken artifact.
 
@@ -102,8 +92,7 @@ Check permission: `gh repo view OWNER/REPO --json viewerPermission -q .viewerPer
 ## 5. Commit & push
 
 - `git add` the file(s) at the correct kit path.
-- Commit with a scoped message: `feat(agent): add <name>`, `feat(skill): add <name>`,
-  `feat(profile): add <name>`.
+- Commit with a scoped message: `feat(agent): add <name>`, `feat(skill): add <name>`.
 - Push the branch to the fork/origin (`git push -u origin <branch>`).
 
 ## 6. Open the PR — confirm first (outward-facing)

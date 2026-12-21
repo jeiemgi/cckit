@@ -1,0 +1,20 @@
+{
+  "id": "Lap",
+  "label": [
+    "lap"
+  ],
+  "definition": "One pass through the engineering loop: collect the traces since the last lap, take the owner's observations, score the merged PRs, refresh the dataset and run any pending experiment, then write what changed. Installing or updating cckit runs the first lap.",
+  "is_not": [
+    "The engineering loop: the loop is the cycle; a lap is one run of it.",
+    "A sprint or a wave: those are units of work that ship issues; a lap measures that work and ships no issue of its own.",
+    "A session: a lap reads many sessions' traces; it is not one conversation."
+  ],
+  "avoid": [
+    "iteration",
+    "run (for the whole pass)",
+    "cycle (for one pass)",
+    "level"
+  ],
+  "home": {},
+  "status": "seed"
+}

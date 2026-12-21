@@ -3,8 +3,13 @@
 # Agnostic: ships with cckit, works in any repo. Wire it: git config core.hooksPath githooks
 set -uo pipefail
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-guard="$root/scripts/lib/secret-guard.sh"
-[ -f "$guard" ] || guard="$(dirname "$0")/../scripts/lib/secret-guard.sh"
+# The guard, first found wins: a project's own copy (scripts/lib/), the cckit repo's (lib/core/), the
+# copy in the cckit install this hook ships from (kit/githooks/ -> ../../lib/core/, #737).
+guard=""
+for c in "$root/scripts/lib/secret-guard.sh" "$root/lib/core/secret-guard.sh" \
+         "$(dirname "$0")/../../lib/core/secret-guard.sh"; do
+  [ -f "$c" ] && { guard="$c"; break; }
+done
 # shellcheck source=/dev/null
 . "$guard" 2>/dev/null || { echo "cckit pre-commit: secret-guard not found, skipping" >&2; exit 0; }
 staged=()

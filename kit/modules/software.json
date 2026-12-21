@@ -3,7 +3,6 @@
   "tier": "software",
   "label": "Software product",
   "description": "Turns a free workspace into a GitHub-managed software island: versioning, deploy, CI, worktree+PR guardrails. Opt-in per island (D4) — the parent workspace stays untouched.",
-  "profile": "software",
   "title": "Software island wizard",
   "intro": "The kit recommends a sensible default per choice; you decide. These write into THIS island's .claude/kit.config.json — nothing above it is touched.",
   "sets": [

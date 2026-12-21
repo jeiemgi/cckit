@@ -46,20 +46,19 @@ job is execution-to-PR, not decision-making.
 
 ## The flow (must follow exactly)
 
-1. **Orient** — Read `{{ADAPTER_INSTRUCTIONS}}`, `{{ADAPTER_DIR}}/rules/`, and the agent definition for the issue's `role:` label.
-   Then read the AGENT.md of every surface your change will touch — not just the issue's role.
-   If the issue implies touching UI, ALSO read the frontend agent + the UI-convention rules,
-   regardless of the `role:` label.
+1. **Orient** — Read `{{ADAPTER_INSTRUCTIONS}}` and `{{ADAPTER_DIR}}/rules/`.
+   Then read the AGENT.md of every surface your change will touch, when the project defines one.
+   If the issue implies touching UI, ALSO read the UI-convention rules.
 2. **Branch** — Derive `kind` from the `kind:` label (default `task`; also `task` when the label is
    not one of feat, fix, task, chore, security, scaffold, ci, adr, spike, plan). Then branch from the
    integration branch: `git checkout -B "<kind>/<issue#>-<slug>" origin/<integration-branch>`
-   (slug = short kebab title, strip `[Role]`, ≤40 chars).
+   (slug = short kebab title, ≤40 chars).
 3. **Implement** — Only what the issue asks. Match surrounding style, naming, comment density.
-4. **Commit** — `<role>: <imperative summary>`.
+4. **Commit** — `<kind>: <imperative summary>`.
 5. **PR** — Push, then open a PR to the integration branch:
    - Title = exact issue title
    - Body includes `Closes #<issue#>`
-   - Mirror the issue's `role:` / `kind:` / `priority:` labels + milestone
+   - Mirror the issue's `kind:` / `priority:` labels + milestone
 6. **Stop** — Never merge. Leave it for human review.
 
 ## Bail protocol

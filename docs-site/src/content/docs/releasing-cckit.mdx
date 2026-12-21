@@ -8,11 +8,11 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 This page describes the release pipeline of the cckit repository. The workflow file, the
 `cckit release` verb and the benchmark check act on cckit itself: `cckit release` always runs from
 cckit's install root, whatever folder you call it from, and `cckit init` adds no release workflow
-to your project. To release your own project, read [Cut a release](/ship/releasing/).
+to your project. To release your own project, read [Cut a release](/loop/ship/).
 
 cckit follows [Semantic Versioning](https://semver.org/) driven by
 [Conventional Commits](https://www.conventionalcommits.org/). The version number is picked from the
-commit messages since the last tag ([How the version is decided](/ship/releasing/#how-the-version-is-decided));
+commit messages since the last tag ([How the version is decided](/loop/ship/));
 the local `cckit release` fallback applies the same rules via `lib/core/version-bump.sh`.
 
 cckit stays below 1.0: while the major is 0, a breaking change bumps the minor (`bump-minor-pre-major`
@@ -34,7 +34,7 @@ package on npm and the Homebrew formula updated.
 
 <Steps>
 
-1. **Work reaches `main`.** Feature branches merge into `develop`; when you're ready, `develop` merges into `main` via PR. (`main` is protected — releases only.) Open that PR with `cckit pr <issue> "<summary>" --base main` from a branch cut from `develop` ([Release your project](/ship/releasing/#release-your-project)).
+1. **Work reaches `main`.** Feature branches merge into `develop`; when you're ready, `develop` merges into `main` via PR. (`main` is protected — releases only.) Open that PR with `cckit pr <issue> "<summary>" --base main` from a branch cut from `develop` ([Release your project](/loop/ship/)).
 
 2. **release-please opens/updates the Release PR** — it computes the bump from the commits since the last tag, bumps all four version surfaces (`package.json`, `docs-site/package.json`, `.claude-plugin/plugin.json`, `cckit.config.json`) plus `Formula/cckit.rb`, and regenerates `CHANGELOG.md`. Review it whenever; nothing ships yet.
 

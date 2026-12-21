@@ -133,7 +133,7 @@ HOOK="$LIB/../../kit/templates/hooks/kit-mail-check.sh.tmpl"
 mkdir -p "$tmp/appA/bin" "$tmp/stalebin"
 cat > "$tmp/appA/bin/cckit" <<'SH'
 #!/usr/bin/env bash
-[ "$1 $2" = "msg hook-check" ] && echo "PROJECT-BIN-DELIVERED $3"
+[ "$1 $2 $3" = "agent msg hook-check" ] && echo "PROJECT-BIN-DELIVERED $4"
 SH
 cat > "$tmp/stalebin/cckit" <<'SH'
 #!/usr/bin/env bash

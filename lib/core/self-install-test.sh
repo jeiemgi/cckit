@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # self-install-test.sh — cckit's own `.claude/` must match what cckit intends to install for itself
-# (#283). cckit is the kit, so it was never `cckit init`'d against a profile: for its whole history
+# (#283). cckit is the kit, so it was never `cckit init`'d against itself: for its whole history
 # `templates/skills/` and `templates/rules/` shipped to every consumer and applied to nothing here.
 # `concrete` — the anti-slop catalogue `communication-style.md` mandates for every commit, PR and
 # issue body — was the sharpest case: it shipped in PR 247 and no body in this repo records a pass.
 #
-# This is the guard against that rotting again. It is deliberately NOT "install the whole software
-# profile": several templates do not apply to this repo, and each is listed below with the reason.
+# This is the guard against that rotting again. It is deliberately NOT "install every template":
+# several templates do not apply to this repo, and each is listed below with the reason.
 # The manifest is the point — a template that is neither installed nor skipped fails this test, so a
 # new template forces a decision instead of drifting into the silent-partial-install state.
 #
@@ -55,26 +55,18 @@ Durable prose
 The unit of work'
 
 # SKIPPED_*: "<name> :: <reason>". Every skip is a decision on the record, not an omission.
-SKIPPED_SKILLS='campaign :: plans a marketing campaign from brand/voice.md; cckit plans its work as issues and has no campaign to run
-brand-voice :: records a brand voice in brand/voice.md for copywriting to read; cckit has no brand file and does not install copywriting, its reader
-copywriting :: not declared by any profile cckit uses (content profile only); cckit ships no marketing copy
-feature-build-refine :: stack-gated on a @refinedev/* dependency; cckit has no package.json dependencies at all
-page-design :: coordinates three third-party design skills for a page built through `cckit task run`; cckit is a bash CLI whose one site (docs-site/) is written by hand, has no light task list and installs none of the three skills
-morning-briefing :: reads .claude/kit.config.json, which this repo does not have, and cckit answers the same question with `cckit status` + skills/kit-status
-speckit :: the software profile ships it with defaults.speckit = "off", so init would not install it either
-supabase-patterns :: cckit has no Supabase; the only matches for "supabase" in the repo are the kit machinery that scaffolds this skill'
+SKIPPED_SKILLS='page-design :: coordinates three third-party design skills for a page built through `cckit task run`; cckit is a bash CLI whose one site (docs-site/) is written by hand, has no light task list and installs none of the three skills'
 
 SKIPPED_RULES='plain-language :: follows plainLanguage.enabled, which cckit.config.json does not set; its reader is a person who does not use git, and cckit is developed by people who do
-code-retrieval :: in no profile; `cckit add graft` writes it per-project, and graft has no shell grammar, so on cckit (bash, plus docs-site/) the integration does not index the code the rule would route
-design-routing :: routes every design question to .claude/agents/designer/AGENT.md; cckit installs no agents, so the rule would dereference a path that does not exist
+code-retrieval :: not in the default set; `cckit add graft` writes it per-project, and graft has no shell grammar, so on cckit (bash, plus docs-site/) the integration does not index the code the rule would route
 gate-and-review :: both enforcement surfaces it names are off here — prePush is null in cckit.config.json and kit/templates/hooks/prepush_gate.sh.tmpl reads .claude/kit.config.json, a file this repo does not have; review.command is unset. The gate for cckit is stated in delegation-brief.md § Gate commands
 knowledge-base :: governs a knowledge/ dir with status/owner/updated frontmatter and a knowledge/INDEX.md manifest; cckit knowledge.dir is docs-site/src/content/docs, Starlight title/description frontmatter, no INDEX.md
-plan-next :: not in profiles/software.json; it describes the cckit plan-next verb rather than governing work, and its See-also links point at plan-output-format.md, which cckit does not install
+plan-next :: not in the default set; it describes the cckit plan-next verb rather than governing work, and its See-also links point at plan-output-format.md, which cckit does not install
 plan-output-format :: mandates that a plan is a file in plans.dir; cckit plans.dir is "" and plans.format is "github" — the issue IS the plan (ticket-model.md)
 react-annotate :: no React app here; lib/verbs/annotate-setup.sh installs this rule per-project when annotation is wired
-risk-tiered-review :: not in profiles/software.json; it blesses pr-automerge / pr-labeler, and .github/workflows/ has no such workflow and the repo has no risk:* labels
+risk-tiered-review :: not in the default set; it blesses pr-automerge / pr-labeler, and .github/workflows/ has no such workflow and the repo has no risk:* labels
 skill-gaps :: records its anti-repeat state in .claude/kit.config.json under skillPrompts; that file does not exist in this repo
-task-management :: duplicates the ground rules in AGENTS.md, and renders claims this repo contradicts — the software profile milestones (Foundation/MVP/Beta/GA) while the repo has zero milestones, and eight roles while only role:tech-lead and role:docs exist'
+task-management :: duplicates the ground rules in AGENTS.md, and renders claims this repo contradicts — the default milestones (Backlog/Doing/Done) while the repo has zero milestones'
 
 _names() { printf '%s\n' "$1" | grep . | awk '{print $1}' | sort; }
 _skipped_names() { printf '%s\n' "$1" | grep . | sed 's/ :: .*//' | sort; }

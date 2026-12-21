@@ -18,5 +18,5 @@ else
 fi
 
 # Delegate PATH linking to the in-repo installer (single source of truth).
-bash "$dest/scripts/install.sh"
+bash "$dest/lib/verbs/install.sh"
 echo "cckit: done. Run 'cckit help' to get started."

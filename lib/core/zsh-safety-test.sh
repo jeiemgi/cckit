@@ -45,11 +45,11 @@ run_zsh() {
 
 # kit-config.sh — the `g()` alias collision (source-time parse error) + `_kit_cfg_get` run.
 run_zsh "kit-config.sh :: load_kit_config" \
-  "cd '$ROOT'; source scripts/lib/kit-config.sh; load_kit_config >/dev/null 2>&1"
+  "cd '$ROOT'; source lib/core/kit-config.sh; load_kit_config >/dev/null 2>&1"
 
 # kit-gc.sh — the `path` local in kit_gc_analyze's while-read (read-only, safe to run).
 run_zsh "kit-gc.sh :: kit_gc_analyze" \
-  "cd '$ROOT'; export KIT_GC_REPO=jeiemgi/cckit; source scripts/lib/kit-config.sh; load_kit_config >/dev/null 2>&1; source lib/verbs/kit-gc.sh; kit_gc_analyze >/dev/null 2>&1"
+  "cd '$ROOT'; export KIT_GC_REPO=jeiemgi/cckit; source lib/core/kit-config.sh; load_kit_config >/dev/null 2>&1; source lib/verbs/kit-gc.sh; kit_gc_analyze >/dev/null 2>&1"
 
 # kit-gc.sh — the sibling-lib load itself (#219). `BASH_SOURCE` is bash-only and an interactive zsh
 # echoes the directory after a `cd`, so both the old `${(%):-%x}` and a bare `$(cd … && pwd)` left
@@ -77,27 +77,11 @@ run_zsh "review-stage.sh :: loads both of its dependencies" \
 
 # worktree-start.sh — the `path` local in wt_assign_ports (no-op without .worktree.devPorts).
 run_zsh "worktree-start.sh :: wt_assign_ports" \
-  "cd '$ROOT'; source scripts/lib/worktree-start.sh; wt_assign_ports '$ROOT' 1 '$ROOT' >/dev/null 2>&1"
+  "cd '$ROOT'; source lib/core/worktree-start.sh; wt_assign_ports '$ROOT' 1 '$ROOT' >/dev/null 2>&1"
 
 # kit-events.sh — the `path` local in emit_event.
 run_zsh "kit-events.sh :: emit_event" \
-  "cd '$ROOT'; source scripts/lib/kit-events.sh; emit_event test op '{}' >/dev/null 2>&1"
-
-# qa-lane.sh (#295) — five sibling libs resolved from one `${BASH_SOURCE[0]:-$0}` dir, and two
-# `while read` loops fed by heredocs. BEHAVIOURAL: a probe table that collapsed to one row, or lost
-# its port, would still return 0, so the case compares the rows it builds.
-qa_tmp="$(mktemp -d)"
-printf '%s' '{"qa":{"readiness":[{"env":"WEB_PORT","path":"/"},{"env":"API_PORT","path":"health"}]}}' > "$qa_tmp/cfg.json"
-printf 'WEB_PORT=3010\nAPI_PORT=4010\n' > "$qa_tmp/ports"
-run_zsh "qa-lane.sh :: siblings load and one probe row per service" \
-  "cd '$ROOT'; unset -f kit_state_dir wt_port_slot emit_event wt_issue_number 2>/dev/null; source lib/core/qa-lane.sh; command -v wt_port_slot >/dev/null 2>&1 && command -v kit_state_dir >/dev/null 2>&1 && command -v emit_event >/dev/null 2>&1 && [ \"\$(qa_probe_urls '$qa_tmp/cfg.json' '$qa_tmp/ports' | cut -f2 | tr '\n' ' ')\" = 'http://localhost:3010/ http://localhost:4010/health ' ]"
-# The route parser (#297) is a sed -E + grep -E pipeline with the pattern held in a variable. It
-# must read a declared line, and skip a template placeholder, the same way under zsh.
-printf '%s\n' 'intro' '- **QA route:** `/orders/42?tab=items`' > "$qa_tmp/body.md"
-printf '%s\n' 'QA route: <path>' > "$qa_tmp/blank.md"
-run_zsh "qa-lane.sh :: a declared QA route line parses under zsh" \
-  "cd '$ROOT'; source lib/core/qa-lane.sh; [ \"\$(qa_route_declared < '$qa_tmp/body.md')\" = '/orders/42?tab=items' ] && ! qa_route_declared < '$qa_tmp/blank.md' >/dev/null && qa_route_valid /a/b && ! qa_route_valid 'a b'"
-rm -rf "$qa_tmp"
+  "cd '$ROOT'; source lib/core/kit-events.sh; emit_event test op '{}' >/dev/null 2>&1"
 
 # effort.sh :: effort_snapshot_subs — the work-record collapse (#339). `for sha in $shas` relied on
 # the shell word-splitting an unquoted expansion. bash splits on IFS; zsh does not, so the loop ran

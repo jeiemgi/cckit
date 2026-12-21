@@ -4,7 +4,6 @@
 # --update to tighten the ratchet. A skill that drops under budget leaves this file.
 #
 # <skill> <bytes>
-kit-ux-audit 2181
 kit-status 2004
 kit-docs-writer 780
 kit-onboard 728

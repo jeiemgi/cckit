@@ -22,6 +22,7 @@
 # bash 3.2 + zsh compatible.
 
 _hr_hash_file() {
+  [ -f "$1" ] || return 0   # a template the kit no longer ships (a retired row, #742) hashes to ""
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1" | awk '{print $1}'
   else sha256sum < "$1" | awk '{print $1}'; fi
 }

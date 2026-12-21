@@ -51,4 +51,4 @@ Authority:
 **Issue title:** <ready-to-file GitHub issue title>
 ```
 
-Severity: `CRITICAL` | `HIGH` | `MEDIUM` | `LOW` | `INFO`. Group by area, then severity. Hand findings to PM to file with label `role:security`.
+Severity: `CRITICAL` | `HIGH` | `MEDIUM` | `LOW` | `INFO`. Group by area, then severity. Hand findings back to file with `cckit new --kind security`.

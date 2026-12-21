@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Create the agent:/ctx:/flow:/kind:/priority:/role: label families, plus the single labels
+# Create the agent:/ctx:/flow:/kind:/priority: label families, plus the single labels
 # `effort` and `backlog`, on the repo. Idempotent.
 # Holds no label list of its own (#639): every set is read from the kit file that owns it —
 #   kind:     KIT_KINDS, KIT_CONTENT_KINDS   kinds.sh
 #   priority: KIT_PRIORITIES                 kinds.sh
 #   ctx:      EFFORT_CTX_BUCKETS             effort-metrics.sh (beside effort_ctx_bucket)
 #   flow:     EFFORT_FLOWS, lowercased       effort.sh (config effort.flows[] overrides)
-#   role:     KIT_ROLES                      the project config
 #   agent:    agents.profiles                the project config
 # and every description from kit_label_desc (kinds.sh), the one `cckit new` uses too.
 # Usage: setup-labels.sh [--dry-run]   --dry-run prints `name<TAB>color<TAB>description` per label
@@ -17,19 +16,18 @@
 # is per-effort and created by `effort new`.
 # The forge port (E537): every GitHub call goes through forge_* / gh_rest_* (scripts/lib/gh-rest.sh).
 # This script ships to projects as scripts/setup-labels.sh, beside scripts/lib/; in the cckit repo it lives in
-# lib/verbs/, beside lib/core/ and lib/forge/ (#602). _kit_lib finds a helper in either layout.
+# lib/verbs/, beside lib/core/ and lib/forge/ (#602). kit_lib_path (kit-cli.sh) finds a helper in
+# either layout; kit-cli.sh itself sits in scripts/lib/ or lib/core/ (#737).
 _kit_dir="$(cd "$(dirname "$0")" && pwd)"
 case "$_kit_dir" in */lib/verbs) _kit_dir="$(cd "$_kit_dir/.." && pwd)" ;; esac   # scripts/ or lib/
-_kit_lib() {
-  local c
-  for c in "$_kit_dir/lib/$1" "$_kit_dir/core/$1" "$_kit_dir/forge/$1" "$_kit_dir/verbs/$1"; do
-    [ -f "$c" ] && { printf '%s\n' "$c"; return 0; }
-  done
-  printf '%s\n' "$_kit_dir/lib/$1"
-}
+for _kit_cli in "$_kit_dir/lib/kit-cli.sh" "$_kit_dir/core/kit-cli.sh"; do
+  # shellcheck source=/dev/null
+  [ -f "$_kit_cli" ] && { . "$_kit_cli"; break; }
+done
+command -v kit_lib_path >/dev/null 2>&1 || { echo "x kit-cli.sh not found beside $0" >&2; exit 1; }
 if ! command -v gh_rest_issue_json >/dev/null 2>&1; then
   # shellcheck source=/dev/null
-  . "$(_kit_lib gh-rest.sh)"
+  . "$(kit_lib_path gh-rest.sh)"
 fi
 
 set -euo pipefail
@@ -40,13 +38,13 @@ case "${1:-}" in
   *) echo "setup-labels: unknown argument '$1' (usage: setup-labels.sh [--dry-run])" >&2; exit 2 ;;
 esac
 # shellcheck source=/dev/null
-source "$(_kit_lib kit-config.sh)" && load_kit_config
+source "$(kit_lib_path kit-config.sh)" && load_kit_config
 # shellcheck source=/dev/null
-source "$(_kit_lib effort.sh)" 2>/dev/null || true          # EFFORT_FLOWS (flow:*)
+source "$(kit_lib_path effort.sh)" 2>/dev/null || true          # EFFORT_FLOWS (flow:*)
 # shellcheck source=/dev/null
-source "$(_kit_lib kinds.sh)" 2>/dev/null || true           # KIT_KINDS, KIT_PRIORITIES, kit_label_desc
+source "$(kit_lib_path kinds.sh)" 2>/dev/null || true           # KIT_KINDS, KIT_PRIORITIES, kit_label_desc
 # shellcheck source=/dev/null
-source "$(_kit_lib effort-metrics.sh)" 2>/dev/null || true  # EFFORT_CTX_BUCKETS (ctx:*)
+source "$(kit_lib_path effort-metrics.sh)" 2>/dev/null || true  # EFFORT_CTX_BUCKETS (ctx:*)
 for _sl_need in KIT_KINDS KIT_PRIORITIES EFFORT_CTX_BUCKETS EFFORT_FLOWS; do
   if [ -z "${!_sl_need:-}" ]; then
     echo "setup-labels: $_sl_need is unset — kinds.sh, effort.sh or effort-metrics.sh is missing beside this script" >&2
@@ -100,12 +98,6 @@ for f in $EFFORT_FLOWS; do
   slug=$(echo "$f" | tr '[:upper:]' '[:lower:]')
   ensure_label "flow:$slug" "$(kit_label_color flow)" "$(kit_label_desc flow "$slug")"
 done
-say "roles:"
-while IFS= read -r role; do
-  [[ -z "$role" ]] && continue
-  slug=$(echo "$role" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-  ensure_label "role:$slug" "$(kit_label_color role)" "$(kit_label_desc role "$slug")"
-done <<< "$KIT_ROLES"
 
 # agent:<profile> — which agent profile a piece of work runs under (#319). Driven by the profiles
 # the project actually declares, so the family stays bounded by the config rather than growing one

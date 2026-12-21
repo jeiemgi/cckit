@@ -19,10 +19,10 @@ edit by hand.
 
 | Verb | Group | Skill | Implemented in |
 | --- | --- | --- | --- |
-| `start` | git | `kit-task-start` | `bin/cckit` inline |
-| `pr` | git | `kit-task-pr` | `bin/cckit` inline |
-| `merge` | git | `kit-task-pr-merge` | `bin/cckit` inline |
-| `close` | git | `kit-task-close` | `bin/cckit` inline |
+| `start` | git | `kit-task-start` | `lib/core/worktree-start.sh` |
+| `pr` | git | `kit-task-pr` | `lib/forge/gh-project.sh` |
+| `merge` | git | `kit-task-pr-merge` | `lib/forge/gh-project.sh` |
+| `close` | git | `kit-task-close` | `lib/forge/gh-project.sh` |
 | `hotfix` | git |  | `lib/core/worktree-start.sh` |
 | `task` | git |  | `lib/core/commitlint.sh`, `lib/core/worktree-issue.sh`, `lib/verbs/light-task.sh` |
 | `status` | where | `kit-status` | `lib/verbs/status.sh`, `lib/verbs/task-sync.sh` |
@@ -30,7 +30,7 @@ edit by hand.
 | `claims` | where |  | `lib/core/session-registry.sh` |
 | `handoff` | where |  | `lib/verbs/handoff.sh` |
 | `resume` | where |  | `lib/verbs/handoff.sh` |
-| `new` | work | `kit-task-new` | `bin/cckit` inline |
+| `new` | work | `kit-task-new` | `lib/forge/gh-project.sh` |
 | `plan` | work | `kit-plan-next` | `lib/verbs/copilot.sh`, `lib/verbs/plan-machine.sh`, `lib/verbs/plan-next.sh`, `lib/verbs/sprint.sh` |
 | `orchestrate` | work |  | `lib/verbs/orchestrate.sh` |
 | `autopilot` | work | `kit-autopilot` | `lib/verbs/autopilot.sh` |
@@ -38,7 +38,6 @@ edit by hand.
 | `brief` | work |  | `lib/core/worktree-issue.sh`, `lib/verbs/kit-brief.sh` |
 | `gc` | clean | `kit-gc` | `lib/verbs/kit-gc.sh` |
 | `cleanup` | clean | `kit-cleanup` | `lib/verbs/kit-gc.sh` |
-| `qa` | review |  | `lib/core/qa-lane.sh` |
 | `page` | review | `kit-page` | `lib/verbs/review-page.sh` |
 | `debug` | review |  | `lib/verbs/debug.sh` |
 | `bench` | review |  | `scripts/benchmark/checkpoint.sh`, `scripts/benchmark/verb-timings.sh` |

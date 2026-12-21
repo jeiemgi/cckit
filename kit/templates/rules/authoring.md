@@ -6,7 +6,7 @@ projects before it was written down; they were recorded as cckit effort `E231` o
 
 Complements `communication-style.md` (format, length, the `concrete` pass on durable prose),
 `naming-and-ids.md` (the `E241` / `#209` / `PR 268` tokens), `plan-next.md` (the docs step in a
-forward plan) and `ticket-model.md` (one issue, one PR). A profile may install only some
+forward plan) and `ticket-model.md` (one issue, one PR). A project may install only some
 of those; the precedence stated under each convention applies to whichever are present.
 
 ## 1. Docs and README are acceptance criteria, never a follow-up
@@ -17,7 +17,7 @@ The unit is whatever lands as one reviewed diff: one issue's PR.
 - **Origin:** a stated rule, not an incident — the maintainer made it mandatory that every unit of
   work updates the docs and the README, small changes included. Until this rule
   it was written down only for `plan-next` output (`plan-next.md` § *The mandatory docs + README
-  step*), a rule no profile ships.
+  step*), a rule the default set does not install.
 - **What "the docs" means:** every place that states the behaviour the change alters. In most
   projects that is the `README.md`, the agent contract (`CLAUDE.md` / `AGENTS.md`) and the matching
   page of the docs site or knowledge base. Find them by searching for the verb, flag, config key or
@@ -98,7 +98,7 @@ the name of the work and its outcome.** Two parts:
 installed, it wins on the identifier: write `E241`, not `#241`, and `PR 268`. This rule wins on the
 name: `naming-and-ids.md` adds the name on first mention "if the reader needs it"; in a summary the
 first mention always carries it — `E241 auth-hardening`, `#209 the pr-merge cleanup fix`. Where
-`naming-and-ids.md` is not installed (no profile ships it), `slug #N` is the form.
+`naming-and-ids.md` is not installed (the default set does not install it), `slug #N` is the form.
 
 **Precedence — `communication-style.md`.** That rule sets format and length (bullets, tables,
 short). This rule adds what a summary must name and what it must leave out. Its § *Durable prose*

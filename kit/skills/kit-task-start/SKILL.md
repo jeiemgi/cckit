@@ -67,6 +67,5 @@ cd <worktree-path>         # one branch per worktree; never edit the main checko
   never share a checkout, never fall back to an in-place branch switch.
 - Never start from a non-base branch (trunk-based) — the verb always branches from a fresh
   `origin/<base>`.
-- If the issue has no `role:` label, fail loudly and ask for triage before starting.
 - Heed the claim-precheck warning: if the verb reports the issue is already In Progress, confirm
   no other session owns it before continuing.

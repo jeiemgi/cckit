@@ -7,7 +7,7 @@ description: >
   version bump). Iterate with /reload-plugins. ship: auto-bump semver + kit-task-pr-auto +
   one-command update of the installed plugin.
 when_to_use: >
-  When modifying the kit itself — skills, agents, hooks, scripts, profiles in the
+  When modifying the kit itself — skills, agents, hooks, scripts in the
   claude-kit-plugin source — and you want to test changes live without the
   merge→bump→marketplace-update cycle. Not for consuming the kit (that's /kit-update).
 ---

@@ -47,7 +47,7 @@ JSON
 ( cd "$fix" && git init -q ) 2>/dev/null
 
 # ── config resolution: the invoking project's repo / base branch / owner type / owner ────────────
-eval "$(cd "$fix" && KIT_CONFIG='' bash -c 'source "'"$ROOT"'/scripts/lib/kit-config.sh"; load_kit_config >/dev/null 2>&1;
+eval "$(cd "$fix" && KIT_CONFIG='' bash -c 'source "'"$ROOT"'/lib/core/kit-config.sh"; load_kit_config >/dev/null 2>&1;
            printf "R=%s\nB=%s\nO=%s\nT=%s\n" "$KIT_REPO" "$KIT_BASE_BRANCH" "$KIT_OWNER" "$KIT_PROJECT_OWNER_TYPE"')"
 t "config resolves the invoking repo"        "$R" "$FIX_REPO"
 t "config resolves the invoking base branch" "$B" "develop"
@@ -56,7 +56,7 @@ t "config resolves the org owner type"       "$T" "organization"
 
 # ── legacy targeted checks (kept) ────────────────────────────────────────────────────────────────
 export GH_LOG="$fix/forge.log"; : > "$GH_LOG"
-( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" sync --llm >/dev/null 2>&1 )
+( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" status --board --llm >/dev/null 2>&1 )
 got_repo="$(repos_asked | sort -u | tr '\n' ' ')"
 t "sync targets the invoking project's repo" "$got_repo" "$FIX_REPO "
 t "sync ran no gh subcommand" "$(grep -c '^GH-SUBCOMMAND' "$GH_LOG")" "0"
@@ -67,7 +67,7 @@ own_repo="$(jq -r '.github.repo' "$ROOT/cckit.config.json")"
 # The board snapshot goes to the temp dir: by default it lands in the real checkout's .cckit/ and
 # leaves the shim's fixture issue (#99 · demo effort) in the developer's board.md (#607).
 own_snap="$fix/own-board.md"
-( cd "$ROOT" && CCKIT_BOARD_SNAPSHOT="$own_snap" PATH="$stub:$PATH" "$CCKIT" sync --llm >/dev/null 2>&1 )
+( cd "$ROOT" && CCKIT_BOARD_SNAPSHOT="$own_snap" PATH="$stub:$PATH" "$CCKIT" status --board --llm >/dev/null 2>&1 )
 got_own="$(repos_asked | sort -u | tr '\n' ' ')"
 t "self-host sync targets cckit's repo" "$got_own" "$own_repo "
 yes "self-host sync writes its snapshot to the temp dir" "$(cat "$own_snap" 2>/dev/null)" "# Board snapshot — $own_repo"
@@ -106,7 +106,7 @@ yes "brief resolves the invoking repo"                              "$(repos_ask
 # cckit's own .cckit/ from someone else's checkout is the same leak in a different resource. The
 # state dir is derived from --git-common-dir, so a foreign repo must get its own.
 if command -v jq >/dev/null 2>&1; then
-  ( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" receipt 1 --stage build >/dev/null 2>&1 <<'EOF'
+  ( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" agent receipt 1 --stage build >/dev/null 2>&1 <<'EOF'
 outcome: pr-open
 url: https://example/1
 gate: pass
@@ -120,17 +120,11 @@ EOF
     "$(ls "$ROOT/.cckit/receipts" 2>/dev/null | grep -c '^1-build-1\.json$' || true)" "1"
 fi
 
-# `qa` launches a process, so the generic loop cannot drive it. From a project that never declared
-# a `qa` block it must refuse (rc 2) before launching, and leave no lane state behind.
-( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" qa up --lane 1 >/dev/null 2>&1 ); qa_rc=$?
-t  "qa up refuses a project with no declared stack command" "$qa_rc" "2"
-t  "a refused qa up leaves no lane state in the invoking repo" "$([ -e "$fix/.cckit/qa/1" ] && echo yes || echo no)" "no"
-
 # ── BY CONSTRUCTION: every verb in `cckit commands` is classified (exercised or explicitly skipped) ─
 # A new verb that is neither exercised nor listed here fails the harness — forcing a coverage
 # decision. SKIP holds verbs that mutate, need args, read stdin, are interactive, or act on the
 # install itself (not the invoking project's board) — deliberately not driven here.
-SKIP="adopt agent autopilot bench brief close commands completions contribute copilot debug digest effort encode-context handoff help hotfix init install merge migrate msg new orchestrate page pr qa receipt release render resume start task ui update version watch"
+SKIP="adopt agent autopilot bench brief close commands completions contribute copilot debug digest effort encode-context handoff help hotfix init install merge migrate msg new orchestrate page pr receipt release render resume start task ui update version watch"
 classified() { case " $EXERCISE $SKIP " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 for v in $("$CCKIT" commands); do
   classified "$v" || { echo "FAIL: verb '$v' is unclassified — add it to EXERCISE (read-only, assert no own-repo leak) or SKIP in portable-test.sh"; fail=1; }
