@@ -384,3 +384,25 @@ test('the JSON API still takes bearer tokens and ignores the session cookie', as
   assert.equal(res.status, 401);
   assert.equal((await d.call('GET', '/api/cards', { token: await d.personToken('admin') })).status, 200);
 });
+
+test('the card page has a back link above the title, a theme switch and the status beside the button', async () => {
+  const d = await makeDesk();
+  const card = await seedCard(d, { title: 'Pick one' });
+  const { jar } = await signIn(d, 'admin');
+  const { text, res } = await page(d, 'GET', `/cards/${card.id}`, { jar });
+  assert.ok(text.indexOf('class="backlink" href="/"') < text.indexOf('<h1>Pick one</h1>'));
+  assert.ok(text.includes('<script src="/static/theme.js"></script>'));
+  assert.ok(text.includes('id="theme-toggle" hidden'));
+  assert.equal(text.match(/id="feedback"/g).length, 1);
+  assert.ok(text.indexOf('type="submit">Save answer') < text.indexOf('id="feedback"'));
+  assert.ok(text.indexOf('id="feedback"') < text.indexOf('</form>', text.indexOf('id="feedback"')));
+  assert.match(res.headers.get('content-security-policy'), /script-src 'self'/);
+});
+
+test('a page with no answer form keeps the feedback area under the title', async () => {
+  const d = await makeDesk();
+  const { jar } = await signIn(d, 'admin');
+  const { text } = await page(d, 'GET', '/', { jar });
+  assert.equal(text.match(/id="feedback"/g).length, 1);
+  assert.ok(!text.includes('class="backlink"'));
+});

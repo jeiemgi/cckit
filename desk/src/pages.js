@@ -35,13 +35,25 @@ const HTMX_CONFIG = JSON.stringify({
 
 const CSS = `
 :root{color-scheme:light dark;--bg:#f6f7f9;--surface:#fff;--text:#1b1d22;--muted:#5d6370;--line:#dfe2e8;--soft:#eef0f4;--accent:#2f5bea;--accent-text:#fff;--ok:#16794c;--bad:#b42318;--mark:#e00000;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root{--bg:#101215;--surface:#181b20;--text:#e8eaee;--muted:#9aa1ad;--line:#2a2f37;--soft:#20242b;--accent:#7c9bff;--accent-text:#0d1220;--ok:#4cc38a;--bad:#ff8a80}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101215;--surface:#181b20;--text:#e8eaee;--muted:#9aa1ad;--line:#2a2f37;--soft:#20242b;--accent:#7c9bff;--accent-text:#0d1220;--ok:#4cc38a;--bad:#ff8a80}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101215;--surface:#181b20;--text:#e8eaee;--muted:#9aa1ad;--line:#2a2f37;--soft:#20242b;--accent:#7c9bff;--accent-text:#0d1220;--ok:#4cc38a;--bad:#ff8a80}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{color:var(--accent)}
 .top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem 1.25rem;background:var(--surface);border-bottom:1px solid var(--line)}
 .brand{font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .top form{margin:0}
+.top .actions{display:flex;gap:.5rem;align-items:center}
+#theme-toggle{min-height:36px;padding:0 .85rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
+#theme-toggle:hover{color:var(--text);background:var(--soft)}
+.backlink{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 .75rem;color:var(--muted);text-decoration:none;font-size:.92rem;min-height:32px}
+.backlink:hover{color:var(--text)}
+.status{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.status .notice,.status .error{margin:.25rem 0}
+form.htmx-request button[type=submit]{opacity:.6;cursor:progress}
+.saving{display:none;color:var(--muted);font-size:.9rem}
+form.htmx-request .saving{display:inline}
 .top button{min-height:36px;padding:0 .85rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;color:var(--muted)}
 .top button:hover{color:var(--text);background:var(--soft)}
 main{max-width:46rem;margin:0 auto;padding:1.5rem 1.25rem 4rem}
@@ -80,9 +92,8 @@ button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
 button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
 .top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
 .btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
-.back{margin-top:2.5rem}
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
-.answer strong{display:block;margin:.2rem 0}
+.answer>strong{display:block;margin:.2rem 0}
 .answer .md{margin-top:.35rem}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
 .filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
@@ -138,11 +149,11 @@ async function securityHeaders(contentType) {
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/htmx.min.js" defer></script>${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a>${nav}</header><main><h1>${esc(title)}</h1><div id="feedback" aria-live="polite"></div>${inner}</main></body></html>`;
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8');
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -331,8 +342,7 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
 
-  let inner = saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : '';
-  inner += `<h2>${esc(copy.earlierAnswers)}</h2>`;
+  let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
@@ -351,25 +361,24 @@ async function answersSection(card, env, session, { saved = false } = {}) {
       .map((o) => `<label class="opt"><input type="radio" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
-<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML" hx-disabled-elt="find button">
+<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button">
 <input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></div>
-<button type="submit">${esc(copy.submit)}</button></form>`;
+<div class="status"><button type="submit">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
   }
+  if (saved && !interactive) inner += `<p class="notice" role="status">${esc(copy.saved)}</p>`;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
 }
 
 async function cardPage(id, env, session, saved) {
   const card = await loadCard(env.DB, id);
   let inner = '';
-  if (saved) inner += `<p class="notice" role="status">${esc(copy.saved)}</p>`;
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
-  const section = await answersSection(card, env, session);
+  const section = await answersSection(card, env, session, { saved });
   inner += section.html;
-  inner += `<p class="back"><a class="btn" href="/">${esc(copy.back)}</a></p>`;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
