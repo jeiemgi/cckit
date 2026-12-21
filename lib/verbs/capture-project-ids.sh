@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Capture Projects v2 field + option IDs into scripts/.project-ids.env.
 # Reads owner + project number + owner type from the kit config. Run from project root.
-# Handles "Status", "Role", and "Plan Link" fields by name (case-insensitive).
+# Handles "Status" and "Plan Link" fields by name (case-insensitive).
 #
 # The board can live under a USER login or an ORGANIZATION login. GraphQL selects a different root
 # for each (user(login:) vs organization(login:)), so this branches on github.projectOwnerType

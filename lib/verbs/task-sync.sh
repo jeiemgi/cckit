@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Read-only board status, grouped by role. Pure gh + jq. bash 3.2 compatible.
+# Read-only board status. Pure gh + jq. bash 3.2 compatible.
 # Reads repo from .claude/kit.config.json. Run from project root.
-#   ./scripts/task-sync.sh [--role <Name>] [--milestone <label>] [--plan]
+#   ./scripts/task-sync.sh [--milestone <label>] [--plan]
 #   --raw-json: original issue objects for shell consumers; --llm stays TOON-first.
 # The dashboard layer (#383) — one cached JSON document a TUI or statusline polls:
-#   --json            one JSON summary: per role, merge queue, stale flags (schema below)
+#   --json            one JSON summary: open issues, merge queue, stale flags (schema below)
 #   --write           write that document atomically to <git-common-dir>/kit-sync-cache.json;
 #                     a failed or partial fetch never touches the file
 #   --cached [TTL]    print the cache when it is younger than TTL seconds (default 60) — no gh
@@ -18,8 +18,7 @@
 # read or without a forge. --no-snapshot skips it; CCKIT_BOARD_SNAPSHOT=<path> moves it.
 # Every fetch emits op.start / op.done (op "sync") on the kit-events.jsonl bus.
 # --json document: { schema, repo, generatedAt, generatedEpoch, open,
-#   roles:[{role, slug, issues:[{number,title,status,priority,milestone,blocked}]}],
-#   unassigned:[same rows — issues carrying none of the configured role: labels; [] under --role],
+#   issues:[{number,title,status,priority,milestone,blocked}],
 #   blocked:[n], notOnBoard:[n]|null (null = no Projects v2 board), stale:{days, issues:[{number,days}]},
 #   mergeQueue:[{number,title,risk,size,state,blocked,draft,agent,conflict,approved}], plan? }
 # The forge port (E537): every GitHub call goes through forge_* / gh_rest_* (scripts/lib/gh-rest.sh).
@@ -52,7 +51,7 @@ source "$(kit_lib_path render.sh)" 2>/dev/null || true
 source "$(kit_lib_path kit-events.sh)" 2>/dev/null || true
 command -v emit_event >/dev/null 2>&1 || emit_event() { :; }
 
-ROLE_FILTER=""; MS_FILTER=""
+MS_FILTER=""
 # OUT is what goes to stdout: human | json (TOON, the --llm form) | raw-json | doc (--json) | none.
 OUT="${CCKIT_OUTPUT:-human}"; OUT_SET=0
 case "$OUT" in json|raw-json) ;; *) OUT=human ;; esac
@@ -61,7 +60,6 @@ SYNC_ARGS="$*"
 _is_int() { case "${1:-}" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --role) ROLE_FILTER="$2"; shift 2 ;;
     --milestone) MS_FILTER="$2"; shift 2 ;;
     --llm|--output=json) OUT=json; OUT_SET=1; shift ;;
     --raw-json) OUT=raw-json; OUT_SET=1; shift ;;
@@ -81,8 +79,8 @@ if [ -n "$WATCH_SECS" ]; then WRITE=1; [ "$OUT" = doc ] || OUT=none; fi
 # A bare --write is a cache refresh, not a board print.
 if [ "$WRITE" = 1 ] && [ "$OUT_SET" = 0 ] && [ "$OUT" = human ]; then OUT=none; fi
 # The cache is ONE file every reader shares, so a filtered document must never land in it.
-if [ "$WRITE" = 1 ] && [ -n "$ROLE_FILTER$MS_FILTER" ]; then
-  echo "sync: --write / --cached / --watch cache the whole board — drop --role / --milestone" >&2
+if [ "$WRITE" = 1 ] && [ -n "$MS_FILTER" ]; then
+  echo "sync: --write / --cached / --watch cache the whole board — drop --milestone" >&2
   exit 2
 fi
 
@@ -232,17 +230,15 @@ sync_plan() {
 # sync_doc — build the --json document into DOC from the fetched state. Non-zero on any jq failure,
 # so a malformed input can never become a cached document.
 sync_doc() {
-  local roles mq stale
-  roles="$(printf '%s\n' "${ROLE_FILTER:-$KIT_ROLES}" | jq -Rn '[inputs | select(length > 0)]')" || return 1
+  local mq stale
   mq="$(board_merge_queue_data "$PRS_JSON")" || return 1
   stale="$(board_stale_data "$ISSUES" 14)" || return 1
   [ -n "$mq" ] && [ -n "$stale" ] || return 1
   DOC="$(printf '%s' "$ISSUES" | jq -c \
       --arg repo "$KIT_REPO" --arg ms "$MS_FILTER" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      --argjson epoch "$(date -u +%s)" --argjson roles "$roles" --argjson st "$STATUS_MAP" \
+      --argjson epoch "$(date -u +%s)" --argjson st "$STATUS_MAP" \
       --argjson mq "$mq" --argjson stale "$stale" \
       --argjson board "$([ "${KIT_PROJECTS_V2:-false}" = "true" ] && echo true || echo false)" \
-      --argjson filtered "$([ -n "$ROLE_FILTER" ] && echo true || echo false)" \
       --argjson withplan "$PLAN" --arg plan "$PLAN_TEXT" '
     . as $all
     | def row: { number, title,
@@ -252,16 +248,7 @@ sync_doc() {
         blocked: ((.body // "") | test("Blocked by")) };
       { schema: 1, repo: $repo, generatedAt: $at, generatedEpoch: $epoch,
         open: ($all | length),
-        roles: [ $roles[] as $r
-          | ($r | ascii_downcase | gsub(" "; "-")) as $slug
-          | { role: $r, slug: $slug,
-              issues: [ $all[]
-                | select(any(.labels[]; .name == ("role:" + $slug)))
-                | select($ms == "" or (.milestone.title // "") == $ms)
-                | row ] } ],
-        unassigned: [ $all[]
-          | select($filtered | not)
-          | select(([.labels[].name] - ($roles | map("role:" + (ascii_downcase | gsub(" "; "-"))))) == [.labels[].name])
+        issues: [ $all[]
           | select($ms == "" or (.milestone.title // "") == $ms)
           | row ],
         blocked: [ $all[] | select((.body // "") | test("Blocked by")) | .number ],
@@ -383,13 +370,11 @@ _board_human() {
 echo "## Board — $KIT_REPO"
 echo ""
 
-# Roles come from config; iterate in declared order, plus an "unlabeled" bucket.
-print_role() {
-  local role="$1" slug rows
-  slug=$(echo "$role" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-  rows=$(echo "$ISSUES" | jq -r --arg slug "role:$slug" --arg ms "$MS_FILTER" --argjson st "$STATUS_MAP" '
-    .[] | select(any(.labels[]; .name == $slug))
-        | select($ms == "" or (.milestone.title // "") == $ms)
+# One table of the open issues (#742 removed the per-role grouping).
+print_issues() {
+  local rows
+  rows=$(echo "$ISSUES" | jq -r --arg ms "$MS_FILTER" --argjson st "$STATUS_MAP" '
+    .[] | select($ms == "" or (.milestone.title // "") == $ms)
         | { n:.number, t:.title,
             s:($st[(.number|tostring)] // "—"),
             p:([.labels[].name | select(startswith("priority:"))][0] // "—" | sub("priority:";"")),
@@ -397,18 +382,13 @@ print_role() {
             blocked:(.body // "" | test("Blocked by")) }
         | "| #\(.n) | \(.s) | \(.t) | \(.p) | \(.m) | \(if .blocked then "! blocked" else "—" end) |"')
   [[ -z "$rows" ]] && return
-  echo "### $role"
+  echo "### Open issues"
   echo "| # | Status | Title | Pri | Milestone | Flag |"
   echo "| - | ------ | ----- | --- | --------- | ---- |"
   echo "$rows"
   echo ""
 }
-
-if [[ -n "$ROLE_FILTER" ]]; then
-  print_role "$ROLE_FILTER"
-else
-  while IFS= read -r role; do [[ -n "$role" ]] && print_role "$role"; done <<< "$KIT_ROLES"
-fi
+print_issues
 
 # ── Flags: blocked / not-on-board / stale ───────────────────────────────────────────────────────
 BLOCKED_LIST=$(echo "$ISSUES" | jq -r '[.[] | select((.body // "") | test("Blocked by")) | "#\(.number)"] | join(" ")')

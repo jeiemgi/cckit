@@ -22,7 +22,6 @@ there, never inline here (kit-engine-boundary #1/#2). The op respects `KIT_BASE_
 
 ```bash
 source "${CLAUDE_PLUGIN_ROOT}/lib/core/kit-config.sh" && load_kit_config
-source "${CLAUDE_PLUGIN_ROOT}/lib/core/role-identity.sh"
 source "${CLAUDE_PLUGIN_ROOT}/lib/forge/gh-project.sh"
 source "${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-task-ops.sh"
 
