@@ -163,7 +163,6 @@ nobody consumes.
 | `priority:` | `p0` `p1` `p2` `p3` | `pm_prio_sort` (wave ordering) | urgency within a wave |
 | `ctx:` | `S` `M` `L` `XL` | `_ep_weight`, `_pm_weight` (session budget) | how much of a session it costs |
 | `flow:` | `core` `docs` … | effort dispatch | which flow owns it |
-| `role:` | `tech-lead` `docs` … | delegation brief | who it is written for |
 | `kind:` | `feat` `fix` `task` `chore` `security` `scaffold` `ci` `adr` `spike` `plan`; content kinds `post` `campaign` `brand` `research` | `wt_start` (branch prefix), `kto_pr_title` (commit type) | what sort of work it is |
 | `agent:` | one per declared profile | `ap_profile_from_labels` | which agent profile runs the work |
 | `slug:` | one per effort | `effort_slug_resolve` | resolve a name to an effort |

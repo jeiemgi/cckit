@@ -5,7 +5,7 @@
     {
       "id": "briefing",
       "name": "Morning briefing",
-      "description": "Runs /morning-briefing at the start of the work day — open issues, board state, next actions.",
+      "description": "Runs the board briefing at the start of the work day — open issues, board state, next actions.",
       "command": "bash ${KIT_LIB}/verbs/task-sync.sh --briefing",
       "cadence": "daily",
       "cron": "0 8 * * 1-5",

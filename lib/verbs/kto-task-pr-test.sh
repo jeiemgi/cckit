@@ -18,7 +18,7 @@ export GH_LOG="$tmp/gh.log"; : > "$GH_LOG"
 . "$LIB/../forge/test-forge-shim.sh"; forge_shim_install "$tmp/bin"
 export PATH="$tmp/bin:$PATH" GH_TOKEN=test-token CCKIT_FORGE=github
 export KIT_REPO="o/r" KIT_BASE_BRANCH="main" KIT_PROJECTS_V2="false"
-export GH_TITLE="Fix the thing" GH_LABELS='[{"name":"kind:fix"},{"name":"role:tech-lead"}]'
+export GH_TITLE="Fix the thing" GH_LABELS='[{"name":"kind:fix"}]'
 unset KIT_CONFIG
 # The PR is opened with ONE POST on repos/o/r/pulls; its JSON body is the log line's third field.
 PR_POST='^POST repos/o/r/pulls \{'

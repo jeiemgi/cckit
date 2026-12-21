@@ -11,7 +11,7 @@
 #     duplicate-detection can reason about it. The project copy becomes a tracked mirror: editing it
 #     locally is drift the kit will flag (edit at the workspace level instead).
 #
-# Run:   lib/verbs/kit-promote.sh <relpath-under-.claude>          # e.g. skills/brand-voice/SKILL.md
+# Run:   lib/verbs/kit-promote.sh <relpath-under-.claude>          # e.g. skills/concrete/SKILL.md
 #        lib/verbs/kit-promote.sh --candidates <dir1> <dir2> ...   # list exact-dup files across projects
 # Env:   KIT_ASSUME_YES (skip the above-project permission prompt), KIT_DRY_RUN.
 # Requires: jq.

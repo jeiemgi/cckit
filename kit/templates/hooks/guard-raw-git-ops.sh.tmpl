@@ -2,10 +2,10 @@
 # guard-raw-git-ops.sh — PreToolUse(Bash) hook. Scaffolded by cckit (#364).
 #
 # In a repo with a cckit config, the verbs own the side effects of the GitHub lifecycle: board add,
-# Role/Status fields, labels, milestone, the worktree claim, the trace. A raw `gh issue create`
+# Status field, labels, milestone, the worktree claim, the trace. A raw `gh issue create`
 # skips every one of them, silently. This hook blocks the raw form and prints the verb to run:
 #
-#   gh issue create                      -> cckit new --role <role> "<title>"
+#   gh issue create                      -> cckit new "<title>"
 #   gh pr create                         -> cckit pr <issue> "<summary>"
 #   gh pr merge                          -> cckit merge [<pr>]
 #   gh issue close                       -> cckit close <issue> "<summary>"
@@ -66,7 +66,7 @@ _grg_classify() {
 _grg_hint() {  # <key> [segment] — the segment's flags pick the matching verb flag (#376/#377)
   local seg="${2:-}" n
   case "$1" in
-    issue-create) echo 'cckit new --role <role> [--kind K --priority P --body-file F] "<title>"   (multi-part work: several issues)' ;;
+    issue-create) echo 'cckit new [--kind K --priority P --body-file F] "<title>"   (multi-part work: several issues)' ;;
     issue-close)
       n="$(printf '%s' "$seg" | sed -nE 's/.*--duplicate-of[= ]+#?([0-9]+).*/\1/p')"
       if [ -n "$n" ]; then echo "cckit close <issue> --duplicate-of $n   (state_reason duplicate, board Done)"
@@ -129,7 +129,7 @@ branch|git checkout -q -b feat/1-x origin/develop
 |git commit -m 'never run gh pr create by hand'
 |rg -n 'gh issue create' .claude
 |cckit pr 12 "summary"
-|cckit new --role tech-lead "title"
+|cckit new "title"
 |echo 'gh pr merge 1'
 CASES
   # heredoc bodies are data, not commands

@@ -7,9 +7,6 @@
 dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 if [ -n "${KTO_TEST_INNER:-}" ]; then
-  # role_signature is a no-op stub so body composers run without sourcing role-identity.
-  role_signature() { :; }
-  role_display() { :; }
   . "$dir/kit-task-ops.sh"
   fail=0
 
@@ -37,10 +34,8 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   ( KIT_PROJECTS_V2=false; if kto_board_enabled; then exit 0; else exit 1; fi ) \
     && eq "board off" "on" "off" || eq "board off" "off" "off"
 
-  # kto_labels_role / kto_labels_kind
-  eq "role from labels"  "$(kto_labels_role 'kind:feat,priority:p2,role:tech-lead')" "tech-lead"
-  eq "kind from labels"  "$(kto_labels_kind 'kind:feat,priority:p2,role:tech-lead')" "feat"
-  eq "role absent"       "$(kto_labels_role 'kind:chore,priority:p3')"               ""
+  # kto_labels_kind
+  eq "kind from labels"  "$(kto_labels_kind 'kind:feat,priority:p2')" "feat"
 
   # kto_pr_title — Conventional Commit PR titles (the squash-merge subject the commit gate reads)
   . "$dir/../core/commitlint.sh"   # the shared validator kto_pr_title reuses to honor a conventional summary
@@ -57,7 +52,7 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
      "$(kto_pr_title '[Effort 75] 7 · rich rendering' '' 'kind:chore')" \
      "chore: rich rendering"
   eq "kind:post (content kind) → docs, never feat" \
-     "$(kto_pr_title 'Write the spring newsletter' '' 'kind:post,role:editor')" \
+     "$(kto_pr_title 'Write the spring newsletter' '' 'kind:post')" \
      "docs: Write the spring newsletter"
   eq "kind:research (content kind) → docs" \
      "$(kto_pr_title 'Competitor pricing pages' '' 'kind:research')" \
@@ -96,22 +91,22 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
      "feat: Benchmark harness"
 
   # pr.orchestratorSection: off by default, a 2-line section first when on
-  ob="$(kto_compose_pr_body 42 'S.' 'tech-lead' 'Fix the thing')"
+  ob="$(kto_compose_pr_body 42 'S.' 'Fix the thing')"
   case "$ob" in *"For the orchestrator"*) echo "FAIL($KTO_TEST_INNER): orchestrator section present by default"; fail=1 ;; *) ;; esac
-  ob="$(KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 'S.' 'tech-lead' 'Fix the thing')"
+  ob="$(KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 'S.' 'Fix the thing')"
   eq "orchestrator section opens the body" "$(printf '%s\n' "$ob" | sed -n 1p)" "## For the orchestrator"
   eq "orchestrator line 1 = id + title"   "$(printf '%s\n' "$ob" | sed -n 3p)" "#42 · Fix the thing"
   eq "orchestrator line 2 = what to review" "$(printf '%s\n' "$ob" | sed -n 4p)" "Review: the summary below and the diff."
   case "$ob" in *"Closes #42"*) ;; *) echo "FAIL($KTO_TEST_INNER): Closes line lost with the section on"; fail=1 ;; esac
   # A summary that already holds the section (an agent's own body) gets no second copy.
   own=$'## For the orchestrator\n\n#42 · Fix the thing\nReview: the parser change.\n\nDid the thing.'
-  ob="$(KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 "$own" 'tech-lead' 'Fix the thing')"
+  ob="$(KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 "$own" 'Fix the thing')"
   eq "orchestrator section printed once when the summary has it" \
      "$(printf '%s\n' "$ob" | grep -c '^## For the orchestrator$')" "1"
   case "$ob" in *"Review: the parser change."*) ;; *) echo "FAIL($KTO_TEST_INNER): the summary's own section was dropped"; fail=1 ;; esac
 
   # kto_compose_pr_body must carry Closes #N and the Summary
-  body="$(kto_compose_pr_body 42 'Did the thing.' 'tech-lead')"
+  body="$(kto_compose_pr_body 42 'Did the thing.')"
   case "$body" in *"Closes #42"*) ;; *) echo "FAIL($KTO_TEST_INNER): pr body missing Closes #42"; fail=1 ;; esac
   case "$body" in *"Did the thing."*) ;; *) echo "FAIL($KTO_TEST_INNER): pr body missing summary"; fail=1 ;; esac
 
@@ -120,14 +115,14 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   eq "body style content"          "$(KIT_PR_BODY_STYLE=content kto_pr_body_style)" "content"
   eq "an unknown body style is code" "$(KIT_PR_BODY_STYLE=fancy kto_pr_body_style)" "code"
   case "$body" in *"Reproduced manually"*"in the diff"*) ;; *) echo "FAIL($KTO_TEST_INNER): the code body lost its Verification wording"; fail=1 ;; esac
-  cb="$(KIT_PR_BODY_STYLE=content kto_compose_pr_body 42 'Drafted the post.' 'editor')"
+  cb="$(KIT_PR_BODY_STYLE=content kto_compose_pr_body 42 'Drafted the post.')"
   case "$cb" in *"Closes #42"*) ;; *) echo "FAIL($KTO_TEST_INNER): content body missing Closes #42"; fail=1 ;; esac
   case "$cb" in *"Drafted the post."*) ;; *) echo "FAIL($KTO_TEST_INNER): content body missing summary"; fail=1 ;; esac
   case "$cb" in *"## Review"*"Read the draft from start to finish"*"The voice matches the brand guide"*) ;; *) echo "FAIL($KTO_TEST_INNER): content body missing the review checklist"; fail=1 ;; esac
   for w in "diff" "Reproduced manually" "## Verification" "styles render"; do
     case "$cb" in *"$w"*) echo "FAIL($KTO_TEST_INNER): content body still says '$w'"; fail=1 ;; esac
   done
-  cb="$(KIT_PR_BODY_STYLE=content KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 'S.' 'editor' 'Spring post')"
+  cb="$(KIT_PR_BODY_STYLE=content KIT_PR_ORCHESTRATOR_SECTION=true kto_compose_pr_body 42 'S.' 'Spring post')"
   eq "content orchestrator line 2" "$(printf '%s\n' "$cb" | sed -n 4p)" "Review: the summary below and the changed files."
 
   # pr.bodyStyle = report: the author's five sections, checked; the body is Closes + the author's text
@@ -141,7 +136,7 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   case "$rempty" in *"## Your decision is empty"*) ;; *) echo "FAIL($KTO_TEST_INNER): an empty section passed: $rempty"; fail=1 ;; esac
   rord=$'## Verified\n\nx\n\n## Done\n\nx\n\n## Assumed\n\nx\n\n## Not tested\n\nx\n\n## Your decision\n\nx'
   if kto_report_body_check "$rord" 2>/dev/null; then echo "FAIL($KTO_TEST_INNER): sections out of order passed"; fail=1; fi
-  rpb="$(KIT_PR_BODY_STYLE=report kto_compose_pr_body 42 "$rb" 'tech-lead')"
+  rpb="$(KIT_PR_BODY_STYLE=report kto_compose_pr_body 42 "$rb")"
   case "$rpb" in *"Closes #42"*"## Done"*"## Your decision"*) ;; *) echo "FAIL($KTO_TEST_INNER): report body lost Closes or the author's sections"; fail=1 ;; esac
   for w in "## Summary" "## Verification" "Reproduced manually"; do
     case "$rpb" in *"$w"*) echo "FAIL($KTO_TEST_INNER): report body still carries '$w'"; fail=1 ;; esac
@@ -158,23 +153,12 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   rm -rf "$scd"
 
   # kto_compose_issue_body must include the user body, and the Plan + Blocked lines when given
-  ib="$(kto_compose_issue_body 'Context here' 'apps/admin/p.mdx' '#9' 'frontend')"
+  ib="$(kto_compose_issue_body 'Context here' 'apps/admin/p.mdx' '#9')"
   case "$ib" in *"Context here"*) ;; *) echo "FAIL($KTO_TEST_INNER): issue body missing user body"; fail=1 ;; esac
   case "$ib" in *"**Plan:**"*) ;; *) echo "FAIL($KTO_TEST_INNER): issue body missing Plan line"; fail=1 ;; esac
   case "$ib" in *"**Blocked by:** #9"*) ;; *) echo "FAIL($KTO_TEST_INNER): issue body missing Blocked line"; fail=1 ;; esac
-  ib2="$(kto_compose_issue_body 'Only body' '' '' 'frontend')"
+  ib2="$(kto_compose_issue_body 'Only body' '' '')"
   case "$ib2" in *"**Plan:**"*) echo "FAIL($KTO_TEST_INNER): issue body has Plan line when none given"; fail=1 ;; *) ;; esac
-
-  # _kto_role_option_for_slug (#378): a slug role_display does not list still reaches the board
-  # lookup (role_display is stubbed to print nothing here, so EVERY slug is "unlisted").
-  role_option_id() { printf 'opt<%s>' "$1"; }
-  eq "role option: unlisted slug falls back to the slug" "$(_kto_role_option_for_slug data-eng)" "opt<data-eng>"
-  eq "role option: empty slug asks nothing"              "$(_kto_role_option_for_slug '')"       ""
-  role_display() { case "$1" in tech-lead) echo "Tech Lead" ;; esac; }
-  eq "role option: listed slug uses its display name"    "$(_kto_role_option_for_slug tech-lead)" "opt<Tech Lead>"
-  eq "role option: slug the display map lacks"           "$(_kto_role_option_for_slug backend)"   "opt<backend>"
-  role_display() { :; }
-  unset -f role_option_id
 
   # kto_task_pr commits every file the gate saw (#649): a NEW file that is not ignored lands in the
   # commit beside the tracked edit; a file .gitignore lists (the copied .env.local) never does.

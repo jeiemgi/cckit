@@ -33,14 +33,14 @@ hotfix	verb	-	git	forge	-	yes	How do I carry one merged fix to the release branc
 task	verb	-	git	forge	-	yes	How do I track work in the project itself, without a GitHub issue?	Record this as a light task, then show me the task list.	cckit task new [--priority p0|p1|p2|p3] [--kind K] [--body B|--body-file F] "<title>"\ncckit task list [--all] · cckit task next\ncckit task start [--force] [--no-push] <id>\ncckit task finish [<id>] "<summary>" [--all]\ncckit task run <id> [--check "<cmd>"] [--max-iters N] [--max-seconds N] [--agent <cmd>] [--no-finish]\ncckit task share ["<summary>"] · cckit task default
 
 where	group	-	-	-	-	-	Where are we, and what comes next?	-	-
-status	verb	-	where	forge	kit-status	no	Where are we, and what is on the board?	Where are we? Show me what is undone, what waits on me and what can be cleaned up.	cckit status [--json]\ncckit status --board [--role <name>] [--milestone <label>] [--plan]\ncckit status --board --json | --write | --cached [TTL] | --watch [SECS]
+status	verb	-	where	forge	kit-status	no	Where are we, and what is on the board?	Where are we? Show me what is undone, what waits on me and what can be cleaned up.	cckit status [--json]\ncckit status --board [--milestone <label>] [--plan]\ncckit status --board --json | --write | --cached [TTL] | --watch [SECS]
 next	verb	-	where	forge	kit-next	no	What should I pick up next?	Show me what is unblocked and how to start the top item; I will pick.	cckit next [--effort N]
 claims	verb	-	where	git	-	no	Which session is working on which issue?	Show me which live session holds which issue.	cckit claims
 handoff	verb	-	where	git	-	no	How do I leave the next session a note?	Save a handoff note: what is pending, the next step, the references.	cckit handoff "<note>"
 resume	default	-	where	git	-	no	Where did the last session stop?	Read the last handoff and pick up where it stopped.	cckit
 
 work	group	-	-	-	-	-	How do I plan the work and run it?	-	-
-new	verb	-	work	forge	kit-task-new	no	How do I track a new piece of work as an issue?	File an issue for this, with its labels, and put it on the board.	cckit new [--role R --kind K --priority P --milestone M --plan L --blocked-by "#1" --body B|--body-file F] [--force] "<title>"
+new	verb	-	work	forge	kit-task-new	no	How do I track a new piece of work as an issue?	File an issue for this, with its labels, and put it on the board.	cckit new [--kind K --priority P --milestone M --plan L --blocked-by "#1" --body B|--body-file F] [--force] "<title>"
 plan	verb	-	work	forge	kit-plan-next	no	What do I build next, and in what order?	Show me the open issues in dependency waves; I will pick what to start.	cckit plan [--issues] [--effort N] [--cap N]\ncckit plan --wave [--effort N] [--adapter <claude|codex|both>]\ncckit plan --next\ncckit plan sprint <name|bounds|open|list|close> [--goal G] [--date D]
 orchestrate	verb	-	work	forge	-	yes	How do I run several issues at once, each in its own worktree?	Run the issues I pick in parallel worktrees; show me the dry run first.	cckit orchestrate <issues…> [--dry-run] [--cap N] [--agent A|--profile P] [--runtime tmux|herdr]\ncckit orchestrate --results [--session=<s>] [--wait <secs>]
 autopilot	verb	-	work	forge	kit-autopilot	yes	How do I run approved work unattended, under a cap?	Run the unblocked work unattended under a cap of two; show me the dry run first.	cckit autopilot [<issues…>] [--cap N] [--dry-run]\ncckit autopilot run [<issue>] --objective "<text>" [--until "<cmd>"] [--check "<cmd>"]
@@ -60,7 +60,7 @@ digest	verb	-	review	git	kit-digest	no	What does this file or page say, in short
 
 setup	group	-	-	-	-	-	How do I set up, update or ship cckit?	-	-
 install	verb	-	setup	git	-	no	How do I put cckit on my PATH?	Install cckit on this machine.	cckit install [bin-dir]
-init	verb	-	setup	forge	-	no	How do I set cckit up in a project?	Set cckit up in this folder; ask me what you need.	cckit init [<folder>] [--profile P] [--adapter claude|codex|both] [--recipe <id>] [--database <id>]\n           [--answers FILE] [--no-github] [--public] [--yes] [--dry-run] [--upgrade]
+init	verb	-	setup	forge	-	no	How do I set cckit up in a project?	Set cckit up in this folder; ask me what you need.	cckit init [<folder>] [--adapter claude|codex|both] [--recipe <id>] [--database <id>]\n           [--answers FILE] [--no-github] [--public] [--yes] [--dry-run] [--upgrade]
 doctor	verb	-	setup	forge	kit-onboard	yes	Is this machine ready to run cckit?	Check that this machine has everything cckit needs, and tell me what is missing.	cckit doctor [--fix] [--agents]
 add	verb	-	setup	forge	kit-add	yes	What can I switch on in this project?	List what I can add to this project, and add the one I pick.	cckit add [<name>] [--set k=v]
 update	verb	-	setup	git	-	no	Is this project behind the installed cckit?	Check whether this project is behind the installed cckit.	cckit update

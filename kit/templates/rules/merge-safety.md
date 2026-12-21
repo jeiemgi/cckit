@@ -5,7 +5,7 @@ maintainer repeated across projects before it was written down; they were record
 `E231` on 2026-09-07.
 
 Complements `branch-naming.md` § *Merge order* (which PR lands first), `task-management.md` § *Rules*
-(one PR per issue, and its coupled-chain exception) and `ticket-model.md` (one issue, one PR). A profile may install only some of those; the precedence stated under each
+(one PR per issue, and its coupled-chain exception) and `ticket-model.md` (one issue, one PR). A project may install only some of those; the precedence stated under each
 convention applies to whichever are present.
 
 ## 1. `MERGEABLE` is not safe — bring the branch onto the current base first

@@ -4,10 +4,10 @@
 # kit's own variables (#639), and writes nothing.
 #
 #   - every kind in KIT_KINDS, every priority in KIT_PRIORITIES (p0..p3), every ctx bucket in
-#     EFFORT_CTX_BUCKETS, every flow in EFFORT_FLOWS (lowercased), the config's roles and agent
-#     profiles, and `effort`;
+#     EFFORT_CTX_BUCKETS, every flow in EFFORT_FLOWS (lowercased), the config's agent profiles,
+#     and `effort`; no role: label (#742);
 #   - a configured effort.flows[] replaces the default flows;
-#   - the descriptions are kit_label_desc's, and the flow and role ones match what `cckit effort new`
+#   - the descriptions are kit_label_desc's, and the flow ones match what `cckit effort new`
 #     writes;
 #   - the installed layout (scripts/setup-labels.sh beside scripts/lib/) finds every set too;
 #   - an unknown argument is refused with rc 2.
@@ -59,7 +59,7 @@ for f in $default_flows; do
 done
 has "lists effort"            " $got " " effort "
 has "lists backlog (#647)"     " $got " " backlog "
-has "lists the config roles"  " $got " " role:backend role:tech-lead "
+hasnt "no role: label from a stale roles key (#742)" " $got " " role:backend "
 has "lists the agent profile" " $got " " agent:review "
 hasnt "content kinds stay off by default" " $got " " kind:post "
 t "dry run writes nothing (gh never called)" "$(wc -l < "$tmp/gh.log" | tr -d ' ')" "0"
@@ -70,7 +70,6 @@ t "every line is name<TAB>color<TAB>description" \
 row() { printf '%s\n' "$out" | awk -F'\t' -v n="$1" '$1 == n {print $3}'; }
 t "flow description"     "$(row flow:core)"   "$(kit_label_desc flow core)"
 t "flow says what it is" "$(row flow:core)"   "Flow: an area of the product"
-t "role description"     "$(row role:backend)" "$(kit_label_desc role backend)"
 t "priority p0 description" "$(row priority:p0)" "Drop everything"
 t "ctx description"      "$(row ctx:XL)"      "$(kit_label_desc ctx XL)"
 t "backlog description"  "$(row backlog)"     "$(kit_label_desc backlog)"

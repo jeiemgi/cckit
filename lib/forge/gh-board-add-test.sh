@@ -98,7 +98,7 @@ git config user.email t@t; git config user.name t
 git checkout -q -b develop; git commit -q --allow-empty -m init; git push -q origin develop
 export PATH="$tmp/bin:$PATH" KIT_CONFIG=/nonexistent KIT_REPO=acme/app KIT_OWNER=acme KIT_PROJECT_NUMBER=3 \
   KIT_PROJECT_OWNER_TYPE=organization KIT_BASE_BRANCH=develop KIT_PROJECTS_V2=true KIT_WT_INSTALL=0
-export GH_REPO_LABELS='[{"name":"kind:task"},{"name":"priority:p2"},{"name":"role:tech-lead"}]'
+export GH_REPO_LABELS='[{"name":"kind:task"},{"name":"priority:p2"}]'
 export PROJECT_ID=PVT_rest STATUS_FIELD_ID=PVTSSF_status STATUS_OPT_TODO=opt_todo
 unset GH_ADD_MODE GH_ITEMS_EMPTY
 # shellcheck source=/dev/null
@@ -107,7 +107,7 @@ unset GH_ADD_MODE GH_ITEMS_EMPTY
 . "$LIB/../verbs/kit-task-ops.sh"
 load_project_ids() { :; }   # the ids are exported above; no captured file in the throwaway repo
 : > "$GH_LOG"
-num="$(kto_task_new "Add a thing" tech-lead task p2 "" "" "" "Body." 2>"$tmp/new.err" | tail -1)"
+num="$(kto_task_new "Add a thing" task p2 "" "" "" "Body." 2>"$tmp/new.err" | tail -1)"
 t   "new: the new issue's number"                              "$num" "50"
 t   "new: no 'NOT added to the board' warning"                 "$(grep -c 'NOT added' "$tmp/new.err")" "0"
 has "new: the board add was tried over REST"                   "$(cat "$GH_LOG")" 'POST orgs/acme/projectsV2/3/items {"type":"Issue","owner":"acme","repo":"app","number":50}'

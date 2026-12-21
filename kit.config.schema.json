@@ -47,14 +47,14 @@
         "path": { "type": "string", "description": "Deprecated: no longer written by cckit init. It held an absolute machine path and nothing reads it; delete it from a config that still has it." }
       }
     },
-    "profile": { "type": "string", "description": "Active role profile (minimal, software, content, research, automation, ...)." },
+    "profile": { "type": "string", "deprecated": true, "description": "Ignored. Role profiles were removed (#742); `cckit init --upgrade` says so once and offers to remove what a profile installed." },
     "skillPrefix": { "type": "string", "description": "Namespace prepended to kit-namespaced workflow skills on scaffold/upgrade (e.g. \"kit-\" -> kit-task-close). Empty = bare names. See kit/templates/skills/NAMESPACED." },
     "modules": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Stackable modules added on top of the profile (e.g. \"software\", \"qa\"). Empty/absent = base project."
+      "description": "Stackable modules added on top of the default set (e.g. \"software\", \"qa\"). Empty/absent = base project."
     },
-    "roles": { "type": "array", "items": { "type": "string" } },
+    "roles": { "type": "array", "items": { "type": "string" }, "deprecated": true, "description": "Ignored. Roles were removed (#742): no role: label, Role board field or role signature is written." },
     "qa": {
       "type": "object",
       "additionalProperties": true,

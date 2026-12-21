@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Create the agent:/ctx:/flow:/kind:/priority:/role: label families, plus the single labels
+# Create the agent:/ctx:/flow:/kind:/priority: label families, plus the single labels
 # `effort` and `backlog`, on the repo. Idempotent.
 # Holds no label list of its own (#639): every set is read from the kit file that owns it —
 #   kind:     KIT_KINDS, KIT_CONTENT_KINDS   kinds.sh
 #   priority: KIT_PRIORITIES                 kinds.sh
 #   ctx:      EFFORT_CTX_BUCKETS             effort-metrics.sh (beside effort_ctx_bucket)
 #   flow:     EFFORT_FLOWS, lowercased       effort.sh (config effort.flows[] overrides)
-#   role:     KIT_ROLES                      the project config
 #   agent:    agents.profiles                the project config
 # and every description from kit_label_desc (kinds.sh), the one `cckit new` uses too.
 # Usage: setup-labels.sh [--dry-run]   --dry-run prints `name<TAB>color<TAB>description` per label
@@ -99,12 +98,6 @@ for f in $EFFORT_FLOWS; do
   slug=$(echo "$f" | tr '[:upper:]' '[:lower:]')
   ensure_label "flow:$slug" "$(kit_label_color flow)" "$(kit_label_desc flow "$slug")"
 done
-say "roles:"
-while IFS= read -r role; do
-  [[ -z "$role" ]] && continue
-  slug=$(echo "$role" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-  ensure_label "role:$slug" "$(kit_label_color role)" "$(kit_label_desc role "$slug")"
-done <<< "$KIT_ROLES"
 
 # agent:<profile> — which agent profile a piece of work runs under (#319). Driven by the profiles
 # the project actually declares, so the family stays bounded by the config rather than growing one

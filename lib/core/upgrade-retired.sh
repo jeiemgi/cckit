@@ -70,11 +70,15 @@ upgrade_retired_scan() {  # <target> <kit-root> [install-manifest]
 }
 
 upgrade_retired_apply() {  # <target> <kit-root> <index>
-  local target="$1" root="$2" i="$3" kind rel f tmp
+  local target="$1" root="$2" i="$3" kind rel f tmp d
   kind="$(_ur_row "$root" "$i" kind)"; rel="$(_ur_row "$root" "$i" path)"; f="$target/$rel"
   [ -f "$f" ] || return 0
   case "$kind" in
-    file) rm -f "$f" ;;
+    file)
+      rm -f "$f" || return 1
+      # A skill or agent folder left empty goes too (#742); a folder that still holds a file stays.
+      d="$(dirname "$f")"
+      while [ "$d" != "$target" ] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done ;;
     text)
       FROM="$(_ur_row "$root" "$i" from)" TO="$(_ur_row "$root" "$i" to)" \
         perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$f" ;;

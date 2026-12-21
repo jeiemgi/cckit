@@ -55,10 +55,10 @@ fresh() { : > "$GH_LOG"; echo 49 > "$GH_N"; }
   . "$LIB/verbs/kit-task-ops.sh"
   r=0
   fresh
-  kto_task_new "[E12] an effort title" backend task p2 "" "" "" x >/dev/null 2>&1 && { echo "FAIL: new accepted a prefixed title"; r=1; }
+  kto_task_new "[E12] an effort title" task p2 "" "" "" x >/dev/null 2>&1 && { echo "FAIL: new accepted a prefixed title"; r=1; }
   [ "$(writes)" = 0 ] || { echo "FAIL: new wrote to the forge on a bad title"; r=1; }
   fresh
-  kto_task_new "one two three four five six seven" backend task p2 "" "" "" x >/dev/null 2>&1 && { echo "FAIL: new accepted 7 words"; r=1; }
+  kto_task_new "one two three four five six seven" task p2 "" "" "" x >/dev/null 2>&1 && { echo "FAIL: new accepted 7 words"; r=1; }
   [ "$(writes)" = 0 ] || { echo "FAIL: new wrote on a long title"; r=1; }
   [ "$r" = 0 ] && echo "ok: cckit new refuses a bad title and writes nothing"
   # The PR title carries the trailing token.

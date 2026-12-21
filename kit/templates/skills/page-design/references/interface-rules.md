@@ -1,7 +1,7 @@
 # Interface rules — grid, radii, tables, error surfaces
 
 cckit's own rules for any interface, with the check for each. `page-design` applies them in its
-direction step; `kit-ux-audit`'s consistency lane reports a value that breaks one (`C7`, `C8`).
+direction step.
 Values are generic: a project's tokens name them, this file does not. A project rule that sets a
 different grid or table pattern wins; say so in the design file.
 

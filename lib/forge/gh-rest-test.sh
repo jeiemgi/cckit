@@ -20,8 +20,8 @@ command -v git >/dev/null 2>&1 || { echo "gh-rest-test: git required" >&2; exit 
 
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 export GH_LOG="$tmp/gh.log" GH_N="$tmp/n" GH_CLOSED="" GH_HEAD="fix/9-x" GH_BASE="develop" GH_MERGEABLE="true"
-export GH_TITLE="Fix the thing" GH_LABELS='[{"name":"kind:fix"},{"name":"role:tech-lead"}]'
-export GH_REPO_LABELS='[{"name":"kind:task"},{"name":"priority:p2"},{"name":"role:tech-lead"}]'
+export GH_TITLE="Fix the thing" GH_LABELS='[{"name":"kind:fix"}]'
+export GH_REPO_LABELS='[{"name":"kind:task"},{"name":"priority:p2"}]'
 : > "$GH_LOG"
 
 # rest_only <log> <label> — every request in <log> is REST on a repos/ endpoint; no gh subcommand ran.
@@ -96,7 +96,7 @@ t  "pr: rc 0 over REST"                             "$rc" "0"
 rest_only "$GH_LOG" "pr: only REST calls"
 tc "$GH_LOG" '^GET repos/o/r/issues/42 '            "pr: reads the issue over REST"
 tc "$GH_LOG" '^POST repos/o/r/pulls \{"title":"fix: Fix the thing \[#42\]","head":"fix/42-the-thing","base":"develop"' "pr: opens the PR with POST pulls"
-tc "$GH_LOG" '^PATCH repos/o/r/issues/7 \{"labels":\["kind:fix","role:tech-lead"\],"assignees":\["me"\],"milestone":3\}' "pr: labels, assignee and milestone in one PATCH"
+tc "$GH_LOG" '^PATCH repos/o/r/issues/7 \{"labels":\["kind:fix"\],"assignees":\["me"\],"milestone":3\}' "pr: labels, assignee and milestone in one PATCH"
 tc "$tmp/out" 'https://github.com/o/r/pull/7'       "pr: prints the PR url"
 t  "pr: the board notice is printed once"           "$(grep -c 'board step skipped' "$tmp/err")" "1"
 
@@ -107,10 +107,10 @@ tc "$GH_LOG" '^POST repos/o/r/pulls \{.*"head":"fix/42-the-thing","base":"main"'
 
 # cckit new
 : > "$GH_LOG"
-unset _CCKIT_BOARD_NOTICE_DONE; num="$(kto_task_new "Add a thing" tech-lead task p2 M1 "" "" "Body." 2>"$tmp/err" | tail -1)"; rc=$?
+unset _CCKIT_BOARD_NOTICE_DONE; num="$(kto_task_new "Add a thing" task p2 M1 "" "" "Body." 2>"$tmp/err" | tail -1)"; rc=$?
 t  "new: rc 0 over REST"                            "$rc" "0"
 rest_only "$GH_LOG" "new: only REST calls"
-tc "$GH_LOG" '^POST repos/o/r/issues \{"title":"Add a thing".*"labels":\["kind:task","priority:p2","role:tech-lead"\],"milestone":3\}' "new: POST issues with labels and the milestone number"
+tc "$GH_LOG" '^POST repos/o/r/issues \{"title":"Add a thing".*"labels":\["kind:task","priority:p2"\],"milestone":3\}' "new: POST issues with labels and the milestone number"
 tc "$GH_LOG" "^POST repos/o/r/issues/$num/assignees \{\"assignees\":\[\"me\"\]\}" "new: assigns the issue to its author"
 t  "new: echoes the new number"                     "$num" "50"
 t  "new: no 'NOT added to the board' warning"       "$(grep -c 'NOT added' "$tmp/err")" "0"
@@ -119,19 +119,19 @@ t  "new: the board notice is printed once"          "$(grep -c 'board step skipp
 # cckit new, a label the repo does not have (#387): a warning, the issue is still created, and the
 # label is not sent — POST issues would create it.
 : > "$GH_LOG"
-unset _CCKIT_BOARD_NOTICE_DONE; kto_task_new "Add a thing" tech-lead feat p2 "" "" "" "Body." >"$tmp/out" 2>"$tmp/err"; rc=$?
+unset _CCKIT_BOARD_NOTICE_DONE; kto_task_new "Add a thing" feat p2 "" "" "" "Body." >"$tmp/out" 2>"$tmp/err"; rc=$?
 t  "new, missing label: rc 0 over REST"             "$rc" "0"
 rest_only "$GH_LOG" "new, missing label: only REST calls"
 tc "$GH_LOG" '^GET repos/o/r/labels\?per_page=100'        "new, missing label: reads the repo's labels over REST"
-tc "$GH_LOG" '^POST repos/o/r/issues \{"title":"Add a thing".*"labels":\["priority:p2","role:tech-lead"\]' "new, missing label: POST issues with the existing labels only"
+tc "$GH_LOG" '^POST repos/o/r/issues \{"title":"Add a thing".*"labels":\["priority:p2"\]' "new, missing label: POST issues with the existing labels only"
 t  "new, missing label: kind:feat is not sent"      "$(grep -c 'kind:feat' "$GH_LOG")" "0"
 tc "$tmp/out" '^✓ https://github.com/o/r/issues/[0-9]+$' "new, missing label: prints the issue url"
 tc "$tmp/err" "label 'kind:feat' not found"         "new, missing label: the warning names kind:feat"
 # The label list cannot be read: every label is sent, as before.
 : > "$GH_LOG"
-GH_FAIL_EP="repos/o/r/labels" kto_task_new "Add a thing" tech-lead feat p2 "" "" "" "Body." >"$tmp/out" 2>"$tmp/err"; rc=$?
+GH_FAIL_EP="repos/o/r/labels" kto_task_new "Add a thing" feat p2 "" "" "" "Body." >"$tmp/out" 2>"$tmp/err"; rc=$?
 t  "new, unreadable label list: rc 0"               "$rc" "0"
-tc "$GH_LOG" '^POST repos/o/r/issues \{.*"labels":\["kind:feat","priority:p2","role:tech-lead"\]' "new, unreadable label list: every label is sent"
+tc "$GH_LOG" '^POST repos/o/r/issues \{.*"labels":\["kind:feat","priority:p2"\]' "new, unreadable label list: every label is sent"
 
 # cckit close
 : > "$GH_LOG"
