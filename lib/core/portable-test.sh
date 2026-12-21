@@ -47,7 +47,7 @@ JSON
 ( cd "$fix" && git init -q ) 2>/dev/null
 
 # ── config resolution: the invoking project's repo / base branch / owner type / owner ────────────
-eval "$(cd "$fix" && KIT_CONFIG='' bash -c 'source "'"$ROOT"'/scripts/lib/kit-config.sh"; load_kit_config >/dev/null 2>&1;
+eval "$(cd "$fix" && KIT_CONFIG='' bash -c 'source "'"$ROOT"'/lib/core/kit-config.sh"; load_kit_config >/dev/null 2>&1;
            printf "R=%s\nB=%s\nO=%s\nT=%s\n" "$KIT_REPO" "$KIT_BASE_BRANCH" "$KIT_OWNER" "$KIT_PROJECT_OWNER_TYPE"')"
 t "config resolves the invoking repo"        "$R" "$FIX_REPO"
 t "config resolves the invoking base branch" "$B" "develop"
@@ -56,7 +56,7 @@ t "config resolves the org owner type"       "$T" "organization"
 
 # ── legacy targeted checks (kept) ────────────────────────────────────────────────────────────────
 export GH_LOG="$fix/forge.log"; : > "$GH_LOG"
-( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" sync --llm >/dev/null 2>&1 )
+( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" status --board --llm >/dev/null 2>&1 )
 got_repo="$(repos_asked | sort -u | tr '\n' ' ')"
 t "sync targets the invoking project's repo" "$got_repo" "$FIX_REPO "
 t "sync ran no gh subcommand" "$(grep -c '^GH-SUBCOMMAND' "$GH_LOG")" "0"
@@ -67,7 +67,7 @@ own_repo="$(jq -r '.github.repo' "$ROOT/cckit.config.json")"
 # The board snapshot goes to the temp dir: by default it lands in the real checkout's .cckit/ and
 # leaves the shim's fixture issue (#99 · demo effort) in the developer's board.md (#607).
 own_snap="$fix/own-board.md"
-( cd "$ROOT" && CCKIT_BOARD_SNAPSHOT="$own_snap" PATH="$stub:$PATH" "$CCKIT" sync --llm >/dev/null 2>&1 )
+( cd "$ROOT" && CCKIT_BOARD_SNAPSHOT="$own_snap" PATH="$stub:$PATH" "$CCKIT" status --board --llm >/dev/null 2>&1 )
 got_own="$(repos_asked | sort -u | tr '\n' ' ')"
 t "self-host sync targets cckit's repo" "$got_own" "$own_repo "
 yes "self-host sync writes its snapshot to the temp dir" "$(cat "$own_snap" 2>/dev/null)" "# Board snapshot — $own_repo"
@@ -106,7 +106,7 @@ yes "brief resolves the invoking repo"                              "$(repos_ask
 # cckit's own .cckit/ from someone else's checkout is the same leak in a different resource. The
 # state dir is derived from --git-common-dir, so a foreign repo must get its own.
 if command -v jq >/dev/null 2>&1; then
-  ( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" receipt 1 --stage build >/dev/null 2>&1 <<'EOF'
+  ( cd "$fix" && PATH="$stub:$PATH" "$CCKIT" agent receipt 1 --stage build >/dev/null 2>&1 <<'EOF'
 outcome: pr-open
 url: https://example/1
 gate: pass

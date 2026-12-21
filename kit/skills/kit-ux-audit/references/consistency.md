@@ -1,7 +1,7 @@
 # kit-ux-audit — consistency lane
 
 Design-system consistency pass over a chosen scope (an app, a route group, a page, a component, a
-directory). **Detection is `scripts/ux-ds-audit.sh`** (grep/perl, `$0`, macOS-safe) — **judgment
+directory). **Detection is `${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-ds-audit.sh`** (grep/perl, `$0`, macOS-safe) — **judgment
 is the model** (classify, compare siblings, propose variants, route decisions). Never eyeball code
 for a pattern the script already finds.
 
@@ -28,7 +28,7 @@ skipped).
 ## 2 · Detect (deterministic)
 
 ```bash
-scripts/ux-ds-audit.sh <path> [--exclude <re>] --primitives <ui-barrel> --css <theme.css> [--css-prefix <p>] > /tmp/ux-ds.txt
+${CLAUDE_PLUGIN_ROOT}/lib/verbs/ux-ds-audit.sh <path> [--exclude <re>] --primitives <ui-barrel> --css <theme.css> [--css-prefix <p>] > /tmp/ux-ds.txt
 ```
 
 Eleven sections, each `(N hits)` + `file:line` rows:

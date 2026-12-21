@@ -17,7 +17,7 @@
 # associative arrays — parallel indexed arrays + linear scan; N small).
 # `effort_plan` and the `_ep_*` plan-source helpers are bash-only; effort_open_rows /
 # effort_next_pick / effort_next_rows / effort_cadence_md hold no arrays and run under zsh too,
-# because `cckit status` reads them (scripts/lib/kit-status.sh). Those four always read GitHub —
+# because `cckit status` reads them (lib/verbs/kit-status.sh). Those four always read GitHub —
 # `effort.planSource` feeds `effort_plan` only.
 # errors: strict — refuses to plan from GitHub without gh + jq
 

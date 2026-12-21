@@ -1250,6 +1250,8 @@ safe_copy "$KIT_ROOT/lib/core/worktree-start.sh" "$TARGET/scripts/lib/worktree-s
 safe_copy "$KIT_ROOT/lib/core/pr-evidence.sh"    "$TARGET/scripts/lib/pr-evidence.sh"
 safe_copy "$KIT_ROOT/lib/core/session-registry.sh" "$TARGET/scripts/lib/session-registry.sh"
 safe_copy "$KIT_ROOT/lib/core/kinds.sh"          "$TARGET/scripts/lib/kinds.sh"
+# kit-cli.sh holds kit_lib_path, which the scripts/*.sh below source to find these helpers (#737).
+safe_copy "$KIT_ROOT/lib/core/kit-cli.sh"        "$TARGET/scripts/lib/kit-cli.sh"
 safe_copy "$KIT_ROOT/lib/verbs/kit-version-check.sh"  "$TARGET/scripts/kit-version-check.sh" exec
 for sc in setup-labels.sh setup-milestones.sh capture-project-ids.sh task-sync.sh knowledge-lint.sh \
           review-lint.sh skill-frontmatter-lint.sh instruction-budget-lint.sh; do
@@ -1508,6 +1510,17 @@ if [[ -f "$KIT_ROOT/lib/verbs/kit-wire.sh" ]] && adapter_has "$ADAPTERS" claude;
   if [[ $UPGRADE -eq 1 && -n "$_shim_before" && "$_shim_before" == "$(cat "$_SHIM" 2>/dev/null)" ]]; then
     UPGRADE_PRESERVED+=(".claude/statusline.sh")
   fi
+fi
+
+# ---- retired copies (#737) -------------------------------------------------
+# Installed copies a kit version removed or merged, from ONE manifest (kit/upgrade.json, rows under
+# `retired`). Each is listed with what replaces it; nothing changes without a yes: one confirmation
+# on a terminal, or --yes. A file the project edited is listed and kept unless picked on a terminal.
+if [[ $UPGRADE -eq 1 ]]; then
+  # shellcheck source=/dev/null
+  . "$KIT_ROOT/lib/core/upgrade-retired.sh"
+  _ur_tty=0; [[ -z "${KIT_UPGRADE_SIMULATED:-}" ]] && _ig_tty && _ur_tty=1
+  upgrade_retired_run "$TARGET" "$KIT_ROOT" "$TARGET/$MANIFEST_REL" "$ASSUME_YES" "$_ur_tty"
 fi
 
 # ---- ownership manifest: record what this run wrote ----------------------

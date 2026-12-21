@@ -367,7 +367,7 @@ kit_brief() {
   else
     printf -- '- worktree: none yet — run `cckit start %s` first; never work in the shared checkout\n' "$n"
   fi
-  gate="$([ -f "$root/scripts/check.sh" ] && echo 'bash lib/core/check.sh' || echo 'the project gate (no lib/core/check.sh found)')"
+  gate="$([ -f "$root/lib/core/check.sh" ] && echo 'bash lib/core/check.sh' || echo 'the project gate (no lib/core/check.sh found)')"
   printf -- '- gate: `%s` must pass before the PR\n' "$gate"
 
   # ── the files this issue owns

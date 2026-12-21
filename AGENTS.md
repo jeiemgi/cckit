@@ -78,6 +78,6 @@ Read the file for the task at hand; none of these loads by itself.
 | The dispatcher, `bin/cckit` | `bin/PROMPTS.md` |
 | Library layers and their checks | `lib/PROMPTS.md` |
 | The kit payload (`kit/`) | `kit/PROMPTS.md` |
-| The forwarding stubs under `scripts/` | `scripts/PROMPTS.md` |
+| The two kept stubs under `scripts/`, and what an upgrade retires | `scripts/PROMPTS.md` |
 | A prompt to paste into an agent that drives cckit | [the Agents page](docs-site/src/content/docs/agents.mdx#paste-ready-agent-prompt) |
 | Ticket, branch, merge and close rules | `.claude/rules/` |

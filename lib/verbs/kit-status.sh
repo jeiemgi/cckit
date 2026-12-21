@@ -325,6 +325,8 @@ EOT
 status_instruction_budget() {
   local root="${1:-.}" lint proj
   lint="${KIT_INSTRUCTION_LINT:-$root/scripts/instruction-budget-lint.sh}"
+  # The cckit repo itself has no scripts/ copy: the lint lives in lib/core/ (#737).
+  [ -n "${KIT_INSTRUCTION_LINT:-}" ] || [ -f "$lint" ] || lint="$root/lib/core/instruction-budget-lint.sh"
   [ -f "$lint" ] || return 0
   proj="$(git rev-parse --show-toplevel 2>/dev/null || true)"
   [ -n "$proj" ] || proj="$PWD"

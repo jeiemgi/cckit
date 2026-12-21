@@ -153,7 +153,7 @@ printf '{"adapters":["codex"],"prePush":{"enabled":true,"command":"true"}}\n' > 
 t "codex-only: passing check lets the push through"        "$(gate codex "$cx" 'git push origin x')" "true"
 
 # ── session mail ───────────────────────────────────────────────────────────────────────────────
-send() { ( cd "$P" && cckit msg send "$@" >/dev/null 2>&1 ); }
+send() { ( cd "$P" && cckit agent msg send "$@" >/dev/null 2>&1 ); }
 ctx()  { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null; }
 
 for first in claude codex; do

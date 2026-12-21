@@ -61,8 +61,11 @@ for a in $(verbs_names alias); do
   tverb="${target%% *}"
   t "cckit $a --help is cckit $tverb --help on stdout" "$("$CCKIT" "$a" --help 2>/dev/null)" "$("$CCKIT" "$tverb" --help 2>/dev/null)"
 done
-# An alias with words in front: they reach the verb ahead of the typed arguments.
-t "cckit lib runs cckit agent lib" "$("$CCKIT" lib --root "$ROOT" 2>/dev/null | sed -n 1p)" "$("$CCKIT" agent lib --root "$ROOT" 2>/dev/null | sed -n 1p)"
+# The names retired in #737 are unknown verbs now: no alias row, no case label.
+for a in copilot wave plan-next ui lib encode-context render msg receipt sync; do
+  "$CCKIT" "$a" >/dev/null 2>&1; rc=$?
+  [ "$rc" -ne 0 ] || t "cckit $a is retired (non-zero exit)" "$rc" "non-zero"
+done
 t "cckit agent with no subcommand: rc 2" "$("$CCKIT" agent >/dev/null 2>&1; echo $?)" "2"
 
 [ "$fail" -eq 0 ] && echo "ALL OK (verbs-ratchet)" || echo "verbs-ratchet: FAILURES"

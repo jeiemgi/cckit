@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/lib/kit-events.sh — the kit event bus (append-only JSONL).
+# lib/core/kit-events.sh — the kit event bus (append-only JSONL).
 #
 # A durable, single-writer-safe event stream that kit ops emit to and the kit-ui
 # (packages/kit-ui) tails. Lives under $(git rev-parse --git-common-dir) so it is

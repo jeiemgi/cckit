@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "description": "What an upgrade retires in a project: installed copies a cckit version removed or merged. `cckit init --upgrade` lists every row it finds, with what replaces it, and changes nothing until it is told yes (one confirmation on a terminal, --yes without one); `cckit update` lists them when the project is behind. A later cleanup adds a row here, not code. Read by lib/core/upgrade-retired.sh.",
+  "kinds": {
+    "file": "the installed file is removed. Optional `template`: the kit path it was installed from, whose git history (or the install manifest's hash) proves the copy unmodified",
+    "text": "every literal `from` in the file becomes `to`. `template` proves the copy unmodified the same way",
+    "permission": "every `permissions.allow` entry of the settings file that matches the ERE `match` is removed; `to` is added in its place when the file lacks it"
+  },
+  "retired": [
+    {
+      "issue": 737, "kind": "text", "path": ".claude/hooks/kit-mail-check.sh",
+      "template": "kit/templates/hooks/kit-mail-check.sh.tmpl",
+      "from": "\"$kit\" msg hook-check", "to": "\"$kit\" agent msg hook-check",
+      "replacedBy": "cckit agent msg hook-check (the `msg` alias was removed)"
+    },
+    {
+      "issue": 737, "kind": "text", "path": ".codex/hooks/kit-mail-check.sh",
+      "template": "kit/templates/hooks/kit-mail-check.sh.tmpl",
+      "from": "\"$kit\" msg hook-check", "to": "\"$kit\" agent msg hook-check",
+      "replacedBy": "cckit agent msg hook-check (the `msg` alias was removed)"
+    },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.local.json", "match": "^Bash\\(cckit (copilot|wave)[ :]", "to": "Bash(cckit plan:*)", "replacedBy": "cckit plan --wave" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.json", "match": "^Bash\\(cckit (copilot|wave)[ :]", "to": "Bash(cckit plan:*)", "replacedBy": "cckit plan --wave" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.local.json", "match": "^Bash\\(cckit plan-next[ :]", "to": "Bash(cckit plan:*)", "replacedBy": "cckit plan --next" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.json", "match": "^Bash\\(cckit plan-next[ :]", "to": "Bash(cckit plan:*)", "replacedBy": "cckit plan --next" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.local.json", "match": "^Bash\\(cckit (ui|sync)[ :]", "to": "Bash(cckit status:*)", "replacedBy": "cckit status, cckit status --board" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.json", "match": "^Bash\\(cckit (ui|sync)[ :]", "to": "Bash(cckit status:*)", "replacedBy": "cckit status, cckit status --board" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.local.json", "match": "^Bash\\(cckit (lib|encode-context|render|receipt|msg)[ :]", "to": "Bash(cckit agent:*)", "replacedBy": "cckit agent lib|encode-context|render|receipt|msg" },
+    { "issue": 737, "kind": "permission", "path": ".claude/settings.json", "match": "^Bash\\(cckit (lib|encode-context|render|receipt|msg)[ :]", "to": "Bash(cckit agent:*)", "replacedBy": "cckit agent lib|encode-context|render|receipt|msg" }
+  ]
+}

@@ -110,7 +110,7 @@ t "sr_list of an unknown issue is empty" "$(sr_list 999 | wc -l | tr -d ' ')" "0
 t "sr_read of a missing receipt is rc 1" "$(sr_read 321 docs 1 >/dev/null 2>&1; echo $?)" "1"
 t "sr_latest with no receipts is rc 1" "$(sr_latest 321 docs >/dev/null 2>&1; echo $?)" "1"
 
-# ── the `cckit receipt` verb ───────────────────────────────────────────────────────────────────
+# ── the `cckit agent receipt` verb ───────────────────────────────────────────────────────────────────
 # The WORKER records its own receipt: cckit never reads pane output, because #326 requires that
 # pane history (off by default, may hold secrets) is never a dependency.
 sr_cli 500 --stage build --profile cheap --tier low --source agents.default --permissions plan \

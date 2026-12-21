@@ -230,13 +230,13 @@ t "marker prefix is frozen" "$PR_EVIDENCE_MARKER_PREFIX" '<!-- cckit:pr-evidence
 # ── 10. zsh: sources and upserts there too ─────────────────────────────────────────────────────
 if command -v zsh >/dev/null 2>&1; then
   reset_stub
-  zsh -c "cd '$ROOT'; . scripts/lib/pr-evidence.sh; \
+  zsh -c "cd '$ROOT'; . lib/core/pr-evidence.sh; \
     export GH_STATE='$tmp/state' GH_LOG='$tmp/gh.log' GH_FIXTURE='$tmp/fixture' GH_TOKEN=test-token CCKIT_FORGE=github PR_EVIDENCE_REPO=o/r; PATH='$tmp/bin:/usr/bin:/bin'; \
     pr_attach_evidence 7 '$tmp/build.log' build >/dev/null 2>&1; \
     pr_attach_evidence 7 '$tmp/build.log' build >/dev/null 2>&1" >/dev/null 2>&1
   t "zsh: two calls == one create + one edit" "$(log_calls)" "list create list edit 1001"
   reset_stub
-  zrc="$(zsh -c "cd '$ROOT'; . scripts/lib/pr-evidence.sh; \
+  zrc="$(zsh -c "cd '$ROOT'; . lib/core/pr-evidence.sh; \
     export GH_STATE='$tmp/state' GH_LOG='$tmp/gh.log' GH_FIXTURE='$tmp/fixture' GH_TOKEN=test-token CCKIT_FORGE=github PR_EVIDENCE_REPO=o/r GH_FAIL_WRITE=1; PATH='$tmp/bin:/usr/bin:/bin'; \
     pr_attach_evidence --strict 7 '$tmp/build.log' build >/dev/null 2>&1; echo \$?" 2>/dev/null | tail -1)"
   t "zsh: strict rc 7 on a failed write" "$zrc" "7"

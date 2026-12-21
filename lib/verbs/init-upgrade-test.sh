@@ -57,6 +57,7 @@ t "integration off: no CLAUDE.md line"      "$(grep -c 'code-retrieval' CLAUDE.m
 t "no unresolved IF marker in CLAUDE.md"    "$(grep -c 'IF:CODEGRAPH' CLAUDE.md)" "0"
 # task-sync.sh sources board-view.sh under `set -e` and effort-plan.sh for --plan (#383).
 t "scaffold copied board-view.sh"        "$([ -f scripts/lib/board-view.sh ] && echo yes || echo no)"        "yes"
+t "scaffold copied kit-cli.sh (kit_lib_path)" "$([ -f scripts/lib/kit-cli.sh ] && echo yes || echo no)"          "yes"
 t "scaffold copied effort-plan.sh"       "$([ -f scripts/lib/effort-plan.sh ] && echo yes || echo no)"       "yes"
 
 

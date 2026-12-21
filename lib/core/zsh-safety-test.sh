@@ -45,11 +45,11 @@ run_zsh() {
 
 # kit-config.sh — the `g()` alias collision (source-time parse error) + `_kit_cfg_get` run.
 run_zsh "kit-config.sh :: load_kit_config" \
-  "cd '$ROOT'; source scripts/lib/kit-config.sh; load_kit_config >/dev/null 2>&1"
+  "cd '$ROOT'; source lib/core/kit-config.sh; load_kit_config >/dev/null 2>&1"
 
 # kit-gc.sh — the `path` local in kit_gc_analyze's while-read (read-only, safe to run).
 run_zsh "kit-gc.sh :: kit_gc_analyze" \
-  "cd '$ROOT'; export KIT_GC_REPO=jeiemgi/cckit; source scripts/lib/kit-config.sh; load_kit_config >/dev/null 2>&1; source lib/verbs/kit-gc.sh; kit_gc_analyze >/dev/null 2>&1"
+  "cd '$ROOT'; export KIT_GC_REPO=jeiemgi/cckit; source lib/core/kit-config.sh; load_kit_config >/dev/null 2>&1; source lib/verbs/kit-gc.sh; kit_gc_analyze >/dev/null 2>&1"
 
 # kit-gc.sh — the sibling-lib load itself (#219). `BASH_SOURCE` is bash-only and an interactive zsh
 # echoes the directory after a `cd`, so both the old `${(%):-%x}` and a bare `$(cd … && pwd)` left
@@ -77,11 +77,11 @@ run_zsh "review-stage.sh :: loads both of its dependencies" \
 
 # worktree-start.sh — the `path` local in wt_assign_ports (no-op without .worktree.devPorts).
 run_zsh "worktree-start.sh :: wt_assign_ports" \
-  "cd '$ROOT'; source scripts/lib/worktree-start.sh; wt_assign_ports '$ROOT' 1 '$ROOT' >/dev/null 2>&1"
+  "cd '$ROOT'; source lib/core/worktree-start.sh; wt_assign_ports '$ROOT' 1 '$ROOT' >/dev/null 2>&1"
 
 # kit-events.sh — the `path` local in emit_event.
 run_zsh "kit-events.sh :: emit_event" \
-  "cd '$ROOT'; source scripts/lib/kit-events.sh; emit_event test op '{}' >/dev/null 2>&1"
+  "cd '$ROOT'; source lib/core/kit-events.sh; emit_event test op '{}' >/dev/null 2>&1"
 
 # qa-lane.sh (#295) — five sibling libs resolved from one `${BASH_SOURCE[0]:-$0}` dir, and two
 # `while read` loops fed by heredocs. BEHAVIOURAL: a probe table that collapsed to one row, or lost
