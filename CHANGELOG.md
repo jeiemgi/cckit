@@ -5,6 +5,32 @@ All notable changes to cckit are documented here. New entries below are generate
 [Conventional Commits](https://www.conventionalcommits.org/) and land when the Release PR is
 merged to `main`. Earlier entries follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.16.0](https://github.com/jeiemgi/cckit/compare/v0.15.0...v0.16.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **qa:** `cckit qa`, the qa module and `captain.mergePolicy.requireQa` are removed; the captain no longer holds a merge for a QA pass. `cckit init --upgrade` warns once and ignores the old keys.
+* **init:** `cckit init --profile`, `cckit new --role`, `KIT_DEFAULT_ROLE`, the `role:*` labels, the role agents, the profile-only skills, Spec Kit and the UX audit are removed. `cckit status --board --json` returns `issues` instead of `roles` and `unassigned`. `cckit init` installs one default set; build your own agents and skills with /kit-customize.
+* **cli:** the forwarding stubs under scripts/ and 10 old verb aliases are gone; call lib/ paths and the current verbs. `cckit init --upgrade` lists the retired copies and removes them after one confirmation.
+
+### Features
+
+* **desk:** annotate images on cards ([#715](https://github.com/jeiemgi/cckit/issues/715)) ([cf33aa6](https://github.com/jeiemgi/cckit/commit/cf33aa64979c18578552630a5be2c2f1d91f5d0f))
+* **desk:** answer, filter and page cards without reloads ([#714](https://github.com/jeiemgi/cckit/issues/714)) ([90f8f07](https://github.com/jeiemgi/cckit/commit/90f8f070e16b753cf2527c0094121ffdadd78345))
+* **desk:** MCP server in Code Mode for agents [[#707](https://github.com/jeiemgi/cckit/issues/707)] ([#716](https://github.com/jeiemgi/cckit/issues/716)) ([bf02edc](https://github.com/jeiemgi/cckit/commit/bf02edc65efc8ab550410e05d81b6b1e46ed072e))
+* **desk:** nightly database backup to R2 ([#712](https://github.com/jeiemgi/cckit/issues/712)) ([334dadf](https://github.com/jeiemgi/cckit/commit/334dadf694b00f792cf07535ee1b54c636a1a627))
+* **desk:** page to sign in and answer cards [[#706](https://github.com/jeiemgi/cckit/issues/706)] ([#710](https://github.com/jeiemgi/cckit/issues/710)) ([7058b1f](https://github.com/jeiemgi/cckit/commit/7058b1fe9771e604cbd7d5cd18b0819e6eac7b68))
+* **desk:** store cards and append-only answers on a Worker ([#709](https://github.com/jeiemgi/cckit/issues/709)) ([f54520b](https://github.com/jeiemgi/cckit/commit/f54520b5c1644a87a76d2b7f4b05c0e1851c97aa))
+* **ontology:** add the twelve engineering-loop terms as seeds [[#720](https://github.com/jeiemgi/cckit/issues/720)] ([#739](https://github.com/jeiemgi/cckit/issues/739)) ([29810cd](https://github.com/jeiemgi/cckit/commit/29810cd7c7d8c42b8368a0db772e592b9132484a))
+
+
+### Miscellaneous Chores
+
+* **cli:** remove the scripts/ stubs and the old verb aliases [[#737](https://github.com/jeiemgi/cckit/issues/737)] ([57cf69e](https://github.com/jeiemgi/cckit/commit/57cf69e3cab850ff1132765c8d93bc95c60c0e1a))
+* **init:** role profiles and Spec Kit leave cckit [[#742](https://github.com/jeiemgi/cckit/issues/742)] ([aaad2c9](https://github.com/jeiemgi/cckit/commit/aaad2c974c1a48f76bc995e13cbfe5aa555987bd))
+* **qa:** the QA lane leaves cckit [[#744](https://github.com/jeiemgi/cckit/issues/744)] ([cb0ff69](https://github.com/jeiemgi/cckit/commit/cb0ff6942aff8efa372b8cf054ffacd6fa4b0a68))
+
 ## [0.15.0](https://github.com/jeiemgi/cckit/compare/v0.14.0...v0.15.0) (2026-12-13)
 
 
