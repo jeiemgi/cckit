@@ -1,0 +1,30 @@
+---
+title: Label
+description: Labeling is you saying whether the judge was right. Each answer is saved as an example, and the examples are how cckit measures whether a judge can be trusted.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**A label is your verdict on the judge's verdict.** The judge said "pass" or "fail"; you say
+whether it was right, and why in a sentence if it was wrong.
+
+| The judge said | You say | What is saved |
+| --- | --- | --- |
+| pass | right | an example of a good pass |
+| pass | wrong: it changed files outside the scope | an example the judge missed |
+| fail | right | an example of a good fail |
+
+## Why it matters
+
+- **Each label becomes a case**: a small file with the pull request, the judge's grade and your
+  answer. Cases are the test set for the [Bench](/loop/bench/).
+- **You answer before you see the grade**, so the judge does not steer you.
+- **A few minutes a day is enough.** About 20 labels tell you whether a judge is close to useful.
+
+<Aside type="note" title="Coming">
+Labels and cases: [#727](https://github.com/jeiemgi/cckit/issues/727) and
+[#728](https://github.com/jeiemgi/cckit/issues/728). Labeling from your phone on the review desk:
+[#733](https://github.com/jeiemgi/cckit/issues/733).
+</Aside>
+
+**Next:** [Ship](/loop/ship/)

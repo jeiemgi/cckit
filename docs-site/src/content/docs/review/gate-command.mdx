@@ -20,7 +20,7 @@ name it and makes the agent run it.
 ### 1. Write the command down
 
 <Chat
-  title="naming the check that proves a change to the Bakery site is sound"
+  title="naming the check that proves a change to your project is sound"
   say="Run the build and the linter together, as one command that fails when either fails, and tell me if they pass."
   ran="pnpm build && pnpm lint"
   means="This is the gate. A change is ready for review when it exits 0, and not before."
@@ -46,10 +46,10 @@ Many projects put it in a script, so the gate has one name. cckit's own gate is
 ### 2. Tell cckit at setup
 
 <Chat
-  title="making the Bakery site run its check before every push"
-  say="Set up the Bakery site so every push runs the check first and stops if it fails."
+  title="making your project run its check before every push"
+  say="Set up your project so every push runs the check first and stops if it fails."
   ran='cckit init --prepush "pnpm build && pnpm lint"'
-  means="This is for the first cckit init of a project. In your own project, pass your gate command in place of the Bakery one."
+  means="This is for the first cckit init of a project. In your own project, pass your gate command in place of the example."
 >
   Done. The check is saved in the project config and the push hook is installed. From now on a
   `git push` runs the check first and stops if it fails.
@@ -63,7 +63,7 @@ types `git push`, the hook runs the command first and stops the push if it fails
 
 </Outcomes>
 
-The Bakery site was already set up, without the flag. For a project like that there is no cckit
+Your project was already set up, without the flag. For a project like that there is no cckit
 command that adds the hook yet: `cckit init --upgrade` does not install it (see
 [Limits](#limits)). Run the gate in CI (step 3), which covers every pull request, and see
 [Hooks](/hooks/) for what the hook is and where it is registered.
@@ -81,7 +81,7 @@ findings into checks](/review/gates/).
 ## Check it worked
 
 <Chat
-  title="proving the check stops a bad push on the Bakery site"
+  title="proving the check stops a bad push in your project"
   say="Push a branch with a lint error, so I can see the check stop it."
   ran="git push"
   means="If the push goes through, the hook is not installed. See Limits below."
@@ -98,8 +98,8 @@ findings into checks](/review/gates/).
   as `KIT_PR_BASE`: [Hooks](/hooks/#kit_pr_base-in-a-git-pre-push-hook).
 - **No cckit verb runs the gate before a merge.** `cckit merge` merges what
   GitHub has. Whoever merges runs the gate on the current tree first:
-  [Merge, close and clean up](/ship/merge-and-close/).
+  [Merge, close and clean up](/loop/ship/).
 
-The [`gate-and-review`](/rules/#gate-and-review) rule, installed by every profile, states the
+The [`gate-and-review`](/rules/#gate-and-review) rule, installed in every project, states the
 team's side of this: the gate blocks the push, and every reviewer finding is fixed or answered
 before the merge.

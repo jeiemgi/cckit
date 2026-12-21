@@ -1,0 +1,59 @@
+---
+title: What to ask your agent
+description: Say what you want in your own words; cckit routes it to the skill that does it. The skills, grouped by step of the loop.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**You do not need skill names.** Say what you want, in any wording; the agent picks the skill. This
+page lists what each one answers to, so you know what to ask for.
+
+## Plan
+
+| Ask for | Skill |
+| --- | --- |
+| "where are we?" — undone work, PRs waiting, cleanup | `kit-status` |
+| "track this as an issue" | `kit-task-new` |
+| "what should we build next?" | `kit-plan-next` |
+| "show me the plan as a page" — a plan, a decision, a grilling round | `kit-page` |
+
+## Build
+
+| Ask for | Skill |
+| --- | --- |
+| "pick up the next issue" — or the whole unblocked wave in parallel | `kit-next` |
+| "start issue …" — its own folder and branch | `kit-task-start` |
+| "open the PR" | `kit-task-pr` |
+| "take this issue from code to merged" | `kit-ship` |
+| "run this plan while I'm away" | `kit-autopilot` |
+
+## Ship
+
+| Ask for | Skill |
+| --- | --- |
+| "merge it once the checks pass" | `kit-task-pr-merge` |
+| "close the issue" | `kit-task-close` |
+| "what can be cleaned up?" | `kit-gc` |
+| "clean it up" | `kit-cleanup` |
+
+## Bench
+
+| Ask for | Skill |
+| --- | --- |
+| "audit the project for security problems" | `kit-security-sweep` |
+| "let me click on the UI and leave notes" | `kit-annotate` |
+
+## Set up
+
+| Ask for | Skill |
+| --- | --- |
+| "set cckit up on this machine" | `kit-onboard` |
+| "add an integration" | `kit-add` |
+| "add or change a skill" | `kit-customize` |
+
+<Aside type="note" title="Trace, Judge and Label">
+These steps have no skill yet. They arrive with [#724](https://github.com/jeiemgi/cckit/issues/724),
+[#726](https://github.com/jeiemgi/cckit/issues/726) and [#727](https://github.com/jeiemgi/cckit/issues/727).
+</Aside>
+
+Every skill and who made it: [Skills](/skills/).

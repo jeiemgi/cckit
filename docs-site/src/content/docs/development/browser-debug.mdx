@@ -4,11 +4,8 @@ description: cckit debug gives an agent screenshots, console and network logs th
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["command"]} />
 
 An agent that changes a web page cannot see the result. It edits the code, the tests pass, and
 the button still sits under the header. Finding out normally takes a person: open the browser,
@@ -38,7 +35,7 @@ nobody watching is never failed by a missing optional tool.
 ## Use it on a page
 
 Each step starts with what you say to your agent in the chat. Below it is the command your agent
-runs. The example is the Bakery site, where the tagline looks too small on a phone.
+runs. The example is your project, where the tagline looks too small on a phone.
 
 **What you will have at the end:** an agent that can take a screenshot of a page, read its
 console and act on what it finds.
@@ -48,8 +45,8 @@ console and act on what it finds.
 This runs nothing in the browser.
 
 <Chat
-  title="checking that the agent can open a browser on the Bakery site"
-  say="Can you look at the Bakery site in a browser from here?"
+  title="checking that the agent can open a browser in your project"
+  say="Can you look at your project in a browser from here?"
   ran="cckit debug --check"
   output="cckit debug: AVAILABLE via 'npx -y chrome-devtools-axi' (Chrome detected)"
   means="With Node, `npx` and Chrome present, it reports the capability as available and names the command it will use."
@@ -75,7 +72,7 @@ Install it, or rely on `npx` when Node is present.
 Start your app, then ask.
 
 <Chat
-  title="looking at the changed Bakery site page"
+  title="looking at the changed your project page"
   say="Open the page you just changed with cckit debug. Take a screenshot and read the console. Tell me what you see, and fix any error before you report back."
   ran="cckit debug <axi-args...>"
   means="Everything after `cckit debug` is passed to the bridge unchanged. cckit keeps no list of the bridge's subcommands; they are documented in the chrome-devtools-axi repository."
@@ -117,6 +114,5 @@ full network log is still large. Ask for one thing: one screenshot, or the conso
 
 ## Related
 
-- [Annotate the running interface](/design/annotate-the-ui/): a person points at the page and the
+- [Annotate the running interface](/annotate-the-ui/): a person points at the page and the
   agent fixes what was marked.
-- [QA on a running stack](/review/qa-lane/): a person reviews the running app before a merge.

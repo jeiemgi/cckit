@@ -1,0 +1,17 @@
+---
+// Ph: one Phosphor icon (@phosphor-icons/core, MIT), inlined as SVG so it takes currentColor.
+//   <Ph name="robot" />  ·  <Ph name="heart" weight="fill" size="12px" class="x" />
+// Names: https://phosphoricons.com. Only the icon a page asks for is loaded.
+interface Props { name: string; weight?: 'thin' | 'light' | 'regular' | 'bold' | 'fill' | 'duotone'; size?: string; class?: string; label?: string }
+const { name, weight = 'regular', size = '1em', class: cls, label, ...rest } = Astro.props as Props & Record<string, unknown>;
+// Keep the parent's scoped-style attribute (data-astro-cid-*), so its CSS can target the icon.
+const scope = Object.keys(rest).filter((k) => k.startsWith('data-astro-cid')).map((k) => `${k}=""`).join(' ');
+const icons = import.meta.glob('/node_modules/@phosphor-icons/core/assets/*/*.svg', { query: '?raw', import: 'default' });
+const file = weight === 'regular' ? `${name}.svg` : `${name}-${weight}.svg`;
+const key = `/node_modules/@phosphor-icons/core/assets/${weight}/${file}`;
+if (!icons[key]) throw new Error(`Ph: no Phosphor icon "${name}" (${weight})`);
+const raw = (await icons[key]()) as string;
+const a11y = label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"';
+const svg = raw.replace('<svg ', `<svg width="${size}" height="${size}" ${cls ? `class="${cls}" ` : ''}${scope ? scope + ' ' : ''}${a11y} focusable="false" `);
+---
+<Fragment set:html={svg} />

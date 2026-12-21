@@ -1,0 +1,40 @@
+---
+sourceHash: b156703a7744
+title: cckit — agentes de código que mejoran en cada vuelta
+description: "Un proyecto open source que corre tus agentes de código en un ciclo, para que mejoren en cada vuelta. Corre en tu máquina, con tu propia suscripción."
+template: splash
+prev: false
+next: false
+hero:
+  title: Construye. Juzga. Aprende. Repite.
+  tagline: Un proyecto open source que corre tus agentes de código en un ciclo. Construyen, un segundo modelo juzga, y tus respuestas los hacen mejores en cada vuelta. Todo corre en tu máquina, con tu propia suscripción.
+---
+
+import { LinkButton } from '@astrojs/starlight/components';
+import SiteSchema from '../../../components/SiteSchema.astro';
+import PipelineLoop from '../../../components/figures/PipelineLoop.astro';
+
+<SiteSchema />
+
+<PipelineLoop />
+
+<div class="hero-actions">
+  <LinkButton href="/es/getting-started/">Empezar</LinkButton>
+</div>
+
+<div class="home-editorial">
+
+## Qué está listo
+
+| Paso | Estado | Pruébalo |
+| --- | --- | --- |
+| Plan, Build | ✅ Listo | *"Muéstrame el **backlog**. Yo elijo."* |
+| Trace | 🚧 En camino | [#724](https://github.com/jeiemgi/cckit/issues/724) |
+| Judge | 🚧 En camino | [#726](https://github.com/jeiemgi/cckit/issues/726) |
+| Label | 🚧 En camino | [#727](https://github.com/jeiemgi/cckit/issues/727) |
+| Ship | ✅ Listo | *"Haz merge cuando pase el **gate**."* |
+| Bench | 🚧 En camino | [#728](https://github.com/jeiemgi/cckit/issues/728) |
+| Guardar los traces más tiempo en Langfuse (Opcional) | 🚧 En camino | [#724](https://github.com/jeiemgi/cckit/issues/724), con tus llaves de Langfuse |
+| Responder a los judges desde tu teléfono (Opcional) | 🚧 En camino | el review desk, [#733](https://github.com/jeiemgi/cckit/issues/733) |
+
+</div>

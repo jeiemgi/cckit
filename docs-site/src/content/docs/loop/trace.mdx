@@ -1,0 +1,33 @@
+---
+title: Trace
+description: A trace is the record of one agent session — what it ran, what it changed, what it decided. You read it to see what went wrong and what to improve.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**A trace answers "what did the agent actually do?"** — not what it said it did.
+
+| A trace holds | Why you want it |
+| --- | --- |
+| the commands it ran, and their output | see where it got stuck or went in circles |
+| the files it read and changed | check it stayed inside the issue's scope |
+| the decisions it made, and the tokens it spent | find the step that cost the most |
+
+## Where traces live
+
+On your machine, inside the repository's git folder, so every worktree sees them and none is ever
+committed. They are deleted after 14 days unless you keep them.
+
+## What you do with them
+
+Read about 20 traces of merged pull requests and write a short note on each: what went well,
+what went wrong. Only then name the patterns you keep seeing. Those notes become the questions
+your judges ask. See [Judge](/loop/judge/).
+
+<Aside type="note" title="Coming">
+Trace capture: [#724](https://github.com/jeiemgi/cckit/issues/724). Notes on traces:
+[#727](https://github.com/jeiemgi/cckit/issues/727). Sending traces to Langfuse to keep them
+longer is optional and needs your keys.
+</Aside>
+
+**Next:** [Judge](/loop/judge/)

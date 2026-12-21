@@ -4,10 +4,6 @@ description: An AI-agent playbook for cckit — the correct flow for each job, h
 ---
 
 import { CardGrid, LinkCard, Steps, Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
-
-<TagRow kinds={["flow", "conversational"]} />
 
 Most of the time you do not type cckit commands: you tell an agent what you want, and it runs
 them. The hard part is wording the request so the agent takes the right path. This page is a set
@@ -139,7 +135,7 @@ cckit start <issue>                                # one worktree per slice
 cckit pr <issue>                                   # one PR per slice
 ```
 
-See [the ticket model](/project-management/efforts-and-waves/) for why.
+See [the ticket model](/issues-and-waves/) for why.
 
 ## Fan out a wave with `cckit plan --wave`
 
@@ -268,7 +264,7 @@ cckit status    # any day: next effort per flow, local undone work, PRs to atten
 
 `cckit next` and `cckit status` end their human output with the cadence line, so the agent and you
 read the same three steps. `cckit cleanup` is the verb that acts on the Friday report, after you
-confirm. More in [Efforts, waves & worktrees](/project-management/efforts-and-waves/#the-weekly-cadence).
+confirm. More in [Efforts, waves & worktrees](/issues-and-waves/#the-weekly-cadence).
 
 ## Adopt an existing repo
 
@@ -297,7 +293,7 @@ cckit adopt     # record kit-shaped files the repo already has
 cckit status    # confirm: next effort per flow, local undone work, PRs to attend, cleanup available
 ```
 
-The full adoption sequence is on the [adoption page](/getting-started/existing-repo/).
+The full adoption sequence is on the [adoption page](/getting-started/).
 
 ## Drive cckit as pure data (headless agents)
 

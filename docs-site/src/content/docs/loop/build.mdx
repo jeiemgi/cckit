@@ -1,0 +1,53 @@
+---
+title: Build
+description: An agent builds each issue in its own copy of the project and opens a pull request. Several run at once in a wave, and you can ask what each is doing.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../components/Prompt.astro';
+
+**One issue, one copy of the project, one pull request.** The agent never touches your other work,
+and several agents can build at the same time.
+
+```text
+issue ──► its own folder + branch ──► pull request ──► checks pass ──► merged
+```
+
+## One change
+
+<Prompt>Build the **issue** I pick in its own **worktree**.</Prompt>
+
+The agent cuts a separate folder and branch from a fresh base, builds the change there, and opens a
+pull request. When the checks pass, it merges, closes the issue and removes the folder.
+
+<Prompt>Ship the **issue** I pick, all the way to merged.</Prompt>
+
+## Many changes at once: waves
+
+A **wave** is every issue nothing is blocking right now. One agent builds each, in parallel, and
+the green pull requests are merged as they come in. A blocked issue joins the next wave once its
+blocker closes.
+
+<Prompt>Show me the next **wave**. I'll pick.</Prompt>
+
+<Prompt>Be the **captain**: run the approved plan, **wave** by **wave**.</Prompt>
+
+## See it while it builds
+
+<Prompt>Give me a **report**: what's in progress, what waits on me?</Prompt>
+
+## Two rules when several sessions share a repository
+
+The agent follows both for you:
+
+- **Never switch branches in the main folder.** It stays on the base branch, clean. Git has no
+  lock, so a switch there changes the files under every other session.
+- **Every change gets its own folder**, a one-line fix included. An issue another live session
+  holds is refused.
+
+<Aside type="note" title="Coming">
+Every build session leaves a trace on your machine, so you can replay exactly what the agent did:
+[#724](https://github.com/jeiemgi/cckit/issues/724). See [Trace](/loop/trace/).
+</Aside>
+
+**Next:** [Trace](/loop/trace/)

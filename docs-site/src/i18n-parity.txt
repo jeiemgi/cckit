@@ -1,0 +1,7 @@
+# Pages that must exist in Spanish (src/content/docs/es/<same path>), one path or glob per line,
+# relative to src/content/docs/. The main path: home, getting started, what to ask, the loop.
+# Every other page falls back to English under /es/. See docs-site/PROMPTS.md § Spanish parity.
+index.mdx
+getting-started/index.mdx
+what-to-ask.mdx
+loop/*.mdx
