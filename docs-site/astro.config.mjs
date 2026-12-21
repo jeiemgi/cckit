@@ -107,14 +107,13 @@ export default defineConfig({
         // Head override swaps the single global og.png for a per-page generated card
         // (/og/<id>.png). Its per-page og:image/twitter:image replace the global ones below.
         Head: './src/components/Head.astro',
-        // Header override lays out the top bar: wordmark, centred search, version, GitHub and theme
-        // (src/components/Header.astro).
-        Header: './src/components/Header.astro',
+        // PageTitle override: the title plus a "Copy page as Markdown" button (src/components/PageTitle.astro).
+        PageTitle: './src/components/PageTitle.astro',
         // ThemeProvider override: a page opens dark when the reader has not chosen a theme.
         ThemeProvider: './src/components/ThemeProvider.astro',
         ...(DEV ? { PageSidebar: './src/components/DevAnnotate.astro' } : {}),
       },
-      description: "You decide what gets made and you approve it; agents do the work in between. cckit is the process that keeps that work in order: each piece is planned, made in its own space, reviewed and approved, and GitHub keeps the record. A command-line tool and a set of skills for Claude Code and other agents.",
+      description: "An open source project that runs your coding agents in a loop, so they get better every lap. Runs on your machine, on your own subscription.",
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/jeiemgi/cckit' }],
       favicon: '/favicon.svg',
       // SEO / social share. Starlight emits canonical, description, sitemap, and title/OG tags from
@@ -156,59 +155,39 @@ export default defineConfig({
       // Reference. Every group is collapsed; Starlight opens the group that holds the current page.
       // A page not listed here is linked from its area's "More guides" page or from /reference/,
       // and search covers all of them.
+      // Two languages: English at the root, Spanish under /es/. Pages on the main path (home, getting
+      // started, what to ask, the loop) exist in both; the rest falls back to English. Parity is a
+      // rule: docs-site/PROMPTS.md § Spanish parity, checked by lib/core/docs-i18n-parity-test.sh.
+      defaultLocale: 'root',
+      locales: {
+        root: { label: 'English', lang: 'en' },
+        es: { label: 'Español', lang: 'es' },
+      },
       sidebar: [
-        { label: 'Start here', link: '/' },
-        { label: 'Philosophy', collapsed: true, items: [
-          { label: 'The idea', slug: 'philosophy' },
-          { label: 'The team: you and the agents', slug: 'philosophy/the-team' },
+        { label: 'Start here', translations: { es: 'Empieza aquí' }, slug: 'index' },
+        { label: 'Getting started', translations: { es: 'Primeros pasos' }, slug: 'getting-started' },
+        { label: 'What to ask your agent', translations: { es: 'Qué pedirle a tu agente' }, slug: 'what-to-ask' },
+        { label: 'The loop', translations: { es: 'El ciclo' }, items: [
+          { label: 'Plan', slug: 'loop/plan' },
+          { label: 'Build', slug: 'loop/build' },
+          { label: 'Trace', slug: 'loop/trace' },
+          { label: 'Judge', slug: 'loop/judge' },
+          { label: 'Label', slug: 'loop/label' },
+          { label: 'Ship', slug: 'loop/ship' },
+          { label: 'Bench', slug: 'loop/bench' },
         ]},
-        { label: 'Getting started', collapsed: true, items: [
-          { label: 'What you set up, and why', slug: 'getting-started' },
-          { label: 'Install and check', slug: 'getting-started/install' },
-          { label: 'Initialize a project', slug: 'getting-started/initialize' },
-          { label: 'Add cckit to an existing repo', slug: 'getting-started/existing-repo' },
-          { label: 'Use cckit with Codex', slug: 'getting-started/codex' },
-          { label: 'Update a project', slug: 'getting-started/update' },
-        ]},
-        { label: 'Development', collapsed: true, items: [
-          { label: 'How one change is built', slug: 'development' },
-          { label: 'Take an issue to merged', slug: 'development/issue-to-merged-pr' },
-          { label: 'Run work in parallel waves', slug: 'development/waves' },
-          { label: 'Many sessions, one repository', slug: 'development/many-sessions' },
-          { label: 'Let the agent see the page', slug: 'development/browser-debug' },
-          { label: 'More development guides', slug: 'development/more-guides' },
-        ]},
-        { label: 'Review', collapsed: true, items: [
-          { label: 'Why nothing merges unreviewed', slug: 'review' },
-          { label: 'Choose your gate command', slug: 'review/gate-command' },
-          { label: 'Turn repeated findings into checks', slug: 'review/gates' },
-          { label: 'The secret guard', slug: 'review/secret-guard' },
-          { label: 'Agent review before a merge', slug: 'review/agent-review' },
-          { label: 'More review guides', slug: 'review/more-guides' },
-        ]},
-        { label: 'Ship', collapsed: true, items: [
-          { label: 'Why merging is a decision', slug: 'ship' },
-          { label: 'Merge, close and clean up', slug: 'ship/merge-and-close' },
-          { label: 'Cut a release', slug: 'ship/releasing' },
-        ]},
-        { label: 'Reference', collapsed: true, items: [
+        { label: 'Reference', translations: { es: 'Referencia' }, collapsed: true, items: [
           { label: 'CLI reference', slug: 'cli-reference' },
           { label: 'Config and permissions', slug: 'config-and-permissions' },
           { label: 'Integrations', slug: 'integrations' },
-          { label: 'Skills cckit ships', slug: 'skills' },
+          { label: 'Skills', slug: 'skills' },
           { label: 'Rules cckit ships', slug: 'rules' },
-          { label: 'How work is written down', slug: 'planning' },
-          { label: 'Tech lead, PM and captain', slug: 'roles' },
           { label: 'Issues and waves', slug: 'issues-and-waves' },
           { label: 'Waves reference', slug: 'wave-reference' },
           { label: 'Split a feature into issues', slug: 'split-a-feature' },
           { label: 'Plans you answer on a page', slug: 'plan-pages' },
           { label: 'Tasks without GitHub issues', slug: 'light-tasks' },
-          { label: 'Design questions and the designer', slug: 'design-ownership' },
           { label: 'Annotate the running interface', slug: 'annotate-the-ui' },
-          { label: 'Run a UX audit', slug: 'ux-audit' },
-          { label: 'QA on a running stack', slug: 'qa-lane' },
-          { label: 'The marketing profile', slug: 'marketing-profile' },
           { label: 'All reference pages', slug: 'reference' },
         ]},
       ],

@@ -4,11 +4,8 @@ description: A plan, a decision with options or a grilling round opens as a page
 ---
 
 import { Aside } from '@astrojs/starlight/components';
-import TagRow from '../../components/TagRow.astro';
 import Chat from '../../components/Chat.astro';
 import Outcomes from '../../components/Outcomes.astro';
-
-<TagRow kinds={["flow", "command"]} />
 
 A plan that scrolls past in a terminal is hard to judge. You cannot set two options side by side,
 you cannot mark the one line you disagree with, and the answer you type is gone when the session
@@ -59,12 +56,12 @@ so an unattended run does not stop on it.
 
 ## The loop
 
-The Bakery site's launch plan is the example: the owner answers it on a page.
+Your project's launch plan is the example: the owner answers it on a page.
 
 ## 1. The agent asks whether a page can open
 
 <Chat
-  title="checking whether the Bakery site launch plan can open as a page"
+  title="checking whether the launch plan can open as a page"
   say="Put the launch plan on a page so I can answer it there."
   ran="cckit page mode"
   output="page"
@@ -76,7 +73,7 @@ The Bakery site's launch plan is the example: the owner answers it on a page.
 ## 2. On `page`, it writes the page and opens it
 
 <Chat
-  title="opening the Bakery site launch plan page"
+  title="opening the launch plan page"
   say="Go ahead and open it."
   ran="cckit page open .lavish/<name>.html --fallback .lavish/<name>.md"
   means="The HTML goes under .lavish/, with the same content as markdown beside it. If the page tool exits non-zero, open prints the markdown and still exits 0."
@@ -95,7 +92,7 @@ show in `git status`; that file is not tracked and not pushed.
 ## 3. It waits for your answer
 
 <Chat
-  title="waiting for the owner's answer on the Bakery site plan"
+  title="waiting for the owner's answer in the plan"
   say="I will answer on the page. Tell me when you have it."
   ran="cckit page poll .lavish/<name>.html"
   means="poll, reply and end hand their arguments to the page tool unchanged."
@@ -106,7 +103,7 @@ show in `git status`; that file is not tracked and not pushed.
 ## 4. It writes the answer back
 
 <Chat
-  title="recording the Bakery site plan answer"
+  title="recording the plan answer"
   say="I picked the option with the contact form last. Record it."
   ran='cckit page answer --kind plan --title "<what was decided>" --issue <issue> --body-file <file>'
   means="This step runs on the terminal path too."
@@ -201,7 +198,7 @@ issue either way.
 
 | Piece | Where | What it says |
 | --- | --- | --- |
-| the `review-pages` rule | every profile; `.claude/rules/review-pages.md` (and `.agents/rules/` under Codex) | the three kinds, the four commands, the limits |
+| the `review-pages` rule | every project; `.claude/rules/review-pages.md` (and `.agents/rules/` under Codex) | the three kinds, the four commands, the limits |
 | the `kit-page` skill | the Claude Code plugin | the full procedure, with the page tool's playbook per kind |
 | `kit-plan-next`, `kit-advisor` | the Claude Code plugin | present the choice or the plan as a page, then record the answer |
 

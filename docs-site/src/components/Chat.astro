@@ -1,18 +1,19 @@
 ---
+import Ph from './Ph.astro';
 // Chat — one conversation window for a guide step. The reader sees what to say in the chat, the
 // command the agent runs for it, its real output, the agent's reply and what it means.
 // Rows with a speaker column, not bubbles; every colour is a theme token, so light and dark follow
 // without extra rules. Authoring notes: src/components/README-chat.md.
 //
-//   <Chat title="checking the version" say="Is the Bakery site current?" ran="cckit update"
+//   <Chat title="checking the version" say="Is your project current?" ran="cckit update"
 //         output="up to date" means="Checking changes nothing.">
-//     The Bakery site is on the installed version.
+//     Your project is on the installed version.
 //   </Chat>
 //
 // Props: title (required, becomes the aria-label) · say (required, also the copy payload) ·
 // ran: a command, or a list of commands or { cmd, output } (required) ·
 // output: real output shown under the commands, a string or a list of lines · means: the "What this means" line ·
-// project (default "Bakery site"). The default slot is the agent's reply, written as Markdown.
+// project (default "your project"). The default slot is the agent's reply, written as Markdown.
 // Labels are fixed here, never set by the author.
 
 type Ran = string | { cmd: string; output?: string | string[] };
@@ -47,7 +48,7 @@ const L = {
   copyMsg: 'Copy the message',
   copyCmd: 'Copy the command',
   copied: 'Copied',
-  project: 'Bakery site',
+  project: 'Your project',
 };
 const name = project ?? L.project;
 const hasReply = Astro.slots.has('default');
@@ -61,8 +62,8 @@ const copyPayload = commands.map((c) => c.cmd).join('\n');
       <span class="cckit-chat__who">{L.you}</span>
       <div class="cckit-chat__body"><p>{say}</p></div>
       <button type="button" class="cckit-chat__copy" data-copy={say} aria-label={L.copyMsg} title={L.copyMsg}>
-        <svg class="cckit-chat__ico-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-        <svg class="cckit-chat__ico-done" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+        <Ph name="copy" size="15px" class="cckit-chat__ico-copy" />
+        <Ph name="check" size="15px" class="cckit-chat__ico-done" />
       </button>
     </li>
     {commands.length > 0 && (
@@ -78,8 +79,8 @@ const copyPayload = commands.map((c) => c.cmd).join('\n');
           {output && <pre class="cckit-chat__out"><samp>{output}</samp></pre>}
         </div>
         <button type="button" class="cckit-chat__copy" data-copy={copyPayload} aria-label={L.copyCmd} title={L.copyCmd}>
-          <svg class="cckit-chat__ico-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-          <svg class="cckit-chat__ico-done" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          <Ph name="copy" size="15px" class="cckit-chat__ico-copy" />
+          <Ph name="check" size="15px" class="cckit-chat__ico-done" />
         </button>
       </li>
     )}

@@ -6,25 +6,22 @@ tutorial:
   difficulty: intermediate
   time: "7 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "There are several unblocked issues to run at once"
   ogTag: Parallel work
   keywords: [run claude code in parallel, parallel ai agents github, cckit plan --wave]
-  related: [split-a-feature, development/run-unattended, development/issue-to-merged-pr]
+  related: [split-a-feature, development/run-unattended, loop/build]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
 
-<TutorialMeta />
-
 Once a plan is split into issues, several of them are ready at the same moment. Taking them one
 at a time leaves the rest of the plan waiting on a queue that did not need to exist.
 
-In this guide every ready issue gets its own agent, in its own copy of the code. The example is the Bakery site, where the opening hours and the contact form are ready at once. `cckit plan --wave`
+In this guide every ready issue gets its own agent, in its own copy of the code. The example is your project, where the opening hours and the contact form are ready at once. `cckit plan --wave`
 works out which issues nothing is blocking and writes the instructions for the agents. Each agent
 opens a pull request. The captain, here the command `cckit watch`, then checks those pull requests
 and merges the ones that pass. Merging frees the issues that were waiting, and the next wave starts.
@@ -42,7 +39,7 @@ wave, one task per issue. The agent spawns one subagent per issue, and each open
 shows the next wave.
 
 <Chat
-  title="clearing the next wave of the Bakery site"
+  title="clearing the next wave of your project"
   say="Clear the next wave of ready work. Fan the unblocked issues out so they're worked in parallel, then gate the resulting PRs and merge the ones that pass. Advance to the next wave and keep going until the board is drained."
   ran={['cckit plan --wave', 'cckit watch --merge']}
   means="Nothing waits in a queue that did not need to exist: the two issues run at the same time, and only clean pull requests merge."
@@ -70,7 +67,7 @@ wave. The agent then runs `cckit plan --wave` and `cckit watch --merge` again fo
 ## Check it worked
 
 <Chat
-  title="checking what the wave left on the Bakery site board"
+  title="checking what the wave left in your project board"
   say="What is still open, and is there another wave?"
   ran={['cckit status --board', 'cckit plan --wave']}
   means="A wave is done when each of its pull requests is merged or named in the captain's output with the reason it was held."
@@ -87,7 +84,7 @@ did not close it: run `cckit close <issue> "<summary>"`.
 
 Because the issues in a wave touch different files and each runs in its own worktree, their PRs
 merge cleanly. The captain writes no code: it checks the wave's PRs and merges only the clean
-ones. The loop in detail is on [Run work in parallel waves](/development/waves/); the two runtimes
+ones. The loop in detail is on [Run work in parallel waves](/loop/build/); the two runtimes
 and how results are collected are in the [Waves reference](/wave-reference/).
 
 <Aside type="tip" title="Waves come from the dependency graph">
@@ -116,7 +113,7 @@ remaining issues, or start an [effort](/split-a-feature/) to create some.
 <CardGrid>
   <LinkCard title="Break a feature into an effort" href="/split-a-feature/" description="Where the waves of sub-issues come from." />
   <LinkCard title="Run agents unattended overnight" href="/development/run-unattended/" description="Drive waves with no one watching." />
-  <LinkCard title="Take an issue to merged" href="/development/issue-to-merged-pr/" description="The single-issue lifecycle each subagent runs." />
+  <LinkCard title="Take an issue to merged" href="/loop/build/" description="The single-issue lifecycle each subagent runs." />
 </CardGrid>
 
 <TutorialSchema

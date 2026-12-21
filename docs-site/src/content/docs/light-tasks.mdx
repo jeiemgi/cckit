@@ -4,12 +4,8 @@ description: Plan and track work without GitHub issues — a task list that live
 ---
 
 import { Aside } from '@astrojs/starlight/components';
-import Tag from '../../components/Tag.astro';
-import TagRow from '../../components/TagRow.astro';
 import Chat from '../../components/Chat.astro';
 import Outcomes from '../../components/Outcomes.astro';
-
-<TagRow kinds={["flow", "command"]} />
 
 Not every team plans in GitHub issues. A marketing team planning posts and pages may have no
 GitHub habit at all, and asking it to learn labels, milestones and a board before it can write
@@ -30,7 +26,7 @@ reviewer approves the pull request.
 requests.
 
 Use light tasks when the team does not track its work in GitHub issues. Use
-[issues](/development/) and [efforts](/issues-and-waves/) when it does. Both
+[issues](/loop/build/) and [efforts](/issues-and-waves/) when it does. Both
 can live in one project: `cckit new`, `cckit start` and `cckit pr` act on issues; `cckit task …`
 acts on light tasks.
 
@@ -41,12 +37,12 @@ person who approves it needs a GitHub account.
 
 ## The loop
 
-The Bakery site tracks its Easter work this way, with no GitHub issues.
+Your project tracks its Easter work this way, with no GitHub issues.
 
 ## 1. Create a task
 
 <Chat
-  title="adding a menu page task to the Bakery site list"
+  title="adding a task to the task list"
   say="Add a task: a menu page with the full list of bakes."
   ran='cckit task new "Menu page with the full list of bakes"'
   means="The id is what every later command takes."
@@ -57,7 +53,7 @@ The Bakery site tracks its Easter work this way, with no GitHub issues.
 ## 2. See what is next
 
 <Chat
-  title="asking what is next on the Bakery site list"
+  title="asking what is next in the task list"
   say="What is open, and what should I take next?"
   ran={["cckit task next", "cckit task list"]}
   means="next prints the task to take next and the command that starts it. list prints every open task and its state."
@@ -174,7 +170,7 @@ earlier run is discarded, not resumed.
 ## Check that it worked
 
 <Chat
-  title="asking whether anything is left to take on the Bakery site list"
+  title="asking whether anything is left to take in the task list"
   say="Is anything left to take?"
   ran={[
     { cmd: "cckit task next", output: "(nothing to take — create a task with: cckit task new \"<title>\")" },
@@ -182,7 +178,7 @@ earlier run is discarded, not resumed.
       cmd: "cckit task list",
       output: [
         "ID      STATE   PRIO TITLE",
-        "tb643   review  p1   Rebuild the bakery landing page",
+        "tb643   review  p1   Rebuild the landing page",
         "tdf42   review  p2   Menu page with the full list of bakes",
       ],
     },
@@ -212,7 +208,7 @@ argument, and `cckit new` / `cckit start` / `cckit pr`, still act on GitHub issu
 ## Work the list in one go
 
 <Chat
-  title="working the Bakery site task list in one go"
+  title="working the task list in one go"
   say="Show me the light tasks in this project and what is next. I will pick one. Start the one I pick, do the work in its folder, and when I say it is ready, send it for review and give me the pull request link. Do not merge it."
   ran={["cckit task list", "cckit task next", "cckit task start <id>", 'cckit task finish <id> "<summary>"']}
   means="Merging stays with the reviewer."
@@ -333,7 +329,6 @@ verbs, the branch form and the cleanup protection do not change. The contract is
 ## What light tasks do not do
 
 - No session claim: two sessions on one machine that start the same task share one worktree.
-- No [QA lane](/qa-lane/): a lane is keyed by an issue number.
 - No dependencies between tasks, no board, no labels. `priority` orders `next`; nothing else does.
 - No move to GitHub issues. The files stay in the repository, so the history is kept; a command
   that files an issue from a task does not exist yet.

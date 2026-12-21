@@ -1,0 +1,40 @@
+---
+title: Ship
+description: Merge a pull request once its checks pass, close its issue, clean up, and cut a release.
+---
+
+import Prompt from '../../../components/Prompt.astro';
+
+**Merging is a decision; the agent does the rest.**
+
+## Merge
+
+<Prompt>Merge it once the **gate** passes.</Prompt>
+
+The agent lands it, closes the issues it names and removes its folder. With several approved pull
+requests, it merges the green ones and skips the rest.
+
+## Clean up
+
+<Prompt>Clean up merged **worktrees**. Ask me first.</Prompt>
+
+Merged branches and leftover folders. Nothing is deleted until you say yes.
+
+## Release
+
+<Prompt>Cut a release.</Prompt>
+
+The version comes from the pull request titles since the last release: a feature is a minor bump, a
+fix a patch, a breaking change a major.
+
+## When something did not close
+
+A pull request merged outside cckit (the GitHub page, another tool) can leave its issue open:
+
+<Prompt>Close the **issues** whose PR already merged.</Prompt>
+
+A fix that has to reach an older release:
+
+<Prompt>Hotfix the PR I pick onto the release branch.</Prompt>
+
+**Next:** [Bench](/loop/bench/)

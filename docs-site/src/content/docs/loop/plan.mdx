@@ -1,0 +1,63 @@
+---
+title: Plan
+description: Every lap starts with an issue. One issue is one change, bigger goals are several issues in order, and you approve the plan before anything is built.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../components/Prompt.astro';
+
+**Every change starts from an issue, and the open issues are the plan.** Write the work down before
+it starts, in the one place every person and every agent reads: GitHub.
+
+## One issue, one change
+
+An issue is one change one agent can finish: a fix, a screen, a migration. It gets its own branch
+and its own pull request. It has four parts:
+
+| Part | What it says |
+| --- | --- |
+| Goal | the outcome, in one or two sentences |
+| Scope | what changes, and what must not |
+| For agents | the exact files to touch |
+| Verification | the commands that prove it worked |
+
+<Prompt>File an **issue**: [what you want].</Prompt>
+
+## Bigger goals: several issues, in order
+
+A goal too big for one pull request is several issues, each one mergeable on its own, filed in
+order: an issue that needs another one is marked as blocked by it.
+
+Every deliverable is its own issue, never a checkbox in another issue's body: a closed issue takes
+its unchecked boxes with it, and the work disappears from every list.
+
+<Prompt>Split [the goal] into **issues**, in order.</Prompt>
+
+The issues nothing blocks form a **wave**: they can be built at the same time. See
+[Build](/loop/build/#many-changes-at-once-waves).
+
+## You approve before anything is built
+
+The plan reaches you as a **card**: the goal, the options when there is a choice, and one
+recommended answer. You mark what you want changed and answer; your answer is written back to the
+issue, so the next session knows what you decided.
+
+<Prompt>Show me the **backlog**. I'll pick.</Prompt>
+
+With no browser (an SSH session, CI) the same plan prints in the terminal and you answer there.
+→ [Plans you answer on a page](/plan-pages/)
+
+## Optional: a weekly sprint
+
+Ask your agent to open the week as a milestone (`2026-W48`) with a goal, and to file issues into it.
+At the end of the week it writes the review and closes it. No story points: the `ctx:S` to `ctx:XL`
+labels measure how much of one agent session an issue uses.
+
+<Prompt>Open this week's **sprint**: [the goal].</Prompt>
+
+<Aside type="note" title="Coming">
+Plan cards on the review desk, where you approve from your phone and a yes files the issue for
+you: [#733](https://github.com/jeiemgi/cckit/issues/733).
+</Aside>
+
+**Next:** [Build](/loop/build/)

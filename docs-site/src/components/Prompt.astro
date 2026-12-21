@@ -1,0 +1,109 @@
+---
+import Ph from './Ph.astro';
+// Prompt: one line to say to your coding agent. Usage in MDX:
+//   <Prompt>Show me the **backlog**. I'll pick.</Prompt>
+// Ontology words (issue, backlog, wave, worktree, gate, captain, report, check, sprint, trace,
+// judge, case, lap) are bold: write them as **word**.
+// Click (or Enter / Space) anywhere on it copies the text; "Copy prompt" shows on hover and turns
+// into "Copied!". A prompt names no issue
+// number: the agent reads the board and you pick (rules/authoring.md § 2).
+// Its fixed text comes from src/content/i18n/<lang>.json (cckit.prompt.*).
+const { t } = Astro.locals;
+---
+<figure class="cckit-prompt not-content" data-prompt-copy role="button" tabindex="0" aria-label={t('cckit.prompt.aria')}
+  data-copy={t('cckit.prompt.copy')} data-copied={t('cckit.prompt.copied')} data-failed={t('cckit.prompt.failed')}>
+  <figcaption class="cckit-prompt__label">
+    <Ph name="robot" class="cckit-prompt__icon" />
+    <span>{t('cckit.prompt.label')}</span>
+    <span class="cckit-prompt__hint" data-hint aria-live="polite">{t('cckit.prompt.copy')}</span>
+  </figcaption>
+  <p class="cckit-prompt__text" data-prompt><slot /></p>
+</figure>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-prompt-copy]').forEach((box) => {
+    const hint = box.querySelector<HTMLElement>('[data-hint]');
+    const copy = async () => {
+      const text = box.querySelector('[data-prompt]')?.textContent?.trim() ?? '';
+      try {
+        await navigator.clipboard.writeText(text);
+        if (hint) hint.textContent = box.dataset.copied ?? '';
+      } catch {
+        if (hint) hint.textContent = box.dataset.failed ?? '';
+      }
+      box.classList.add('is-copied');
+      setTimeout(() => {
+        box.classList.remove('is-copied');
+        if (hint) hint.textContent = box.dataset.copy ?? '';
+      }, 1600);
+    };
+    box.addEventListener('click', copy);
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(); }
+    });
+  });
+</script>
+
+<style>
+  /* Looks like a code panel, tinted with the agent tone (--cckit-agent, the site blue): mono text,
+     slightly smaller than body, a blue edge. The whole panel is the copy button. */
+  .cckit-prompt {
+    margin: 1rem 0;
+    padding: 1rem 1.25rem 1.1rem;
+    border: var(--ec-brdWd, 1px) solid color-mix(in srgb, var(--cckit-agent) 40%, var(--ec-brdCol, transparent));
+    border-radius: 0.5rem;
+    background: linear-gradient(var(--cckit-agent-soft), var(--cckit-agent-soft)), var(--ec-codeBg, var(--sl-color-bg-inline-code));
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+  .cckit-prompt:hover,
+  .cckit-prompt:focus-visible {
+    border-color: color-mix(in srgb, var(--cckit-agent) 75%, transparent);
+    outline: none;
+  }
+  .cckit-prompt__label {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    margin: 0 0 1.1rem;
+    font-size: var(--sl-text-xs);
+    line-height: 1;
+    color: var(--cckit-agent);
+  }
+  .cckit-prompt__icon {
+    width: 1em;
+    height: 1em;
+    flex: none;
+  }
+  .cckit-prompt__hint {
+    margin-inline-start: 0.35em;
+    padding-inline-start: 0.6em;
+    border-inline-start: 1px solid color-mix(in srgb, var(--cckit-agent) 40%, transparent);
+    color: var(--sl-color-gray-3);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .cckit-prompt:hover .cckit-prompt__hint,
+  .cckit-prompt:focus-visible .cckit-prompt__hint,
+  .cckit-prompt.is-copied .cckit-prompt__hint {
+    opacity: 1;
+  }
+  .cckit-prompt.is-copied .cckit-prompt__hint {
+    color: var(--cckit-agent);
+  }
+  .cckit-prompt__text {
+    margin: 0;
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-sm);
+    line-height: 1.6;
+    color: color-mix(in srgb, var(--sl-color-white) 82%, var(--sl-color-gray-3));
+  }
+  /* Ontology words (Issue, Wave, Worktree, Gate…) are written **bold** in the prompt. */
+  .cckit-prompt__text :global(strong, b) {
+    font-weight: 700;
+    color: var(--sl-color-white);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cckit-prompt, .cckit-prompt__hint { transition: none; }
+  }
+</style>

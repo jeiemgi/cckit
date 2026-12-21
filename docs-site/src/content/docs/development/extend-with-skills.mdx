@@ -6,23 +6,17 @@ tutorial:
   difficulty: beginner
   time: "5 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "Claude Code is installed in this project"
   ogTag: Skills
   keywords: [claude code skills, slash commands claude code, extend claude code]
-  related: [development/browser-debug, development/issue-to-merged-pr, split-a-feature]
+  related: [development/browser-debug, loop/build, split-a-feature]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
 import TutorialSchema from '../../../components/TutorialSchema.astro';
 import Chat from '../../../components/Chat.astro';
 import Outcomes from '../../../components/Outcomes.astro';
-
-<TagRow kinds={["skill", "conversational"]} />
-
-<TutorialMeta />
 
 A team repeats the same jobs: pick up the next issue, ship a fix, plan a feature, tidy old
 branches. Explaining the job to an agent from scratch each time gives a slightly different result
@@ -51,7 +45,7 @@ Type the skill directly, or just say what you want. A conversational skill trigg
 intent.
 
 <Chat
-  title="taking a Bakery site request to a merged pull request"
+  title="taking a request to a merged pull request"
   say="Take this request all the way to a merged PR."
   ran="/kit-ship"
   means="Typing `/kit-ship` yourself runs the same skill, so the sentence and the slash command are the same act."
@@ -71,7 +65,7 @@ that sends your additions upstream.
 Type `/` in Claude Code: the list shows entries that start with `kit-`.
 
 <Chat
-  title="asking for the next unblocked Bakery site issue"
+  title="asking for the next unblocked your project issue"
   say="What is the next issue nothing is blocking?"
   ran="/kit-next"
   means="The skill reads the board and names the next unblocked issue."
@@ -89,7 +83,7 @@ merged branches, `kit-security-sweep` audits for injection/auth/CORS issues. Ski
 
 <Aside type="note" title="Running a skill">
 In Claude Code, type `/` and the skill name (for example `/kit-next`). See the full list on the
-[Skills cckit ships](/skills/) reference page.
+[Skills](/skills/) reference page.
 </Aside>
 
 ## Troubleshooting
@@ -107,7 +101,7 @@ the shipped skills and you can send it upstream with `kit-contribute`.
 
 <CardGrid>
   <LinkCard title="Let the agent see the page" href="/development/browser-debug/" description="A command-driven capability skills build on." />
-  <LinkCard title="Take an issue to merged" href="/development/issue-to-merged-pr/" description="What /kit-ship runs end to end." />
+  <LinkCard title="Take an issue to merged" href="/loop/build/" description="What /kit-ship runs end to end." />
   <LinkCard title="Break a feature into an effort" href="/split-a-feature/" description="What /kit-task-new sets up." />
 </CardGrid>
 

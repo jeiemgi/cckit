@@ -6,25 +6,19 @@ tutorial:
   difficulty: beginner
   time: "8 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
     - "The project is a React app with a dev server you can run"
     - "Claude Code is installed in this project"
     - "`jq` and `perl` are installed"
   ogTag: Design
   keywords: [claude code ui feedback, click to annotate react, agentation claude code]
-  related: [ux-audit, development/browser-debug, development/extend-with-skills]
+  related: [development/browser-debug, development/extend-with-skills]
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../components/TagRow.astro';
-import TutorialMeta from '../../components/TutorialMeta.astro';
 import TutorialSchema from '../../components/TutorialSchema.astro';
 import Chat from '../../components/Chat.astro';
 import Outcomes from '../../components/Outcomes.astro';
-
-<TagRow kinds={["skill", "conversational"]} />
-
-<TutorialMeta />
 
 Feedback on an interface is hard to put into words. "The second card, the padding under the
 title, it is too tight" makes the agent guess which card, which file and which value. A person
@@ -54,12 +48,12 @@ Claude Code session that pulls the notes you leave, fixes each one and marks it 
 ## 1. Ask for the setup
 
 <Chat
-  title="asking for visual annotation on the Bakery site"
+  title="asking for visual annotation in your project"
   say="Set up visual annotation for this app. Show me the plan first, and ask before you install anything or edit a file."
   ran='"${CLAUDE_PLUGIN_ROOT}/lib/verbs/annotate-setup.sh" --dry-run'
   means="A dry run installs nothing and writes nothing. The slash command /kit-annotate setup does the same."
 >
-  The Bakery site is a Next.js app that uses pnpm. Here is the plan. I have installed nothing.
+  Your project is a Next.js app that uses pnpm. Here is the plan. I have installed nothing.
 </Chat>
 
 ## 2. Read the plan
@@ -91,7 +85,7 @@ Nothing is installed or written by the dry run.
 ## 3. Say yes to the install
 
 <Chat
-  title="installing the annotation toolbar on the Bakery site"
+  title="installing the annotation toolbar in your project"
   say="Yes, install it."
   ran={[
     "pnpm add -D agentation",
@@ -106,7 +100,7 @@ Nothing is installed or written by the dry run.
 ## 4. Approve the one source edit
 
 <Chat
-  title="approving the toolbar line in the Bakery site's layout"
+  title="approving the toolbar line in your project's layout"
   say="Show me the edit to the layout, then go ahead."
   ran="git diff app/layout.tsx"
   means="Keep the endpoint prop. Without it the toolbar saves notes in the browser only and your agent never sees them."
@@ -137,22 +131,22 @@ only and Claude Code never sees them.
 The restart loads the new MCP server. Then check the connection:
 
 <Chat
-  title="checking the annotation connection on the Bakery site"
+  title="checking the annotation connection in your project"
   say="Is the annotation server connected?"
   ran="npx agentation-mcp doctor"
   means="Run it after the restart and with the dev server up. Nothing to fix means the toolbar and the MCP server are talking."
 >
-  I ran the check after the restart. Open the Bakery site in the browser: the toolbar is in the
+  I ran the check after the restart. Open your project in the browser: the toolbar is in the
   bottom-right corner.
 </Chat>
 
 ## 6. Annotate, then hand over the batch
 
-Open the app, click the elements you want changed and leave a note on each. On the Bakery site the
+Open the app, click the elements you want changed and leave a note on each. On your project the
 owner clicks the hero and writes "the tagline is too small on my phone". When you are done:
 
 <Chat
-  title="handing over the Bakery site's annotations"
+  title="handing over your project's annotations"
   say="I left notes on the app. Pull them all and fix them."
   ran="git diff --stat"
   means="Your agent reads the notes through the agentation MCP server. In the toolbar each note moves to acknowledged, then to resolved with a one-line summary. Refresh the page to see the fixes."
@@ -182,9 +176,8 @@ By default the agent waits for you to finish and takes the whole batch. Ask it t
 want notes picked up one by one as you leave them. `/kit-annotate status` prints the stored setup
 and the active annotation sessions.
 
-A note is about a design decision as often as it is about a bug. The
-[design-routing rule](/design-ownership/) still applies: a note that asks for a new visual value goes to the
-designer agent before code changes.
+A note is about a design decision as often as it is about a bug. A note that asks for a new visual
+value is a question for you before code changes.
 
 <Aside type="note" title="Agentation is not part of cckit">
 Agentation is source-available software under the PolyForm Shield 1.0.0 license. It is installed
@@ -222,9 +215,7 @@ toolbar line, or the browser tab predates the setup. Add the prop as in step 4 a
 ## Related guides
 
 <CardGrid>
-  <LinkCard title="Run a UX audit" href="/ux-audit/" description="A structural review of the whole app, where annotation covers one screen at a time." />
   <LinkCard title="Let the agent see the page" href="/development/browser-debug/" description="Screenshots and console logs for the agent, with no person pointing." />
-  <LinkCard title="Why design has one owner" href="/design-ownership/" description="Where a note that asks for a design decision goes." />
 </CardGrid>
 
 <TutorialSchema

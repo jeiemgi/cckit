@@ -4,14 +4,16 @@
    2026-11-13 (issue 510). Neutral greys with no tint; ONE action colour, system blue, and one
    marker colour (--cckit-track), sky blue. The prompt banner is the scheme's yellow.
    Dark is the default when the reader has stored no choice (src/components/ThemeProvider.astro).
-   Type: Geist and Geist Mono, self-hosted through @fontsource-variable (imported below).
+   Type: Roboto Condensed for headings, Roboto for text, Roboto Mono for code, self-hosted through
+   @fontsource-variable (imported below). Chosen by the owner on 2026-12-21.
    Measured WCAG 2.x contrast (AA needs 4.5:1 for text):
      dark   body #d1d1d6 on #1e1e1e 10.96 · muted #98989d 5.81 · link #6ab7ff 7.80 (6.52 on inline code)
             white on action #0071e3 4.70 · marker #76d6ff 10.19 · prompt #ffd60a 11.81
      light  body #3a3a3c on #f5f5f7 10.42 · muted #636368 5.49 · link #0060c0 5.62 (5.01 on inline code)
             white on action #0869cb 5.39 · marker #146b8e 5.47 · prompt #7a6200 5.40 */
-@import '@fontsource-variable/geist';
-@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/roboto';
+@import '@fontsource-variable/roboto-condensed';
+@import '@fontsource-variable/roboto-mono';
 
 /* ── Dark theme (default) ─────────────────────────────────────────────── */
 :root,
@@ -33,8 +35,8 @@
 	--sl-color-text-accent: #6ab7ff; /* link text */
 	--sl-color-text-invert: #ffffff; /* text ON the action colour */
 	--sl-color-bg: var(--sl-color-black);
-	--sl-color-bg-nav: #1a1a1a;
-	--sl-color-bg-sidebar: #1a1a1a;
+	--sl-color-bg-nav: var(--sl-color-bg); /* one background; the hairline borders separate the panels */
+	--sl-color-bg-sidebar: var(--sl-color-bg);
 	--sl-color-bg-inline-code: var(--sl-color-gray-6);
 	--sl-color-bg-accent: var(--sl-color-accent);
 
@@ -43,6 +45,9 @@
 	--cckit-prompt: #ffd60a;
 	/* Search controls: a surface that differs from the page and an edge at 3:1 against it. */
 	--cckit-field-bg: #2c2c2e;
+	/* Talking to an agent (prompts, chat): the site blue, lightened so it reads as text on dark. */
+	--cckit-agent: #4ea1ff;
+	--cckit-agent-soft: color-mix(in srgb, #0071e3 12%, transparent);
 	--cckit-field-border: #7c7c80;
 
 	/* Hairlines — tighter and quieter than the default black-on-black */
@@ -57,9 +62,9 @@
 	--sl-shadow-md: 0 2px 2px hsla(0, 0%, 3%, 0.3), 0 4px 6px hsla(0, 0%, 3%, 0.35);
 	--sl-shadow-lg: 0 4px 8px hsla(0, 0%, 3%, 0.3), 0 12px 24px hsla(0, 0%, 3%, 0.45);
 
-	--sl-font: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+	--sl-font: 'Roboto Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
 		Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--sl-font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', 'SFMono-Regular', 'Cascadia Code',
+	--sl-font-mono: 'Roboto Mono Variable', ui-monospace, 'SF Mono', 'SFMono-Regular', 'Cascadia Code',
 		Menlo, Consolas, monospace;
 }
 
@@ -84,14 +89,16 @@
 	--sl-color-text-accent: #0060c0;
 	--sl-color-text-invert: #ffffff;
 	--sl-color-bg: var(--sl-color-black);
-	--sl-color-bg-nav: #ffffff;
-	--sl-color-bg-sidebar: #ffffff;
+	--sl-color-bg-nav: var(--sl-color-bg);
+	--sl-color-bg-sidebar: var(--sl-color-bg);
 	--sl-color-bg-inline-code: var(--sl-color-gray-6);
 	--sl-color-bg-accent: var(--sl-color-accent);
 
 	--cckit-track: #146b8e;
 	--cckit-prompt: #7a6200;
 	--cckit-field-bg: #ffffff;
+	--cckit-agent: #0869cb;
+	--cckit-agent-soft: color-mix(in srgb, #0869cb 7%, transparent);
 	--cckit-field-border: #86868b;
 
 	--sl-color-hairline-light: #ececf0;
@@ -119,26 +126,20 @@ body {
 	color: var(--sl-color-white);
 }
 
-/* Tighten heading tracking a hair for a more editorial, composed feel. */
-:where(h1, h2, h3, h4) {
-	font-weight: 600;
-	letter-spacing: -0.02em;
+/* Headings and the site title: Roboto Condensed, semibold; the title bold. */
+:root {
+	--cckit-font-heading: 'Roboto Condensed Variable', 'Roboto Variable', ui-sans-serif, system-ui, sans-serif;
 }
-:where(h1) { letter-spacing: -0.04em; line-height: 1.1; }
-:where(h2) { letter-spacing: -0.03em; line-height: 1.2; }
-
-/* The site title (cckit) is set in the sans face, bold: a name, not a terminal prompt. */
+:where(h1, h2, h3, h4, h5, h6),
 .site-title {
-	font-family: var(--sl-font);
-	font-weight: 700;
-	letter-spacing: -0.04em;
-	font-size: 1.25rem;
+	font-family: var(--cckit-font-heading);
+	font-weight: 600;
 }
+:where(h1) { line-height: 1.1; }
+:where(h2) { line-height: 1.2; }
+.site-title { font-weight: 700; font-size: 1.25rem; }
 
-/* ── Homepage hero ────────────────────────────────────────────────────── */
-
-/* Accessible page heading — the wordmark in the banner image carries it
-   visually, so the real <h1> is for screen readers / SEO only. */
+/* Text for screen readers only. */
 .sr-only {
 	position: absolute;
 	width: 1px;
@@ -151,35 +152,7 @@ body {
 	border: 0;
 }
 
-/* Tagline under the hero — the one line that reveals the "you're the architect,
-   cckit runs the mechanics" idea, linking to the human-written /philosophy/ page. */
-.hero-tagline {
-	max-width: 44rem;
-	margin: 1.5rem auto 0;
-	text-align: center;
-	font-size: clamp(2.25rem, 6vw, 4rem);
-	font-weight: 600;
-	letter-spacing: -0.05em;
-	line-height: 1.02;
-	color: var(--sl-color-white);
-	text-wrap: balance;
-}
-.hero-tagline strong { color: var(--sl-color-white); font-weight: 600; }
-
-/* "Human-written" subtagline at the top of the philosophy page — a small, honest badge line. */
-.human-note {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.5em;
-	margin: 0 0 1.5rem;
-	padding: 0.35rem 0.8rem;
-	font-size: var(--sl-text-sm);
-	color: var(--sl-color-text-accent);
-	background: var(--sl-color-bg-sidebar);
-	border: 1px solid var(--sl-color-accent-low);
-	border-radius: 999px;
-}
-
+/* ── Home ─────────────────────────────────────────────────────────────── */
 /* Secondary links on the home page: one centered row. */
 .hero-actions {
 	display: flex;
@@ -212,167 +185,24 @@ body {
 	text-decoration: underline;
 }
 
-/* ── Card icons — unify to the steel-cyan identity ────────────────────── */
-/* Starlight rotates card-icon backgrounds through a multicolor palette (amber/
-   lavender/green/pink) that clashes with the sober identity and washes out on
-   light paper. Force one calm accent treatment, consistent in both themes. */
-/* All three properties need !important: in the production bundle Starlight's per-card palette
-   out-specifies plain rules (both the background AND the foreground color), which showed up as
-   multicolor boxed icons in prod while dev looked fine. Force the whole calm treatment. */
-.card .icon {
-	background-color: var(--sl-color-accent-low) !important;
-	color: var(--sl-color-accent) !important;
-	border: 1px solid var(--sl-color-hairline) !important;
-}
-
-/* ── Activation tags ──────────────────────────────────────────────────── */
-/* Small coloured pills that teach HOW a thing is used (Conversational / Command / Skill / Flow /
-   Hook / Agent / Concept). One hue per kind, set per-instance via --tag. Theme-aware: fill + border
-   are colour-mixed against transparent, so they read on both the dark and light page. */
-.cckit-tag {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4em;
-	padding: 0.25rem 0.7rem;
-	font-size: var(--sl-text-sm);
-	font-weight: 600;
-	line-height: 1.4;
-	/* Always one line — never wrap, break a word, or truncate to an ellipsis. */
-	white-space: nowrap;
-	word-break: keep-all;
-	overflow-wrap: normal;
-	text-overflow: clip;
-	overflow: visible;
-	flex: none;
-	max-width: none;
-	color: var(--tag, var(--sl-color-text-accent));
-	background: color-mix(in srgb, var(--tag, #888) 14%, transparent);
-	border: 1px solid color-mix(in srgb, var(--tag, #888) 45%, transparent);
-	border-radius: 999px;
-	vertical-align: middle;
-	/* Clickable: jumps to the legend. Keep the pill look — no underline, quiet hover lift. */
-	text-decoration: none;
-	cursor: pointer;
-	transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-.cckit-tag:hover {
-	background: color-mix(in srgb, var(--tag, #888) 24%, transparent);
-	border-color: var(--tag, #888);
-}
-/* The tag is an <a>, so Starlight's `.sl-markdown-content a` (link accent + underline) out-specifies
-   the base rule above. Re-assert the tag's OWN colour with a higher-specificity selector (double
-   class) so a tag never wears the link colour, in any state. */
-.cckit-tag.cckit-tag,
-.sl-markdown-content a.cckit-tag {
-	color: var(--tag, var(--sl-color-text-accent));
-	text-decoration: none;
-}
-.cckit-tag.cckit-tag:hover,
-.cckit-tag.cckit-tag:focus,
-.sl-markdown-content a.cckit-tag:hover {
-	color: var(--tag, var(--sl-color-text-accent));
-	text-decoration: none;
-}
-h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
-
-/* Inline TEXT variant — a kind word in flowing prose: just the kind's colour + underline, no pill.
-   Double-class / scoped selectors out-specify Starlight's `.sl-markdown-content a` link colour. */
-.cckit-tag-ref.cckit-tag-ref,
-.sl-markdown-content a.cckit-tag-ref {
-	color: var(--tag, var(--sl-color-text-accent));
-	font-weight: 600;
-	text-decoration: underline;
-	text-decoration-color: color-mix(in srgb, var(--tag, #888) 55%, transparent);
-	text-underline-offset: 0.2em;
-}
-.cckit-tag-ref.cckit-tag-ref:hover,
-.sl-markdown-content a.cckit-tag-ref:hover {
-	color: var(--tag, var(--sl-color-text-accent));
-	text-decoration-color: var(--tag, #888);
-}
-
-/* Top-of-page tag row (the <TagRow> component directly below the title): a "Tags:" label (with a tag
-   icon) precedes the pills, on one flex line, with breathing room before the lead paragraph. Rendered
-   as a real wrapper element so the spacing reliably applies. */
-.sl-markdown-content .cckit-tag-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.45rem;
-	margin-bottom: 1.75rem;
-}
-/* Two heavy callout boxes back-to-back (e.g. showcase, debug) merge visually at the default 1rem gap —
-   give consecutive Asides room to read as two. Asides also separate from prose as distinct callouts. */
+/* ── Asides ───────────────────────────────────────────────────────────── */
+/* Room around each callout, so two in a row read as two. */
 .sl-markdown-content .starlight-aside { margin-block: 1.5rem; }
-.sl-markdown-content .starlight-aside + .starlight-aside { margin-top: 1.5rem; }
-
-/* Tags directory: each section title and its tag pill share ONE line, pushed to opposite ends
-   (title left, tag right). The section spacing lives on the CONTAINER (not the heading), so the
-   heading and the pill align on a true centre line. Wraps the pill below on a narrow screen. */
-.tags-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem 1rem;
-	flex-wrap: wrap;
-	margin-top: 1.75rem;
-}
-.tags-row > :where(h2, h3) { margin: 0; }
-.tags-row > a.cckit-tag { flex: none; }
-
-/* ── Standing legal disclaimer (every page footer) ────────────────────── */
-.cckit-disclaimer {
-	margin-top: 2.5rem;
-	padding-top: 1rem;
-	border-top: 1px solid var(--sl-color-hairline);
-	font-size: var(--sl-text-xs);
-	line-height: 1.5;
-	color: var(--sl-color-gray-3);
-	text-align: center;
-	text-wrap: balance;
-}
-.cckit-disclaimer a { color: var(--sl-color-gray-2); }
-
-/* ── Shared spacing rhythm (design-review consolidation) ──────────────── */
-/* One block-gap token for the heavy visual objects (prompt frames, diagrams) so they share a rhythm
-   instead of three accidental values. Scoped under .sl-markdown-content so it actually beats
-   Starlight's flow rule (which silently clobbered the authored prompt margin). */
-:root { --cckit-block-gap: 1.25rem; }
-/* Bond a bold mini-label paragraph ("Prompt:", "What cckit does:") to the block it introduces. */
-.sl-markdown-content p:has(> strong:only-child) + * { margin-top: 0.4rem; }
-/* Multi-line list items get a touch more separation than the stock 0.25rem (ADHD-scannable). */
-.sl-markdown-content li + li { margin-top: 0.5rem; }
-/* Heavy structural blocks breathe more than prose. */
-.sl-markdown-content starlight-file-tree { margin-block: 1.5rem; }
-
-/* ── Cookbook prompts ─────────────────────────────────────────────────── */
-/* The copy-paste prompts you hand an agent. Framed in the conversational accent (these ARE the
-   conversational trigger) and given roomy line-height so the blank-line paragraph breaks read as
-   real spacing. The code block keeps its native copy button. */
-.sl-markdown-content .cckit-prompt { margin-block: var(--cckit-block-gap); }
-/* No custom border or background — the terminal "command window" frame is the whole visual. We only
-   tint its title bar with the conversational accent so a prompt reads apart from a plain command block. */
-.cckit-prompt :where(.expressive-code) .ec-line { line-height: 1.7; }
-.cckit-prompt :where(.expressive-code) figcaption .title,
-.cckit-prompt :where(.expressive-code) .frame .title {
-	color: var(--cckit-prompt);
-	font-weight: 700;
-}
 
 /* ── Conversation window (src/components/Chat.astro, Outcomes.astro) ──── */
 /* Rows with a speaker column, not bubbles. Tokens only, so light and dark follow. */
-.sl-markdown-content .cckit-chat { margin: 1.25rem 0 0.75rem; border: 1px solid var(--sl-color-hairline); border-radius: 0.75rem;
+.sl-markdown-content .cckit-chat { margin: 1.25rem 0 0.75rem; border: 1px solid color-mix(in srgb, var(--cckit-agent) 35%, var(--sl-color-hairline)); border-radius: 0.75rem;
 	background: var(--sl-color-bg-sidebar); overflow: hidden; }
 .cckit-chat__head { padding: 0.55rem 1rem; font-size: var(--sl-text-sm); line-height: 1.5; color: var(--sl-color-gray-3);
 	border-bottom: 1px solid var(--sl-color-hairline); }
 .cckit-chat__head strong { color: var(--sl-color-white); font-weight: 600; }
 .cckit-chat .cckit-chat__log { list-style: none; margin: 0; padding: 0.4rem 0; }
-.cckit-chat .cckit-chat__row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 2rem; gap: 0.2rem 1rem;
+.cckit-chat .cckit-chat__row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) var(--cckit-tap); gap: 0.2rem 1rem;
 	align-items: start; margin: 0; padding: 0.6rem 1rem; font-size: 1rem; line-height: 1.6; }
 .cckit-chat .cckit-chat__row + .cckit-chat__row { margin-top: 0; }
 .cckit-chat__who { font-size: var(--sl-text-sm); font-weight: 600; line-height: 1.83; color: var(--sl-color-gray-3); }
 .cckit-chat__row--you { background: color-mix(in srgb, var(--cckit-track) 10%, transparent); color: var(--sl-color-white); }
-.cckit-chat__row--you .cckit-chat__who { color: var(--cckit-track); }
+.cckit-chat__row--you .cckit-chat__who { color: var(--cckit-agent); }
 .cckit-chat__body { min-width: 0; overflow-wrap: anywhere; }
 .cckit-chat .cckit-chat__body > * { margin: 0; }
 .cckit-chat .cckit-chat__body > * + * { margin-top: 0.5rem; }
@@ -384,7 +214,7 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 	border-radius: 0; background: none; font-family: var(--sl-font-mono); font-size: 0.8125rem; line-height: 1.6;
 	color: var(--sl-color-gray-3); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cckit-chat .cckit-chat__out samp { font: inherit; }
-.cckit-chat__copy { width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 0.375rem;
+.cckit-chat__copy { width: var(--cckit-tap); height: var(--cckit-tap); display: grid; place-items: center; border: 0; border-radius: 0.375rem;
 	background: none; color: var(--sl-color-gray-3); cursor: pointer; }
 .cckit-chat__copy:hover { color: var(--sl-color-white); background: var(--sl-color-gray-6); }
 .cckit-chat__copy:focus-visible { outline: 2px solid var(--sl-color-text-accent); outline-offset: 2px; }
@@ -396,7 +226,7 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 	font-size: 0.9375rem; line-height: 1.55; color: var(--sl-color-gray-2); }
 .cckit-chat__means strong { color: var(--sl-color-white); font-weight: 600; }
 @media (max-width: 40rem) {
-	.cckit-chat .cckit-chat__row { grid-template-columns: minmax(0, 1fr) 2rem; }
+	.cckit-chat .cckit-chat__row { grid-template-columns: minmax(0, 1fr) var(--cckit-tap); }
 	.cckit-chat__who { grid-column: 1; }
 	.cckit-chat__body { grid-column: 1 / -1; grid-row: 2; }
 	.cckit-chat__copy { grid-column: 2; grid-row: 1; }
@@ -405,24 +235,8 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 .cckit-outcomes > summary { cursor: pointer; padding: 0.6rem 0.25rem; font-size: 0.9375rem; font-weight: 600; color: var(--sl-color-text-accent); }
 .cckit-outcomes > summary code { font-size: 0.875em; }
 
-/* The legend — the key to the tags, as a table so pills + meanings line up in columns. Grouped by
-   what kind of thing a tag marks via full-width sub-header rows. */
-.cckit-legend-table { width: 100%; margin: 1rem 0 1.5rem; }
-/* Tag column shrinks to its content so the pills align flush-left and never wrap. */
-.cckit-legend-table :where(td, th):first-child { width: 1%; white-space: nowrap; vertical-align: middle; }
-.cckit-legend-table td:last-child { color: var(--sl-color-gray-3); vertical-align: middle; }
-.cckit-legend-table__group th {
-	font-size: var(--sl-text-xs);
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--sl-color-gray-3);
-	background: var(--sl-color-gray-6);
-}
-
 /* ── Markdown wraps; nothing scrolls sideways ─────────────────────────── */
-/* Tables wrap their cells instead of forcing a horizontal scrollbar. The activation tags inside a
-   cell keep their own white-space:nowrap, so only the prose wraps — the pills never break. */
+/* Tables wrap their cells instead of forcing a horizontal scrollbar. */
 .sl-markdown-content table { width: 100%; table-layout: auto; }
 .sl-markdown-content :where(td, th) { overflow-wrap: anywhere; word-break: normal; hyphens: none; }
 /* Calmer row rhythm — the stock 0.5rem block padding is too tight for the table-heavy reference pages
@@ -558,75 +372,6 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 	z-index: 2;
 }
 
-/* ── Figures — static SVG diagrams (src/components/figures/*.astro) ───── */
-/* One hue per kind of step; the border carries the colour, the tint sits over the panel, the text
-   stays high-contrast, so each figure reads the same in dark and light. Figures are the heaviest
-   objects on a page, so they get more vertical air than the block token. */
-.cckit-figure { margin-block: 2.25rem; overflow-x: auto; }
-.cckit-figure svg { display: block; width: 100%; min-width: 36rem; height: auto; margin-inline: auto; }
-.cckit-figure .k-start   { --k: #0a84ff; }
-.cckit-figure .k-work    { --k: #d99a2b; }
-.cckit-figure .k-propose { --k: #8b7cf6; }
-.cckit-figure .k-review  { --k: #38a8c6; }
-.cckit-figure .k-success { --k: #2faa6a; }
-.cckit-figure .k-warn    { --k: #e0617a; }
-.cckit-figure .k-neutral { --k: #7c8a91; }
-.cckit-figure .k-accent  { --k: var(--sl-color-text-accent); }
-.cckit-figure .node rect {
-	fill: color-mix(in srgb, var(--k) 16%, var(--sl-color-gray-6));
-	stroke: var(--k);
-	stroke-width: 1.5;
-}
-.cckit-figure text { fill: var(--sl-color-white); text-anchor: middle; dominant-baseline: middle; }
-.cckit-figure .t { font-size: 18px; font-weight: 600; }
-.cckit-figure .d { font-size: 14.5px; opacity: 0.85; }
-.cckit-figure .edge { fill: none; stroke: var(--k, var(--sl-color-text-accent)); stroke-width: 1.5; }
-.cckit-figure .arrow { fill: var(--k, var(--sl-color-text-accent)); }
-.cckit-figure .label rect { fill: var(--sl-color-black); }
-.cckit-figure .label text { font-size: 13px; }
-/* Readability: the figures are wide (left→right flows), but the prose column is narrow, so the SVG
-   scales its text down. On wide screens let a figure break out past the prose measure (centered,
-   symmetric negative margins) so it renders larger, while still clearing the right-hand table of
-   contents. Each SVG caps itself at its natural width, so a small figure is never scaled up. */
-@media (min-width: 78rem) {
-	.cckit-figure {
-		width: min(58rem, 92vw);
-		max-width: none;
-		margin-inline: calc((100% - min(58rem, 92vw)) / 2);
-	}
-}
-
-/* ── "Next" suggestion cards ──────────────────────────────────────────── */
-/* The cards at the foot of a page that point onward. Set apart from the body with the propose-violet
-   accent (not the steel-cyan brand) and made fully clickable: the lone link inside each card stretches
-   to cover it, so the whole card is the target while the icon + title stay visible. */
-.next-cards :where(.card) {
-	position: relative;
-	border-color: color-mix(in srgb, var(--cckit-next) 45%, var(--sl-color-hairline));
-	background: color-mix(in srgb, var(--cckit-next) 6%, transparent);
-	transition: border-color 0.15s ease, background-color 0.15s ease;
-	--cckit-next: #8b7cf6;
-}
-:root[data-theme='light'] .next-cards :where(.card) { --cckit-next: #6d5bd6; }
-.next-cards :where(.card):hover {
-	border-color: var(--cckit-next);
-	background: color-mix(in srgb, var(--cckit-next) 11%, transparent);
-}
-/* Recolour the card icon from the global steel-cyan to the propose-violet (overrides the !important
-   unify rule above for these cards only). */
-.next-cards :where(.card) .icon {
-	color: var(--cckit-next) !important;
-	background-color: color-mix(in srgb, var(--cckit-next) 14%, transparent) !important;
-}
-/* Stretch the single body link across the card → whole card is clickable. */
-.next-cards :where(.card) a { color: var(--cckit-next); font-weight: 600; }
-.next-cards :where(.card) a::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-}
-
 /* ── External-link icon ───────────────────────────────────────────────── */
 /* Links that open in a new tab (rehype-external-links sets target="_blank" on external URLs) get a
    small "opens externally" arrow so the jump is signposted. Scoped to content + footer credits so it
@@ -641,13 +386,13 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 	vertical-align: middle;
 	background-color: currentColor;
 	opacity: 0.7;
-	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
-	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10'/%3E%3Cpath d='M7 17 17 7'/%3E%3C/svg%3E") center / contain no-repeat;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22 fill=%22black%22%3E%3Cpath d=%22M200%2C64V168a8%2C8%2C0%2C0%2C1-16%2C0V83.31L69.66%2C197.66a8%2C8%2C0%2C0%2C1-11.32-11.32L172.69%2C72H88a8%2C8%2C0%2C0%2C1%2C0-16H192A8%2C8%2C0%2C0%2C1%2C200%2C64Z%22/%3E%3C/svg%3E") center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22 fill=%22black%22%3E%3Cpath d=%22M200%2C64V168a8%2C8%2C0%2C0%2C1-16%2C0V83.31L69.66%2C197.66a8%2C8%2C0%2C0%2C1-11.32-11.32L172.69%2C72H88a8%2C8%2C0%2C0%2C1%2C0-16H192A8%2C8%2C0%2C0%2C1%2C200%2C64Z%22/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* ── Sidebar group icons ──────────────────────────────────────────────── */
 /* Starlight sidebar entries don't take an icon, so we paint one before each top-level GROUP label
-   (Philosophy … Reference) via a CSS mask — a line icon tinted with
+   (The loop, Reference) via a CSS mask — a line icon tinted with
    the accent. Matched by group order (the sidebar config order is stable); keep these in sync when a
    group is added or reordered, or the last group renders as an empty square. */
 .top-level > li > details > summary .group-label { display: flex; align-items: center; }
@@ -661,30 +406,15 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 	-webkit-mask: var(--cckit-nav-icon) center / contain no-repeat;
 	mask: var(--cckit-nav-icon) center / contain no-repeat;
 }
-/* The first entry (Start here) is a link, not a group, so groups start at the second item. */
-/* 2 · Philosophy — lightbulb */
-.top-level > li:nth-child(2) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5'/%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3C/svg%3E");
-}
-/* 3 · Getting started — rocket */
-.top-level > li:nth-child(3) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z'/%3E%3Cpath d='M12 15l-3-3a22 22 0 0 1 8-10c3 0 5 2 5 5a22 22 0 0 1-10 8z'/%3E%3Cpath d='M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0'/%3E%3Cpath d='M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5'/%3E%3C/svg%3E");
-}
-/* 4 · Development — code */
+/* Only groups take an icon; the links between them (Start here, Getting started, What to ask your
+   agent, Ship) do not. Icons are Phosphor (MIT), inlined as masks. */
+/* 4 · The loop — arrows-clockwise */
 .top-level > li:nth-child(4) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 18 6-6-6-6'/%3E%3Cpath d='m8 6-6 6 6 6'/%3E%3C/svg%3E");
+	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22 fill=%22black%22%3E%3Cpath d=%22M224%2C48V96a8%2C8%2C0%2C0%2C1-8%2C8H168a8%2C8%2C0%2C0%2C1%2C0-16h28.69L182.06%2C73.37a79.56%2C79.56%2C0%2C0%2C0-56.13-23.43h-.45A79.52%2C79.52%2C0%2C0%2C0%2C69.59%2C72.71%2C8%2C8%2C0%2C0%2C1%2C58.41%2C61.27a96%2C96%2C0%2C0%2C1%2C135%2C.79L208%2C76.69V48a8%2C8%2C0%2C0%2C1%2C16%2C0ZM186.41%2C183.29a80%2C80%2C0%2C0%2C1-112.47-.66L59.31%2C168H88a8%2C8%2C0%2C0%2C0%2C0-16H40a8%2C8%2C0%2C0%2C0-8%2C8v48a8%2C8%2C0%2C0%2C0%2C16%2C0V179.31l14.63%2C14.63A95.43%2C95.43%2C0%2C0%2C0%2C130%2C222.06h.53a95.36%2C95.36%2C0%2C0%2C0%2C67.07-27.33%2C8%2C8%2C0%2C0%2C0-11.18-11.44Z%22/%3E%3C/svg%3E");
 }
-/* 5 · Review — check */
-.top-level > li:nth-child(5) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
-}
-/* 6 · Ship — paper plane */
+/* 6 · Reference — list */
 .top-level > li:nth-child(6) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m22 2-7 20-4-9-9-4Z'/%3E%3Cpath d='M22 2 11 13'/%3E%3C/svg%3E");
-}
-/* 7 · Reference — list */
-.top-level > li:nth-child(7) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 18h13'/%3E%3Cpath d='M3 6h.01'/%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 18h.01'/%3E%3C/svg%3E");
+	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 256 256%22 fill=%22black%22%3E%3Cpath d=%22M224%2C128a8%2C8%2C0%2C0%2C1-8%2C8H40a8%2C8%2C0%2C0%2C1%2C0-16H216A8%2C8%2C0%2C0%2C1%2C224%2C128ZM40%2C72H216a8%2C8%2C0%2C0%2C0%2C0-16H40a8%2C8%2C0%2C0%2C0%2C0%2C16ZM216%2C184H40a8%2C8%2C0%2C0%2C0%2C0%2C16H216a8%2C8%2C0%2C0%2C0%2C0-16Z%22/%3E%3C/svg%3E");
 }
 
 /* ── Reading size, measure and headings (stage 1 of the calmer look) ──── */
@@ -727,10 +457,6 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 .sl-markdown-content :not(pre) > code {
 	font-size: 0.875em;
 }
-.sidebar-content .top-level details ul a {
-	font-size: 0.9375rem;
-	padding-block: 0.375rem;
-}
 
 /* The current sidebar item: a quiet tint, not the loudest block on the page. */
 .sidebar-content a[aria-current='page'],
@@ -758,44 +484,10 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 	border-radius: 0.5rem;
 	border-top-width: 1px;
 }
-
-/* ── Header: search trigger ───────────────────────────────────────────── */
-/* The trigger is centred on the page by the header grid (Header.astro), 34rem at most. Pagefind and DocSearch share the look. */
-@media (min-width: 50rem) {
-	.header sl-doc-search {
-		width: 100%;
-		max-width: 34rem;
-	}
-	.header .DocSearch-Button,
-	.header site-search button[data-open-modal] {
-		width: 100%;
-		max-width: 34rem;
-		height: 2.75rem;
-		padding-inline: 0.9rem;
-		border: 1px solid var(--cckit-field-border);
-		border-radius: 0.625rem;
-		background: var(--cckit-field-bg);
-		color: var(--sl-color-gray-3);
-		font-size: 1rem;
-	}
-	.header .DocSearch-Button:hover,
-	.header site-search button[data-open-modal]:hover {
-		border-color: var(--sl-color-gray-3);
-		color: var(--sl-color-gray-2);
-	}
-	.header .DocSearch-Button-Placeholder {
-		font-size: 1rem;
-	}
-}
-@media (max-width: 49.99rem) {
-	/* Phone: the trigger is an icon, 44px square. */
-	.header .DocSearch-Button,
-	.header site-search button[data-open-modal] {
-		width: 2.75rem;
-		height: 2.75rem;
-		justify-content: center;
-		font-size: var(--sl-text-xl);
-	}
+/* Expressive Code places the copy button below the window bar it draws; with the bar hidden, put the
+   button back inside the block, at the top edge, as in a plain code block. */
+.expressive-code .frame.is-terminal:not(.has-title) {
+	--button-spacing: 0.4rem;
 }
 
 /* ── Home hero (Starlight `hero:` frontmatter): centred, a heading rather than a billboard ── */
@@ -816,12 +508,74 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 .hero .copy > * {
 	max-width: 40rem;
 }
+.hero .actions {
+	justify-content: center;
+}
 .hero .tagline {
 	font-size: 1.125rem;
 	line-height: 1.6;
 }
 
-/* Search chips: list items are not prose. */
-.sl-markdown-content .sstart-chips > li {
-	margin: 0;
+/* Home body: one centred editorial column under the loop figure. Headings and short
+   paragraphs are centred; lists and the table keep a left edge so they stay easy to scan. */
+.home-editorial {
+	max-width: 38rem;
+	margin-inline: auto;
+	font-size: 1.0625rem;
+	line-height: 1.75;
+}
+.home-editorial h2 {
+	text-align: center;
+	font-size: var(--sl-text-sm);
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+	margin-top: 3.5rem;
+}
+.home-editorial > p {
+	text-align: center;
+	text-wrap: balance;
+}
+.home-editorial ol {
+	padding-inline-start: 1.25rem;
+}
+.home-editorial ol > li + li {
+	margin-top: 0.75rem;
+}
+.home-editorial table {
+	display: table;
+	width: 100%;
+}
+
+/* ── Tap targets ──────────────────────────────────────────────────────── */
+/* Every control is at least 44px tall (WCAG 2.5.5); rows in the sidebar and the table of contents
+   at least 36px, so a long list stays readable. Text links inside a sentence are exempt (WCAG 2.5.8).
+   Code-block copy buttons and heading anchors are Starlight's own and stay as they are (32px+). */
+:root {
+	--cckit-tap: 2.75rem;
+	--cckit-tap-row: 2.25rem;
+}
+.sl-skip-link,
+.site-title,
+.site-version,
+header .social-icons a,
+header starlight-theme-select select,
+header site-search > button {
+	min-height: var(--cckit-tap);
+}
+.sl-skip-link,
+.site-title,
+.site-version { display: inline-flex; align-items: center; }
+header .social-icons a {
+	min-width: var(--cckit-tap);
+	justify-content: center;
+}
+.sidebar-content a,
+.sidebar-content summary,
+starlight-toc a,
+mobile-starlight-toc a {
+	min-height: var(--cckit-tap-row);
+	display: flex;
+	align-items: center;
 }

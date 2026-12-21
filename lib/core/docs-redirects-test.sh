@@ -26,7 +26,9 @@ if command -v node >/dev/null 2>&1; then
 import { existsSync, readFileSync } from 'node:fs';
 const [, , mod, dist] = process.argv;
 const { redirects, pagePaths } = await import(mod);
-const pages = new Set(pagePaths());
+// Starlight serves every English page under /es/ too (translated, or the English fallback).
+const en = pagePaths().filter((p) => !p.startsWith('/es/'));
+const pages = new Set([...en, ...en.map((p) => (p === '/' ? '/es/' : `/es${p}`))]);
 const map = redirects();
 const bare = (u) => u.replace(/#.*$/, '').replace(/\/?$/, '/');
 const bad = [];
@@ -39,11 +41,11 @@ const removed = [
   '/software', '/design', '/design/annotate-the-ui', '/design/ux-audit', '/project-management',
   '/project-management/roles', '/project-management/break-a-feature-into-an-effort',
   '/project-management/plan-pages', '/project-management/light-tasks',
-  '/project-management/efforts-and-waves', '/review/qa-lane', '/effort-reference', '/es',
+  '/project-management/efforts-and-waves', '/review/qa-lane', '/effort-reference',
   ...['', '/ask-for-changes', '/brand-voice', '/campaigns', '/get-set-up', '/go-live', '/how-we-work',
     '/review-and-approval', '/tools', '/update-a-page', '/where-things-stand', '/who-does-what',
     '/words-you-will-hear', '/write-together', '/your-first-piece'].flatMap((p) => [`/marketing${p}`, `/es/marketing${p}`]),
-  '/es/development/waves', '/es/cli-reference',
+  '/es/development/waves', '/es/philosophy',
 ];
 for (const r of removed) if (map[r] === undefined) bad.push(`removed route has no redirect: ${r}`);
 let built = 0;
@@ -64,7 +66,7 @@ JS
   printf '%s\n' "$out" | grep '^BAD' || true
   t "every old URL leads to a page, none to a redirect ($(printf '%s\n' "$out" | grep '^redirects='))" "$rc" "0"
 
-  # The page list comes from the content files, and each page gets its old /es/ copy.
+  # The page list comes from the content files, and a moved URL moves under /es/ too.
   fx="$work/fx"; mkdir -p "$fx/content/docs/a"
   printf -- '---\ntitle: a\n---\n' > "$fx/content/docs/index.mdx"
   printf -- '---\ntitle: b\n---\n' > "$fx/content/docs/a/b.mdx"
@@ -73,11 +75,11 @@ const { redirects, pagePaths } = await import('$ROOT/docs-site/src/redirects.mjs
 const pages = pagePaths(new URL('file://$fx/content/docs/'));
 console.log(pages.join(' '));
 const m = redirects(pages);
-console.log(m['/es/a/b'], m['/es']);
+console.log(m['/es/philosophy'], m['/es/a/b'] ?? 'none');
 JS
   out="$(node "$work/fx.mjs" 2>&1)"
   t "page paths come from the content files" "$(printf '%s\n' "$out" | sed -n 1p)" "/ /a/b/"
-  t "a page's old /es/ copy leads to the page" "$(printf '%s\n' "$out" | sed -n 2p)" "/a/b/ /"
+  t "an old Spanish URL leads to the Spanish page; a live page is not redirected" "$(printf '%s\n' "$out" | sed -n 2p)" "/es/ none"
 else
   echo "SKIP: node not available — redirect map not checked"
 fi

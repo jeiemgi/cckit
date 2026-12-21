@@ -1,0 +1,34 @@
+---
+sourceHash: df37b3a15197
+title: Trace
+description: Un trace es el registro de una sesión de agente — qué corrió, qué cambió, qué decidió. Lo lees para ver qué salió mal y qué mejorar.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**Un trace responde "¿qué hizo realmente el agente?"** — no lo que dijo que hizo.
+
+| Un trace guarda | Para qué lo quieres |
+| --- | --- |
+| los comandos que corrió y su salida | ver dónde se atoró o dio vueltas |
+| los archivos que leyó y cambió | revisar que no se salió del scope del issue |
+| las decisiones que tomó y los tokens que gastó | encontrar el paso que más costó |
+
+## Dónde viven los traces
+
+En tu máquina, dentro de la carpeta de git del repositorio, así todos los worktrees los ven y nunca
+se commitean. Se borran a los 14 días, salvo que los conserves.
+
+## Qué haces con ellos
+
+Lee unos 20 traces de pull requests mergeados y escribe una nota corta de cada uno: qué salió bien,
+qué salió mal. Solo después nombra los patrones que se repiten. Esas notas se vuelven las preguntas
+que hacen tus judges. Ver [Judge](/es/loop/judge/).
+
+<Aside type="note" title="En camino">
+Captura de traces: [#724](https://github.com/jeiemgi/cckit/issues/724). Notas sobre traces:
+[#727](https://github.com/jeiemgi/cckit/issues/727). Mandar los traces a Langfuse para guardarlos
+más tiempo es opcional y necesita tus llaves.
+</Aside>
+
+**Siguiente:** [Judge](/es/loop/judge/)

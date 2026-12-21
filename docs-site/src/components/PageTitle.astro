@@ -1,0 +1,64 @@
+---
+import Ph from './Ph.astro';
+// PageTitle override: Starlight's own title, then one small button that copies this page as
+// Markdown (its title and the source of the page) so a reader can paste it into an agent's chat.
+// Not on splash pages (the home). No other panel sits under the title.
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+const route = Astro.locals.starlightRoute;
+const entry = route?.entry;
+const isSplash = entry?.data?.template === 'splash';
+const strip = (src = '') =>
+  src
+    .replace(/^import .*$/gm, '')          // MDX imports
+    .replace(/^\s*<[A-Z][\w]*[^>]*\/>\s*$/gm, '') // self-closing components on their own line
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+const markdown = entry ? `# ${entry.data.title}\n\nSource: ${new URL(Astro.url.pathname, Astro.site ?? Astro.url).href}\n\n${strip(entry.body)}\n` : '';
+---
+
+<Default />
+{!isSplash && markdown && (
+  <div class="copy-md not-content print:hidden">
+    <button type="button" class="copy-md__btn" data-copy-md aria-label={Astro.locals.t('cckit.copyPage')} data-label-idle={Astro.locals.t('cckit.copyPage')} data-label-done={Astro.locals.t('cckit.copyPage.done')} data-label-failed={Astro.locals.t('cckit.prompt.failed')}>
+      <Ph name="copy" size="14px" />
+      <span data-label>{Astro.locals.t('cckit.copyPage')}</span>
+    </button>
+    <template data-md set:text={markdown} />
+  </div>
+)}
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-copy-md]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const md = btn.parentElement?.querySelector('template[data-md]')?.innerHTML ?? '';
+      const text = new DOMParser().parseFromString(md, 'text/html').documentElement.textContent ?? '';
+      const label = btn.querySelector('[data-label]');
+      try {
+        await navigator.clipboard.writeText(text);
+        if (label) label.textContent = btn.dataset.labelDone ?? '';
+      } catch {
+        if (label) label.textContent = btn.dataset.labelFailed ?? '';
+      }
+      setTimeout(() => { if (label) label.textContent = btn.dataset.labelIdle ?? ''; }, 2000);
+    });
+  });
+</script>
+
+<style>
+  .copy-md { margin-top: 0.75rem; }
+  .copy-md__btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cckit-tap);
+    gap: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+    cursor: pointer;
+  }
+  .copy-md__btn:hover { color: var(--sl-color-white); border-color: var(--sl-color-gray-4); }
+</style>

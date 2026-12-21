@@ -40,8 +40,8 @@ forces a repo-wide fix.
 ### 1. See where the project stands
 
 <Chat
-  title="seeing what the three checks find on the Bakery site"
-  say="Show me what the three review checks find on the Bakery site. Don't fail anything yet."
+  title="seeing what the three checks find in your project"
+  say="Show me what the three review checks find in your project. Don't fail anything yet."
   ran={[
     "scripts/review-lint.sh --report",
     "scripts/skill-frontmatter-lint.sh --report",
@@ -56,7 +56,7 @@ forces a repo-wide fix.
 ### 2. Run the gates
 
 <Chat
-  title="running all three checks on the Bakery site"
+  title="running all three checks in your project"
   say="Run the three checks the way the gate would."
   ran="scripts/review-lint.sh && scripts/skill-frontmatter-lint.sh && scripts/instruction-budget-lint.sh"
   means="With no flag each one exits non-zero on a new or grown hit."
@@ -67,8 +67,8 @@ forces a repo-wide fix.
 ### 3. Add them to your gate command
 
 <Chat
-  title="adding the three checks to the Bakery gate"
-  say="Add the three checks to the Bakery site's gate, so they run before every push and in CI."
+  title="adding the three checks to your project's gate"
+  say="Add the three checks to your project's gate, so they run before every push and in CI."
   ran="jq .prePush .claude/kit.config.json"
   means="The gate is the command from Choose your gate command, with the three scripts joined on."
 >
@@ -80,8 +80,8 @@ forces a repo-wide fix.
 ### 4. When a reviewer repeats a finding, write the rule
 
 <Chat
-  title="turning a repeated finding into a rule on the Bakery site"
-  say="The reviewer keeps finding images with no alt text on the Bakery site. Make that a rule so the gate fails on it."
+  title="turning a repeated finding into a rule in your project"
+  say="The reviewer keeps finding images with no alt text in your project. Make that a rule so the gate fails on it."
   ran="scripts/review-lint.sh --rule <ID>"
   means="The rule is a new block in scripts/review-rules.conf. Running --rule prints every hit with context."
 >

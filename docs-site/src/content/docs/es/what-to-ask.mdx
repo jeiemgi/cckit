@@ -1,0 +1,60 @@
+---
+sourceHash: 25b9aadaadba
+title: Qué pedirle a tu agente
+description: Di lo que quieres con tus palabras; cckit lo manda al skill que lo hace. Los skills, agrupados por paso del ciclo.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**No necesitas saber nombres de skills.** Di lo que quieres, como sea; el agente elige el skill.
+Esta página dice a qué responde cada uno, para que sepas qué pedir.
+
+## Plan
+
+| Pide | Skill |
+| --- | --- |
+| "¿dónde estamos?" — trabajo sin terminar, PRs esperando, limpieza | `kit-status` |
+| "registra esto como issue" | `kit-task-new` |
+| "¿qué construimos después?" | `kit-plan-next` |
+| "muéstrame el plan como página" — un plan, una decisión, una ronda de preguntas | `kit-page` |
+
+## Build
+
+| Pide | Skill |
+| --- | --- |
+| "toma el siguiente issue" — o toda la wave desbloqueada en paralelo | `kit-next` |
+| "empieza el issue …" — en su propia carpeta y rama | `kit-task-start` |
+| "abre el PR" | `kit-task-pr` |
+| "lleva este issue del código al merge" | `kit-ship` |
+| "corre este plan mientras no estoy" | `kit-autopilot` |
+
+## Ship
+
+| Pide | Skill |
+| --- | --- |
+| "haz merge cuando pasen los checks" | `kit-task-pr-merge` |
+| "cierra el issue" | `kit-task-close` |
+| "¿qué se puede limpiar?" | `kit-gc` |
+| "límpialo" | `kit-cleanup` |
+
+## Bench
+
+| Pide | Skill |
+| --- | --- |
+| "audita el proyecto en busca de problemas de seguridad" | `kit-security-sweep` |
+| "déjame hacer clic en la UI y dejar notas" | `kit-annotate` |
+
+## Configuración
+
+| Pide | Skill |
+| --- | --- |
+| "configura cckit en esta máquina" | `kit-onboard` |
+| "agrega una integración" | `kit-add` |
+| "agrega o cambia un skill" | `kit-customize` |
+
+<Aside type="note" title="Trace, Judge y Label">
+Estos pasos todavía no tienen skill. Llegan con [#724](https://github.com/jeiemgi/cckit/issues/724),
+[#726](https://github.com/jeiemgi/cckit/issues/726) y [#727](https://github.com/jeiemgi/cckit/issues/727).
+</Aside>
+
+Cada skill y quién lo hizo: [Skills](/es/skills/).

@@ -6,20 +6,14 @@ tutorial:
   difficulty: intermediate
   time: "5 min"
   prerequisites:
-    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/initialize/" }
+    - { text: "cckit is installed and set up in this project", link: "Set it up", href: "/getting-started/" }
   ogTag: Planning
   keywords: [plan a large feature with ai, break down feature github issues, claude code small pull requests]
-  related: [development/issue-to-merged-pr, development/run-a-wave-in-parallel, development/run-unattended]
+  related: [loop/build, development/run-a-wave-in-parallel, development/run-unattended]
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../components/TagRow.astro';
-import TutorialMeta from '../../components/TutorialMeta.astro';
 import TutorialSchema from '../../components/TutorialSchema.astro';
-
-<TagRow kinds={["flow", "concept"]} />
-
-<TutorialMeta />
 
 A feature that is too big for one pull request becomes several issues. Each issue is demoable on
 its own, mergeable on its own, and lands as its own small pull request with its own checks.
@@ -64,7 +58,7 @@ for later.
 ## Related guides
 
 <CardGrid>
-  <LinkCard title="Take a GitHub issue to a merged PR" href="/development/issue-to-merged-pr/" description="The lifecycle every slice follows." />
+  <LinkCard title="Take a GitHub issue to a merged PR" href="/loop/build/" description="The lifecycle every slice follows." />
   <LinkCard title="Run issues in parallel with a wave" href="/development/run-a-wave-in-parallel/" description="Fan the unblocked issues out into parallel work." />
   <LinkCard title="Run Claude Code unattended" href="/development/run-unattended/" description="Clear the unblocked issues with nobody watching." />
 </CardGrid>

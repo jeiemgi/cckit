@@ -1,0 +1,335 @@
+---
+import Ph from '../Ph.astro';
+// The engineering loop as a running pipeline. Plan, build, trace and judge run across the top;
+// label, ship and bench come back along the bottom; a small lap node closes the cycle into the next
+// plan. The accent fills each connection, the running step has a light travelling round its border,
+// and a finished step swaps its description for its result. After bench the lap rests, then runs
+// again. Hovering or focusing a step pauses the run and highlights it; a click opens its page.
+// Original work for cckit (no third-party code). Without JavaScript, or with reduced motion, every
+// step shows as done and nothing moves. Narrow screens get one column.
+
+// The text under each step (waiting / done) comes from src/content/i18n/<lang>.json (cckit.pipe.*);
+// the step names are ontology terms and stay in English in every language.
+const { t } = Astro.locals;
+const prefix = Astro.locals.starlightRoute.locale ? `/${Astro.locals.starlightRoute.locale}` : '';
+const steps = [
+	{ key: 'plan', icon: 'note-pencil', title: 'Plan', ms: 900 },
+	{ key: 'build', icon: 'git-branch', title: 'Build', ms: 2200 },
+	{ key: 'trace', icon: 'magnifying-glass', title: 'Trace', ms: 1000 },
+	{ key: 'judge', icon: 'scales', title: 'Judge', ms: 1400 },
+	{ key: 'label', icon: 'tag', title: 'Label', ms: 1000 },
+	{ key: 'ship', icon: 'rocket-launch', title: 'Ship', ms: 1100 },
+	{ key: 'bench', icon: 'chart-bar', title: 'Bench', ms: 1300 },
+];
+// Connections in run order: [from, to, grid area, direction on wide screens].
+const edges = [
+	['plan', 'build', 'e1', 'r'],
+	['build', 'trace', 'e2', 'r'],
+	['trace', 'judge', 'e3', 'r'],
+	['judge', 'label', 'e4', 'd'],
+	['label', 'ship', 'e5', 'l'],
+	['ship', 'bench', 'e6', 'l'],
+	['bench', 'lap', 'e7', 'l'],
+	['lap', 'plan', 'e8', 'u'],
+];
+---
+<figure class="pipe not-content" aria-labelledby="pipe-caption" data-pipe data-lap={t('cckit.pipe.lap')} data-next-lap={t('cckit.pipe.nextLap')}>
+	<figcaption id="pipe-caption" class="sr-only">
+		{t('cckit.pipe.caption')}
+	</figcaption>
+	<div class="pipe__grid">
+		{steps.map((s) => (
+			<a href={`${prefix}/loop/${s.key}/`} class="pipe__node" style={`grid-area: ${s.key}`} data-node={s.key} data-ms={s.ms} data-state="done">
+				<span class="pipe__head">
+					<Ph name={s.icon} size="1rem" class="pipe__icon" />
+					<span class="pipe__title">{s.title}</span>
+					<Ph name="check" size="0.875rem" class="pipe__check" />
+				</span>
+				<span class="pipe__line">
+					<span class="pipe__wait">{t(`cckit.pipe.${s.key}.wait` as 'cckit.pipe.plan.wait')}</span>
+					<span class="pipe__done">{t(`cckit.pipe.${s.key}.done` as 'cckit.pipe.plan.done')}</span>
+				</span>
+			</a>
+		))}
+		<div class="pipe__lap" style="grid-area: lap" data-node="lap" data-state="done" aria-hidden="true">
+			<Ph name="arrows-clockwise" size="1rem" />
+			<span class="pipe__lap-text" data-lap-text>{t('cckit.pipe.nextLap')}</span>
+		</div>
+		{edges.map(([from, to, area, dir]) => (
+			<span class={`pipe__edge pipe__edge--${dir}`} style={`grid-area: ${area}`} data-from={from} data-to={to} data-filled="true" aria-hidden="true">
+				<span class="pipe__fill" />
+			</span>
+		))}
+	</div>
+</figure>
+
+<script>
+	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+	const FILL = 450; // ms a connection takes to fill
+	const REST = 2200; // ms the finished lap stays on screen
+
+	document.querySelectorAll<HTMLElement>('[data-pipe]').forEach((root) => {
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const node = (k: string) => root.querySelector<HTMLElement>(`[data-node="${k}"]`)!;
+		const edge = (from: string) => root.querySelector<HTMLElement>(`.pipe__edge[data-from="${from}"]`)!;
+		const order = ['plan', 'build', 'trace', 'judge', 'label', 'ship', 'bench'];
+		const lapText = root.querySelector<HTMLElement>('[data-lap-text]')!;
+		let visible = false;
+		let paused = false;
+		let lap = 1;
+
+		// Wait out `ms`, holding still while the run is paused or off screen.
+		const hold = async (ms: number) => {
+			let left = ms;
+			while (left > 0) {
+				await sleep(50);
+				if (!paused && visible) left -= 50;
+			}
+		};
+		const reset = () => {
+			root.classList.add('is-resetting');
+			root.querySelectorAll<HTMLElement>('[data-node]').forEach((n) => (n.dataset.state = 'wait'));
+			root.querySelectorAll<HTMLElement>('.pipe__edge').forEach((e) => (e.dataset.filled = 'false'));
+			void root.offsetWidth;
+			root.classList.remove('is-resetting');
+		};
+		const run = async () => {
+			for (;;) {
+				reset();
+				lapText.textContent = `${root.dataset.lap} ${lap}`;
+				await hold(300);
+				for (const [i, key] of order.entries()) {
+					if (i > 0) {
+						edge(order[i - 1]).dataset.filled = 'true';
+						await hold(FILL);
+					}
+					const n = node(key);
+					n.dataset.state = 'run';
+					await hold(Number(n.dataset.ms) || 1000);
+					n.dataset.state = 'done';
+				}
+				edge('bench').dataset.filled = 'true';
+				await hold(FILL);
+				node('lap').dataset.state = 'done';
+				edge('lap').dataset.filled = 'true';
+				lapText.textContent = root.dataset.nextLap ?? '';
+				await hold(REST);
+				lap += 1;
+			}
+		};
+
+		root.querySelectorAll<HTMLElement>('.pipe__node').forEach((n) => {
+			const on = () => {
+				paused = true;
+				root.dataset.focus = n.dataset.node;
+			};
+			const off = () => {
+				paused = false;
+				delete root.dataset.focus;
+			};
+			n.addEventListener('mouseenter', on);
+			n.addEventListener('mouseleave', off);
+			n.addEventListener('focus', on);
+			n.addEventListener('blur', off);
+		});
+
+		new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { threshold: 0.25 }).observe(root);
+		run();
+	});
+</script>
+
+<style>
+	@property --pipe-angle {
+		syntax: '<angle>';
+		inherits: false;
+		initial-value: 0deg;
+	}
+	.pipe {
+		--node-w: 10.5rem;
+		--accent: var(--sl-color-accent);
+		--track: var(--sl-color-hairline-light);
+		margin: 2.5rem auto 1rem;
+		max-width: 54rem;
+	}
+	.pipe__grid {
+		display: grid;
+		grid-template-columns:
+			var(--node-w) minmax(1.5rem, 1fr) var(--node-w) minmax(1.5rem, 1fr)
+			var(--node-w) minmax(1.5rem, 1fr) var(--node-w);
+		grid-template-rows: auto 2.5rem auto;
+		grid-template-areas:
+			'plan e1 build e2 trace e3 judge'
+			'e8   .  .     .  .     .  e4'
+			'lap  e7 bench e6 ship  e5 label';
+		align-items: center;
+	}
+
+	/* ── Steps ── */
+	.pipe__node {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		min-height: 4.5rem;
+		padding: 0.7rem 0.85rem;
+		border: 1px solid var(--track);
+		border-radius: 0.875rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+		transition: border-color 0.25s ease, background-color 0.25s ease, opacity 0.25s ease;
+	}
+	.pipe__head {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.pipe__icon { color: var(--sl-color-gray-3); transition: color 0.25s ease; }
+	.pipe__title {
+		font-family: var(--cckit-font-heading, inherit);
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	.pipe__check {
+		margin-inline-start: auto;
+		color: var(--accent);
+		opacity: 0;
+		transform: scale(0.6);
+		transition: opacity 0.25s ease, transform 0.25s ease;
+	}
+	.pipe__line {
+		display: grid;
+		font-size: 0.75rem;
+		line-height: 1.35;
+	}
+	.pipe__wait,
+	.pipe__done {
+		grid-area: 1 / 1;
+		transition: opacity 0.25s ease;
+	}
+	.pipe__wait { color: var(--sl-color-gray-3); }
+	.pipe__done { color: var(--sl-color-text-accent); opacity: 0; }
+
+	/* Running: a light travels round the border. */
+	.pipe__node::before {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		padding: 1px;
+		border-radius: inherit;
+		background: conic-gradient(from var(--pipe-angle), transparent 0 62%, var(--accent) 82%, #fff 88%, transparent 96%);
+		-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+		-webkit-mask-composite: xor;
+		mask-composite: exclude;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.pipe__node[data-state='run'] { background: color-mix(in srgb, var(--accent) 7%, var(--sl-color-bg)); }
+	.pipe__node[data-state='run']::before {
+		opacity: 1;
+		animation: pipe-beam 1.1s linear infinite;
+	}
+	.pipe__node[data-state='run'] .pipe__icon { color: var(--sl-color-white); }
+
+	/* Done: the result replaces the description, and a check appears. */
+	.pipe__node[data-state='done'] { border-color: color-mix(in srgb, var(--accent) 45%, var(--track)); }
+	.pipe__node[data-state='done'] .pipe__icon { color: var(--sl-color-text-accent); }
+	.pipe__node[data-state='done'] .pipe__check { opacity: 1; transform: none; }
+	.pipe__node[data-state='done'] .pipe__wait { opacity: 0; }
+	.pipe__node[data-state='done'] .pipe__done { opacity: 1; }
+
+	/* The lap node closes the cycle. */
+	.pipe__lap {
+		justify-self: center;
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.35rem 0.7rem;
+		border: 1px solid var(--track);
+		border-radius: 999px;
+		font-size: 0.75rem;
+		color: var(--sl-color-gray-3);
+		transition: border-color 0.25s ease, color 0.25s ease;
+	}
+	.pipe__lap[data-state='done'] {
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--track));
+		color: var(--sl-color-text-accent);
+	}
+
+	/* ── Connections: a hairline track and an accent fill ── */
+	.pipe__edge {
+		position: relative;
+		justify-self: center;
+		align-self: center;
+		background: var(--track);
+	}
+	.pipe__edge--r,
+	.pipe__edge--l { width: calc(100% - 0.75rem); height: 1.5px; }
+	.pipe__edge--d,
+	.pipe__edge--u { width: 1.5px; height: calc(100% - 0.5rem); }
+	.pipe__fill {
+		position: absolute;
+		inset: 0;
+		background: var(--accent);
+		transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+	}
+	.pipe__edge--r .pipe__fill { transform-origin: left; }
+	.pipe__edge--l .pipe__fill { transform-origin: right; }
+	.pipe__edge--d .pipe__fill { transform-origin: top; }
+	.pipe__edge--u .pipe__fill { transform-origin: bottom; }
+	.pipe__edge:is(.pipe__edge--r, .pipe__edge--l)[data-filled='false'] .pipe__fill { transform: scaleX(0); }
+	.pipe__edge:is(.pipe__edge--d, .pipe__edge--u)[data-filled='false'] .pipe__fill { transform: scaleY(0); }
+	/* Arrowheads at the receiving end. */
+	.pipe__edge::after {
+		content: '';
+		position: absolute;
+		width: 0.4rem;
+		height: 0.4rem;
+		border-top: 1.5px solid var(--track);
+		border-right: 1.5px solid var(--track);
+		transition: border-color 0.2s ease 0.3s;
+	}
+	.pipe__edge[data-filled='true']::after { border-color: var(--accent); }
+	.pipe__edge--r::after { right: 0; top: calc(-0.2rem + 0.75px); transform: rotate(45deg); }
+	.pipe__edge--l::after { left: 0; top: calc(-0.2rem + 0.75px); transform: rotate(-135deg); }
+	.pipe__edge--d::after { bottom: 0; left: calc(-0.2rem + 0.75px); transform: rotate(135deg); }
+	.pipe__edge--u::after { top: 0; left: calc(-0.2rem + 0.75px); transform: rotate(-45deg); }
+
+	/* A reset snaps back without animating. */
+	.pipe.is-resetting :is(.pipe__node, .pipe__node *, .pipe__fill, .pipe__lap) { transition: none !important; }
+	.pipe.is-resetting .pipe__edge::after { transition: none !important; }
+
+	/* Hover or focus pauses the run and highlights that step and its connections. */
+	.pipe[data-focus] .pipe__node { opacity: 0.55; }
+	.pipe[data-focus='plan'] [data-node='plan'],
+	.pipe[data-focus='build'] [data-node='build'],
+	.pipe[data-focus='trace'] [data-node='trace'],
+	.pipe[data-focus='judge'] [data-node='judge'],
+	.pipe[data-focus='label'] [data-node='label'],
+	.pipe[data-focus='ship'] [data-node='ship'],
+	.pipe[data-focus='bench'] [data-node='bench'] {
+		opacity: 1;
+		border-color: var(--accent);
+	}
+	.pipe__node:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+	@keyframes pipe-beam {
+		to { --pipe-angle: 360deg; }
+	}
+
+	/* Narrow screens: one column, top to bottom. The lap node says where it goes next. */
+	@media (max-width: 50rem) {
+		.pipe__grid {
+			grid-template-columns: min(100%, 18rem);
+			grid-template-rows: none;
+			grid-template-areas: 'plan' 'e1' 'build' 'e2' 'trace' 'e3' 'judge' 'e4' 'label' 'e5' 'ship' 'e6' 'bench' 'e7' 'lap';
+			justify-content: center;
+		}
+		.pipe__edge { width: 1.5px !important; height: 1.5rem !important; margin-block: 0.35rem; }
+		.pipe__edge .pipe__fill { transform-origin: top !important; }
+		.pipe__edge[data-filled='false'] .pipe__fill { transform: scaleY(0) !important; }
+		.pipe__edge::after { top: auto !important; right: auto !important; bottom: 0 !important; left: calc(-0.2rem + 0.75px) !important; transform: rotate(135deg) !important; }
+		.pipe__edge[data-from='lap'] { display: none; }
+	}
+</style>

@@ -1,0 +1,54 @@
+---
+sourceHash: 17da556fcaec
+title: Build
+description: Un agente construye cada issue en su propia copia del proyecto y abre un pull request. Varios corren a la vez en una wave, y puedes preguntar qué está haciendo cada uno.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../../components/Prompt.astro';
+
+**Un issue, una copia del proyecto, un pull request.** El agente nunca toca tu otro trabajo, y
+varios agentes pueden construir al mismo tiempo.
+
+```text
+issue ──► su propia carpeta + rama ──► pull request ──► pasan los checks ──► merge
+```
+
+## Un cambio
+
+<Prompt>Construye el **issue** que elija en su propio **worktree**.</Prompt>
+
+El agente crea una carpeta y una rama aparte desde una base al día, construye el cambio ahí y abre
+un pull request. Cuando pasan los checks, hace merge, cierra el issue y borra la carpeta.
+
+<Prompt>Lleva el **issue** que elija hasta el merge.</Prompt>
+
+## Varios cambios a la vez: waves
+
+Una **wave** son todos los issues que nada bloquea ahora mismo. Un agente construye cada uno, en
+paralelo, y los pull requests en verde se mergean conforme llegan. Un issue bloqueado entra a la
+siguiente wave cuando se cierra lo que lo bloqueaba.
+
+<Prompt>Muéstrame la siguiente **wave**. Yo elijo.</Prompt>
+
+<Prompt>Sé el **captain**: corre el plan aprobado, **wave** por **wave**.</Prompt>
+
+## Míralo mientras construye
+
+<Prompt>Dame un **report**: ¿qué está en curso y qué espera por mí?</Prompt>
+
+## Dos reglas cuando varias sesiones comparten un repositorio
+
+El agente sigue las dos por ti:
+
+- **Nunca cambia de rama en la carpeta principal.** Se queda en la rama base, limpia. Git no tiene
+  candado, así que un cambio ahí cambia los archivos bajo todas las demás sesiones.
+- **Cada cambio tiene su propia carpeta**, incluso un arreglo de una línea. Un issue que otra sesión
+  activa ya tiene se rechaza.
+
+<Aside type="note" title="En camino">
+Cada sesión de build deja un trace en tu máquina, para que puedas repetir exactamente lo que hizo
+el agente: [#724](https://github.com/jeiemgi/cckit/issues/724). Ver [Trace](/es/loop/trace/).
+</Aside>
+
+**Siguiente:** [Trace](/es/loop/trace/)

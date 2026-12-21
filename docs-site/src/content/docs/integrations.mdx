@@ -4,9 +4,6 @@ description: The optional third-party tools cckit can switch on, install and re-
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
-import TagRow from '../../components/TagRow.astro';
-
-<TagRow kinds={["flow"]} />
 
 An **integration** is an optional third-party tool that cckit can switch on, install and re-check.
 Each one is a JSON file, `integrations/<id>.json`: its config key, its install commands in the order
@@ -151,7 +148,7 @@ Graft makes a daily npm version check and one batched anonymous usage ping;
 
 The page tool behind [review pages](/plan-pages/). cckit runs it through `npx -y lavish-axi`, so
 nothing stays installed, and no API key is read. `cckit add lavish` also writes
-`.claude/rules/review-pages.md`; every profile already ships that rule. What opens a page, the
+`.claude/rules/review-pages.md`; `cckit init` already installs that rule. What opens a page, the
 terminal fallback and where answers are written: [Review pages](/plan-pages/).
 
 <Aside type="note" title="Not affiliated">

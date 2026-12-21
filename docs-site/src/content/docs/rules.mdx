@@ -1,19 +1,19 @@
 ---
 title: Rules cckit ships
-description: Every rule file cckit ships into a project's .claude/rules/ — what each one governs, which profiles carry it, which are path-scoped and which load in every session, and where the newer ones came from.
+description: Every rule file cckit ships into a project's .claude/rules/ — what each one governs, which are installed by default, which are path-scoped and which load in every session, and where the newer ones came from.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 An agent starts every session knowing nothing about how your team works: how branches are named,
 when a merge is safe, what a summary should look like. Rules are how the team writes those
-conventions down once, so every session starts with them. Open this page to see which rules a
-profile installs, what each one governs and when it loads.
+conventions down once, so every session starts with them. Open this page to see which rules
+`cckit init` installs, what each one governs and when it loads.
 
 A rule is a markdown file under `.claude/rules/`. Claude Code loads it into every session in the
 project, unless the rule is [path-scoped](#resident-and-path-scoped-rules): then it loads only when
-a matching file is read. `cckit init` copies the rules from the kit's `templates/rules/`, picks the
-set your profile lists, and fills in your project's values (the base branch, the owner, the
+a matching file is read. `cckit init` copies the rules from the kit's `templates/rules/`, installs the
+default set, and fills in your project's values (the base branch, the owner, the
 language).
 
 To see the exact list for your project before anything is written:
@@ -24,32 +24,31 @@ cckit init --dry-run
 
 ## The rules
 
-| Rule | Governs | Profiles | Loads |
+| Rule | Governs | Installed | Loads |
 | --- | --- | --- | --- |
-| `branch-naming` | branch name format, merge order, the lockfile rule, one worktree per agent | all six | every session |
-| `communication-style` | how the agent writes to you, and the `concrete` pass on durable prose | all six | every session |
-| `task-management` | GitHub issues as the source of truth, and the task loop | all six | every session |
-| [`issue-lifecycle`](#issue-lifecycle) | deliverables as native sub-issues, approved-plan autonomy, explicit closes | all six | every session |
-| [`merge-safety`](#merge-safety) | rebase onto the current base before merging, a coupled chain as one PR, the gate re-run on the integration branch | all six | every session |
-| [`gate-and-review`](#gate-and-review) | the gate blocks the push and its output goes on the PR; every AI-reviewer finding is fixed or rebutted before the merge | all six | every session |
-| [`authoring`](#authoring) | docs and README updated in the same change, no issue numbers in pasted prompts, summaries that name the work without machine flags | all six | every session |
-| [`shared-checkout`](#shared-checkout) | the primary checkout is shared by every session: never move it by hand, work in a worktree, call a freshly merged verb from a current worktree | all six | every session |
-| [`review-pages`](#review-pages) | a plan, a decision with options or a grilling round opens as a review page; terminal output where there is no browser; the answer is written back | all six | every session |
-| `knowledge-base` | frontmatter and the index for the project's knowledge docs | software, content, marketing, research, automation | every session |
-| `plan-output-format` | a plan is a file with a `## Deliverables` table | software, content, marketing, research, automation | every session |
-| `design-routing` | which agent answers a design question | software, content, marketing | every session |
-| `ticket-model` | one issue lands as one PR; efforts are retired (RIP Efforts) | software, marketing | every session |
-| `delegation-brief` | what every delegated agent is handed up front | software | every session |
-| `skill-gaps` | proposing a skill when the same gap shows up twice | software | every session |
-| [`plain-language`](#plain-language) | the agent says draft, review and approve, and names worktree, branch and pull request only when asked — written only while `plainLanguage.enabled` is true | marketing; any other profile with `cckit init --plain-language on` | every session |
-| `naming-and-ids` | the `E241` / `E241.2` / `#209` / `PR 268` tokens | none — copy it in | every session |
-| `risk-tiered-review` | which PRs need a human read | none — copy it in | every session |
-| `plan-next` | the forward-planning verb's output | none — copy it in | every session |
+| `branch-naming` | branch name format, merge order, the lockfile rule, one worktree per agent | always | every session |
+| `communication-style` | how the agent writes to you, and the `concrete` pass on durable prose | always | every session |
+| `task-management` | GitHub issues as the source of truth, and the task loop | always | every session |
+| [`issue-lifecycle`](#issue-lifecycle) | deliverables as native sub-issues, approved-plan autonomy, explicit closes | always | every session |
+| [`merge-safety`](#merge-safety) | rebase onto the current base before merging, a coupled chain as one PR, the gate re-run on the integration branch | always | every session |
+| [`gate-and-review`](#gate-and-review) | the gate blocks the push and its output goes on the PR; every AI-reviewer finding is fixed or rebutted before the merge | always | every session |
+| [`authoring`](#authoring) | docs and README updated in the same change, no issue numbers in pasted prompts, summaries that name the work without machine flags | always | every session |
+| [`shared-checkout`](#shared-checkout) | the primary checkout is shared by every session: never move it by hand, work in a worktree, call a freshly merged verb from a current worktree | always | every session |
+| [`review-pages`](#review-pages) | a plan, a decision with options or a grilling round opens as a review page; terminal output where there is no browser; the answer is written back | always | every session |
+| `knowledge-base` | frontmatter and the index for the project's knowledge docs | copy it in | every session |
+| `plan-output-format` | a plan is a file with a `## Deliverables` table | copy it in | every session |
+| `ticket-model` | one issue lands as one PR; efforts are retired (RIP Efforts) | always | every session |
+| `delegation-brief` | what every delegated agent is handed up front | copy it in | every session |
+| `skill-gaps` | proposing a skill when the same gap shows up twice | copy it in | every session |
+| [`plain-language`](#plain-language) | the agent says draft, review and approve, and names worktree, branch and pull request only when asked — written only while `plainLanguage.enabled` is true | with `cckit init --plain-language on` | every session |
+| `naming-and-ids` | the `E241` / `E241.2` / `#209` / `PR 268` tokens | copy it in | every session |
+| `risk-tiered-review` | which PRs need a human read | copy it in | every session |
+| `plan-next` | the forward-planning verb's output | copy it in | every session |
 | `react-annotate` | the UI annotation loop | none — written by the annotation setup | path-scoped: `**/*.tsx`, `**/*.jsx` |
 | `code-retrieval` | ask the code graph before searching the tree | none — written by `cckit add graft` | every session |
 
-The six profiles are `software`, `content`, `marketing`, `research`, `automation` and `minimal`; each lists its
-rules under `rules` in `profiles/<name>.json`.
+cckit ships no role profiles: every project starts with the same rules, and adds the ones marked
+*copy it in* from the kit's `templates/rules/` when it wants them.
 
 <Aside type="note" title="They are yours once written">
 `cckit init --upgrade` preserves every rule file that already exists and adds only the missing
@@ -75,7 +74,7 @@ Of the rules cckit ships, one is path-scoped:
 | --- | --- | --- |
 | `react-annotate` | `**/*.tsx`, `**/*.jsx` | `/kit-annotate`, the annotation setup |
 
-Every other rule in the table above is resident, including all the rules a profile installs. They
+Every other rule in the table above is resident, including every rule `cckit init` installs. They
 are cross-cutting — branch names, merges, issue state — and have no file pattern to wait for.
 
 To scope a rule of your own, add a `paths:` list to its frontmatter:
@@ -114,14 +113,13 @@ It names the mechanics when the person uses one of those words or asks how it wo
 failure as a failure with the command and its error on one line, and changes no command, no commit
 message, no pull request title or body, and no text a program reads.
 
-The rule follows a config switch, not a profile list:
+The rule follows a config switch:
 
 ```bash
-cckit init --profile content --plain-language on --no-github
+cckit init --plain-language on --no-github
 ```
 
-writes `"plainLanguage": {"enabled": true}` and the rule. `--plain-language off` leaves both out,
-also on the `marketing` profile, whose default is on.
+writes `"plainLanguage": {"enabled": true}` and the rule. `--plain-language off` leaves both out.
 On `cckit init --upgrade` the stored switch wins: a project that set it to `false` and deleted the
 rule does not get the rule back, and one whose switch is on gets a missing rule file restored. The
 same switch rewords the progress lines of [`cckit task`](/light-tasks/#plain-language).
@@ -267,5 +265,5 @@ checks out and pulls the base in the primary checkout as its last step. With the
 nothing and fast-forwards; both lines end in `|| true`, so a dirty or re-parked checkout is left
 stale without a message.
 
-[Multi-session safety](/development/many-sessions/) lists what sessions share and what cckit already isolates;
+[Multi-session safety](/loop/build/) lists what sessions share and what cckit already isolates;
 the [install & update matrix](/install-matrix/) says which install routes put PATH inside a clone.

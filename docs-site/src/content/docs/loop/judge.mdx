@@ -1,0 +1,59 @@
+---
+title: Judge
+description: Review in the loop is three readers in order — your checks, a judge model that grades the change against your questions, and you. The judge advises until it has proven it agrees with you.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Prompt from '../../../components/Prompt.astro';
+
+**An agent saying "it works" is a claim.** Review turns it into evidence, with three readers,
+cheapest first:
+
+```text
+your checks ──► a judge model ──► you
+   gate            Judge          Label
+```
+
+| Reader | What it does | Status |
+| --- | --- | --- |
+| **Your checks** | Your gate command (tests, types, lint) and the secret guard. A failing check stops the push. | ✅ Ready |
+| **A judge model** | A different model grades the merged change against the questions you wrote. | 🚧 [#726](https://github.com/jeiemgi/cckit/issues/726) |
+| **You** | You say whether the judge was right. See [Label](/loop/label/). | 🚧 [#727](https://github.com/jeiemgi/cckit/issues/727) |
+
+## Your checks — work today
+
+<Prompt>Set up my **gate**: run it before every push.</Prompt>
+
+A push stops when the gate fails, and its output goes on the pull request as proof. Your agent can
+add the same command to CI so every pull request is checked. The secret guard scans what you commit for keys,
+env files and the private words you list.
+→ [The gate command](/review/gate-command/) · [The secret guard](/review/secret-guard/)
+
+## The judge — coming
+
+A judge is a model that grades every merged pull request the same way, every time. You write its
+questions in a judge config file, one per thing you care about:
+
+| Question | Grade |
+| --- | --- |
+| Did the change stay inside the issue's scope? | pass / fail |
+| Does the pull request name the rules it followed? | pass / fail |
+| Is every acceptance line backed by evidence? | pass / fail |
+
+Three rules it follows:
+
+- **Never the builder's model.** A model does not grade its own work.
+- **It runs on your machine**, on your own Claude subscription. No API key is needed.
+- **It only advises** until it agrees with your labels on at least 8 of 10 held-out examples. Then
+  it may block a merge. See [Bench](/loop/bench/).
+
+## What always needs a person
+
+A new dependency, a change to authentication or secrets, and a CI workflow edit never merge without
+your yes, whatever the checks or the judge say.
+
+<Aside type="note" title="Coming">
+Judges and the judge config file: [#726](https://github.com/jeiemgi/cckit/issues/726).
+</Aside>
+
+**Next:** [Label](/loop/label/)
