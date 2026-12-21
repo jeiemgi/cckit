@@ -101,6 +101,10 @@ button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
 .answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
+.views{display:flex;gap:1.25rem;margin:0 0 .9rem;border-bottom:1px solid var(--line)}
+.views a{padding:.5rem 0;margin-bottom:-1px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
+.views a[aria-current]{color:var(--text);border-bottom-color:var(--text)}
+.row .decided{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 0}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
 .filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
 .filters a[aria-current]{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border-color:color-mix(in srgb,var(--hue) 45%,transparent);font-weight:600}
@@ -195,9 +199,13 @@ async function nav(env, session) {
 <button type="submit">${esc(copy.signOut)}</button></form>`;
 }
 
+// The two lists: cards waiting for an answer, and the history of answered and closed ones.
+const VIEWS = ['open', 'history'];
+
 const listUrl = (kind, extra = {}) => {
   const q = new URLSearchParams();
   if (kind) q.set('kind', kind);
+  if (extra.view === 'open') delete extra.view;
   for (const [k, v] of Object.entries(extra)) q.set(k, String(v));
   const qs = q.toString();
   return qs ? `/?${qs}` : '/';
@@ -212,25 +220,39 @@ function listParams(url) {
   if ((before && before.length > 40) || (beforeId && beforeId.length > 100)) throw new HttpError(400, copy.badCursor);
   const asked = Number.parseInt(url.searchParams.get('limit') || '', 10);
   const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), MAX_PAGE_SIZE) : PAGE_SIZE;
-  return { kind, before, beforeId, limit };
+  const view = url.searchParams.get('view') || 'open';
+  if (!VIEWS.includes(view)) throw new HttpError(400, copy.badView);
+  return { kind, view, before, beforeId, limit };
 }
 
-async function listCards(env, { kind, before, beforeId, limit }) {
-  // Newest first, ties broken by id; the cursor is the last row of the page before.
+async function listCards(env, { kind, view, before, beforeId, limit }) {
+  // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
+  // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
-    `SELECT id, kind, title, created_by, created_at FROM cards
-      WHERE status = 'open' AND (?1 IS NULL OR kind = ?1)
+    `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
+            (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
+            (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
+       FROM cards c
+      WHERE (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
       ORDER BY created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1)
+    .bind(kind, before, beforeId, limit + 1, view)
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
 
-function cardRow(c, role, { flat = false } = {}) {
-  const tag = flat ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
-  return `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
+function cardRow(c, role, { flat = false, view = 'open' } = {}) {
+  const tag = flat && view === 'open' ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
+  const head = `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
+  if (view === 'history') {
+    const decided = c.last_choice
+      ? `<span class="choice">${esc(c.last_choice)}</span><span class="meta">${esc(c.last_by)}</span>`
+      : `<span class="meta">${esc(copy.noAnswers)}</span>`;
+    const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
+    return `${head}<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span></a>`;
+  }
+  return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -238,19 +260,34 @@ function moreHtml(last, params, { oob = false } = {}) {
   const attrs = oob ? ' hx-swap-oob="true"' : '';
   if (!last) return `<p id="more"${attrs}></p>`;
   const href = listUrl(params.kind, {
+    view: params.view,
     before: last.created_at, before_id: last.id, ...(params.limit === PAGE_SIZE ? {} : { limit: params.limit }),
   });
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
 }
 
-function filtersHtml(kind) {
-  const link = (value, label) =>
-    `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${esc(listUrl(value))}" hx-get="${esc(listUrl(value))}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+// The view tabs reload the page so the kind filter below them keeps the view; the kind filter swaps #cards.
+function viewsHtml(view, kind) {
+  const tab = (value, label) =>
+    `<a href="${esc(listUrl(kind, { view: value }))}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+  return `<nav class="views" aria-label="${esc(copy.viewLabel)}">${tab('open', copy.viewOpen)}${tab('history', copy.viewHistory)}</nav>`;
+}
+
+function filtersHtml(kind, view = 'open') {
+  const link = (value, label) => {
+    const href = esc(listUrl(value, { view }));
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}" hx-get="${href}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+  };
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
 // What sits inside #cards: the grouped first page, an empty #rows for the pages that follow, the link for them.
 function cardsHtml(cards, more, role, params) {
+  if (params.view === 'history') {
+    const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
+    const empty = cards.length === 0 ? `<p>${esc(copy.noHistory)}</p>` : '';
+    return `<h2>${esc(copy.historyHeading)}</h2>${empty}${rows}<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+  }
   const mine = cards.filter((c) => canAnswer(role, c.kind));
   const others = cards.filter((c) => !canAnswer(role, c.kind));
   let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
@@ -269,12 +306,12 @@ async function listPage(request, url, env, session) {
   if (isFragment(request)) {
     if (params.before) {
       // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
-      const rows = cards.map((c) => cardRow(c, session.role, { flat: true })).join('');
+      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
       return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
     }
     return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
   }
-  const inner = `${filtersHtml(params.kind)}<div id="cards">${cardsHtml(cards, more, session.role, params)}</div>`;
+  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards">${cardsHtml(cards, more, session.role, params)}</div>`;
   return htmlResponse(200, copy.home, inner, { nav: await nav(env, session) });
 }
 
@@ -358,7 +395,8 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   inner += imagesHtml(card, images, history, { interactive });
 
   if (card.status === 'closed') {
-    inner += `<p>${esc(copy.closedCard)}</p>`;
+    const by = card.closed_by ? ` ${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.` : '';
+    inner += `<p>${esc(copy.closedCard)}${esc(by)}</p>`;
   } else if (!canAnswer(session.role, card.kind)) {
     inner += `<p>${esc(copy.cannotAnswer)}</p>`;
   } else {
