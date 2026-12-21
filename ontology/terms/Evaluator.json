@@ -1,0 +1,20 @@
+{
+  "id": "Evaluator",
+  "label": [
+    "evaluator"
+  ],
+  "definition": "Code that reads a case or a merged PR and returns a score, with no model call. It is written for one failure group and measured on cases that pass and cases that fail before its scores are trusted.",
+  "is_not": [
+    "A check: a check is a member of the gate and blocks a change (see Check); an evaluator scores work and blocks nothing.",
+    "A judge: a judge is a model call for what code cannot read; an evaluator is code.",
+    "The gate: the gate decides whether a change lands (see Gate); evaluators measure the loop."
+  ],
+  "avoid": [
+    "code eval",
+    "eval (as a noun)",
+    "test",
+    "grader"
+  ],
+  "home": {},
+  "status": "seed"
+}

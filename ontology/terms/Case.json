@@ -1,0 +1,20 @@
+{
+  "id": "Case",
+  "label": [
+    "case"
+  ],
+  "definition": "One input taken from a trace or a merged PR, with the owner's label of what the right outcome is. A case is the unit an evaluator is scored against and a dataset is made of.",
+  "is_not": [
+    "A trace: the trace is the whole session record; a case is the part of it kept for scoring, with a label.",
+    "A test: a test is code in the gate that runs on every change; a case is scored by an evaluator during a lap or an experiment.",
+    "An observation: an observation is free text with no expected outcome; a case carries one."
+  ],
+  "avoid": [
+    "example",
+    "sample",
+    "fixture",
+    "test case"
+  ],
+  "home": {},
+  "status": "seed"
+}

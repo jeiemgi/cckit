@@ -1,0 +1,20 @@
+{
+  "id": "Score",
+  "label": [
+    "score"
+  ],
+  "definition": "The value an evaluator or a judge gives one case or one merged PR, on the scale that evaluator declares. Scores are stored locally next to the trace they describe.",
+  "is_not": [
+    "A check result: a check is pass or fail on a change before it lands; a score grades work, often after it merged, and blocks nothing.",
+    "An observation: an observation is a person's free text; a score is a value on a declared scale.",
+    "A label: a label is the owner's reference answer; a score is an evaluator's answer measured against it."
+  ],
+  "avoid": [
+    "grade (as the artifact's name)",
+    "rating",
+    "metric",
+    "level"
+  ],
+  "home": {},
+  "status": "seed"
+}
