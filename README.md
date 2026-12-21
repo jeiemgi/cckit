@@ -92,8 +92,10 @@ cckit init [<folder>]         # guided setup, end to end: names what the folder 
                               #   missing, scaffolds cckit.config.json + .claude/, then git + GitHub
                               #   (repository, develop, labels, protection) after ONE confirmation.
                               #   A new project starts from a recipe. See "Set up a project" below.
-cckit init --profile software --no-github   # scaffold only: nothing outside the folder
-                              #   profiles: software · content · marketing · research · automation · minimal
+cckit init --no-github        # scaffold only: nothing outside the folder
+                              #   one default set: the kit-* workflow skills, concrete,
+                              #   karpathy-guidelines and the workflow rules; no agents —
+                              #   build your own agents and skills with /kit-customize
                               #   --adapter claude|codex|both picks the agent (default claude);
                               #   codex writes AGENTS.md + .agents/ and no .claude/ tree;
                               #   both get the commit guards + session-mail hooks (Codex: in
@@ -220,12 +222,12 @@ nothing and every line says `skipped`.
 cckit init my-app                          # guided: answers the questions on a terminal
 cckit init my-app --dry-run --recipe nextjs-shadcn --database supabase   # print every step, write nothing
 cckit init my-app --answers answers.json --yes   # no terminal: answers from a file, setup confirmed
-cckit init --profile software --no-github  # the scaffold alone, as before
+cckit init --no-github                     # the scaffold alone, as before
 ```
 
 `--answers` takes a JSON object keyed by question: `new_project` (`yes`/`no`), `folder_use`
 (`here`/`new`/`cancel`), `project_name`, `location`, `recipe`, `database_needed` (`yes`/`no`),
-`database`, `profile`. A question the file does not answer takes the recommended option, and the
+`database`. A question the file does not answer takes the recommended option, and the
 run says so. `--upgrade` is unchanged and never enters this flow.
 
 ## One issue, one PR — RIP Efforts
@@ -321,41 +323,22 @@ cckit task run <id> --check "pnpm build"       # start + ONE headless agent roun
   `tasks.design: true`, is run with the `page-design` skill, and its pull request lists the skills
   the run loaded. See [Pages are built with named design skills](#pages-are-built-with-named-design-skills).
 - **Default list.** `tasks.default: "light"` makes a bare `cckit next` answer from this list;
-  `cckit task default` prints `light` or `issues`. The `campaign` skill reads it to record a
-  campaign's pieces as light tasks or as issues under a parent issue.
+  `cckit task default` prints `light` or `issues`.
 
 Guide: [Light tasks](https://cckit.dev/project-management/light-tasks/).
 
-### Marketing profile
+### No role profiles
 
-`cckit init --profile marketing` sets a project up for a team that does not use git. It is the
-`content` profile (PM, Editor, Designer and Researcher agents; the `copywriting` skill) plus:
+cckit used to install a role profile (`software`, `content`, `marketing`, `research`,
+`automation`, `minimal`), each with its own agents and skills. Role profiles, roles, the `role:`
+labels and Spec Kit support are gone (#742). `cckit init` installs one default set, and each
+project builds its own agents and skills with `/kit-customize`.
 
-- **Light tasks as the default list** (`tasks.default: "light"`): a bare `cckit next` answers from
-  `cckit task`, and no GitHub issue is created per task. Review is still a pull request.
-- **Plain language** (`plainLanguage.enabled: true` and the `plain-language` rule): the agent says
-  draft, review and approve, and names worktree, branch and pull request only when asked.
-- **`brand-voice`**: records the voice, key messages and banned phrasings in `brand/voice.md`;
-  `copywriting` reads it before it writes.
-- **`campaign`**: one goal becomes a plan file and its pieces — light tasks, or issues under a parent
-  issue when `cckit task default` prints `issues`.
-- **`page-design`**: a page is built with three named third-party design skills in a fixed order,
-  with a design brief before the code and a self-review after. See
-  [Pages are built with named design skills](#pages-are-built-with-named-design-skills).
-- **Content kinds** `post`, `campaign`, `brand`, `research` as `kind:` labels, and a pull request
-  body with a review checklist for a draft (`pr.bodyStyle: "content"`).
-
-```bash
-cckit init --profile marketing --no-github --dry-run   # print what it would write
-cckit task new --kind post "<title>"                   # record a piece
-cckit task new --kind page "<title>"                   # record a page: `task run` uses the page-design skill for it
-cckit next                                             # the piece to take next
-cckit task start <id>                                  # a folder and branch for it
-cckit task finish <id> "<summary>" --all               # open the pull request; --all includes new files
-cckit task run <id>                                    # or hand the piece to a headless agent: one round, then the pull request
-```
-
-Guide: [cckit init reference → The marketing profile](https://cckit.dev/init-reference/#the-marketing-profile).
+- `cckit init --profile <name>` exits 2 and writes nothing.
+- A project config that still has `profile` or `roles` keeps working: `cckit init --upgrade` says
+  once that the keys are ignored.
+- `cckit init --upgrade` lists the skills, agents and rules the profiles installed under *Retired
+  by this kit version* and asks once before removing them; a file you edited is kept.
 
 ### Pages are built with named design skills
 
@@ -388,8 +371,7 @@ It holds the order and the rules; it contains none of their content.
   states) and one job per error surface. A value that breaks one is listed in the design file with
   its reason, or fixed.
 
-**Where it is installed.** `cckit init` installs it with the marketing profile and the
-`nextjs-shadcn` recipe. In a project that already exists:
+**Where it is installed.** `cckit init` installs it with the `nextjs-shadcn` recipe. In a project that already exists:
 
 ```bash
 cckit add page-design
@@ -510,26 +492,6 @@ and `CCKIT_PAGES=terminal` does it for one command. A plan page before `cckit st
 recommended; `start` checks nothing.
 → [Review pages](https://cckit.dev/project-management/plan-pages/)
 
-For review by a person on the running app, `cckit qa` drives one review stack per lane — a lane is
-an issue number, so an effort's worktree is one lane. Declare how the project boots once
-(`/kit-add qa`: the stack command, its port env vars, one readiness probe per service, a fallback
-route, the names of the test-credential env vars), then:
-
-```bash
-cckit qa up                # launch the declared stack on this lane's ports; exit 0 only once
-                           #   every readiness probe answers 2xx/3xx; refuses (exit 2) when
-                           #   a lane port is already in use
-cckit qa open              # open the changed screen: the PR body's `QA route:` line, else qa.route
-cckit qa verdict pass      # record the verdict against the reviewed commit (a push makes it stale)
-cckit qa verdict fail --note "what is wrong"   # also mails the notes to the builder's branch
-cckit qa stop              # stop the stack; exit 0 only when nothing listens on the lane's ports
-                           #   (a listener the lane did not launch is left running; --force stops it)
-cckit qa lanes             # read-only table of every lane: branch, ports, up, verdict, worktree
-```
-
-Set `captain.mergePolicy.requireQa` and `cckit watch` holds a PR until a pass is recorded against
-its current head. Off by default. → [the QA lane](https://cckit.dev/review/qa-lane/)
-
 ## Driven by agents
 
 cckit is meant to be operated by an agent loop, not only a human. See [`AGENTS.md`](AGENTS.md) for
@@ -632,7 +594,7 @@ cckit/
                          #   skill and the term it serves (the same table: AGENTS.md)
   ontology/              # the terms: one JSON file per word the CLI, skills and rules share
                          #   (format: ontology/README.md; checked by lib/core/terms-check.sh)
-  kit/profiles/ kit/templates/   # init profiles + scaffold templates
+  kit/templates/             # scaffold templates (init installs one default set)
   kit/routines/ kit/modules/     # scheduled routines + optional modules
   kit/integrations/          # one JSON descriptor per optional third-party tool + its schema
                          #   (mlx-lm.json, graft.json, lavish.json — the last is on
@@ -678,8 +640,8 @@ with no question in common are not compared and the newer one is a new baseline.
 is published at [cckit.dev/benchmark-results](https://cckit.dev/benchmark-results/), a page
 generated from those files.
 
-A checkpoint can also carry verb timings. `cckit bench verbs --json` runs nine read-only verbs
-(`status`, `sync`, `next`, `plan`, `gc`, `claims`, `task list`, `qa lanes`) 3 times
+A checkpoint can also carry verb timings. `cckit bench verbs --json` runs eight read-only verbs
+(`status`, `sync`, `next`, `plan`, `gc`, `effort plan`, `claims`, `task list`) 3 times
 each and prints the fastest and median wall time in milliseconds and the number of times each ran
 `gh`; `cckit bench checkpoint <X.Y.Z> --verbs <that file>` stores it in the checkpoint and the
 results page shows it. Take the timings on an idle machine.

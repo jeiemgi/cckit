@@ -1,6 +1,6 @@
 # kit/ — what `cckit init` installs
 
-Templates, skills, profiles, integrations, commands, modules, recipes, routines, interview
+Templates, skills, integrations, commands, modules, recipes, routines, interview
 questions, database descriptors, the status line, completions and git hooks. A file here is
 copied into, or read on behalf of, someone else's project.
 

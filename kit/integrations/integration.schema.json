@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://cckit.dev/integration.schema.json",
   "title": "cckit integration descriptor",
-  "description": "One optional third-party tool cckit can offer, install and verify. One file per tool: kit/integrations/<id>.json. Checked by integration_validate (scripts/lib/integrations.sh), which implements exactly these keywords: type, required, properties, additionalProperties:false, items, minItems, minLength, pattern, enum. A keyword outside that list is NOT enforced — extend the validator before using one here.",
+  "description": "One optional third-party tool cckit can offer, install and verify. One file per tool: kit/integrations/<id>.json. Checked by integration_validate (lib/core/integrations.sh), which implements exactly these keywords: type, required, properties, additionalProperties:false, items, minItems, minLength, pattern, enum. A keyword outside that list is NOT enforced — extend the validator before using one here.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "label", "summary", "config", "detect", "install", "verify", "docs", "attribution"],

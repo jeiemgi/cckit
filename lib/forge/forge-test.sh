@@ -115,11 +115,11 @@ t "issue_view shape" "$(jq -c '{number,title,body,state,labels,milestone,url}' "
 tc "$CURL_LOG" "^GET https://api.test/repos/o/r/issues/7  Authorization: Bearer tok-1$" "issue_view: GET with the bearer token, no body"
 
 : > "$CURL_LOG"
-run "${G[@]}" -- forge_issue_create o/r "T" "B" "kind:fix, role:docs" v2; t "issue_create rc" "$?" "0"
+run "${G[@]}" -- forge_issue_create o/r "T" "B" "kind:fix, flow:core" v2; t "issue_create rc" "$?" "0"
 t "issue_create prints the url" "$(cat "$tmp/out")" "https://x/issues/12"
 tc "$CURL_LOG" "^GET https://api.test/repos/o/r/milestones" "issue_create resolves the milestone by title"
 t "issue_create payload" "$(grep '^POST .*/issues ' "$CURL_LOG" | sed -E 's/^POST [^ ]+ (.*) Authorization.*/\1/' | jq -c .)" \
-  '{"title":"T","body":"B","labels":["kind:fix","role:docs"],"milestone":9}'
+  '{"title":"T","body":"B","labels":["kind:fix","flow:core"],"milestone":9}'
 
 : > "$CURL_LOG"
 run "${G[@]}" -- forge_issue_close o/r 7 not_planned "bye"; t "issue_close rc" "$?" "0"

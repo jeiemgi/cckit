@@ -5,7 +5,7 @@
 # The four .claude/skills/kit-task-{pr,pr-merge,new,close} skills, the `scripts/kit task <op>`
 # dispatcher, and any future surface CALL these functions — they never re-implement the logic.
 # Each function is parameterized (no AskUserQuestion / no interactive prompts here — the caller
-# collects inputs), and sources the existing helpers (role-identity, gh-project ids).
+# collects inputs), and sources the existing helpers (gh-project ids).
 #
 # Source it:  source lib/verbs/kit-task-ops.sh
 # Requires: git, gh, jq. bash 3.2 compatible; sourceable under zsh too (no bash-only indirection).
@@ -14,17 +14,16 @@
 # Functions:
 #   kto_repo                                          echo the repo slug (owner/name)
 #   kto_branch_issue_number [branch]                  echo issue # parsed from a <kind>/<N>-<slug> branch
-#   kto_labels_role <labels-csv>                      echo the role slug from a labels CSV (role:<slug>)
 #   kto_labels_kind <labels-csv>                      echo the kind slug from a labels CSV (kind:<slug>)
-#   kto_compose_pr_body <num> <summary> <role-slug>   echo a PR body from the template
+#   kto_compose_pr_body <num> <summary> [title]       echo a PR body from the template
 #   kto_pr_body_style                                 echo content|code|report (pr.bodyStyle, #418)
 #   kto_report_body_check <body>                      exit 0 when a report-style body holds its five sections
 #   kto_pr_title_scope_check <title>                  exit 0 when the title's scope is listed in pr.titleScopesFile
-#   kto_compose_issue_body <user-body> <plan> <blocked> <role-slug>   echo an issue body
+#   kto_compose_issue_body <user-body> <plan> <blocked>   echo an issue body
 #   kto_closing_issue_numbers <pr-num>                echo the issue #s a merged PR closes
 #   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>] [--title <subject>] [--body-file <path>]   commit+push+open PR (board → In Review)
 #   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base
-#   kto_task_new  <title> <role> <kind> <prio> [ms] [plan] [blocked] <body>   lint the title and the body's effort relations (KIT_FORCE=1 skips the latter), create issue + board fields (ms may be empty)
+#   kto_task_new  <title> <kind> <prio> [ms] [plan] [blocked] <body>   lint the title and the body's effort relations (KIT_FORCE=1 skips the latter), create issue + board fields (ms may be empty)
 #   kto_task_close <num> <summary> [pr-num] [--reason R] [--duplicate-of N] [--superseded-by N] [--carried-by N]   close + reason + board → Done; open subs close with it as not planned (#650, #663)
 # errors: mixed — git/gh ops propagate; board + label side effects are best-effort
 
@@ -38,12 +37,14 @@ if ! command -v gh_rest_issue_json >/dev/null 2>&1; then
 fi
 
 if [[ -z "${KIT_REPO:-}" ]]; then
-  _kto_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-  if [[ -n "$_kto_root" && -f "$_kto_root/scripts/lib/kit-config.sh" ]]; then
+  # kit-config.sh resolves the config from the working directory, so the copy beside this library
+  # reads the invoking project's config (#737: the scripts/lib/ stub it used to reach is gone).
+  _kto_cfg="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/kit-config.sh"
+  if [[ -f "$_kto_cfg" ]]; then
     # shellcheck source=/dev/null
-    source "$_kto_root/scripts/lib/kit-config.sh" && load_kit_config >/dev/null 2>&1 || true
+    source "$_kto_cfg" && load_kit_config >/dev/null 2>&1 || true
   fi
-  unset _kto_root
+  unset _kto_cfg
 fi
 
 # The GitHub transport switch (#396): in rest mode every gh call below is `forge_rest repos/…`.
@@ -110,11 +111,6 @@ kto_branch_issue_number() {
   printf '%s' "$branch" | grep -oE '/[0-9]+-' | sed -n 1p | tr -d '/-'
 }
 
-# Echo the role slug from a comma-separated labels list (role:<slug>). Empty if absent.
-kto_labels_role() {
-  printf '%s' "$1" | tr ',' '\n' | grep '^role:' | sed -n 1p | cut -d: -f2
-}
-
 # Echo the kind slug from a comma-separated labels list (kind:<slug>). Empty if absent.
 kto_labels_kind() {
   printf '%s' "$1" | tr ',' '\n' | grep '^kind:' | sed -n 1p | cut -d: -f2
@@ -160,7 +156,7 @@ _kto_pr_title_subject() {
   # Reuse the ONE commit-lint implementation. bin/cckit sources it; if a bare caller hasn't, pull it
   # from the repo (kto_task_pr always runs in-repo). Degrades gracefully if it can't be found.
   if ! type commitlint_check >/dev/null 2>&1; then
-    local _cl; _cl="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/lib/commitlint.sh"
+    local _cl; _cl="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/commitlint.sh"
     [ -f "$_cl" ] && . "$_cl" 2>/dev/null || true
   fi
   # 1) Prefer an author-provided conventional summary. Without commitlint.sh (a project that is not
@@ -268,15 +264,14 @@ kto_content_review_checklist() {
     '- [ ] Only the files for this piece changed'
 }
 
-# Compose a PR body from the kit-task-pr template. Args: <num> <summary> <role-slug> [issue-title]
+# Compose a PR body from the kit-task-pr template. Args: <num> <summary> [issue-title]
 # pr.orchestratorSection = true (KIT_PR_ORCHESTRATOR_SECTION) prepends a 2-line
 # `## For the orchestrator` section: the issue id + title, then what to review.
 # pr.bodyStyle = content swaps the code wording (diff, reproduced manually) for draft-and-review
-# wording; `Closes #N`, the summary and the signature are the same in both.
+# wording; `Closes #N` and the summary are the same in both.
 kto_compose_pr_body() {
-  local num="$1" summary="$2" role="$3" title="${4:-}" sig="" style
+  local num="$1" summary="$2" title="${3:-}" style
   style="$(kto_pr_body_style)"
-  if type role_signature >/dev/null 2>&1; then sig="$(role_signature "$role")"; fi
   # A summary that already carries the section (an agent wrote the whole body) keeps its own: the
   # section is added only when absent, so it never prints twice.
   if [ "${KIT_PR_ORCHESTRATOR_SECTION:-false}" = "true" ] \
@@ -295,8 +290,6 @@ kto_compose_pr_body() {
 Closes #$num
 
 $summary
-
-$sig
 
 ---
 <sub>· \`claude-kit\` · kit-task-pr</sub>
@@ -324,8 +317,6 @@ $(kto_content_review_checklist)
 ## Not in this piece
 
 —
-
-$sig
 
 ---
 <sub>· \`claude-kit\` · kit-task-pr</sub>
@@ -356,22 +347,18 @@ $summary
 
 —
 
-$sig
-
 ---
 <sub>· \`claude-kit\` · kit-task-pr</sub>
 EOF
 }
 
-# Compose an issue body. Args: <user-body> <plan-link> <blocked-by> <role-slug>
+# Compose an issue body. Args: <user-body> <plan-link> <blocked-by>
 kto_compose_issue_body() {
-  local body_user="$1" plan="$2" blocked="$3" role="$4" repo base out="" sig=""
+  local body_user="$1" plan="$2" blocked="$3" repo base out=""
   repo="$(kto_repo)"; base="$(kto_base_branch)"
   [[ -n "$plan" ]] && out+="**Plan:** [\`$plan\`](https://github.com/$repo/blob/$base/$plan)"$'\n\n'
   [[ -n "$blocked" ]] && out+="**Blocked by:** $blocked"$'\n\n'
   out+="$body_user"
-  if type role_signature >/dev/null 2>&1; then sig="$(role_signature "$role")"; fi
-  [[ -n "$sig" ]] && out+=$'\n\n---\n'"$sig"
   printf '%s' "$out"
 }
 
@@ -385,19 +372,7 @@ kto_closing_issue_numbers() {
 
 # --- the four ops (network; not exercised by the self-test) --------------------------------------
 
-# Map a role slug to the board's Role single-select option id (uses gh-project's role_option_id,
-# which takes a display name — translate slug -> display via role_display). A slug role_display
-# does not list is passed as-is (#378): role_option_id normalizes it to the same ROLE_OPT_<NAME>.
-_kto_role_option_for_slug() {
-  local slug="$1" disp=""
-  [[ -z "$slug" ]] && return 0
-  if type role_display >/dev/null 2>&1; then disp="$(role_display "$slug")"; fi
-  [[ -z "$disp" ]] && disp="$slug"
-  if type role_option_id >/dev/null 2>&1; then role_option_id "$disp"; fi
-}
-
-# kit task pr — commit current changes (role identity in a Co-authored-by TRAILER, never the
-# author field — Vercel rejects unknown author emails), push, open the PR with the issue's
+# kit task pr — commit current changes, push, open the PR with the issue's
 # labels/milestone, add it to the board In Review, and move the issue to In Review.
 # Args: <issue-num> <summary> [commit-msg] [--base <branch>]
 #
@@ -448,7 +423,7 @@ kto_task_pr() {
     summary="$(cat "$body_file")"
   fi
   local base; base="$(kto_base_branch "$base_override")"
-  local repo branch meta title labels milestone role author="" url pr_num pr_node item role_opt issue_item
+  local repo branch meta title labels milestone url pr_num pr_node item issue_item
   repo="$(kto_repo)"
   branch="$(git rev-parse --abbrev-ref HEAD)"
 
@@ -467,7 +442,6 @@ kto_task_pr() {
     forge_note_none pr "issue #$num is not read and the pull request is not opened; the branch is committed and pushed"
     title=""; labels=""; milestone=""
   fi
-  role="$(kto_labels_role "$labels")"
   # Conventional Commit PR title (squash-merge commit release-please reads + the commitlint gate).
   # --title is an author subject: it takes the summary's place in step 1 of kto_pr_title, and a
   # subject that is not a Conventional Commit is refused rather than silently replaced.
@@ -504,12 +478,7 @@ kto_task_pr() {
   fi
   if [[ -n "$(git status --porcelain)" ]]; then
     git add -A
-    if type role_git_author >/dev/null 2>&1; then author="$(role_git_author "$role")"; fi
-    if [[ -n "$author" ]]; then
-      git commit -m "$commit_msg" -m "Co-authored-by: ${author%%|*} <${author##*|}>"
-    else
-      git commit -m "$commit_msg"
-    fi
+    git commit -m "$commit_msg"
   fi
 
   KIT_PR_BASE="$base" git push -u origin "$branch" || return 1
@@ -521,7 +490,7 @@ kto_task_pr() {
     return 0
   fi
   url=$(gh_rest_pr_create "$repo" "$base" "$branch" "$pr_title" \
-    "$(kto_compose_pr_body "$num" "$summary" "$role" "$title")" "$labels" "$milestone") || return 1
+    "$(kto_compose_pr_body "$num" "$summary" "$title")" "$labels" "$milestone") || return 1
   echo "✓ $url"
 
   # Board: add the PR (In Review) + move the issue to In Review. Best-effort — never fail the op.
@@ -531,8 +500,6 @@ kto_task_pr() {
     if [[ -n "$pr_node" ]]; then
       item=$(project_add_item "$pr_node" "$repo" "$pr_num" PullRequest 2>/dev/null || true)
       if [[ -n "$item" ]]; then
-        role_opt="$(_kto_role_option_for_slug "$role")"
-        [[ -n "$role_opt" ]] && project_set_single_select "$item" "$ROLE_FIELD_ID" "$role_opt" 2>/dev/null || true
         [[ -n "${STATUS_OPT_IN_REVIEW:-}" ]] && project_set_single_select "$item" "$STATUS_FIELD_ID" "$STATUS_OPT_IN_REVIEW" 2>/dev/null || true
       fi
     fi
@@ -772,19 +739,19 @@ EOF
   printf '%s' "$keep"
 }
 
-# kit task new — create a GitHub issue with labels + milestone, add it to the board, set Role +
+# kit task new — create a GitHub issue with labels + milestone, add it to the board, set
 # Status (Backlog when no milestone is named and the board has that option, else Todo) + Plan Link. Inputs are passed (the caller does the AskUserQuestion). No invented
 # values: a label the repo does not have is dropped with a warning, never created, and the issue is
 # still filed (#387). Non-zero only when the issue itself was not created.
-# Args: <title> <role-display-or-slug> <kind> <priority> [milestone|""] [plan-link] [blocked-by] <body>
+# Args: <title> <kind> <priority> [milestone|""] [plan-link] [blocked-by] <body>
 kto_task_new() {
-  local title="${1:-}" role="${2:-}" kind="${3:-}" prio="${4:-}" milestone="${5:-}" plan="${6:-}" blocked="${7:-}" body_user="${8:-}"
-  local repo role_slug labels body url num node item role_opt status_opt
+  local title="${1:-}" kind="${2:-}" prio="${3:-}" milestone="${4:-}" plan="${5:-}" blocked="${6:-}" body_user="${7:-}"
+  local repo labels body url num node item status_opt
   repo="$(kto_repo)"
   # Milestone is optional: a repo with no milestones (cckit itself) must still be able to file an
   # issue through the verb, or agents fall back to raw `gh issue create` and the board drops it.
-  [[ -n "$title" && -n "$role" && -n "$kind" && -n "$prio" ]] || {
-    echo "✗ kto_task_new: title, role, kind, priority are required" >&2; return 1; }
+  [[ -n "$title" && -n "$kind" && -n "$prio" ]] || {
+    echo "✗ kto_task_new: title, kind, priority are required" >&2; return 1; }
 
   # The naming rule (E546.1): a standalone issue is a plain outcome of at most six words, no prefix.
   # Checked before any forge read or write; multi-part work is several issues (#678).
@@ -792,9 +759,8 @@ kto_task_new() {
     naming_title_lint issue "$title" || { echo "✗ kto_task_new: fix the title and retry — nothing was filed" >&2; return 1; }
   fi
 
-  role_slug="$(printf '%s' "$role" | tr 'A-Z ' 'a-z-')"
-  labels="kind:${kind},priority:${prio},role:${role_slug}"
-  body="$(kto_compose_issue_body "$body_user" "$plan" "$blocked" "$role_slug")"
+  labels="kind:${kind},priority:${prio}"
+  body="$(kto_compose_issue_body "$body_user" "$plan" "$blocked")"
 
   # An issue that cites an effort ([E<n>] / [E<n>.<step>]) carries a relation to #<n>, or it is a
   # loose issue (E632.4). Checked on the composed body, so --blocked-by counts, before any forge
@@ -817,8 +783,6 @@ kto_task_new() {
     [[ -z "$item" ]] && echo "⚠ #$num was created but NOT added to the board — add it by hand" >&2
     if [[ -n "$node" ]]; then
       if [[ -n "$item" ]]; then
-        role_opt="$(_kto_role_option_for_slug "$role_slug")"
-        [[ -n "$role_opt" ]] && project_set_single_select "$item" "$ROLE_FIELD_ID" "$role_opt" 2>/dev/null || true
         # No sprint (milestone) named: the issue waits in the Backlog column, so it is not loose
         # (E546.2). A board without a Backlog option keeps Todo.
         status_opt="${STATUS_OPT_TODO:-}"

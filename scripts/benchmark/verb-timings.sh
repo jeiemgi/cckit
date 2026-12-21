@@ -15,7 +15,7 @@
 #                   (`cckit bench checkpoint <X.Y.Z> --verbs <that file>` attaches it to a checkpoint)
 #
 # The default list is the verbs that change no branch, worktree, tracked file, issue, PR or board:
-#   status · sync · next · plan · gc · effort plan · claims · task list · qa lanes
+#   status · sync · next · plan · gc · effort plan · claims · task list
 # Three of them still touch the shared git directory: `status`, `gc` and `task list` refresh the
 # remote-tracking refs (`git fetch --prune`), and `sync` appends two lines to kit-events.jsonl.
 #
@@ -45,8 +45,7 @@ plan
 gc
 effort plan
 claims
-task list
-qa lanes'
+task list'
 
 runs=3; checkout=""; cckit=""; json=0; verbs=""
 while [ "$#" -gt 0 ]; do

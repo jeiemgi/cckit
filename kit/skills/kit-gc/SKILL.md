@@ -49,7 +49,7 @@ branch's remote** (orphan work is surfaced, never auto-deleted).
 
 ```bash
 # Read-only analysis lives in the CANONICAL Family-1 home — the skill is a thin caller (#419):
-#   scripts/lib/kit-gc.sh :: kit_gc_analyze   (also what `kit gc` + the kit-ui cockpit run)
+#   lib/verbs/kit-gc.sh :: kit_gc_analyze   (also what `kit gc` + the kit-ui cockpit run)
 source "${CLAUDE_PLUGIN_ROOT}/lib/core/kit-config.sh" && load_kit_config
 KIT_GC_REPO="$KIT_REPO" source "${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-gc.sh"
 kit_gc_analyze       # worktrees / branches / stashes, each tagged PROTECTED/SAFE/ACTIVE/LANDED/ORPHAN/UNKNOWN

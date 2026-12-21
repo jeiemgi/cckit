@@ -62,7 +62,7 @@ branch. `light/share-<timestamp>` is the branch `cckit task share` opens its PR 
 | `plan`     | Plan/report deliverable                            | low          |
 
 **Content kinds are labels, never branch prefixes.** `post`, `campaign`, `brand` and `research`
-(`KIT_CONTENT_KINDS`, `scripts/lib/kinds.sh`) are `kind:` values for content work. `cckit start` maps
+(`KIT_CONTENT_KINDS`, `lib/core/kinds.sh`) are `kind:` values for content work. `cckit start` maps
 each onto the set above — `kind:post` and `kind:brand` → `task/`, `kind:campaign` → `plan/`,
 `kind:research` → `spike/` — so the set `gc` and the hygiene hook parse does not grow. A PR opened
 from one is titled `docs:`.
@@ -103,13 +103,13 @@ Lockfiles (`pnpm-lock.yaml`, `package-lock.json`, …) and manifest config confl
 - **One agent = one git worktree** (or a separate clone). Never two agents in the same directory.
 - **`orchestrate` enforces this with a lease, not just prose.** Git refuses one branch in two
   worktrees; it does not stop two agent processes from driving the branch cckit handed them. Every
-  branch in a wave is claimed before any pane starts (`scripts/lib/branch-owner.sh`), a branch a
+  branch in a wave is claimed before any pane starts (`lib/core/branch-owner.sh`), a branch a
   live writer already owns refuses the launch, and the wave's other claims are released. A lease is
   reclaimed only on positive evidence — its worktree is gone, or its process died on the host that
   recorded it — never on a process check against another host.
 - **`start` enforces it too, with a session claim.** `orchestrate`'s lease covers a wave; a second
   session running `cckit start <issue>` by hand is outside it. `wt_start` records one claim per
-  issue under `<git-common-dir>/kit-sessions/` (`scripts/lib/session-registry.sh`) and refuses a
+  issue under `<git-common-dir>/kit-sessions/` (`lib/core/session-registry.sh`) and refuses a
   start while another live session holds it — before any fetch, branch or worktree. `--force` /
   `KIT_FORCE=1` starts anyway; a claim whose pid is dead is reaped; `cckit claims` lists the live
   ones. A board Status of In Progress or In Review only warns.

@@ -5,16 +5,15 @@
 #
 # Usage: kit-version-check.sh [--target DIR] [--plugin-root DIR] [--quiet]
 # This script ships to projects as scripts/kit-version-check.sh, beside scripts/lib/; in the cckit repo it lives in
-# lib/verbs/, beside lib/core/ and lib/forge/ (#602). _kit_lib finds a helper in either layout.
+# lib/verbs/, beside lib/core/ and lib/forge/ (#602). kit_lib_path (kit-cli.sh) finds a helper in
+# either layout; kit-cli.sh itself sits in scripts/lib/ or lib/core/ (#737).
 _kit_dir="$(cd "$(dirname "$0")" && pwd)"
 case "$_kit_dir" in */lib/verbs) _kit_dir="$(cd "$_kit_dir/.." && pwd)" ;; esac   # scripts/ or lib/
-_kit_lib() {
-  local c
-  for c in "$_kit_dir/lib/$1" "$_kit_dir/core/$1" "$_kit_dir/forge/$1" "$_kit_dir/verbs/$1"; do
-    [ -f "$c" ] && { printf '%s\n' "$c"; return 0; }
-  done
-  printf '%s\n' "$_kit_dir/lib/$1"
-}
+for _kit_cli in "$_kit_dir/lib/kit-cli.sh" "$_kit_dir/core/kit-cli.sh"; do
+  # shellcheck source=/dev/null
+  [ -f "$_kit_cli" ] && { . "$_kit_cli"; break; }
+done
+command -v kit_lib_path >/dev/null 2>&1 || { echo "x kit-cli.sh not found beside $0" >&2; exit 1; }
 set -uo pipefail
 
 TARGET="$PWD"; PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-}"; QUIET=0
@@ -30,7 +29,7 @@ done
 command -v jq >/dev/null 2>&1 || exit 0
 # Resolve the target project's config via the ONE shared resolver (config-path.sh, #69).
 # shellcheck source=/dev/null
-. "$(_kit_lib config-path.sh)"
+. "$(kit_lib_path config-path.sh)"
 cfg="$(kit_config_find "$TARGET" 2>/dev/null || true)"
 [[ -n "$cfg" && -f "$cfg" ]] || exit 0
 
@@ -113,6 +112,17 @@ if ver_is_newer "$have" "$latest"; then
   # Both entry points are named: `cckit init --upgrade` is what a terminal user or any agent runs;
   # /kit-update is the Claude Code command that wraps it (#448).
   banner "update available" "$have -> $latest · run: cckit init --upgrade (in Claude Code: /kit-update) · preview with --dry-run · your edits are kept"
+  # `cckit update` (not the SessionStart hook) also lists what the upgrade would retire (#737). It
+  # only reports: yes 0, no terminal, so nothing changes here.
+  _ur_root="$(cd "$(dirname "$pj")/.." 2>/dev/null && pwd)"
+  if [[ "${CCKIT_VERB:-}" == "update" && $QUIET -eq 0 && -f "$_ur_root/lib/core/upgrade-retired.sh" ]]; then
+    # shellcheck source=/dev/null
+    . "$_ur_root/lib/core/upgrade-retired.sh"
+    _ur_mf="$TARGET/.claude/kit.manifest.json"; [[ -f "$_ur_mf" ]] || _ur_mf="$TARGET/.cckit/kit.manifest.json"
+    upgrade_retired_scan "$TARGET" "$_ur_root" "$_ur_mf" | awk -F'\t' '
+      NR == 1 { print "  cckit init --upgrade would retire (each asks first; --yes applies):" }
+      { printf "    - %s  (%s: %s) -> %s%s\n", $4, $3, $6, $5, ($1 == "edited" ? "  · edited by the project: kept unless you pick it" : "") }'
+  fi
   exit 10  # signal: behind
 fi
 

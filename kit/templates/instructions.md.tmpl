@@ -1,16 +1,13 @@
 # {{PROJECT_NAME}}
 
-> Scaffolded by [cckit](https://github.com/jeiemgi/cckit) — profile `{{PROFILE}}`.
+> Scaffolded by [cckit](https://github.com/jeiemgi/cckit).
 > Project config lives in `{{CONFIG_REL}}`. Edit freely; this file is yours now.
 
 <!-- IF:ADAPTER_CLAUDE -->
 ## Agents
 
-Spawn the matching agent for any domain task — do not answer domain decisions from the orchestrator level.
-
-{{AGENT_TABLE}}
-
-Agent definitions: `.claude/agents/<name>/AGENT.md`.
+cckit installs no agents. Add the ones this project needs with `/kit-customize`; each lives in
+`.claude/agents/<name>/AGENT.md`. Spawn the matching agent for a domain task once one exists.
 <!-- /IF:ADAPTER_CLAUDE --><!-- IF:ADAPTER_CODEX -->
 ## How this project is driven
 
@@ -24,12 +21,8 @@ fires.
 
 ## Agents
 
-`cckit init` installs one Codex custom agent per role in `.codex/agents/<role>.toml`, rendered from
-the same role source as the Claude Code agents. Ask Codex to spawn the matching agent for a domain
-task. A Claude tool allowlist does not translate: the Codex sandbox and approval policy govern each
-agent.
-
-{{AGENT_TABLE}}
+cckit installs no agents. A Codex custom agent this project adds lives in
+`.codex/agents/<name>.toml`; ask Codex to spawn the matching agent for a domain task.
 <!-- /IF:ADAPTER_CODEX -->
 
 ## Skills
@@ -37,32 +30,6 @@ agent.
 {{SKILL_TABLE}}
 
 <!-- IF:ADAPTER_CLAUDE -->Invoke a skill when the user types `/<skill-name>` or when its `when_to_use` matches.<!-- /IF:ADAPTER_CLAUDE --><!-- IF:ADAPTER_CODEX -->Skills live in `.agents/skills/<name>/SKILL.md`. Use one when its description matches the task.<!-- /IF:ADAPTER_CODEX -->
-
-<!-- IF:STACK_SKILLS -->
-## Stack conventions (auto-applying skills)
-
-Build conventions are **stack-gated skills** — each applies **only when its technology is in this
-project's `package.json`**. Before building features, check which apply:
-
-- `feature-build-refine` — when **RefineDev** (`@refinedev/*`) is present
-- `supabase-patterns` — when **Supabase** (`@supabase/supabase-js`) is present
-
-If the matching technology isn't in the stack, the skill simply doesn't apply. Add more per
-technology the same way. None are mandatory across the board.
-<!-- /IF:STACK_SKILLS -->
-
-<!-- IF:SPECKIT -->
-## Spec-driven development (Spec Kit)
-
-This project uses **Spec Kit** for feature work. Build through the SDD lifecycle with review gates:
-
-`/speckit-specify → /speckit-clarify → /speckit-plan → /speckit-tasks → /speckit-analyze → /speckit-implement`
-
-Run `/speckit-constitution` once per project. The `speckit` skill installs/identifies Spec Kit and
-explains the lifecycle.<!-- IF:STACK_SKILLS --> Any stack convention skill that matches the stack
-becomes the Spec Kit `feature-module.md` override.<!-- /IF:STACK_SKILLS --> Pick one branch authority
-— Spec Kit's git extension OR the kit's `task-*` skills — not both.
-<!-- /IF:SPECKIT -->
 
 <!-- IF:LIGHT_TASKS -->
 ## Work is tracked as light tasks
@@ -142,9 +109,6 @@ Create a GitHub issue only when {{OWNER_NAME}} asks for one.
 - A rule about one kind of file opens with a `paths:` frontmatter (a list of globs) so it loads only when a matching file is read. A rule without it loads into every session.
 - A long rule splits in two: a short rule here, the full reference in `knowledge/`. `scripts/instruction-budget-lint.sh --report` shows what every session pays.
 - Communication style → `{{ADAPTER_DIR}}/rules/communication-style.md`
-<!-- IF:DESIGN -->
-- All design + adjustment questions → Designer agent (`{{ADAPTER_DIR}}/rules/design-routing.md`)
-<!-- /IF:DESIGN -->
 <!-- IF:PLANS -->
 - Plan output format → `{{ADAPTER_DIR}}/rules/plan-output-format.md`
 <!-- /IF:PLANS -->

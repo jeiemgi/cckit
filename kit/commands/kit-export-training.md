@@ -13,7 +13,7 @@ this command never passes `--no-redact`), and prints where it wrote plus a remin
 must be verified before sharing.
 
 Handler (under `${CLAUDE_PLUGIN_ROOT}`):
-- `scripts/kit-export-training.sh [--builder PATH] [--match KEY ...] [--dirs DIR ...] [--sessions FILE ...] [--out PATH] [--split FRAC] [--final-only] [--drop-narration]`
+- `bash ${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-export-training.sh [--builder PATH] [--match KEY ...] [--dirs DIR ...] [--sessions FILE ...] [--out PATH] [--split FRAC] [--final-only] [--drop-narration]`
 
 ## Steps
 

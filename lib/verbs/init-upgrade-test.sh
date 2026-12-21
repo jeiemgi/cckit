@@ -36,6 +36,8 @@ cat > .claude/kit.config.json <<JSON
 {
   "kitVersion": "0.0.1",
   "profile": "software",
+  "qa": { "command": "pnpm dev:stack" },
+  "captain": { "mergePolicy": { "requireQa": true } },
   "project": { "name": "UpgradeTest", "slug": "upgrade-test" },
   "github": { "repo": "example/upgrade-test", "owner": "example", "projectsV2": false }
 }
@@ -43,11 +45,17 @@ JSON
 
 # First upgrade = full scaffold via the upgrade path. --force skips the dirty-tree guard
 # (the seed config is still untracked at this point).
-CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" bash "$INIT" --upgrade --target "$proj" --force >/dev/null 2>&1 \
+CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" bash "$INIT" --upgrade --target "$proj" --force >/dev/null 2>"$proj.err" \
   || { echo "FAIL: initial scaffold (--upgrade) exited non-zero"; exit 1; }
+# #742: a config that still names a role profile keeps working; the key is ignored, said once.
+t "a stored profile is ignored, said once" "$(grep -c 'role profiles and roles were removed' "$proj.err")" "1"
+# #744: a config that still holds the QA lane's keys keeps working; they are ignored, said once.
+t "stored QA keys are ignored, said once" "$(grep -c 'the QA lane was removed' "$proj.err")" "1"
+rm -f "$proj.err"
 
-t "scaffold added morning-briefing skill" "$([ -f .claude/skills/morning-briefing/SKILL.md ] && echo yes || echo no)" "yes"
-t "scaffold added speckit skill"         "$([ -d .claude/skills/speckit ] && echo yes || echo no)"           "yes"
+t "scaffold added karpathy-guidelines skill" "$([ -f .claude/skills/karpathy-guidelines/SKILL.md ] && echo yes || echo no)" "yes"
+t "scaffold added concrete skill"         "$([ -d .claude/skills/concrete ] && echo yes || echo no)"           "yes"
+t "scaffold added no agents (#742)"       "$([ -e .claude/agents ] && echo present || echo absent)"     "absent"
 t "scaffold added task-management rule"  "$([ -f .claude/rules/task-management.md ] && echo yes || echo no)" "yes"
 t "scaffold copied task-sync.sh"         "$([ -f scripts/task-sync.sh ] && echo yes || echo no)"             "yes"
 # E303.10: the code-graph integration is off in this config, so the scaffold carries neither the
@@ -57,6 +65,7 @@ t "integration off: no CLAUDE.md line"      "$(grep -c 'code-retrieval' CLAUDE.m
 t "no unresolved IF marker in CLAUDE.md"    "$(grep -c 'IF:CODEGRAPH' CLAUDE.md)" "0"
 # task-sync.sh sources board-view.sh under `set -e` and effort-plan.sh for --plan (#383).
 t "scaffold copied board-view.sh"        "$([ -f scripts/lib/board-view.sh ] && echo yes || echo no)"        "yes"
+t "scaffold copied kit-cli.sh (kit_lib_path)" "$([ -f scripts/lib/kit-cli.sh ] && echo yes || echo no)"          "yes"
 t "scaffold copied effort-plan.sh"       "$([ -f scripts/lib/effort-plan.sh ] && echo yes || echo no)"       "yes"
 
 
@@ -75,8 +84,8 @@ git add -A && git commit -q -m "scaffold"
 # --- simulate the project's deliberate divergence (the cckit state) --------------------
 # rename a scaffolded skill, delete two scaffolded paths, register them in the upgrade block,
 # and mark a kit-owned script so a downgrade would be detectable.
-git mv .claude/skills/morning-briefing .claude/skills/kit-morning-briefing
-git rm -q -r .claude/skills/speckit
+git mv .claude/skills/karpathy-guidelines .claude/skills/kit-karpathy-guidelines
+git rm -q -r .claude/skills/concrete
 git rm -q    .claude/rules/task-management.md
 MARKER="# LOCAL-FIX-MARKER-#334 (must survive upgrade)"
 printf '\n%s\n' "$MARKER" >> scripts/task-sync.sh
@@ -84,8 +93,8 @@ printf '\n%s\n' "$MARKER" >> scripts/task-sync.sh
 jq --arg k "0.0.1" '
   .kitVersion = $k
   | .upgrade = {
-      removed: [ ".claude/skills/speckit", ".claude/rules/task-management.md" ],
-      renamed: { ".claude/skills/morning-briefing": ".claude/skills/kit-morning-briefing" }
+      removed: [ ".claude/skills/concrete", ".claude/rules/task-management.md" ],
+      renamed: { ".claude/skills/karpathy-guidelines": ".claude/skills/kit-karpathy-guidelines" }
     }' .claude/kit.config.json > .claude/kit.config.json.tmp && mv .claude/kit.config.json.tmp .claude/kit.config.json
 
 git add -A && git commit -q -m "diverge: rename + delete + register exclusions"
@@ -95,10 +104,10 @@ CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" bash "$INIT" --upgrade --target "$proj" >/dev/n
   || { echo "FAIL: upgrade under test exited non-zero"; exit 1; }
 
 # 1. removed/renamed are NOT resurrected
-t "renamed morning-briefing NOT re-added" "$([ -e .claude/skills/morning-briefing ] && echo present || echo absent)" "absent"
-t "removed speckit NOT re-added"         "$([ -e .claude/skills/speckit ] && echo present || echo absent)"         "absent"
+t "renamed karpathy-guidelines NOT re-added" "$([ -e .claude/skills/karpathy-guidelines ] && echo present || echo absent)" "absent"
+t "removed concrete NOT re-added"         "$([ -e .claude/skills/concrete ] && echo present || echo absent)"         "absent"
 t "removed rule NOT re-added"            "$([ -e .claude/rules/task-management.md ] && echo present || echo absent)" "absent"
-t "renamed target still present"         "$([ -d .claude/skills/kit-morning-briefing ] && echo yes || echo no)"   "yes"
+t "renamed target still present"         "$([ -d .claude/skills/kit-karpathy-guidelines ] && echo yes || echo no)"   "yes"
 
 # 2. kit-owned script PRESERVED (not downgraded — marker survives)
 t "script not downgraded (marker kept)"  "$(grep -cF "$MARKER" scripts/task-sync.sh)" "1"
@@ -117,9 +126,9 @@ t "upgrade block preserved through merge" "$(jq -r '.upgrade.removed | length' .
 
 # --- #149: upgrade preserves existing project files -------------------------------------
 # 4. feature keys deliberately absent from the config are NOT injected by the merge
-#    (the seed config never had plans/specKit/prePush/local/memory — profile defaults must
-#    not resurrect them), while REQUIRED structural keys still merge in.
-for k in plans specKit prePush local memory; do
+#    (the seed config never had plans/prePush/local/memory — defaults must not resurrect
+#    them), while REQUIRED structural keys still merge in.
+for k in plans specKit prePush local memory roles; do
   t "feature key '$k' not injected"      "$(jq --arg k "$k" 'has($k)' .claude/kit.config.json)" "false"
 done
 t "required key 'knowledge' still added" "$(jq -r '.knowledge.dir // "absent"' .claude/kit.config.json)" "knowledge"
@@ -180,7 +189,7 @@ fresh() {  # fresh <dir> <adapter>
   mkdir -p "$fx/$1" && git -C "$fx/$1" init -q \
     && git -C "$fx/$1" config user.email kit-test@example.com && git -C "$fx/$1" config user.name kit-test \
     && KIT_INIT_PREFLIGHT=0 KIT_BASE_BRANCH=main CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" bash "$INIT" \
-         --profile minimal --adapter "$2" --target "$fx/$1" --repo example/fx --owner-login example \
+         --adapter "$2" --target "$fx/$1" --repo example/fx --owner-login example \
          >/dev/null 2>&1 </dev/null
 }
 upgrade() {  # upgrade <dir> [extra init flags…]
@@ -258,7 +267,7 @@ t "both: codex side has no machine path" "$(grep -rlF "$fx" "$fx/b/AGENTS.md" "$
 
 # 9. an unknown adapter refuses before anything is written
 mkdir -p "$fx/bad"
-KIT_INIT_PREFLIGHT=0 bash "$INIT" --profile minimal --adapter cursor --target "$fx/bad" >/dev/null 2>&1 </dev/null
+KIT_INIT_PREFLIGHT=0 bash "$INIT" --adapter cursor --target "$fx/bad" >/dev/null 2>&1 </dev/null
 t "unknown adapter refused (rc)"         "$?" "1"
 t "unknown adapter wrote nothing"        "$(ls -A "$fx/bad" | wc -l | tr -d ' ')" "0"
 
@@ -416,56 +425,14 @@ t "add codex: claude hooks byte-identical" "$(tree_hash hc .claude/hooks .claude
 t "add codex: codex hooks registered"    "$(mail_events "$fx/hc/.codex/hooks.json" "$CXMAIL")" "PostToolUse SessionStart Stop UserPromptSubmit"
 t "add codex: one mail script, same bytes" "$(cmp -s "$fx/hc/.claude/hooks/kit-mail-check.sh" "$fx/hc/.codex/hooks/kit-mail-check.sh" && echo same || echo differs)" "same"
 
-# --- E257.6: one role source, one agent definition per runtime ---------------------------
-# `x` is the Codex-only project and `b` selects both, each on the minimal profile (pm, generalist).
-toml_get() {  # toml_get <file> <key> -> the value of a single-line `key = "…"` entry, unescaped
-  sed -n "s/^$2 = \"\(.*\)\"\$/\1/p" "$1" | sed 's/\\"/"/g; s/\\\\/\\/g'
-}
-# 20. Codex gets one agent definition per role, and a Claude-only project gets none
-t "codex: one agent per profile role"    "$(ls "$fx/x/.codex/agents" 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')" "generalist.toml pm.toml "
-t "both: same roles on both runtimes"    "$(ls "$fx/b/.claude/agents" | LC_ALL=C sort | tr '\n' ' ')|$(ls "$fx/b/.codex/agents" | sed 's/\.toml$//' | LC_ALL=C sort | tr '\n' ' ')" "generalist pm |generalist pm "
-fresh ac claude || { echo "FAIL: fresh claude init (agents) exited non-zero"; fail=1; }
-t "claude: no .codex/agents"             "$(has_path ac .codex)$(has_path ac .claude/agents/pm/AGENT.md)" "noyes"
-t "codex: agent has the three required keys" "$(grep -cE '^(name|description|developer_instructions) = ' "$fx/x/.codex/agents/pm.toml")" "3"
-# 21. the two definitions are the same role: description and body come from one template
-b_desc="$(sed -n 's/^description: //p' "$fx/b/.claude/agents/generalist/AGENT.md") $(sed -n 's/^when_to_use: //p' "$fx/b/.claude/agents/generalist/AGENT.md")"
-t "same role: description + when_to_use"      "$(toml_get "$fx/b/.codex/agents/generalist.toml" description)" "$b_desc"
-b_body="$(awk 'c>=2{print} /^---$/{c++}' "$fx/b/.claude/agents/generalist/AGENT.md" | sed '/./,$!d')"
-x_body="$(awk '/^developer_instructions = """$/{on=1;next} /^"""$/{on=0} on' "$fx/b/.codex/agents/generalist.toml" | sed 's/\\"/"/g; s/\\\\/\\/g')"
-t "same role: instructions are the role body" "$x_body" "$b_body"
-t "codex: Claude tool allowlist is not a key" "$(grep -cE '^tools' "$fx/x/.codex/agents/pm.toml")" "0"
-t "codex: untranslated allowlist is stated" "$(grep -c '^# Not translated — Claude Code tool allowlist' "$fx/x/.codex/agents/pm.toml")" "1"
-t "codex: pm names the skills that exist" "$(grep -cE '^- kit-task-(sync|new|close)$' "$fx/x/.codex/agents/pm.toml")" "3"
-if command -v python3 >/dev/null 2>&1 && python3 -c 'import tomllib' 2>/dev/null; then
-  t "codex: every agent file parses as TOML" "$(python3 -c '
-import sys, tomllib
-for f in sys.argv[1:]:
-    d = tomllib.load(open(f, "rb"))
-    assert d["name"] and d["description"] and d["developer_instructions"], f
-print("ok")' "$fx"/x/.codex/agents/*.toml "$fx"/b/.codex/agents/*.toml 2>&1)" "ok"
-fi
-# 22. nothing Claude-specific or machine-specific leaks into a Codex-only project's agents
-t "codex agents: no .claude path"        "$(grep -rl '\.claude/' "$fx/x/.codex/agents" 2>/dev/null | wc -l | tr -d ' ')" "0"
-t "codex agents: no machine path"        "$(grep -rlF "$fx" "$fx/x/.codex/agents" "$fx/b/.codex/agents" 2>/dev/null | wc -l | tr -d ' ')" "0"
-t "codex agents: no unrendered placeholder" "$(grep -rlE '\{\{[A-Z_]+\}\}|IF:ADAPTER' "$fx/x/.codex/agents" 2>/dev/null | wc -l | tr -d ' ')" "0"
-t "codex: AGENTS.md lists the roles"     "$(grep -cE '^\| `(pm|generalist)` \|' "$fx/x/AGENTS.md")" "2"
-t "codex agents: recorded as owned"      "$(jq -r '[.entries | keys[] | select(startswith(".codex/agents/"))] | length' "$fx/x/.cckit/kit.manifest.json")" "2"
-# 23. a hand-edited agent survives an upgrade; a deleted one is restored; the user's own is kept
-A_MARKER="# LOCAL-AGENT-EDIT (must survive upgrade)"
-printf '%s\n' "$A_MARKER" >> "$fx/x/.codex/agents/pm.toml"
-rm -f "$fx/x/.codex/agents/generalist.toml"
-setver x cckit.config.json 0.0.4; settle x "edit one agent, drop another"
-upgrade x || { echo "FAIL: codex upgrade (agents) exited non-zero"; fail=1; }
-t "upgrade: hand-edited agent kept"      "$(grep -cF "$A_MARKER" "$fx/x/.codex/agents/pm.toml")" "1"
-t "upgrade: missing agent restored"      "$(has_path x .codex/agents/generalist.toml)" "yes"
+# --- #742: cckit installs no agents; a project's own agent is kept ----------------------------
+t "codex: no agents installed"           "$(has_path x .codex/agents)" "no"
+t "both: no agents on either runtime"    "$(has_path b .claude/agents)$(has_path b .codex/agents)" "nono"
 mkdir -p "$fx/au/.codex/agents" && printf 'name = "pm"\n# mine\n' > "$fx/au/.codex/agents/pm.toml"
 fresh au codex || { echo "FAIL: fresh codex init over an existing agent exited non-zero"; fail=1; }
 t "own agent: the user's file is kept"   "$(sed -n 2p "$fx/au/.codex/agents/pm.toml")" "# mine"
 t "own agent: not claimed as owned"      "$(jq '.entries | has(".codex/agents/pm.toml")' "$fx/au/.cckit/kit.manifest.json")" "false"
-t "own agent: the other role still arrives" "$(has_path au .codex/agents/generalist.toml)" "yes"
-# 24. enabling Codex on a Claude project adds its agents without touching the Claude ones
-t "add codex: agents arrive"             "$(ls "$fx/hc/.codex/agents" 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')" "generalist.toml pm.toml "
 
 echo ""
-[ "$fail" -eq 0 ] && echo "PASS: init.sh --upgrade honors the preserve/exclude contract (#334, #149), adapter selection (E257.3), hook registration (E257.5) and per-runtime agents (E257.6)" || echo "FAILED"
+[ "$fail" -eq 0 ] && echo "PASS: init.sh --upgrade honors the preserve/exclude contract (#334, #149), adapter selection (E257.3), hook registration (E257.5) and no default agents (#742)" || echo "FAILED"
 exit "$fail"

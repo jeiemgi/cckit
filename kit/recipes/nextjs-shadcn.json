@@ -4,7 +4,6 @@
   "summary": "A website or web app you can open in the browser right away: pages, a ready-made set of buttons and forms, and one command to run it.",
   "fits": "most new products — a landing page, a dashboard, an online tool, a store front.",
   "recommended": true,
-  "profile": "software",
   "stack": "nextjs",
   "packageManager": "pnpm",
   "folderName": "^[a-z0-9][a-z0-9._-]*$",

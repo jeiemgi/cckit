@@ -5,7 +5,7 @@ maintainer repeated across projects before it was written down; they were record
 `E231` on 2026-09-07.
 
 Complements `branch-naming.md` § *Merge order* (which PR lands first), `task-management.md` § *Rules*
-(one PR per issue, and its coupled-chain exception) and `ticket-model.md` (one issue, one PR). A profile may install only some of those; the precedence stated under each
+(one PR per issue, and its coupled-chain exception) and `ticket-model.md` (one issue, one PR). A project may install only some of those; the precedence stated under each
 convention applies to whichever are present.
 
 ## 1. `MERGEABLE` is not safe — bring the branch onto the current base first
@@ -37,7 +37,7 @@ git push                                  # plain; no push needs --force
 - **Never force-push, never rebase a pushed branch.** A pushed branch is brought onto the base with
   `git merge origin/<base>`, so every push is a plain one. The squash merge keeps history linear
   anyway, and a rebase would also rewrite the commits that branches cut from it sit on.
-  `scripts/force-push-fence.sh` (in `check.sh`) fails the gate on a force push in `bin/` or `scripts/`.
+  `lib/core/force-push-fence.sh` (in `check.sh`) fails the gate on a force push in `bin/` or `scripts/`.
 - **After every landing, the remaining open PRs are stale again.** Repeat for the next one in
   `branch-naming.md`'s merge order; do not merge a batch that was current only before the first of
   them landed.

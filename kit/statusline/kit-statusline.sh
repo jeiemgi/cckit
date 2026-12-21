@@ -5,7 +5,7 @@
 #   ⡶        kit sigil (Braille seed-head) — unicode-gated by locale
 #   v<kit>   kitVersion from the nearest .claude/kit.config.json (walks up)
 #   #<issue> derived from the branch name (<kind>/<N>-<slug>), same rule as
-#            scripts/lib/worktree-issue.sh — no network, no gh
+#            lib/core/worktree-issue.sh — no network, no gh
 #   wt       marker when running inside a linked git worktree
 #   ✗        dirty working tree
 #   ctx:NN%  context window usage from Claude Code's statusline JSON
@@ -55,7 +55,7 @@ issue=""
 wt=""
 dirty=""
 if [ -n "$branch" ]; then
-  # <kind>/<N>-<slug> -> #N  (same derivation as scripts/lib/worktree-issue.sh)
+  # <kind>/<N>-<slug> -> #N  (same derivation as lib/core/worktree-issue.sh)
   issue=$(printf '%s' "$branch" | sed -nE 's|^[a-z-]+/([0-9]+)-.*|\1|p')
   gd=$(git -C "$cwd" rev-parse --git-dir 2>/dev/null)
   gcd=$(git -C "$cwd" rev-parse --git-common-dir 2>/dev/null)

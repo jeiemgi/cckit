@@ -76,10 +76,12 @@ _kit_rt_cron_line() {
   printf '%s\n%s %s\n' "$sentinel" "$expr" "$cmd"
 }
 
-# _kit_rt_expand_command <command_template> <scripts_dir> -> expanded command string
+# _kit_rt_expand_command <command_template> <lib_dir> -> expanded command string
+# ${KIT_LIB} is the install's lib/ directory; a command names its layer (`${KIT_LIB}/verbs/…`). It
+# replaced ${KIT_SCRIPTS}, which pointed at the scripts/ stubs removed in #737.
 _kit_rt_expand_command() {
-  local tmpl="$1" scripts="$2"
-  printf '%s' "$tmpl" | sed "s|\${KIT_SCRIPTS}|$scripts|g"
+  local tmpl="$1" libdir="$2"
+  printf '%s' "$tmpl" | sed "s|\${KIT_LIB}|$libdir|g"
 }
 
 # kit_routines_cron_has <sentinel> -> rc 0 if present in crontab
@@ -195,11 +197,11 @@ kit_routines_accept() {
   local entry; entry="$(kit_routines_get_by_id "$id")"
   [ -n "$entry" ] || kit_die "unknown routine '$id' (run: kit-routines.sh list)"
 
-  local scripts; scripts="$(cd "$_rt_dir" && pwd)"
+  local libdir; libdir="$(cd "$_rt_dir/.." && pwd)"
   local cron_expr cmd_tmpl cmd_expanded sentinel pair slug
   cron_expr="$(printf '%s' "$entry" | jq -r '.cron')"
   cmd_tmpl="$(printf '%s' "$entry"  | jq -r '.command')"
-  cmd_expanded="$(_kit_rt_expand_command "$cmd_tmpl" "$scripts")"
+  cmd_expanded="$(_kit_rt_expand_command "$cmd_tmpl" "$libdir")"
   slug="$(_kit_rt_slug "$dir")"
   sentinel="$(_kit_rt_sentinel "$slug" "$id")"
   pair="$(_kit_rt_cron_line "$sentinel" "$cron_expr" "$cmd_expanded")"

@@ -115,7 +115,7 @@ kit_wire_check() {
   rm -f /tmp/.kitwire.$$
   # 2. routines: check accepted crons are installed (fail-soft — missing crontab is not an error)
   if command -v crontab >/dev/null 2>&1; then
-    local rt_script; rt_script="$(kit_plugin_root)/scripts/kit-routines.sh"
+    local rt_script; rt_script="$(kit_plugin_root)/lib/verbs/kit-routines.sh"
     if [ -f "$rt_script" ]; then
       bash "$rt_script" verify 2>/tmp/.kiwire-rt.$$ || { sed 's/^/  /' /tmp/.kiwire-rt.$$ >&2; drift=1; }
       rm -f /tmp/.kiwire-rt.$$

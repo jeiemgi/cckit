@@ -55,7 +55,7 @@ Two concrete cases, both of which a token would break:
   bare `#N` pointing at one.
 - **GitHub's own syntax — `Closes #N`, `blocked_by`.** GitHub parses these to link and auto-close;
   so does the kit's fallback, `grep -ioE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+'`
-  (`scripts/lib/kit-task-ops.sh`). `Closes E241` closes nothing.
+  (`lib/verbs/kit-task-ops.sh`). `Closes E241` closes nothing.
 
 The same asymmetry runs the other way for pull requests, which is why the `PR <n>` absolute is
 scoped to human-facing text too. A squash-merge commit subject ends in `(#268)` — **GitHub writes
@@ -93,7 +93,7 @@ chore(security): update docs-site deps to clear Dependabot alerts [#249]
 
 ### Enforced
 
-`naming_title_lint <effort|sub|issue|pr> <title>` (`scripts/lib/naming.sh`) runs in `cckit new`,
+`naming_title_lint <effort|sub|issue|pr> <title>` (`lib/core/naming.sh`) runs in `cckit new`,
 `pr` and `task share` before any forge write. A bad title
 is refused: reasons on stderr, non-zero exit, nothing filed, committed or pushed.
 
@@ -130,7 +130,7 @@ a valid kind prefix, a branch named `feat/e241.2-chain-verb` parses to **no issu
 segment before the first `-` is `e241.2`, not digits — and a branch with no issue number gets
 **no `gc` issue-open protection** — `cckit gc` would classify a live branch as SAFE to delete.
 That regression has happened before in this repo; see the comment block in
-`scripts/lib/worktree-issue.sh` explaining why sub-branch parsing exists at all.
+`lib/core/worktree-issue.sh` explaining why sub-branch parsing exists at all.
 
 ## Chains
 
@@ -163,7 +163,6 @@ nobody consumes.
 | `priority:` | `p0` `p1` `p2` `p3` | `pm_prio_sort` (wave ordering) | urgency within a wave |
 | `ctx:` | `S` `M` `L` `XL` | `_ep_weight`, `_pm_weight` (session budget) | how much of a session it costs |
 | `flow:` | `core` `docs` … | effort dispatch | which flow owns it |
-| `role:` | `tech-lead` `docs` … | delegation brief | who it is written for |
 | `kind:` | `feat` `fix` `task` `chore` `security` `scaffold` `ci` `adr` `spike` `plan`; content kinds `post` `campaign` `brand` `research` | `wt_start` (branch prefix), `kto_pr_title` (commit type) | what sort of work it is |
 | `agent:` | one per declared profile | `ap_profile_from_labels` | which agent profile runs the work |
 | `slug:` | one per effort | `effort_slug_resolve` | resolve a name to an effort |
@@ -172,7 +171,7 @@ nobody consumes.
 ### Rules
 
 - **A label must vary.** `kind:task` on every issue tells you nothing. `kind:` is a closed set
-  (`KIT_KINDS`, `scripts/lib/kinds.sh`), the same one `rules/branch-naming.md` allows as a branch
+  (`KIT_KINDS`, `lib/core/kinds.sh`), the same one `rules/branch-naming.md` allows as a branch
   prefix, because `cckit start` cuts `<kind>/<N>-<slug>` from the label. Set it with
   `cckit new --kind`; a label outside the set starts on `task/`. A content kind (`KIT_CONTENT_KINDS`) is a label only: it starts on the prefix `kit_kind_branch` maps it to and titles its PR `docs:`.
 - **A label must be read.** If nothing consumes it, delete the label *and* the code that writes

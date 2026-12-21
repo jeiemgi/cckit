@@ -104,8 +104,7 @@ project. cckit is the kit, so it was never `cckit init`'d against itself — for
 those templates shipped to every consumer and applied to nothing here.
 
 `.claude/skills/` and `.claude/rules/` are now the subset cckit applies to its own work. It is a
-subset by decision, not by accident: `supabase-patterns` has no Supabase to pattern,
-`feature-build-refine` is gated on a `@refinedev/*` dependency this repo does not have,
+subset by decision, not by accident: `page-design` serves a page built through `cckit task run`,
 `plan-output-format` mandates a plans dir cckit does not use (the parent issue is the plan), and so
 on. No agents are installed — `AGENTS.md` plus `cckit brief` is this repo's delegation contract.
 

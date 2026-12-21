@@ -1,0 +1,21 @@
+{
+  "id": "EngineeringLoop",
+  "label": [
+    "engineering loop",
+    "loop"
+  ],
+  "definition": "The cycle cckit runs on a project's agent work: sessions leave traces, the owner reads them and writes observations, the observations are grouped into failure groups, labelled traces become cases in a dataset, evaluators score merged work, and an experiment on that dataset decides whether a judge or a kit change is kept. One pass through it is a lap.",
+  "is_not": [
+    "A lap: a lap is one pass; the loop is the cycle the laps repeat.",
+    "The gate: the gate decides whether one change lands; the loop decides whether the way changes are made is getting better.",
+    "A level: the loop has no levels to unlock; every step runs on every lap."
+  ],
+  "avoid": [
+    "level",
+    "the levels model",
+    "eval pipeline",
+    "feedback loop (for this cycle)"
+  ],
+  "home": {},
+  "status": "seed"
+}

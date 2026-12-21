@@ -9,14 +9,13 @@ breakdowns, audit reports, technical specs — anything labeled "plan" or "repor
 
 ## File convention
 
-- Filename: `{{PROJECT_SLUG}}-<role>-<topic>.md` (or `.mdx` if your project renders MDX)
+- Filename: `{{PROJECT_SLUG}}-<topic>.md` (or `.mdx` if your project renders MDX)
 - Lives in `{{PLANS_DIR}}`
 - Starts with YAML frontmatter:
 
 ```yaml
 ---
 title: '{{PROJECT_NAME}} — <description>'
-role: PM | Designer | Tech Lead | DevOps | Backend | Frontend | QA | Security | Research
 date: YYYY-MM-DD
 version: '1.0'
 status: Draft | In Review | Active | Complete

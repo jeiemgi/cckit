@@ -14,6 +14,7 @@
 #                        verified for execute-vs-source in both. MUST be called from the consumer's
 #                        top level (so the bash frame BASH_SOURCE[1] is the consumer itself).
 #   kit_say / kit_warn / kit_die   stderr output helpers (stdout stays clean for pipeable data).
+#   kit_lib_path <name>  the path of helper <name> for a script that ships in two layouts (#737).
 # errors: pure — zero-dep shell helpers
 
 # True (rc 0) iff the script that sourced this lib is the one being executed directly.
@@ -31,3 +32,17 @@ kit_is_main() {
 kit_say()  { printf '%s\n' "$*" >&2; }
 kit_warn() { printf 'kit: %s\n' "$*" >&2; }
 kit_die()  { printf 'kit: %s\n' "$*" >&2; exit "${KIT_DIE_RC:-1}"; }
+
+# kit_lib_path <name> — where helper <name> lives for a script that ships in two layouts (#737):
+#   a project   scripts/<script>.sh beside scripts/lib/<name>              ($_kit_dir = scripts/)
+#   cckit       lib/verbs/<script>.sh beside lib/{core,forge,verbs}/<name> ($_kit_dir = lib/)
+# The caller sets $_kit_dir. Prints the first candidate that exists, else the scripts/lib/ path, so
+# a missing helper fails at its `source` with a path the reader recognises. Five scripts carried a
+# copy of this loop as `_kit_lib` before #737.
+kit_lib_path() {
+  local c d="${_kit_dir:-.}"
+  for c in "$d/lib/$1" "$d/core/$1" "$d/forge/$1" "$d/verbs/$1"; do
+    [ -f "$c" ] && { printf '%s\n' "$c"; return 0; }
+  done
+  printf '%s\n' "$d/lib/$1"
+}
