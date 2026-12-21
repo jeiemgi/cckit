@@ -1,0 +1,20 @@
+{
+  "id": "Judge",
+  "label": [
+    "judge"
+  ],
+  "definition": "An evaluator that is a model call, used only for what code cannot read. It runs on a different model from the builder it grades, and its scores are trusted only after an experiment shows they agree with the owner's labels on a held-out part of the dataset.",
+  "is_not": [
+    "A check or the gate: a judge does not block a change (see Check, Gate); it grades merged work.",
+    "A reviewer: a reviewer reads one PR and comments; a judge scores against a stated criterion and is measured against labels.",
+    "An evaluator in code: when code can read the failure, write an evaluator, not a judge."
+  ],
+  "avoid": [
+    "judge validation",
+    "LLM-as-judge",
+    "reviewer (for the judge)",
+    "grader"
+  ],
+  "home": {},
+  "status": "seed"
+}

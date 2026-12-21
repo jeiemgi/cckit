@@ -1,0 +1,20 @@
+{
+  "id": "FailureGroup",
+  "label": [
+    "failure group"
+  ],
+  "definition": "A named set of observations that describe the same failure, ranked by frequency times severity. The top group is the one the next evaluator is written for.",
+  "is_not": [
+    "An observation: an observation is one note on one trace; a group collects several.",
+    "An issue: an issue is work to do; a failure group is a measured pattern that may lead to one.",
+    "A check: a check passes or fails one change; a failure group counts what went wrong across sessions."
+  ],
+  "avoid": [
+    "category",
+    "bucket",
+    "cluster",
+    "theme"
+  ],
+  "home": {},
+  "status": "seed"
+}

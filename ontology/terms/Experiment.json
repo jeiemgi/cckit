@@ -1,0 +1,21 @@
+{
+  "id": "Experiment",
+  "label": [
+    "experiment",
+    "bench"
+  ],
+  "definition": "A comparison run on a dataset: the same cases scored with and without one change (a judge, a prompt, a kit change), and a result that says which is better. This is what cckit means by the bench (decision D1 of #719): no new word, an experiment over a dataset of cases. Stored outputs are scored by default; replaying cases is opt-in.",
+  "is_not": [
+    "A lap: a lap runs the whole loop; an experiment answers one question about one change.",
+    "A spike: a spike is time-boxed research work; an experiment is a measured comparison on a dataset.",
+    "The gate: the gate passes one change; an experiment compares two versions of the kit or a judge."
+  ],
+  "avoid": [
+    "A/B test",
+    "trial",
+    "benchmark (for the comparison)",
+    "level"
+  ],
+  "home": {},
+  "status": "seed"
+}
