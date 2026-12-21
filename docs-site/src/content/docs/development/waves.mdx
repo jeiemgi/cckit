@@ -21,7 +21,7 @@ own copy of the code.
 ## What a wave is
 
 A **wave** is the set of issues that nothing is blocking right now: everything ready to be worked
-in parallel. [How work is written down](/project-management/#the-three-units) defines it beside
+in parallel. [How work is written down](/planning/#the-three-units) defines it beside
 the issue and the effort.
 
 `cckit plan --wave` looks at your open efforts, works out that set, and writes a **brief**: one task per
@@ -37,7 +37,7 @@ nothing itself. It hands the brief to the agent, and the agent does the work.
   a pull request.
 - **The captain** is whoever drives the approved plan; here it is the command `cckit watch`. It
   checks the pull requests the workers opened and merges the clean ones.
-  [Tech lead, PM and captain](/project-management/roles/#the-captain) says what else can play the
+  [Tech lead, PM and captain](/roles/#the-captain) says what else can play the
   role and when it stops to ask.
 
 The tools underneath are the agent runtime (Claude Code or Codex) and, when cckit launches the
@@ -136,7 +136,7 @@ first wave.
   [a review stage](/config-and-permissions/#the-agent-review-stage), a pull request the captain
   would merge goes to a reviewer first and waits for its verdict: one extra turn of the loop, not
   a separate command. `cckit agent receipt show <issue> review` prints what the reviewer decided.
-- **A person looking at the running app.** The [QA lane](/review/qa-lane/) starts one copy of the
+- **A person looking at the running app.** The [QA lane](/qa-lane/) starts one copy of the
   app per change (a lane): `cckit qa up`, then `cckit qa open`, then
   `cckit qa verdict <pass|fail>`. With `captain.mergePolicy.requireQa` set, the captain holds a
   pull request until `cckit qa verdict pass` is recorded against its latest commit.
@@ -151,9 +151,9 @@ first wave.
   branch.
 - [Run agents unattended overnight](/development/run-unattended/): the same loop with nobody
   watching.
-- [Issues and waves in practice](/project-management/efforts-and-waves/): where the waves come
+- [Issues and waves in practice](/issues-and-waves/): where the waves come
   from.
-- [QA on a running stack](/review/qa-lane/): review a lane on a running app and record the
+- [QA on a running stack](/qa-lane/): review a lane on a running app and record the
   verdict the captain reads.
 - [Driving cckit from agents](/agents/): everything an agent can call.
 

@@ -10,7 +10,7 @@ tutorial:
     - "There are several unblocked issues to run at once"
   ogTag: Parallel work
   keywords: [run claude code in parallel, parallel ai agents github, cckit plan --wave]
-  related: [project-management/break-a-feature-into-an-effort, development/run-unattended, development/issue-to-merged-pr]
+  related: [split-a-feature, development/run-unattended, development/issue-to-merged-pr]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -92,7 +92,7 @@ and how results are collected are in the [Waves reference](/wave-reference/).
 
 <Aside type="tip" title="Waves come from the dependency graph">
 You don't assign waves by hand. cckit reads the *blocked-by* links and computes them — see
-[Issues and waves in practice](/project-management/efforts-and-waves/).
+[Issues and waves in practice](/issues-and-waves/).
 </Aside>
 
 ## Troubleshooting
@@ -109,12 +109,12 @@ leave the wave open: it lists them and shows no next wave. File each one as a ne
 link so the dependent one lands in a later wave, then re-run.
 
 **The wave brief is empty.** Nothing is unblocked. Run `cckit status --board` to see what's blocking the
-remaining issues, or start an [effort](/project-management/break-a-feature-into-an-effort/) to create some.
+remaining issues, or start an [effort](/split-a-feature/) to create some.
 
 ## Related guides
 
 <CardGrid>
-  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="Where the waves of sub-issues come from." />
+  <LinkCard title="Break a feature into an effort" href="/split-a-feature/" description="Where the waves of sub-issues come from." />
   <LinkCard title="Run agents unattended overnight" href="/development/run-unattended/" description="Drive waves with no one watching." />
   <LinkCard title="Take an issue to merged" href="/development/issue-to-merged-pr/" description="The single-issue lifecycle each subagent runs." />
 </CardGrid>

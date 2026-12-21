@@ -10,7 +10,7 @@ tutorial:
     - "There is a backlog of unblocked issues to work through"
   ogTag: Parallel work
   keywords: [claude code unattended, ai agent overnight autopilot, cckit orchestrate]
-  related: [development/run-a-wave-in-parallel, project-management/break-a-feature-into-an-effort, development/headless-in-ci]
+  related: [development/run-a-wave-in-parallel, split-a-feature, development/headless-in-ci]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -86,7 +86,7 @@ For a fully unattended run, autopilot picks ready issues itself, so there are no
 <Aside type="tip" title="Which verb for which case">
 Same board, three routes — let what's ready decide: one issue → the
 [single-issue lifecycle](/development/issue-to-merged-pr/); a set of related sub-issues
-→ an [effort](/project-management/break-a-feature-into-an-effort/) or a [wave](/development/run-a-wave-in-parallel/);
+→ an [effort](/split-a-feature/) or a [wave](/development/run-a-wave-in-parallel/);
 a whole backlog with nobody watching → `cckit autopilot`.
 </Aside>
 
@@ -141,7 +141,7 @@ shows what's gating it, and you run it again once the blocker has merged or a sl
 
 <CardGrid>
   <LinkCard title="Run a wave in parallel" href="/development/run-a-wave-in-parallel/" description="The attended version — fan out and gate a single wave." />
-  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="Create the backlog of sub-issues to clear." />
+  <LinkCard title="Break a feature into an effort" href="/split-a-feature/" description="Create the backlog of sub-issues to clear." />
   <LinkCard title="Drive cckit from CI" href="/development/headless-in-ci/" description="Run with no human at all, consuming JSON." />
 </CardGrid>
 

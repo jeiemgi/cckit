@@ -7,32 +7,40 @@ hero:
   tagline: cckit is the process that keeps that work in order. Each piece is planned, made in its own space, reviewed and approved, and GitHub keeps the record of every step. It is a command-line tool and a set of skills for Claude Code and other agents.
 ---
 
-import { LinkButton } from '@astrojs/starlight/components';
+import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components';
 import SiteSchema from '../../components/SiteSchema.astro';
 import SearchStart from '../../components/SearchStart.astro';
 
 <SiteSchema />
 
-<SearchStart kind="home" />
+<SearchStart />
 
-<p class="hero-tagline">Pick the kind of work your team does.</p>
+An agent can write a feature in minutes. What a team loses when it works that fast is the thread:
+what was asked for, who took it, what was checked, and what reached the users. cckit keeps that
+thread. Work is written down before it starts, each change is made apart from the others, somebody
+other than the author checks it, and a person decides when it ships.
 
-<div class="doors">
-  <a class="door" data-track="software" href="/software/">
-    <span class="door-kicker">Software</span>
-    <span class="door-title">Build software the way an agency does</span>
-    <span class="door-text">For teams that ship code. Six steps, in order: set up, plan, design, build, review, ship. Each one says why it exists, who does it and which command runs it.</span>
-    <span class="door-go">See the six steps</span>
-  </a>
-  <a class="door" data-track="marketing" href="/marketing/">
-    <span class="door-kicker">Marketing</span>
-    <span class="door-title">Hand over a page, a site or a campaign</span>
-    <span class="door-text">For marketing teams. Say what you want in a paragraph, and get back a link to look at and approve. The process runs behind it. No terminal.</span>
-    <span class="door-go">See what you can hand over</span>
-  </a>
-</div>
+## The process
 
-<p class="doors-note" lang="es">Marketing también está en <a href="/es/marketing/" hreflang="es">español</a>.</p>
+1. **Set up.** Install the tool once and run `cckit init` in the project, so every later session
+   knows your base branch, your roles and your rules. [Getting started](/getting-started/)
+2. **Plan.** Split a goal into issues that can each be reviewed, put them in order, and approve the
+   plan before any code exists. [How work is written down](/planning/)
+3. **Build.** Each issue gets its own worktree and branch with `cckit start <issue>`, so several
+   agents build at the same time without touching each other's work. [Development](/development/)
+4. **Review.** The project's checks run, an agent reviewer reads the change and every finding gets
+   an answer. [Review](/review/)
+5. **Ship.** Merging is a decision with an owner. After it the issue closes, the leftover branches
+   go, and a release is cut when you choose. [Ship](/ship/)
+
+Design questions go to one owner, the designer agent: [Design questions and the designer](/design-ownership/).
+A team that does not use git starts from [the marketing profile](/marketing-profile/).
+
+<CardGrid>
+  <LinkCard title="New to cckit: set it up" href="/getting-started/" description="The three things a project needs before an agent can work in it, and the guides that put them in place." />
+  <LinkCard title="You already have a repository" href="/getting-started/existing-repo/" description="Add cckit to a project without restructuring it." />
+  <LinkCard title="Looking for a command or a flag" href="/reference/" description="The reference pages: every verb, config key, skill and rule." />
+</CardGrid>
 
 <div class="hero-actions">
   <LinkButton href="/philosophy/" variant="secondary">Why I built this</LinkButton>

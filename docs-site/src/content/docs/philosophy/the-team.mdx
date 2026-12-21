@@ -28,7 +28,7 @@ The agents do the work. These decisions are yours:
   you approved a plan that says the work may be merged as it passes.
 - **The changes that are always a person's.** Even inside an approved plan, the run stops and asks
   you in four cases, listed under
-  [the captain](/project-management/roles/#the-captain).
+  [the captain](/roles/#the-captain).
 - **Your keys.** You type secret values yourself. cckit reads none of them back and puts none in a
   commit.
 
@@ -39,9 +39,9 @@ where its work happens.
 
 | Role | Owns | Works in |
 | --- | --- | --- |
-| Project manager (`pm`) | The state of the work: reads GitHub, reports what changed and what is blocked, drafts issues. It makes no design or technical decision. | [Project management](/project-management/) |
-| Tech lead (`tech-lead`) | The foundation the other roles build on: build and tooling config, the toolchain, architecture decision records, lint rules, scaffolding. | [Project management](/project-management/roles/) and [Development](/development/) |
-| Designer (`designer`) | Every visual and UX decision: color, spacing, type, layout, motion, component states, microcopy. | [Design](/design/) |
+| Project manager (`pm`) | The state of the work: reads GitHub, reports what changed and what is blocked, drafts issues. It makes no design or technical decision. | [Project management](/planning/) |
+| Tech lead (`tech-lead`) | The foundation the other roles build on: build and tooling config, the toolchain, architecture decision records, lint rules, scaffolding. | [Project management](/roles/) and [Development](/development/) |
+| Designer (`designer`) | Every visual and UX decision: color, spacing, type, layout, motion, component states, microcopy. | [Design](/design-ownership/) |
 | DevOps (`devops`) | What runs in the cloud and what delivers the software: infrastructure, CI/CD workflows, deploy scripts, releases, the migration runner. | [Ship](/ship/) |
 | Backend (`backend`) | The server side: API routes, data model and migrations, background jobs, auth, server-side logic. | [Development](/development/) |
 | Frontend (`frontend`) | What the user sees and touches: UI components, the app shell, client state, the calls to the API. It uses the designer's tokens and does not invent values. | [Development](/development/) |
@@ -64,7 +64,7 @@ where its work happens.
   reports back to you.
 - **The captain** is whoever drives a plan you approved. It checks each pull request, merges the
   ones that pass and moves to the next batch.
-  [Tech lead, PM and captain](/project-management/roles/#the-captain) says what it can be and when
+  [Tech lead, PM and captain](/roles/#the-captain) says what it can be and when
   it stops to ask.
 
 ## Other profiles, other teams
@@ -94,7 +94,7 @@ the two.
 - **A role's tool allowlist is enforced by Claude Code only.** For Codex it is written into the
   agent file as a comment.
 - **The designer's skills are not shipped.** Its charter names six third-party skills, and a new
-  project's designer runs without them until you install them. [Design](/design/#limits) lists
+  project's designer runs without them until you install them. [Design](/design-ownership/#limits) lists
   them.
 - **A UX agent exists and no profile installs it.** `templates/agents/ux.md` is used by the
   `/kit-ux-audit` skill. Day to day, design has one agent: the designer.
@@ -102,6 +102,6 @@ the two.
   label, and `local-delegate`, for text chores sent to a local model.
 
 <Aside type="note" title="Not a software team?">
-The Marketing track describes the same idea for a content team, in plain words:
-[Who does what](/marketing/who-does-what/).
+The `marketing` profile gives a content team four roles and plain words:
+[The marketing profile](/marketing-profile/#the-four-roles).
 </Aside>

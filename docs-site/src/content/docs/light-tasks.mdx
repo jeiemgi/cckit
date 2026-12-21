@@ -4,10 +4,10 @@ description: Plan and track work without GitHub issues — a task list that live
 ---
 
 import { Aside } from '@astrojs/starlight/components';
-import Tag from '../../../components/Tag.astro';
-import TagRow from '../../../components/TagRow.astro';
-import Chat from '../../../components/Chat.astro';
-import Outcomes from '../../../components/Outcomes.astro';
+import Tag from '../../components/Tag.astro';
+import TagRow from '../../components/TagRow.astro';
+import Chat from '../../components/Chat.astro';
+import Outcomes from '../../components/Outcomes.astro';
 
 <TagRow kinds={["flow", "command"]} />
 
@@ -30,7 +30,7 @@ reviewer approves the pull request.
 requests.
 
 Use light tasks when the team does not track its work in GitHub issues. Use
-[issues](/development/) and [efforts](/project-management/efforts-and-waves/) when it does. Both
+[issues](/development/) and [efforts](/issues-and-waves/) when it does. Both
 can live in one project: `cckit new`, `cckit start` and `cckit pr` act on issues; `cckit task …`
 acts on light tasks.
 
@@ -333,7 +333,7 @@ verbs, the branch form and the cleanup protection do not change. The contract is
 ## What light tasks do not do
 
 - No session claim: two sessions on one machine that start the same task share one worktree.
-- No [QA lane](/review/qa-lane/): a lane is keyed by an issue number.
+- No [QA lane](/qa-lane/): a lane is keyed by an issue number.
 - No dependencies between tasks, no board, no labels. `priority` orders `next`; nothing else does.
 - No move to GitHub issues. The files stay in the repository, so the history is kept; a command
   that files an issue from a task does not exist yet.

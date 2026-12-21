@@ -12,15 +12,15 @@ tutorial:
     - "`jq` and `perl` are installed"
   ogTag: Design
   keywords: [claude code ui feedback, click to annotate react, agentation claude code]
-  related: [design/ux-audit, development/browser-debug, development/extend-with-skills]
+  related: [ux-audit, development/browser-debug, development/extend-with-skills]
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
-import TutorialSchema from '../../../components/TutorialSchema.astro';
-import Chat from '../../../components/Chat.astro';
-import Outcomes from '../../../components/Outcomes.astro';
+import TagRow from '../../components/TagRow.astro';
+import TutorialMeta from '../../components/TutorialMeta.astro';
+import TutorialSchema from '../../components/TutorialSchema.astro';
+import Chat from '../../components/Chat.astro';
+import Outcomes from '../../components/Outcomes.astro';
 
 <TagRow kinds={["skill", "conversational"]} />
 
@@ -183,7 +183,7 @@ want notes picked up one by one as you leave them. `/kit-annotate status` prints
 and the active annotation sessions.
 
 A note is about a design decision as often as it is about a bug. The
-[design-routing rule](/design/) still applies: a note that asks for a new visual value goes to the
+[design-routing rule](/design-ownership/) still applies: a note that asks for a new visual value goes to the
 designer agent before code changes.
 
 <Aside type="note" title="Agentation is not part of cckit">
@@ -222,9 +222,9 @@ toolbar line, or the browser tab predates the setup. Add the prop as in step 4 a
 ## Related guides
 
 <CardGrid>
-  <LinkCard title="Run a UX audit" href="/design/ux-audit/" description="A structural review of the whole app, where annotation covers one screen at a time." />
+  <LinkCard title="Run a UX audit" href="/ux-audit/" description="A structural review of the whole app, where annotation covers one screen at a time." />
   <LinkCard title="Let the agent see the page" href="/development/browser-debug/" description="Screenshots and console logs for the agent, with no person pointing." />
-  <LinkCard title="Why design has one owner" href="/design/" description="Where a note that asks for a design decision goes." />
+  <LinkCard title="Why design has one owner" href="/design-ownership/" description="Where a note that asks for a design decision goes." />
 </CardGrid>
 
 <TutorialSchema

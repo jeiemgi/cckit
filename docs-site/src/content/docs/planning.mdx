@@ -4,7 +4,7 @@ description: "Why every change starts from an issue, and the three units (issue,
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import Chat from '../../../components/Chat.astro';
+import Chat from '../../components/Chat.astro';
 
 Agents write code faster than a team can keep track of it. Once several run at the same time, the
 slow part is no longer the typing. It is knowing what to work on next, what is already done, and
@@ -13,7 +13,7 @@ who decided what. A team that keeps this in chat or in someone's head loses it w
 So a team working with agents writes the work down before it starts, in one place everyone and
 every agent reads. In cckit that place is GitHub: **every change starts from an issue**, and the
 list of open issues is the plan. That list is **the board**: the open issues, or a GitHub Projects
-board if you use one. This area defines the units that list is made of, who plans them
+board if you use one. This page defines the units that list is made of, who plans them
 and who decides.
 
 ## The three units
@@ -84,7 +84,7 @@ for them.
 - **The captain** drives an approved plan: it checks the pull requests, merges the ones that pass
   and starts the next wave.
 
-[Tech lead, PM and captain](/project-management/roles/) says what each one owns.
+[Tech lead, PM and captain](/roles/) says what each one owns.
 
 ## Tools that plug in
 
@@ -92,9 +92,9 @@ for them.
   and writes them through the `gh` command-line tool. A Projects v2 board is optional
   (`github.projectsV2` in the config); without one, the issues are the whole board.
 - **Lavish** shows a plan or a decision as a page you annotate and answer. It is third-party
-  software cckit runs, on by default. See [Plans you answer on a page](/project-management/plan-pages/).
+  software cckit runs, on by default. See [Plans you answer on a page](/plan-pages/).
 - **A task list in the project**, for a team that does not plan in GitHub issues. This one is part
-  of cckit and needs no outside tool. See [Tasks without GitHub issues](/project-management/light-tasks/).
+  of cckit and needs no outside tool. See [Tasks without GitHub issues](/light-tasks/).
 
 ## The commands
 
@@ -114,20 +114,20 @@ for them.
 </div>
 
 Every flag is in the [CLI reference](/cli-reference/).
-[Issues and waves in practice](/project-management/efforts-and-waves/) walks through the
+[Issues and waves in practice](/issues-and-waves/) walks through the
 commands in order.
 
 ## Guides
 
 <CardGrid>
-  <LinkCard title="Tech lead, PM and captain" href="/project-management/roles/" description="Who plans, who decides, and what stays with the owner." />
-  <LinkCard title="Split a feature into issues" href="/project-management/break-a-feature-into-an-effort/" description="Step by step, from one big goal to small pull requests." />
-  <LinkCard title="Plans you answer on a page" href="/project-management/plan-pages/" description="Read a plan, pick an option, and have the answer recorded on the issue." />
-  <LinkCard title="Tasks without GitHub issues" href="/project-management/light-tasks/" description="A task list kept as files in the project." />
-  <LinkCard title="Issues and waves in practice" href="/project-management/efforts-and-waves/" description="The commands in order, and why efforts were retired." />
+  <LinkCard title="Tech lead, PM and captain" href="/roles/" description="Who plans, who decides, and what stays with the owner." />
+  <LinkCard title="Split a feature into issues" href="/split-a-feature/" description="Step by step, from one big goal to small pull requests." />
+  <LinkCard title="Plans you answer on a page" href="/plan-pages/" description="Read a plan, pick an option, and have the answer recorded on the issue." />
+  <LinkCard title="Tasks without GitHub issues" href="/light-tasks/" description="A task list kept as files in the project." />
+  <LinkCard title="Issues and waves in practice" href="/issues-and-waves/" description="The commands in order, and why efforts were retired." />
 </CardGrid>
 
 <Aside type="note" title="Where the building happens">
-This area covers planning. Taking one issue from a branch to a merged pull request, and running a
+This page covers planning. Taking one issue from a branch to a merged pull request, and running a
 wave of agents, are in [Development](/development/).
 </Aside>

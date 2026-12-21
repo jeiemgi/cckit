@@ -1,16 +1,15 @@
 /* cckit docs theme — DESIGNER-OWNED.
    This is the single place the visual theme lives.
    Palette: the Apple System Colors terminal scheme, chosen by the owner on a review page on
-   2026-11-13 (issue 510). Neutral greys with no tint; ONE action colour, system blue, on both
-   tracks. A track is told apart by its marker colour only (--cckit-track): Software sky blue,
-   Marketing purple. The prompt banner is the scheme's yellow.
+   2026-11-13 (issue 510). Neutral greys with no tint; ONE action colour, system blue, and one
+   marker colour (--cckit-track), sky blue. The prompt banner is the scheme's yellow.
    Dark is the default when the reader has stored no choice (src/components/ThemeProvider.astro).
    Type: Geist and Geist Mono, self-hosted through @fontsource-variable (imported below).
    Measured WCAG 2.x contrast (AA needs 4.5:1 for text):
      dark   body #d1d1d6 on #1e1e1e 10.96 · muted #98989d 5.81 · link #6ab7ff 7.80 (6.52 on inline code)
-            white on action #0071e3 4.70 · Software #76d6ff 10.19 · Marketing #bf5af2 4.73 · prompt #ffd60a 11.81
+            white on action #0071e3 4.70 · marker #76d6ff 10.19 · prompt #ffd60a 11.81
      light  body #3a3a3c on #f5f5f7 10.42 · muted #636368 5.49 · link #0060c0 5.62 (5.01 on inline code)
-            white on action #0869cb 5.39 · Software #146b8e 5.47 · Marketing #8a3bb3 5.74 · prompt #7a6200 5.40 */
+            white on action #0869cb 5.39 · marker #146b8e 5.47 · prompt #7a6200 5.40 */
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 
@@ -39,10 +38,8 @@
 	--sl-color-bg-inline-code: var(--sl-color-gray-6);
 	--sl-color-bg-accent: var(--sl-color-accent);
 
-	/* One marker colour per track, constant on every page; --cckit-track is the current page's. */
-	--cckit-track-software: #76d6ff;
-	--cckit-track-marketing: #bf5af2;
-	--cckit-track: var(--cckit-track-software);
+	/* The marker colour: the speaker label of a conversation window. */
+	--cckit-track: #76d6ff;
 	--cckit-prompt: #ffd60a;
 	/* Search controls: a surface that differs from the page and an edge at 3:1 against it. */
 	--cckit-field-bg: #2c2c2e;
@@ -92,8 +89,7 @@
 	--sl-color-bg-inline-code: var(--sl-color-gray-6);
 	--sl-color-bg-accent: var(--sl-color-accent);
 
-	--cckit-track-software: #146b8e;
-	--cckit-track-marketing: #8a3bb3;
+	--cckit-track: #146b8e;
 	--cckit-prompt: #7a6200;
 	--cckit-field-bg: #ffffff;
 	--cckit-field-border: #86868b;
@@ -107,13 +103,6 @@
 	--sl-shadow-sm: 0 1px 1px hsla(0, 0%, 24%, 0.07), 0 2px 1px hsla(0, 0%, 24%, 0.05);
 	--sl-shadow-md: 0 2px 2px hsla(0, 0%, 24%, 0.06), 0 4px 6px hsla(0, 0%, 24%, 0.08);
 	--sl-shadow-lg: 0 4px 8px hsla(0, 0%, 24%, 0.06), 0 12px 24px hsla(0, 0%, 24%, 0.1);
-}
-
-/* ── Marketing track — its marker colour ──────────────────────────────── */
-/* Pages under /marketing/ carry <meta name="cckit-track" content="marketing"> (src/routeData.ts).
-   The action colour, neutrals, type and layout are shared; only the marker changes. */
-:root:has(meta[name='cckit-track'][content='marketing']) {
-	--cckit-track: var(--cckit-track-marketing);
 }
 
 /* ── Restrained polish ────────────────────────────────────────────────── */
@@ -191,7 +180,7 @@ body {
 	border-radius: 999px;
 }
 
-/* Secondary links below the two doors: one centered row. */
+/* Secondary links on the home page: one centered row. */
 .hero-actions {
 	display: flex;
 	flex-wrap: wrap;
@@ -201,70 +190,8 @@ body {
 	margin-top: 1.75rem;
 }
 
-/* The two doors on the home page: one entry per docs track. Each door is one link; its top edge
-   and its label take that track's colour (blue for Software, red for Marketing) on every theme. */
-.doors {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-	gap: 1rem;
-	margin-top: 2rem;
-}
-.sl-markdown-content .door {
-	display: flex;
-	flex-direction: column;
-	gap: 0.5rem;
-	padding: 1.25rem 1.4rem 1.4rem;
-	color: var(--sl-color-text);
-	text-decoration: none;
-	background: var(--sl-color-bg-sidebar);
-	border: 1px solid var(--sl-color-hairline-light);
-	border-top: 3px solid var(--door);
-	border-radius: 0.75rem;
-	box-shadow: var(--sl-shadow-sm);
-	transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.door[data-track='software'] { --door: var(--cckit-track-software); }
-.door[data-track='marketing'] { --door: var(--cckit-track-marketing); }
-.sl-markdown-content .door:hover {
-	border-color: var(--door);
-	box-shadow: var(--sl-shadow-md);
-}
-.door:focus-visible {
-	outline: 2px solid var(--door);
-	outline-offset: 3px;
-}
-.door-kicker {
-	font-size: var(--sl-text-sm);
-	font-weight: 600;
-	letter-spacing: 0;
-	text-transform: none;
-	color: var(--door);
-}
-.door-title {
-	font-size: var(--sl-text-h4);
-	font-weight: 600;
-	line-height: 1.25;
-	color: var(--sl-color-white);
-}
-.door-text { line-height: 1.6; }
-.door-go {
-	margin-top: auto;
-	padding-top: 0.5rem;
-	font-weight: 600;
-	color: var(--door);
-}
-.door-go::after { content: ' \2192'; }
-/* The line under the doors that points Spanish readers at /es/marketing/. */
-.sl-markdown-content .doors-note {
-	margin-top: 0.75rem;
-	text-align: end;
-	font-size: var(--sl-text-sm);
-	color: var(--sl-color-gray-3);
-}
-
-
 /* Header version — quiet text, not a pill. Tells readers which cckit version these docs describe;
-   links to the releases list for older versions. Hidden on Marketing (see below). */
+   links to the releases list for older versions. */
 .site-version {
 	display: inline-flex;
 	align-items: center;
@@ -283,9 +210,6 @@ body {
 	color: var(--sl-color-white);
 	background: none;
 	text-decoration: underline;
-}
-:root:has(meta[name='cckit-track'][content='marketing']) .site-version {
-	display: none;
 }
 
 /* ── Card icons — unify to the steel-cyan identity ────────────────────── */
@@ -436,7 +360,7 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 }
 
 /* ── Conversation window (src/components/Chat.astro, Outcomes.astro) ──── */
-/* Rows with a speaker column, not bubbles. Tokens only, so light, dark and the Marketing accent follow. */
+/* Rows with a speaker column, not bubbles. Tokens only, so light and dark follow. */
 .sl-markdown-content .cckit-chat { margin: 1.25rem 0 0.75rem; border: 1px solid var(--sl-color-hairline); border-radius: 0.75rem;
 	background: var(--sl-color-bg-sidebar); overflow: hidden; }
 .cckit-chat__head { padding: 0.55rem 1rem; font-size: var(--sl-text-sm); line-height: 1.5; color: var(--sl-color-gray-3);
@@ -725,10 +649,9 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 /* Starlight sidebar entries don't take an icon, so we paint one before each top-level GROUP label
    (Philosophy … Reference) via a CSS mask — a line icon tinted with
    the accent. Matched by group order (the sidebar config order is stable); keep these in sync when a
-   group is added or reordered, or the last group renders as an empty square. Software only: the
-   Marketing groups carry no icon (the base rules below are scoped off that track). */
-:root:not(:has(meta[name='cckit-track'][content='marketing'])) .top-level > li > details > summary .group-label { display: flex; align-items: center; }
-:root:not(:has(meta[name='cckit-track'][content='marketing'])) .top-level > li > details > summary .group-label::before {
+   group is added or reordered, or the last group renders as an empty square. */
+.top-level > li > details > summary .group-label { display: flex; align-items: center; }
+.top-level > li > details > summary .group-label::before {
 	content: '';
 	width: 1.1em;
 	height: 1.1em;
@@ -747,32 +670,20 @@ h1 .cckit-tag, h2 .cckit-tag, h3 .cckit-tag { font-size: 0.65em; }
 .top-level > li:nth-child(3) > details > summary .group-label {
 	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z'/%3E%3Cpath d='M12 15l-3-3a22 22 0 0 1 8-10c3 0 5 2 5 5a22 22 0 0 1-10 8z'/%3E%3Cpath d='M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0'/%3E%3Cpath d='M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5'/%3E%3C/svg%3E");
 }
-/* 4 · Project management — layers */
+/* 4 · Development — code */
 .top-level > li:nth-child(4) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2 2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E");
-}
-/* 5 · Design — pen */
-.top-level > li:nth-child(5) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
-}
-/* 6 · Development — code */
-.top-level > li:nth-child(6) > details > summary .group-label {
 	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 18 6-6-6-6'/%3E%3Cpath d='m8 6-6 6 6 6'/%3E%3C/svg%3E");
 }
-/* 7 · Review — check */
-.top-level > li:nth-child(7) > details > summary .group-label {
+/* 5 · Review — check */
+.top-level > li:nth-child(5) > details > summary .group-label {
 	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
 }
-/* 8 · Ship — paper plane */
-.top-level > li:nth-child(8) > details > summary .group-label {
+/* 6 · Ship — paper plane */
+.top-level > li:nth-child(6) > details > summary .group-label {
 	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m22 2-7 20-4-9-9-4Z'/%3E%3Cpath d='M22 2 11 13'/%3E%3C/svg%3E");
 }
-/* 9 · Memory — database */
-.top-level > li:nth-child(9) > details > summary .group-label {
-	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5'/%3E%3Cpath d='M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E");
-}
-/* 10 · Reference — list */
-.top-level > li:nth-child(10) > details > summary .group-label {
+/* 7 · Reference — list */
+.top-level > li:nth-child(7) > details > summary .group-label {
 	--cckit-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 18h13'/%3E%3Cpath d='M3 6h.01'/%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 18h.01'/%3E%3C/svg%3E");
 }
 

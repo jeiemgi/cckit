@@ -9,12 +9,12 @@ The area pages explain why a team does something and walk you through it. Refere
 the moment after that: you know what you want and need the exact flag, config key or file name.
 They are written to be looked up, not read top to bottom.
 
-If you are new, start at [Software](/software/) and come back here when a guide sends you. Search
+If you are new, start at the [home page](/) and come back here when a guide sends you. Search
 finds every page listed below.
 
 ## Look up a command, a key or a file
 
-These five are in the sidebar's Reference group.
+These five open the sidebar's Reference group.
 
 <CardGrid>
   <LinkCard title="CLI reference" href="/cli-reference/" description="Every cckit verb with its flags." />
@@ -24,13 +24,31 @@ These five are in the sidebar's Reference group.
   <LinkCard title="Rules cckit ships" href="/rules/" description="Every rule file, which profiles carry it and when it loads." />
 </CardGrid>
 
+## Planning, design, QA and team profiles
+
+How work is written down, who decides a design question, how QA runs on a live stack, and the
+profile for a team that does not use git. These are in the sidebar's Reference group too.
+
+<CardGrid>
+  <LinkCard title="How work is written down" href="/planning/" description="Issues, waves and the plan: the three units, what to do first, and the commands." />
+  <LinkCard title="Tech lead, PM and captain" href="/roles/" description="What each planning role owns, and when the captain merges without asking." />
+  <LinkCard title="Issues and waves" href="/issues-and-waves/" description="Why efforts were retired, the commands that replaced each effort verb, and the weekly rhythm." />
+  <LinkCard title="Split a feature into issues" href="/split-a-feature/" description="Turn one goal into ordered issues that each land as one pull request." />
+  <LinkCard title="Plans you answer on a page" href="/plan-pages/" description="Plans, decisions and grilling rounds that open as a page you answer." />
+  <LinkCard title="Tasks without GitHub issues" href="/light-tasks/" description="Light tasks: work tracked as files in the project, with no issue per task." />
+  <LinkCard title="Design questions and the designer" href="/design-ownership/" description="Why every design question goes to one agent, what the designer and the UX agent judge, and the limits." />
+  <LinkCard title="Annotate the running interface" href="/annotate-the-ui/" description="Click an element in your React dev app, leave a note, and have the agent fix it." />
+  <LinkCard title="Run a UX audit" href="/ux-audit/" description="A report on confusing flows, inconsistent components and inaccessible markup." />
+  <LinkCard title="QA on a running stack" href="/qa-lane/" description="One stack per wave, the QA agent's pass, and what invalidates an approval." />
+  <LinkCard title="The marketing profile" href="/marketing-profile/" description="cckit init --profile marketing: the setup, what the team says, the four roles and the words." />
+</CardGrid>
+
 ## The detail behind a guide
 
 Each of these holds the flags, exit codes and edge cases a guide in an area leaves out.
 
 <CardGrid>
   <LinkCard title="cckit init reference" href="/init-reference/" description="Every folder case, the git and GitHub steps, the flags for a run with no terminal, the profiles and the files init writes." />
-  <LinkCard title="Effort verbs reference" href="/effort-reference/" description="Slug handles, the WIP limit rules, the plan source, the metrics record and the work trace." />
   <LinkCard title="Waves reference" href="/wave-reference/" description="How each runtime starts its workers, the results cckit orchestrate records, and one writer per branch." />
   <LinkCard title="cckit qa reference" href="/qa-reference/" description="Each cckit qa subcommand with its flags, exit codes, events and environment variables." />
   <LinkCard title="How cckit itself is released" href="/releasing-cckit/" description="For maintainers: the release workflow, the benchmark check, npm and Homebrew, and the docs site deploy." />

@@ -1,8 +1,8 @@
 ---
 // Chat — one conversation window for a guide step. The reader sees what to say in the chat, the
-// command the agent runs for it (Software only), its real output, the agent's reply and what it means.
-// Rows with a speaker column, not bubbles; every colour is a theme token, so light, dark and the
-// Marketing accent follow without extra rules. Authoring notes: src/components/README-chat.md.
+// command the agent runs for it, its real output, the agent's reply and what it means.
+// Rows with a speaker column, not bubbles; every colour is a theme token, so light and dark follow
+// without extra rules. Authoring notes: src/components/README-chat.md.
 //
 //   <Chat title="checking the version" say="Is the Bakery site current?" ran="cckit update"
 //         output="up to date" means="Checking changes nothing.">
@@ -10,11 +10,10 @@
 //   </Chat>
 //
 // Props: title (required, becomes the aria-label) · say (required, also the copy payload) ·
-// ran: a command, or a list of commands or { cmd, output } (Software only, required there) ·
+// ran: a command, or a list of commands or { cmd, output } (required) ·
 // output: real output shown under the commands, a string or a list of lines · means: the "What this means" line ·
 // project (default "Bakery site"). The default slot is the agent's reply, written as Markdown.
-// Labels come from the track (Software or Marketing) and the locale, never from the author.
-import { trackOf } from '../lib/tracks';
+// Labels are fixed here, never set by the author.
 
 type Ran = string | { cmd: string; output?: string | string[] };
 interface Props {
@@ -30,45 +29,26 @@ const { title, say, ran, means, project } = Astro.props;
 // Output may be a list of lines: MDX strips the indentation of a multi-line string, a list keeps it.
 const text = (o?: string | string[]) => (Array.isArray(o) ? o.join('\n') : o);
 const output = text(Astro.props.output);
-const path = Astro.url.pathname;
-const marketing = trackOf(path) === 'marketing';
-const es = /^\/es(\/|$)/.test(path);
 
 const commands = (ran === undefined ? [] : Array.isArray(ran) ? ran : [ran]).map((r) =>
   typeof r === 'string' ? { cmd: r, output: undefined } : { cmd: r.cmd, output: text(r.output) },
 );
-if (marketing && (commands.length || output)) {
-  throw new Error(`<Chat title="${title}"> on a Marketing page takes no "ran" or "output": the reader has no terminal.`);
-}
-if (!marketing && !commands.length) {
-  throw new Error(`<Chat title="${title}"> on a Software page needs "ran": the command the agent runs for that sentence.`);
+if (!commands.length) {
+  throw new Error(`<Chat title="${title}"> needs "ran": the command the agent runs for that sentence.`);
 }
 
-const L = es
-  ? {
-      you: 'Tú dices',
-      runs: 'El agente ejecuta',
-      agent: marketing ? 'Asistente' : 'Agente',
-      means: 'Qué significa',
-      in: marketing ? 'en el chat con tu asistente' : 'en el chat con tu agente',
-      example: 'Conversación de ejemplo',
-      copyMsg: 'Copiar el mensaje',
-      copyCmd: 'Copiar el comando',
-      copied: 'Copiado',
-      project: 'Sitio de la panadería',
-    }
-  : {
-      you: 'You say',
-      runs: 'Agent runs',
-      agent: marketing ? 'Assistant' : 'Agent',
-      means: 'What this means',
-      in: marketing ? 'in the chat with your assistant' : 'in the chat with your agent',
-      example: 'Example conversation',
-      copyMsg: 'Copy the message',
-      copyCmd: 'Copy the command',
-      copied: 'Copied',
-      project: 'Bakery site',
-    };
+const L = {
+  you: 'You say',
+  runs: 'Agent runs',
+  agent: 'Agent',
+  means: 'What this means',
+  in: 'in the chat with your agent',
+  example: 'Example conversation',
+  copyMsg: 'Copy the message',
+  copyCmd: 'Copy the command',
+  copied: 'Copied',
+  project: 'Bakery site',
+};
 const name = project ?? L.project;
 const hasReply = Astro.slots.has('default');
 const copyPayload = commands.map((c) => c.cmd).join('\n');

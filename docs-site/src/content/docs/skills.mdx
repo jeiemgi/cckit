@@ -154,7 +154,7 @@ yet; each is a candidate for a term or for a merge.
 | `kit-dev` | <Tag kind="skill" /> | Change cckit itself and test it live with `claude --plugin-dir`, then ship the bump. |
 | `kit-docs-writer` | <Tag kind="conversational" /> | Write docs in the house voice. |
 | `kit-digest` | <Tag kind="skill" /> | Pre-digest long inputs with a local model. |
-| `kit-page` | <Tag kind="conversational" /> | Open a plan, a decision or a grilling round as a [review page](/project-management/plan-pages/), fall back to the terminal where there is no browser, and write the answer back. |
+| `kit-page` | <Tag kind="conversational" /> | Open a plan, a decision or a grilling round as a [review page](/plan-pages/), fall back to the terminal where there is no browser, and write the answer back. |
 
 </div>
 
@@ -204,13 +204,13 @@ One goal, one plan file, and the pieces that deliver it. The skill does not writ
    approver — asking one question at a time.
 3. Writes the plan to the plans folder from `references/plan-template.md`. Its **Pieces** table
    has one row per piece, at most eight, each with a kind, one reader action and an order.
-4. Shows the plan for approval, as a [review page](/project-management/plan-pages/) where there is a browser.
+4. Shows the plan for approval, as a [review page](/plan-pages/) where there is a browser.
    Nothing is recorded before the approver says yes.
 5. Records the pieces in the list `cckit task default` names:
 
 | `cckit task default` prints | Pieces become | The plan is reviewed as |
 | --- | --- | --- |
-| `light` | one [light task](/project-management/light-tasks/) per piece, created inside the plan task's folder | one pull request carrying the plan file and every piece's task file (`cckit task finish <id> "<summary>" --all`) |
+| `light` | one [light task](/light-tasks/) per piece, created inside the plan task's folder | one pull request carrying the plan file and every piece's task file (`cckit task finish <id> "<summary>" --all`) |
 | `issues` | one issue per piece, under a parent issue (`cckit new --kind campaign`) | one pull request per piece |
 
 `tasks.default` in the config decides which; see [Light tasks](/config-and-permissions/#light-tasks).

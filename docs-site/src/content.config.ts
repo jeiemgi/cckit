@@ -34,7 +34,7 @@ export const collections = {
     loader: docsLoader(),
     schema: docsSchema({ extend: z.object({ tutorial }) }),
   }),
-  // UI strings per language (src/content/i18n/{en,es}.json): the search trigger text and the
+  // UI strings per language (src/content/i18n/en.json): the search trigger text and the
   // DocSearch modal strings (`docsearch.*` keys).
   i18n: defineCollection({
     loader: i18nLoader(),

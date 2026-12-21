@@ -1,7 +1,7 @@
 ---
 // ThemeProvider override. Starlight's provider runs first: it reads the stored choice, else the
 // system scheme. Then, on any page with NO stored choice, the page opens dark: dark is the default
-// on both tracks (issue 510). A plain head script is not enough, because the theme picker re-applies
+// (issue 510). A plain head script is not enough, because the theme picker re-applies
 // "auto" when it mounts, so the page watches `data-theme` until the reader first touches the picker.
 // A stored light or dark choice always wins.
 import Default from '@astrojs/starlight/components/ThemeProvider.astro';

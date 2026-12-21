@@ -12,15 +12,15 @@ tutorial:
     - "`jq` and `perl` are installed"
   ogTag: Design
   keywords: [ux audit ai agent, design system consistency audit, accessibility source audit]
-  related: [design/annotate-the-ui, development/browser-debug, project-management/break-a-feature-into-an-effort]
+  related: [annotate-the-ui, development/browser-debug, split-a-feature]
 ---
 
 import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
-import TagRow from '../../../components/TagRow.astro';
-import TutorialMeta from '../../../components/TutorialMeta.astro';
-import TutorialSchema from '../../../components/TutorialSchema.astro';
-import Chat from '../../../components/Chat.astro';
-import Outcomes from '../../../components/Outcomes.astro';
+import TagRow from '../../components/TagRow.astro';
+import TutorialMeta from '../../components/TutorialMeta.astro';
+import TutorialSchema from '../../components/TutorialSchema.astro';
+import Chat from '../../components/Chat.astro';
+import Outcomes from '../../components/Outcomes.astro';
 
 <TagRow kinds={["skill", "conversational"]} />
 
@@ -163,7 +163,7 @@ finding for visual review. It does not assert it.
 
 The UX agent does not make visual decisions and does not write component code. A new visual value
 goes to the **designer**; an implementation with existing tokens goes to the **frontend** agent.
-See [Why design has one owner](/design/).
+See [Why design has one owner](/design-ownership/).
 
 No profile installs the UX agent. The skill starts it from the role cckit ships.
 
@@ -183,7 +183,7 @@ it in the report. It needs the app running. Without the flag the audit is text o
 ## Limits
 
 - **It reads structure, not pixels.** For a critique of how one screen looks, ask the designer
-  agent, or [annotate the running interface](/design/annotate-the-ui/).
+  agent, or [annotate the running interface](/annotate-the-ui/).
 - **The map is approximate.** It is pattern matching over TypeScript, JSX and Vue files,
   not a parser. Findings built on it lean on structure and say so in the report.
 - **The accessibility lane is a source check.** It does not replace an axe or Lighthouse run
@@ -205,8 +205,8 @@ a `dev` script. Point it at the app with `--path <dir>`.
 ## Related guides
 
 <CardGrid>
-  <LinkCard title="Annotate the running interface" href="/design/annotate-the-ui/" description="Point at one element in the running app and have it fixed." />
-  <LinkCard title="Split a feature into issues" href="/project-management/break-a-feature-into-an-effort/" description="Where a finding that spans many files becomes planned work." />
+  <LinkCard title="Annotate the running interface" href="/annotate-the-ui/" description="Point at one element in the running app and have it fixed." />
+  <LinkCard title="Split a feature into issues" href="/split-a-feature/" description="Where a finding that spans many files becomes planned work." />
   <LinkCard title="Let the agent see the page" href="/development/browser-debug/" description="Screenshots, console logs and Lighthouse against the running app." />
 </CardGrid>
 

@@ -9,38 +9,20 @@
 // inside `text`, else appended after it); backticks in `text` become inline code.
 // The copied prompt links the docs (agent contract, CLI reference, install) and this page's URL so
 // the agent reads them and learns the cckit CLI; it never hardcodes issue numbers.
-import { trackOf } from '../lib/tracks';
-
 const route = Astro.locals.starlightRoute;
 const data = route?.entry?.data ?? {};
 const t = data.tutorial;
 
-const es = route?.locale === 'es';
-const marketing = trackOf(Astro.url.pathname) === 'marketing';
-const who = marketing ? (es ? 'tu asistente' : 'your assistant') : 'your agent';
-
-const diffLabel = es
-  ? { beginner: 'Para empezar', intermediate: 'Intermedia', advanced: 'Avanzada' }
-  : { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
-const S = es
-  ? {
-      aria: 'Sobre esta guía',
-      before: 'Antes de empezar',
-      agent: 'Deja que tu asistente lo haga',
-      blurb: 'Copia el mensaje y pégalo en el chat.',
-      button: 'Copiar el mensaje',
-      copied: 'Copiado ✓',
-      buttonAria: 'Copiar esta guía como mensaje para tu asistente',
-    }
-  : {
-      aria: 'About this guide',
-      before: 'Before you start',
-      agent: marketing ? 'Let your assistant do it' : 'Let your agent do it',
-      blurb: 'Copy the prompt and paste it in the chat.',
-      button: 'Copy the prompt',
-      copied: 'Copied ✓',
-      buttonAria: `Copy this guide as a prompt for ${who}`,
-    };
+const diffLabel = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
+const S = {
+  aria: 'About this guide',
+  before: 'Before you start',
+  agent: 'Let your agent do it',
+  blurb: 'Copy the prompt and paste it in the chat.',
+  button: 'Copy the prompt',
+  copied: 'Copied ✓',
+  buttonAria: 'Copy this guide as a prompt for your agent',
+};
 
 type Part = { kind: 'text' | 'code' | 'link'; value: string };
 /** Split an item into text / inline-code / link parts. */

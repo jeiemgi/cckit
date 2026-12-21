@@ -10,7 +10,7 @@ tutorial:
     - "There is an open issue to work on"
   ogTag: Lifecycle
   keywords: [ai agent github issue to pr, claude code pull request, automate github workflow]
-  related: [getting-started/initialize, project-management/break-a-feature-into-an-effort, development/run-a-wave-in-parallel]
+  related: [getting-started/initialize, split-a-feature, development/run-a-wave-in-parallel]
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -147,7 +147,7 @@ retrying.
 which one. See [Many sessions, one repository](/development/many-sessions/).
 
 **The change touched more than the issue.** Keep the worktree to the one issue. If the scope
-grew, split it into an [effort](/project-management/break-a-feature-into-an-effort/) with
+grew, split it into an [effort](/split-a-feature/) with
 sub-issues.
 
 **`gc` did not remove the branch.** `gc --prune` removes a branch only once its pull request has
@@ -157,7 +157,7 @@ merged and its issue is closed. Finish the merge and the close first, then run c
 
 <CardGrid>
   <LinkCard title="Set up cckit in a repo" href="/getting-started/initialize/" description="Get the board and config ready first." />
-  <LinkCard title="Break a feature into an effort" href="/project-management/break-a-feature-into-an-effort/" description="When one issue is too big for a single pull request." />
+  <LinkCard title="Break a feature into an effort" href="/split-a-feature/" description="When one issue is too big for a single pull request." />
   <LinkCard title="Run a wave in parallel" href="/development/run-a-wave-in-parallel/" description="Clear a whole batch of ready work at once." />
 </CardGrid>
 

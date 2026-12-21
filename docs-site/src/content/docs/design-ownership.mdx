@@ -1,5 +1,5 @@
 ---
-title: "Why design has one owner"
+title: "Design questions and the designer"
 description: "Every design question goes to the designer agent, what the designer and the UX agent each judge, and which outside design tools cckit plugs in today."
 ---
 
@@ -10,7 +10,7 @@ value. The agent adding a screen picks another. Each choice is reasonable alone,
 issues the product has three button styles and two ways to show an error.
 
 An agency solves this with one person who owns the look and feel. cckit does the same: one agent
-answers every design question, and the other agents ask it before they decide. This area also
+answers every design question, and the other agents ask it before they decide. This page also
 covers the second half of design work with agents, which is letting them see the interface that
 is running and take feedback on it.
 
@@ -59,7 +59,7 @@ install it.
 edited, how heavy a form is, whether shared components are used the same way everywhere, and
 whether the markup is accessible. It reads and reports. It routes a visual decision to the
 designer and an implementation to the frontend agent. No profile installs the UX agent: it runs
-when you start a [UX audit](/design/ux-audit/).
+when you start a [UX audit](/ux-audit/).
 
 **The frontend agent** writes the interface code, using the tokens and patterns the designer set.
 
@@ -75,7 +75,7 @@ cckit adopts tools for this work. Two are about the running interface:
 - **Agentation**, a click-to-annotate toolbar for React apps. You click an element in your dev
   app and leave a note; Claude Code reads the note with the component and its source path, and
   fixes the code. The `kit-annotate` skill installs and wires it.
-  See [Annotate the running interface](/design/annotate-the-ui/).
+  See [Annotate the running interface](/annotate-the-ui/).
 - **chrome-devtools-axi**, a browser bridge. `cckit debug` gives an agent screenshots, console
   and network logs of a page. See [Let the agent see the page](/development/browser-debug/).
 
@@ -102,8 +102,8 @@ Every skill is listed on [Skills](/skills/), and the rule on [Rules](/rules/).
 ## Guides
 
 <CardGrid>
-  <LinkCard title="Annotate the running interface" href="/design/annotate-the-ui/" description="Click an element in your React dev app, leave a note, and have Claude Code fix it." />
-  <LinkCard title="Run a UX audit" href="/design/ux-audit/" description="A report on confusing flows, inconsistent components and inaccessible markup." />
+  <LinkCard title="Annotate the running interface" href="/annotate-the-ui/" description="Click an element in your React dev app, leave a note, and have Claude Code fix it." />
+  <LinkCard title="Run a UX audit" href="/ux-audit/" description="A report on confusing flows, inconsistent components and inaccessible markup." />
 </CardGrid>
 
 ## Limits

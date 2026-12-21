@@ -100,7 +100,7 @@ cckit init --profile content --plain-language on --no-github             # + the
 Recipes and database options are data: one JSON file each in `recipes/` and `databases/` of the kit.
 A recipe may carry a `config` object, which init merges into the project config it writes:
 `nextjs-shadcn` sets [`tasks.check`](/config-and-permissions/#light-tasks) to `pnpm build && pnpm lint`,
-the gate of [`cckit task run`](/project-management/light-tasks/#hand-a-task-to-an-agent).
+the gate of [`cckit task run`](/light-tasks/#hand-a-task-to-an-agent).
 A database option is offered only when it ships its guide page and its setup test.
 
 ## Profiles
@@ -133,7 +133,7 @@ It is the `content` profile plus what a team that does not use git needs:
 
 | It adds | What that changes |
 | --- | --- |
-| `tasks.default: "light"` | Work is tracked as [light tasks](/project-management/light-tasks/) — one file per task in the project, no GitHub issue per task. A bare `cckit next` answers from that list. `CLAUDE.md` opens its task section with the four `cckit task` steps. |
+| `tasks.default: "light"` | Work is tracked as [light tasks](/light-tasks/) — one file per task in the project, no GitHub issue per task. A bare `cckit next` answers from that list. `CLAUDE.md` opens its task section with the four `cckit task` steps. |
 | the `plain-language` rule, `plainLanguage.enabled: true` | The agent says draft, review and approve, and names worktree, branch and pull request only when asked. `cckit task` words its progress lines the same way. See [plain-language](/rules/#plain-language). |
 | the `brand-voice` skill | Records the voice, key messages and banned phrasings in `brand/voice.md`. |
 | the `campaign` skill | Turns one goal into a plan file and its pieces. |
