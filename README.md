@@ -12,7 +12,7 @@
 [![Docs](https://img.shields.io/badge/docs-cckit.dev-0A7E8C.svg)](https://cckit.dev)
 [![Platforms: macOS · Linux · WSL](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Linux%20%C2%B7%20WSL-555.svg)](#platforms--requirements)
 
-**[📖 Documentation](https://cckit.dev)** · [The idea](https://cckit.dev/philosophy/) · [Quick start](#quick-start) · [CLI reference](https://cckit.dev/cli-reference/) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+**[📖 Documentation](https://cckit.dev)** · [Getting started](https://cckit.dev/getting-started/) · [Quick start](#quick-start) · [CLI reference](https://cckit.dev/cli-reference/) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 You bring the ideas. cckit handles the mechanics: the branch, the isolated worktree, the PR, the
 merge, the cleanup, and the trail of issues that records *why*. It is a bash CLI plus a Claude Code
@@ -33,13 +33,11 @@ run every verb ([`AGENTS.md`](AGENTS.md) is the contract).
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jeiemgi/cckit/main/scripts/web-install.sh | bash   # one-liner
-brew tap jeiemgi/cckit && brew install cckit                                                     # Homebrew
-npm install -g @jeiemgi/cckit                                                                    # npm (scoped: the bare name is taken)
+brew install jeiemgi/cckit/cckit
 ```
 
-From source: `git clone https://github.com/jeiemgi/cckit.git && cd cckit && ./lib/verbs/install.sh`
-(symlinks `bin/cckit` onto your `PATH`).
+No Homebrew (Git Bash on Windows, a bare container)? The one-line installer:
+`curl -fsSL https://raw.githubusercontent.com/jeiemgi/cckit/main/scripts/web-install.sh | bash`.
 
 ### Platforms & requirements
 
@@ -233,12 +231,10 @@ work there.
 
 ## Documentation
 
-**[cckit.dev](https://cckit.dev)** — start with [the idea](https://cckit.dev/philosophy/). The
-Software track ([cckit.dev/software](https://cckit.dev/software/)) is for developers; the
-[Marketing track](https://cckit.dev/marketing/), also [in Spanish](https://cckit.dev/es/marketing/),
-is for a team that works by talking to Claude and never opens a terminal. Guides carry a "Copy as
-Markdown" prompt to paste into Claude Code. See also the [cookbook](https://cckit.dev/cookbook/)
-and the [CLI reference](https://cckit.dev/cli-reference/).
+**[cckit.dev](https://cckit.dev)** — start with [Getting started](https://cckit.dev/getting-started/),
+then [the loop](https://cckit.dev/loop/plan/): plan, build, trace, judge, label, bench. Every page
+has a "Copy page as Markdown" button to paste it into your agent. All flags are in the
+[CLI reference](https://cckit.dev/cli-reference/).
 
 ## Built with cckit
 
