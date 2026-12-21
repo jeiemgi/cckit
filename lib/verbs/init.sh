@@ -386,6 +386,11 @@ if [[ $UPGRADE -eq 1 ]]; then
   if jq -e 'has("profile") or has("roles")' "$UP_CFG" >/dev/null 2>&1; then
     echo "! $(basename "$UP_CFG"): \`profile\` and \`roles\` are ignored: role profiles and roles were removed (#742)" >&2
   fi
+  # The QA lane left cckit (#744): a stored `qa` block or captain.mergePolicy.requireQa is ignored,
+  # said once. The QA module installed no file, only these keys and `modules: ["qa"]`.
+  if jq -e 'has("qa") or ((.captain.mergePolicy // {}) | has("requireQa")) or ((.modules // []) | index("qa"))' "$UP_CFG" >/dev/null 2>&1; then
+    echo "! $(basename "$UP_CFG"): \`qa\` and \`captain.mergePolicy.requireQa\` are ignored: the QA lane was removed (#744)" >&2
+  fi
   [[ -z "$NAME" ]]         && NAME="$(jq -r '.project.name // ""' "$UP_CFG")"
   [[ -z "$SLUG" ]]         && SLUG="$(jq -r '.project.slug // ""' "$UP_CFG")"
   [[ -z "$REPO" ]]         && REPO="$(jq -r '.github.repo // ""' "$UP_CFG")"

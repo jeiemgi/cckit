@@ -36,6 +36,8 @@ cat > .claude/kit.config.json <<JSON
 {
   "kitVersion": "0.0.1",
   "profile": "software",
+  "qa": { "command": "pnpm dev:stack" },
+  "captain": { "mergePolicy": { "requireQa": true } },
   "project": { "name": "UpgradeTest", "slug": "upgrade-test" },
   "github": { "repo": "example/upgrade-test", "owner": "example", "projectsV2": false }
 }
@@ -47,6 +49,8 @@ CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" bash "$INIT" --upgrade --target "$proj" --force
   || { echo "FAIL: initial scaffold (--upgrade) exited non-zero"; exit 1; }
 # #742: a config that still names a role profile keeps working; the key is ignored, said once.
 t "a stored profile is ignored, said once" "$(grep -c 'role profiles and roles were removed' "$proj.err")" "1"
+# #744: a config that still holds the QA lane's keys keeps working; they are ignored, said once.
+t "stored QA keys are ignored, said once" "$(grep -c 'the QA lane was removed' "$proj.err")" "1"
 rm -f "$proj.err"
 
 t "scaffold added karpathy-guidelines skill" "$([ -f .claude/skills/karpathy-guidelines/SKILL.md ] && echo yes || echo no)" "yes"

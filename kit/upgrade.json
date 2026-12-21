@@ -77,6 +77,8 @@
     { "issue": 742, "kind": "file", "path": ".agents/rules/design-routing.md", "template": "kit/templates/rules/design-routing.md", "replacedBy": "nothing: the designer agent it routed to was removed with the role profiles" },
     { "issue": 742, "kind": "file", "path": "scripts/lib/role-identity.sh", "template": "lib/core/role-identity.sh", "replacedBy": "nothing: roles were removed, so no role signature, role: label or Co-authored-by role trailer is written" },
     { "issue": 742, "kind": "file", "path": ".claude/agents/ux/AGENT.md", "template": "kit/templates/agents/ux.md", "replacedBy": "nothing: the UX audit (kit-ux-audit) was removed" },
-    { "issue": 742, "kind": "file", "path": ".codex/agents/ux.toml", "replacedBy": "nothing: the UX audit (kit-ux-audit) was removed" }
+    { "issue": 742, "kind": "file", "path": ".codex/agents/ux.toml", "replacedBy": "nothing: the UX audit (kit-ux-audit) was removed" },
+    { "issue": 744, "kind": "permission", "path": ".claude/settings.local.json", "match": "^Bash\\(cckit qa[ :]", "replacedBy": "nothing: the QA lane (cckit qa) was removed" },
+    { "issue": 744, "kind": "permission", "path": ".claude/settings.json", "match": "^Bash\\(cckit qa[ :]", "replacedBy": "nothing: the QA lane (cckit qa) was removed" }
   ]
 }
