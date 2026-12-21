@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   MAX_MARKS, MAX_NOTE, MIN_BOX, boxFrom, clamp01, isBigEnough, moveMark, serializeMarks, toFraction,
 } from '../static/annotate-core.js';
-import { ANNOTATE_CORE_PATH, ANNOTATE_PATH, makeDesk } from './helpers.mjs';
+import { ANNOTATE_CORE_PATH, ANNOTATE_PATH, makeDesk, THEME_PATH } from './helpers.mjs';
 
 const rect = { left: 100, top: 50, width: 400, height: 200 };
 
@@ -83,7 +83,7 @@ test('annotate.js parses and loads in Node without a DOM, and uses no unsafe con
 
 test('the scripts are served first-party with a short cache; htmx keeps its long one', async () => {
   const d = await makeDesk();
-  for (const [path, file] of [['/static/annotate.js', ANNOTATE_PATH], ['/static/annotate-core.js', ANNOTATE_CORE_PATH]]) {
+  for (const [path, file] of [['/static/annotate.js', ANNOTATE_PATH], ['/static/annotate-core.js', ANNOTATE_CORE_PATH], ['/static/theme.js', THEME_PATH]]) {
     const res = await d.handler.fetch(new Request(`https://desk.example.com${path}`), d.env, d.ctx);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'text/javascript');
