@@ -10,7 +10,7 @@ import { listImages, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
-import { callback, login } from './signin.js';
+import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
 import {
   SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
 } from './session.js';
@@ -549,16 +549,21 @@ async function withdrawMark(id, request, env, session, deps) {
   return redirect(`/cards/${encodeURIComponent(id)}`, { status: 303 });
 }
 
-async function logout(request, env, session) {
-  if (session) {
-    await checkForm(request, env, session, 'logout', await readForm(request));
-  }
-  const inner = `<p>${esc(copy.signedOutBody)}</p><p><a class="btn" href="/login">${esc(copy.signIn)}</a></p>`;
-  return htmlResponse(200, copy.signedOutTitle, inner, { cookies: [clearCookie(SESSION_COOKIE)] });
+const signedOutPage = (cookies = []) =>
+  htmlResponse(200, copy.signedOutTitle, `<p>${esc(copy.signedOutBody)}</p><p><a class="btn" href="/login">${esc(copy.signIn)}</a></p>`, { cookies });
+
+async function logout(request, env, session, deps) {
+  const cookies = [clearCookie(SESSION_COOKIE)];
+  if (!session) return signedOutPage(cookies);
+  await checkForm(request, env, session, 'logout', await readForm(request));
+  // 303 so the browser follows with a GET; the issuer sends it back to /signed-out.
+  const target = await endSessionUrl(request, env, session, deps);
+  if (target) return redirect(target, { status: 303, cookies });
+  return signedOutPage(cookies);
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -567,10 +572,11 @@ async function route(request, env, ctx, deps) {
 
   if (pathname === '/login' && method === 'GET') return login(request, env, deps);
   if (pathname === '/auth/callback' && method === 'GET') return callback(request, env, deps);
+  if (pathname === SIGNED_OUT_PATH && method === 'GET') return signedOutPage();
   if (!sessionConfigured(env)) throw new HttpError(503, copy.notConfigured);
 
   const session = await getSession(request, env, deps);
-  if (pathname === '/logout' && method === 'POST') return logout(request, env, session);
+  if (pathname === '/logout' && method === 'POST') return logout(request, env, session, deps);
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);

@@ -62,6 +62,7 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
+| `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
@@ -92,7 +93,9 @@ To update htmx:
 
 Authorization-code flow with PKCE (S256) and a nonce. `GET /login` reads the issuer's `${OIDC_ISSUER}/.well-known/openid-configuration` (cached 10 minutes), keeps the state, nonce and PKCE verifier in a signed cookie that lives 10 minutes, and redirects. `GET /auth/callback` checks the state, exchanges the code at the token endpoint with `client_secret_post`, verifies the ID token the way the API does, checks the nonce, then sets the session cookie.
 
-The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role and an expiry, signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role, an expiry and the issuer's raw ID token (about 1.3 KB of cookie with an ES256 token), signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+
+`POST /logout` clears the session cookie. When the issuer's discovery document has an `end_session_endpoint` and the session holds an ID token, it then answers `303` to that endpoint with `id_token_hint`, `client_id`, `post_logout_redirect_uri=https://<desk host>/signed-out` and a `state`, so the issuer ends its own session too and the next "Sign in" asks for credentials again (OpenID Connect RP-initiated logout). Without the endpoint, or for a session from before the token was kept, it shows the signed-out page and the issuer session stays alive.
 
 The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
@@ -162,7 +165,7 @@ npx wrangler@4 secret put OIDC_CLIENT_SECRET  # the client secret from the issue
 npx wrangler@4 secret put SESSION_SECRET      # 32 random bytes, for example: openssl rand -base64 32
 ```
 
-At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
+At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. For sign-out to end the issuer session, also register the post-logout redirect URI `https://<desk host>/signed-out` and allow RP-initiated logout for the client. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
 
 ```bash
 npx wrangler@4 deploy
