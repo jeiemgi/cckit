@@ -89,13 +89,17 @@ test('the answer form posts with htmx and still posts without it', async () => {
   assert.ok(text.includes('<section id="answers">'));
 });
 
-test('an htmx answer returns the answers section and a saved notice, stores append-only, and sends the notice', async () => {
+test('answering an inbox card moves on; a later answer returns the answers section; both are stored and noticed', async () => {
   const d = await makeDesk();
   const card = await seedCard(d, { callback_url: 'https://hooks.example.com/desk' });
   const jar = await signIn(d, 'trainer');
   const csrf = csrfIn((await send(d, 'GET', `/cards/${card.id}`, { jar })).text);
 
-  const sent = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'pass', note: 'fine <b>' } });
+  const moved = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'pass', note: 'fine <b>' } });
+  assert.equal(moved.status, 204);
+  assert.equal(moved.res.headers.get('hx-redirect'), '/?done=1');
+  d.clock.t += 1000;
+  const sent = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, note: 'second' } });
   await d.settle();
   assert.equal(sent.status, 200);
   assert.ok(!sent.text.includes('<html') && !sent.text.includes('<body'));
@@ -106,9 +110,6 @@ test('an htmx answer returns the answers section and a saved notice, stores appe
   assert.equal(sent.res.headers.get('vary'), 'HX-Request');
   assert.equal(sent.res.headers.get('location'), null);
 
-  d.clock.t += 1000;
-  await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, note: 'second' } });
-  await d.settle();
   const rows = (await d.db.prepare('SELECT choice, note FROM answers WHERE card_id = ? ORDER BY created_at').bind(card.id).all()).results;
   assert.deepEqual(rows.map((r) => [r.choice, r.note]), [['pass', 'fine <b>'], [null, 'second']]);
   assert.equal(d.calls.filter((c) => c.url === 'https://hooks.example.com/desk').length, 2);
@@ -121,7 +122,7 @@ test('an answer without HX-Request still redirects', async () => {
   const csrf = csrfIn((await send(d, 'GET', `/cards/${card.id}`, { jar })).text);
   const sent = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { csrf, choice: 'pass' } });
   assert.equal(sent.status, 303);
-  assert.equal(sent.res.headers.get('location'), `/cards/${card.id}?saved=1`);
+  assert.equal(sent.res.headers.get('location'), '/?done=1');
 });
 
 test('errors for an htmx request are fragments with the right status, aimed at #feedback', async () => {
@@ -131,7 +132,7 @@ test('errors for an htmx request are fragments with the right status, aimed at #
   const csrf = csrfIn((await send(d, 'GET', `/cards/${card.id}`, { jar })).text);
   const check = (r, status) => {
     assert.equal(r.status, status);
-    assert.ok(r.text.startsWith('<p class="error" role="alert">') && !r.text.includes('<html'));
+    assert.ok(r.text.startsWith('<p class="error alert alert-error alert-soft" role="alert">') && !r.text.includes('<html'));
     assert.equal(r.res.headers.get('hx-retarget'), '#feedback');
     assert.equal(r.res.headers.get('hx-reswap'), 'innerHTML');
   };
@@ -152,18 +153,18 @@ test('an htmx request without a session is told to go to /login', async () => {
 test('GET /?kind= filters, as a page and as a fragment', async () => {
   const d = await makeDesk();
   await seedCard(d, { kind: 'judge_label', title: 'Judge me' });
-  await seedCard(d, { kind: 'trace_note', title: 'Note me' });
+  await seedCard(d, { kind: 'plan_draft', title: 'Plan me' });
   const jar = await signIn(d, 'admin');
 
-  const full = await send(d, 'GET', '/?kind=trace_note', { jar });
+  const full = await send(d, 'GET', '/?kind=plan_draft', { jar });
   assert.ok(full.text.startsWith('<!doctype html>'));
-  assert.deepEqual(titlesIn(full.text), ['Note me']);
+  assert.deepEqual(titlesIn(full.text), ['Plan me']);
 
-  const frag = await send(d, 'GET', '/?kind=trace_note', { jar, hx: true });
+  const frag = await send(d, 'GET', '/?kind=plan_draft', { jar, hx: true });
   assert.ok(!frag.text.includes('<html') && !frag.text.includes('<nav'));
-  assert.deepEqual(titlesIn(frag.text), ['Note me']);
+  assert.deepEqual(titlesIn(frag.text), ['Plan me']);
   assert.ok(frag.text.includes('<div id="rows"></div>'));
-  assert.deepEqual(titlesIn((await send(d, 'GET', '/', { jar, hx: true })).text).sort(), ['Judge me', 'Note me']);
+  assert.deepEqual(titlesIn((await send(d, 'GET', '/', { jar, hx: true })).text).sort(), ['Judge me', 'Plan me']);
 });
 
 test('paging returns the next page, and an htmx request gets only the rows and the next link', async () => {
@@ -224,5 +225,5 @@ test('kind filters are plain links, so the selected filter follows the page you 
   assert.equal(filters.includes('hx-get'), false);
   assert.ok(filters.includes('<a class="k-judge_label" href="/?kind=judge_label&amp;view=history" aria-current="true">'));
   assert.ok(filters.includes('<a class="all" href="/?view=history">'));
-  assert.ok(page.text.includes('<a href="/?kind=judge_label&amp;view=history" aria-current="page">History</a>'), 'the tabs keep the kind');
+  assert.ok(page.text.includes('<a class="tab" href="/?kind=judge_label&amp;view=history" aria-current="page">History</a>'), 'the tabs keep the kind');
 });

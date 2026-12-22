@@ -1,5 +1,6 @@
 // The light/dark switch. The page follows the system setting until the person picks a mode; the pick is
-// kept in localStorage and set on <html data-theme> before the page paints, so there is no flash.
+// kept in localStorage. <html data-theme> (daisyUI's light or dark theme) is set before the page paints, so
+// there is no flash.
 (() => {
   const root = document.documentElement;
   const KEY = 'desk-theme';
@@ -11,9 +12,9 @@
     }
   };
   const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const current = () => root.dataset.theme || (systemDark() ? 'dark' : 'light');
-  const saved = stored();
-  if (saved === 'dark' || saved === 'light') root.dataset.theme = saved;
+  const current = () => root.dataset.theme;
+  const picked = () => ['dark', 'light'].includes(stored());
+  root.dataset.theme = picked() ? stored() : systemDark() ? 'dark' : 'light';
 
   const label = (button) => {
     const next = current() === 'dark' ? 'light' : 'dark';
@@ -25,6 +26,11 @@
     if (!button) return;
     button.hidden = false;
     label(button);
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (picked()) return;
+      root.dataset.theme = systemDark() ? 'dark' : 'light';
+      label(button);
+    });
     button.addEventListener('click', () => {
       root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
       try {

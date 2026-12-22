@@ -24,8 +24,8 @@ Routes are JSON in and out, except the three image routes below (image bytes, or
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author` (see below) |
-| `GET /api/cards?status=&kind=&limit=` | list, newest first |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title` (see below) |
+| `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
 | `PATCH /api/cards/:id` | `{"keep_as_example": true}`: keep the card's images past 90 days. Admin and superadmin people only |
@@ -48,21 +48,24 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `model` | string, at most 100 characters | the model id that asked, for example `claude-opus-5-5` |
 | `requested_from` | string, at most 500 characters | where the request was made: an https URL, such as a chat thread link, or plain text |
 | `author` | string, at most 120 characters | the agent or person that created the card, for example `Claude · <thread title>` |
+| `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
+| `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 
-The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too.
+The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it.
 
 ## The page
 
-People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`. Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Inbox, Other and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
 
 | Route | What it does |
 | --- | --- |
-| `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
+| `GET /` | the inbox (see Inbox), or with `view=other` or `view=history` the other lists. `support` gets 403. Query: `view=`, `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
 | `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
 | `GET /cards/:id/version?v=<hash>` | 204 while the card is unchanged, else the "This card was edited" notice |
 | `GET /static/live.js` | the live update listeners, no auth, cached for 5 minutes |
+| `GET /static/copy-code.js` | the "Copy" button of code blocks, no auth, cached for 5 minutes |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
@@ -71,6 +74,20 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
 - Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+
+### Code blocks
+
+A fenced block (three backticks) in a body or a note shows whole, with its spaces kept and long lines scrolling sideways, and a "Copy" button that copies exactly its text. Where the browser refuses the clipboard, the button selects the text.
+
+### Inbox
+
+The main list holds only what asks you for a decision: open, unanswered cards of a kind your role answers, with or without options. It leaves out `trace_note` cards, which ask nothing, and titles containing `(ignore)` or `(ignorar)`, which mark tests. Everything else that is open is under Other; answered and closed cards are under History.
+
+From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next one opens; after the last, the list says "Nothing to decide".
+
+### Styles
+
+Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendored in `static/vendor/daisyui/` and served as `/static/daisyui.css`, about 17 KB gzipped; no Tailwind and no build step (see the README there). Page layout is the desk's own CSS. The light/dark switch sets daisyUI's `light` or `dark` theme; with JavaScript off the pages are light.
 
 ### Live updates
 
@@ -89,8 +106,8 @@ A list holding a focused field or typed text is not replaced. A card page whose 
 
 | Control | Without JavaScript | With htmx |
 | --- | --- | --- |
-| answer form | posts, redirects to the card with a saved notice | posts, swaps `#answers` (earlier answers, a fresh form, the saved notice) and the status line |
-| kind filter, Waiting / History tabs | link to `/?kind=...&view=...` | the same plain link: the whole page loads, so the address, the selected filter and the tabs match, and back and forward work |
+| answer form | posts, redirects to the next inbox card, or to the same card when it was not in the inbox | posts, then the same redirect (`HX-Redirect`) for an inbox card; else swaps `#answers` (earlier answers, a fresh form, the saved notice) and the status line |
+| kind filter, Inbox / Other / History tabs | link to `/?kind=...&view=...` | the same plain link: the whole page loads, so the address, the selected filter and the tabs match, and back and forward work |
 | "Load more" | link to `/?before=...` | appends the next rows to `#rows` and replaces the link |
 
 A request with `HX-Request: true` gets a fragment with no `<html>`. An error for such a request is a `<p class="error">` with the real status and `HX-Retarget: #feedback`, so a failed save does not wipe the form. A request with no session gets 401 and `HX-Redirect: /login`. The CSRF token and the `Origin` check are the same as for a plain form; htmx sends the same fields. Responses vary on `HX-Request`.
@@ -286,9 +303,9 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 
 | Call | API route | Notes |
 | --- | --- | --- |
-| `cards_list({status?, kind?, limit?})` | `GET /api/cards` | |
+| `cards_list({status?, kind?, conversation_id?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
-| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?})` | `POST /api/cards` | |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?})` | `POST /api/cards` | |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
@@ -394,7 +411,7 @@ The desk POSTs JSON to the card's `callback_url`:
 
 ```json
 {"card_id": "...", "answer_id": "...", "kind": "judge_label", "title": "...", "options": ["pass", "fail"],
- "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "choice": "pass", "note": null,
+ "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "conversation_id": null, "conversation_title": null, "choice": "pass", "note": null,
  "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
  "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
  "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}

@@ -135,6 +135,9 @@ test('a hidden tab does not poll, and polls once when it is visible again', () =
   document.visibilityState = 'visible';
   fire('visibilitychange');
   assert.deepEqual(list.events, ['desk-visible']);
+
+  const offScreen = { ...element(), checkVisibility: () => false };
+  assert.equal(fire('htmx:beforeRequest', { elt: offScreen }).prevented, true, 'a list hidden behind a card waits');
 });
 
 test('a focused field or typed text is never replaced', () => {

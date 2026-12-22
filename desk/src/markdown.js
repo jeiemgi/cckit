@@ -1,6 +1,8 @@
 // A small, safe Markdown subset for card bodies and answer notes: paragraphs, line breaks, **bold**,
-// *italic*, `code`, ordered and unordered lists, headings (#, ##, ###) and https links. The text is
+// *italic*, `code`, fenced code blocks, ordered and unordered lists, headings (#, ##, ###) and https links. The text is
 // escaped first and only the tags below are ever produced, so no HTML in the input reaches the page.
+
+import copy from './copy.js';
 
 const esc = (value) =>
   String(value ?? '')
@@ -25,6 +27,13 @@ function inline(text) {
   return out.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[Number(i)]);
 }
 
+// A fence may be indented (inside a list item); that much indentation is taken off its lines.
+const FENCE = /^(\s*)(`{3,})[^`]*$/;
+
+// The whole block, as written, with a button static/copy-code.js turns on.
+const codeBlock = (lines) =>
+  `<div class="code"><button type="button" class="btn btn-sm copy" hidden data-l-copied="${esc(copy.copied)}">${esc(copy.copyCode)}</button><pre><code>${esc(lines.join('\n'))}</code></pre></div>`;
+
 const LIST = { ol: /^\s*\d+[.)]\s+(.*)$/, ul: /^\s*[-*]\s+(.*)$/ };
 
 export function renderMarkdown(source) {
@@ -40,7 +49,26 @@ export function renderMarkdown(source) {
     if (list) blocks.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`);
     list = null;
   };
+  // Inside a fence: {indent, ticks, lines}. One left open runs to the end, so no text is lost.
+  let fence = null;
   for (const line of lines) {
+    if (fence) {
+      const close = /^\s*(`{3,})\s*$/.exec(line);
+      if (close && close[1].length >= fence.ticks) {
+        blocks.push(codeBlock(fence.lines));
+        fence = null;
+      } else {
+        fence.lines.push(line.slice(Math.min(fence.indent, line.length - line.trimStart().length)));
+      }
+      continue;
+    }
+    const open = FENCE.exec(line);
+    if (open) {
+      flushPara();
+      flushList();
+      fence = { indent: open[1].length, ticks: open[2].length, lines: [] };
+      continue;
+    }
     if (!line.trim()) {
       flushPara();
       flushList();
@@ -68,5 +96,6 @@ export function renderMarkdown(source) {
   }
   flushPara();
   flushList();
+  if (fence) blocks.push(codeBlock(fence.lines));
   return blocks.join('');
 }

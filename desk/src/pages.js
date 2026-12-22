@@ -21,6 +21,10 @@ import {
 const MAX_FORM_BYTES = 256 * 1024;
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+// The inbox holds only what asks this person for a decision: a trace note asks nothing, and a title saying
+// so marks a test card. Both stay reachable under Other.
+const ASKS_NOTHING = ['trace_note'];
+const IGNORE_MARKS = ['(ignorar)', '(ignore)'];
 // An open page asks again this often, and once when its tab comes back (static/live.js).
 const LIVE_TRIGGER = 'every 20s, desk-visible';
 const HTMX_CONFIG = JSON.stringify({
@@ -37,11 +41,11 @@ const HTMX_CONFIG = JSON.stringify({
   ],
 });
 
+// Page colours come from the daisyUI theme (data-theme, set by static/theme.js), so one switch covers the
+// desk's layout and the components. Unlayered rules here win over daisyUI's, which all sit in a CSS layer.
 const CSS = `
-:root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--text:#111113;--muted:#6b6b70;--line:#e5e5e7;--soft:#f1f1f2;--accent:#18181b;--accent-text:#fafafa;--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
-:root[data-theme=light]{color-scheme:light}
+:root{--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 62%,transparent);--line:color-mix(in oklab,var(--color-base-content) 13%,transparent);--soft:color-mix(in oklab,var(--color-base-content) 7%,transparent);--accent:var(--color-base-content);--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[data-theme=dark]{--bg:var(--color-base-300);--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{color:var(--link)}
@@ -49,8 +53,6 @@ a{color:var(--link)}
 .brand{font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .top form{margin:0}
 .top .actions{display:flex;gap:.5rem;align-items:center}
-#theme-toggle{min-height:36px;padding:0 .85rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;color:var(--muted);font:inherit;cursor:pointer}
-#theme-toggle:hover{color:var(--text);background:var(--soft)}
 .backlink{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 .75rem;color:var(--muted);text-decoration:none;font-size:.92rem;min-height:32px}
 .backlink:hover{color:var(--text)}
 .status{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
@@ -58,8 +60,6 @@ a{color:var(--link)}
 form.htmx-request button[type=submit]{opacity:.6;cursor:progress}
 .saving{display:none;color:var(--muted);font-size:.9rem}
 form.htmx-request .saving{display:inline}
-.top button{min-height:36px;padding:0 .85rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;color:var(--muted)}
-.top button:hover{color:var(--text);background:var(--soft)}
 main{max-width:46rem;margin:0 auto;padding:1.5rem 1.25rem 4rem}
 h1{font-size:1.6rem;line-height:1.25;margin:0 0 .5rem;letter-spacing:-.015em}
 h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:2rem 0 .6rem}
@@ -67,7 +67,6 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:1.1rem 1.35rem}
 .meta{display:block;font-size:.85rem;color:var(--muted)}
 .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 1.25rem;font-size:.85rem;color:var(--muted);align-items:center}
-.tag{display:inline-flex;align-items:center;padding:.1rem .6rem;border-radius:999px;font-weight:600}
 .tag,.filters a,.choice{--hue:var(--grey)}
 .tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
 .k-plan_draft{--hue:var(--violet)}.k-judge_label{--hue:var(--amber)}.k-trace_note{--hue:var(--cyan)}.k-kit_change{--hue:var(--pink)}
@@ -87,29 +86,47 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .row:hover{border-color:var(--muted)}
 .row[class*=k-]{border-left:3px solid var(--hue)}
 .row .meta{font-weight:400;margin-top:.15rem}
-.notice{padding:.75rem 1rem;border:1px solid var(--ok);border-radius:.5rem;color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
-.error{padding:.75rem 1rem;border:1px solid var(--bad);border-radius:.5rem;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .empty{color:var(--muted)}
 form.answer-form{display:grid;gap:.5rem}
 label.opt{display:flex;align-items:center;gap:.75rem;min-height:48px;padding:.6rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
 label.opt:hover{border-color:var(--muted)}
 label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var(--violet);background:color-mix(in srgb,var(--violet) 10%,var(--surface))}
-label.opt input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--violet)}
 .field{display:grid;gap:.35rem;margin-top:.5rem}
 .field label{font-size:.9rem;color:var(--muted)}
-textarea{width:100%;min-height:7rem;font:inherit;padding:.65rem .8rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.6rem}
-textarea:focus,label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
-button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
-button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
-.top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
-.btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
+label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
 .answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
-.views{display:flex;gap:1.25rem;margin:0 0 .9rem;border-bottom:1px solid var(--line)}
-.views a{padding:.5rem 0;margin-bottom:-1px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
-.views a[aria-current]{color:var(--text);border-bottom-color:var(--text)}
+.top .btn,.views .tab{min-height:2.75rem}
+.answer-form .textarea{width:100%;min-height:7rem;font-size:1rem}
+.answer-form button[type=submit]{justify-self:start;margin-top:.5rem}
+.tools button,.withdraw button{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
+.alert{display:block;margin:.5rem 0}
+.tag{font-weight:600}
+.views{margin:0 0 .9rem}
+.views .tab{color:var(--muted);text-decoration:none;font-weight:600}
+.views .tab[aria-current]{color:var(--text)}
+.code{display:flex;flex-direction:column;gap:.35rem;margin:.75rem 0}
+.code pre{margin:0;padding:.9rem;overflow-x:auto;white-space:pre;overflow-wrap:normal;tab-size:2;background:var(--soft);border:1px solid var(--line);border-radius:.6rem}
+.md .code code{display:block;width:max-content;min-width:100%;font-size:.85rem;line-height:1.5;background:none;border:0;padding:0}
+.code .copy{align-self:flex-end}
+.alert-success{color:var(--ok)}.alert-error{color:var(--bad)}
+.row.card{display:flex;align-items:stretch}
+.row>.tag{align-self:flex-start;margin:0 0 .25rem}
+a.btn{text-decoration:none}
 .tabbar{display:none}
+.pane h1{font-size:1.3rem}
+.row[aria-current]{background:var(--soft);box-shadow:0 0 0 1px var(--text)}
+.pick{color:var(--muted);text-align:center;padding:6rem 1rem}
+.pick .none,.split:has(.pane .nothing) .pick .choose{display:none}
+.split:has(.pane .nothing) .pick .none{display:block}
+@media (min-width:900px){
+main.split{max-width:84rem;display:grid;grid-template-columns:minmax(19rem,25rem) minmax(0,1fr);gap:2rem;align-items:start}
+.pane{position:sticky;top:4.5rem;max-height:calc(100vh - 5.5rem);overflow-y:auto;padding:0 2px}
+.detail{max-width:50rem;min-width:0}
+.split .backlink,.at-list .pane .nothing{display:none}
+}
+@media (max-width:899px){.at-card .pane,.at-list .detail{display:none}}
 .edited{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:3;width:max-content;max-width:calc(100% - 2rem);margin:0;padding:.6rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;box-shadow:0 4px 16px #0003}
 .pull{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--muted);font-size:.85rem}
 .pull.ready{color:var(--text)}
@@ -175,18 +192,28 @@ const isFragment = (request) =>
 async function securityHeaders(contentType, frame = null) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${frame ? `; frame-src ${frame}` : ''}`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'self' 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'cache-control': 'no-store',
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, live = false, frame = null } = {}) {
+// A page is one column, or with a `pane` the list beside what is open. On a narrow screen only one of the
+// two shows: the list at /, the card at /cards/:id.
+function mainHtml(title, inner, { back, backTo, pane }) {
+  const column = () =>
+    `${back ? `<a class="backlink" href="${esc(backTo)}">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}`;
+  if (pane === null) return `<main>${column()}</main>`;
+  const open = back ? column() : inner;
+  return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
+}
+
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', code = false } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${code ? '<script src="/static/copy-code.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -202,7 +229,7 @@ async function fragmentResponse(status, html, extra = {}) {
 
 // An error for an htmx request: shown in #feedback instead of replacing what the person was working on.
 const errorFragment = (status, message) =>
-  fragmentResponse(status, `<p class="error" role="alert">${esc(message)}</p>`, {
+  fragmentResponse(status, `<p class="error alert alert-error alert-soft" role="alert">${esc(message)}</p>`, {
     'hx-retarget': '#feedback',
     'hx-reswap': 'innerHTML',
   });
@@ -226,11 +253,18 @@ const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 async function nav(env, session) {
   const token = await csrfToken(env, session, 'logout');
   return `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
-<button type="submit">${esc(copy.signOut)}</button></form>`;
+<button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
 }
 
-// The two lists: cards waiting for an answer, and the history of answered and closed ones.
-const VIEWS = ['open', 'history'];
+// The three lists: the inbox, the other open cards, and the history of answered and closed ones.
+const VIEWS = ['open', 'other', 'history'];
+
+const decisionKinds = (role) => KINDS.filter((kind) => !ASKS_NOTHING.includes(kind) && canAnswer(role, kind));
+const inInbox = (card, role) =>
+  card.status === 'open' && decisionKinds(role).includes(card.kind) && !IGNORE_MARKS.some((mark) => card.title.toLowerCase().includes(mark));
+// The same rule in SQL, for cards as `c` and the decision kinds as JSON in ?7.
+const INBOX_SQL = `(c.status = 'open' AND c.kind IN (SELECT value FROM json_each(?7))
+  AND ${IGNORE_MARKS.map((mark) => `instr(lower(c.title), '${mark}') = 0`).join(' AND ')})`;
 
 const listUrl = (kind, extra = {}) => {
   const q = new URLSearchParams();
@@ -252,23 +286,30 @@ function listParams(url) {
   const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), MAX_PAGE_SIZE) : PAGE_SIZE;
   const view = url.searchParams.get('view') || 'open';
   if (!VIEWS.includes(view)) throw new HttpError(400, copy.badView);
-  return { kind, view, before, beforeId, limit };
+  const conversation = url.searchParams.get('conversation') || null;
+  if (conversation && conversation.length > 200) throw new HttpError(400, copy.badConversation);
+  // The card open beside the list, so its row is marked.
+  const current = url.searchParams.get('current')?.slice(0, 100) || null;
+  return { kind, view, before, beforeId, limit, conversation, current };
 }
 
-async function listCards(env, { kind, view, before, beforeId, limit }) {
+async function listCards(env, { kind, view, before, beforeId, limit, conversation }, role) {
   // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
-            c.author, c.model, c.requested_from,
+            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
        FROM cards c
-      WHERE (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END) AND (?1 IS NULL OR kind = ?1)
+      WHERE (?6 IS NOT NULL OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
+                                  WHEN 'other' THEN c.status = 'open' AND NOT ${INBOX_SQL}
+                                  ELSE ${INBOX_SQL} END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
+        AND (?6 IS NULL OR c.conversation_id = ?6)
       ORDER BY created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1, view)
+    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)))
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
@@ -301,15 +342,16 @@ const provenanceLine = (card, tag, options) => {
   return inner ? `<${tag} class="meta provenance">${inner}</${tag}>` : '';
 };
 
-function cardRow(c, role, { flat = false, view = 'open' } = {}) {
-  const tag = flat && view === 'open' ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
-  const head = `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
+function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) {
+  const readOnly = canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`;
+  const tag = flat && view !== 'history' ? ` · ${copy.kinds[c.kind] ?? c.kind}${readOnly}` : view === 'other' ? readOnly : '';
+  const head = `<a class="row card card-border k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag badge k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
   if (view === 'history') {
     const decided = c.last_choice
       ? `<span class="choice">${esc(c.last_choice)}</span><span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
     const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${head}<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
+    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
   }
   return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
 }
@@ -319,7 +361,7 @@ function moreHtml(last, params, { oob = false } = {}) {
   const attrs = oob ? ' hx-swap-oob="true"' : '';
   if (!last) return `<p id="more"${attrs}></p>`;
   const href = listUrl(params.kind, {
-    view: params.view,
+    view: params.view, ...(params.conversation ? { conversation: params.conversation } : {}),
     before: last.created_at, before_id: last.id, ...(params.limit === PAGE_SIZE ? {} : { limit: params.limit }),
   });
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
@@ -328,12 +370,13 @@ function moreHtml(last, params, { oob = false } = {}) {
 // The view tabs and the kind filters are plain links that load the page, so the address, the selected
 // filter, the tabs and the bottom bar always agree, and back and forward work.
 function tabLinks(view, kind) {
-  const tab = (value, href, label) => `<a href="${esc(href)}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
-  return `${tab('open', listUrl(kind, { view: 'open' }), copy.viewOpen)}${tab('history', listUrl(kind, { view: 'history' }), copy.viewHistory)}`;
+  const tab = (value, href, label) => `<a class="tab" href="${esc(href)}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+  const labels = { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory };
+  return VIEWS.map((value) => tab(value, listUrl(kind, { view: value }), labels[value])).join('');
 }
 
 function viewsHtml(view, kind) {
-  return `<nav class="views" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind)}</nav>`;
+  return `<nav class="views tabs tabs-border" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind)}</nav>`;
 }
 
 // The same tabs as a bar fixed to the bottom of a phone screen, on every signed-in page. Hidden on wider
@@ -350,45 +393,108 @@ function filtersHtml(kind, view = 'open') {
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
+// Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
+const conversationHeading = (card, id) =>
+  `<p class="conversation-filter">${esc(copy.conversation)}: <strong>${esc(card?.conversation_title || id)}</strong> · <a href="/">${esc(copy.conversationClear)}</a></p>`;
+
+// The inbox in the order it is shown: a conversation's cards together, newest conversation first, then the
+// rest by kind.
+function inboxGroups(cards) {
+  const byConversation = new Map();
+  for (const c of cards) {
+    if (!c.conversation_id) continue;
+    if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
+    byConversation.get(c.conversation_id).push(c);
+  }
+  const rest = cards.filter((c) => !c.conversation_id);
+  return {
+    conversations: [...byConversation],
+    kinds: KINDS.map((kind) => [kind, rest.filter((c) => c.kind === kind)]).filter(([, group]) => group.length),
+  };
+}
+
 // What sits inside #cards: the grouped first page, an empty #rows for the pages that follow, the link for them.
 function cardsHtml(cards, more, role, params) {
+  const { current } = params;
+  const tail = `<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+  const rows = (list, view) => list.map((c) => cardRow(c, role, { view, current })).join('');
+  if (params.conversation) {
+    // One conversation: every card of it, open or not, newest first, each with its status.
+    const empty = cards.length === 0 ? `<p>${esc(copy.noCardsAtAll)}</p>` : '';
+    return `${conversationHeading(cards[0], params.conversation)}${empty}${rows(cards, 'history')}${tail}`;
+  }
   if (params.view === 'history') {
-    const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
     const empty = cards.length === 0 ? `<p>${esc(copy.noHistory)}</p>` : '';
-    return `<h2>${esc(copy.historyHeading)}</h2>${empty}${rows}<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+    return `<h2>${esc(copy.historyHeading)}</h2>${empty}${rows(cards, 'history')}${tail}`;
   }
-  const mine = cards.filter((c) => canAnswer(role, c.kind));
-  const others = cards.filter((c) => !canAnswer(role, c.kind));
+  if (params.view === 'other') {
+    const empty = cards.length === 0 ? `<p>${esc(copy.noOther)}</p>` : '';
+    const list = cards.map((c) => cardRow(c, role, { flat: true, view: 'other', current })).join('');
+    return `<h2>${esc(copy.otherHeading)}</h2>${empty}${list}${tail}`;
+  }
+  if (cards.length === 0) return `<p class="empty nothing">${esc(copy.nothingToAnswer)}</p>${tail}`;
+  const groups = inboxGroups(cards);
   let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
-  if (mine.length === 0) inner += `<p>${esc(cards.length === 0 ? copy.noCardsAtAll : copy.nothingToAnswer)}</p>`;
-  for (const kind of KINDS) {
-    const group = mine.filter((c) => c.kind === kind);
-    if (group.length) inner += `<h3>${esc(copy.kinds[kind])}</h3>${group.map((c) => cardRow(c, role)).join('')}`;
+  for (const [conversationId, group] of groups.conversations) {
+    const title = group.find((c) => c.conversation_title)?.conversation_title || conversationId;
+    const href = listUrl(null, { conversation: conversationId });
+    inner += `<h3 class="conversation">${esc(title)} <a class="meta" href="${esc(href)}">${esc(copy.conversationAll)}</a></h3>${rows(group)}`;
   }
-  if (others.length) inner += `<h2>${esc(copy.readOnly)}</h2>${others.map((c) => cardRow(c, role)).join('')}`;
-  return `${inner}<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+  for (const [kind, group] of groups.kinds) inner += `<h3>${esc(copy.kinds[kind])}</h3>${rows(group)}`;
+  return `${inner}${tail}`;
 }
+
+// The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
+async function nextInInbox(env, role, card) {
+  const { cards } = await listCards(env, { view: 'open', limit: MAX_PAGE_SIZE }, role);
+  const groups = inboxGroups(cards);
+  const order = [...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id));
+  const at = order.indexOf(card.id);
+  return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id) ?? null;
+}
+
+// The list pane: tabs, kind filters and #cards. It alone keeps itself current; on a later page, reached by a
+// plain "Load more" link, not even that.
+async function listPane(env, role, params) {
+  const { cards, more } = await listCards(env, params, role);
+  const html = cardsHtml(cards, more, role, params);
+  const version = await versionOf(html);
+  const body = `<i hidden data-version="${version}"></i>${html}`;
+  const href = listUrl(params.kind, {
+    view: params.view,
+    ...(params.conversation ? { conversation: params.conversation } : {}),
+    ...(params.current ? { current: params.current } : {}),
+  });
+  const live = params.before ? '' : ` hx-get="${esc(href)}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
+  const pull = params.current ? '' : ` data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}"`;
+  return {
+    version,
+    body,
+    html: `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards"${live}${pull}>${body}</div>`,
+  };
+}
+
+const savedNotice = `<p class="notice alert alert-success alert-soft" role="status">${copy.saved}</p>`;
 
 async function listPage(request, url, env, session) {
   const params = listParams(url);
-  const { cards, more } = await listCards(env, params);
   if (isFragment(request) && params.before) {
     // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
-    const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
+    const { cards, more } = await listCards(env, params, session.role);
+    const view = params.conversation ? 'history' : params.view;
+    const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view })).join('');
     return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
   }
-  const listHtml = cardsHtml(cards, more, session.role, params);
-  const version = await versionOf(listHtml);
-  const body = `<i hidden data-version="${version}"></i>${listHtml}`;
+  const pane = await listPane(env, session.role, params);
   if (isFragment(request)) {
-    return request.headers.get('x-desk-version') === version ? unchanged() : fragmentResponse(200, body);
+    return request.headers.get('x-desk-version') === pane.version ? unchanged() : fragmentResponse(200, pane.body);
   }
-  // Only the first page keeps itself current. A later one, reached by a plain "Load more" link, stays as it is.
-  const live = params.before
-    ? ''
-    : ` hx-get="${esc(listUrl(params.kind, { view: params.view }))}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
-  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards"${live} data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">${body}</div>`;
-  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true, live: true });
+  const done = url.searchParams.get('done') === '1' ? savedNotice : '';
+  const pick = `<div class="pick"><p class="choose">${esc(copy.pickCard)}</p><p class="none">${esc(copy.nothingToAnswer)}</p></div>`;
+  return htmlResponse(200, copy.home, pick, {
+    nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true, live: true,
+    pane: `<h1>${esc(copy.home)}</h1><div id="feedback" aria-live="polite">${done}</div>${pane.html}`,
+  });
 }
 
 function linksHtml(links) {
@@ -405,7 +511,7 @@ function linksHtml(links) {
 }
 
 const metaHtml = (card, { oob = false } = {}) =>
-  `<p class="tags" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}><span class="tag k-${esc(card.kind)}" title="${esc(copy.kind)}">${esc(copy.kinds[card.kind] ?? card.kind)}</span><span class="tag s-${esc(card.status)}" title="${esc(copy.status)}">${esc(card.status)}</span>
+  `<p class="tags" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}><span class="tag badge k-${esc(card.kind)}" title="${esc(copy.kind)}">${esc(copy.kinds[card.kind] ?? card.kind)}</span><span class="tag badge s-${esc(card.status)}" title="${esc(copy.status)}">${esc(card.status)}</span>
 <span>${esc(copy.askedBy)}: ${esc(card.created_by)} · ${esc(copy.askedAt)}: ${esc(when(card.created_at))}</span></p>`;
 
 const fill = (template, values) => template.replace(/\{(\w+)\}/g, (whole, key) => (Object.hasOwn(values, key) ? String(values[key]) : whole));
@@ -486,15 +592,15 @@ async function answersSection(card, env, session, { saved = false } = {}) {
     const token = await csrfToken(env, session, card.id);
     const action = `/cards/${esc(encodeURIComponent(card.id))}/answer`;
     const radios = options
-      .map((o) => `<label class="opt"><input type="radio" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
+      .map((o) => `<label class="opt"><input type="radio" class="radio radio-primary" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button">
 <input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
-<div class="field"><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></div>
-<div class="status"><button type="submit">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
+<div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note"></textarea></div>
+<div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
   }
-  if (saved && !interactive) inner += `<p class="notice" role="status">${esc(copy.saved)}</p>`;
+  if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
 }
 
@@ -521,10 +627,16 @@ const prototypeHtml = (url) =>
   `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
 <p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
 
-async function cardPage(id, env, session, saved) {
+async function cardPage(id, env, session, saved, done) {
   const card = await loadCard(env.DB, id);
-  let inner = '';
+  let inner = done ? savedNotice : '';
+  const view = inInbox(card, session.role) ? 'open' : card.status === 'open' ? 'other' : 'history';
+  const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
   inner += provenanceLine(card, 'p', { link: true });
+  if (card.conversation_id) {
+    const href = listUrl(null, { conversation: card.conversation_id });
+    inner += `<p class="meta">${esc(copy.conversation)}: <a href="${esc(href)}">${esc(card.conversation_title || card.conversation_id)}</a></p>`;
+  }
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
@@ -534,7 +646,7 @@ async function cardPage(id, env, session, saved) {
   inner += section.html;
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
   inner += `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null }, live: true, frame: proto && new URL(proto).origin });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, code: true, backTo: listUrl(null, { view }), pane: pane.html, tabs: { view, kind: null }, live: true, frame: proto && new URL(proto).origin });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -567,7 +679,15 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
+  // Answering a card of the inbox moves on to the next one; the order is read while this card is still in it.
+  const decided = inInbox(card, session.role);
+  const next = decided ? await nextInInbox(env, session.role, card) : null;
   await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps);
+  if (decided) {
+    const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';
+    if (isFragment(request)) return new Response(null, { status: 204, headers: { 'hx-redirect': location, 'cache-control': 'no-store' } });
+    return redirect(location, { status: 303 });
+  }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);
@@ -647,8 +767,8 @@ async function route(request, env, ctx, deps) {
   const known = pathname === '/' || card || answer || image || withdraw || version;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
-    // A card page may hold a half-written answer: a background poll must not send it to sign-in.
-    if (version && isFragment(request)) return unchanged();
+    // A card page may hold a half-written answer: its background polls must not send it to sign-in.
+    if (isFragment(request) && (version || url.searchParams.has('current'))) return unchanged();
     if (isFragment(request)) {
       return new Response(null, { status: 401, headers: { 'hx-redirect': '/login', 'cache-control': 'no-store' } });
     }
@@ -668,7 +788,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
   if (version && method === 'GET') return cardEdited(idOf(version), url, env);
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
-  if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
+  if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1', url.searchParams.get('done') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');

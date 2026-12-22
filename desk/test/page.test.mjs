@@ -149,7 +149,7 @@ test('an unconfigured desk answers 503, and / without a cookie redirects to /log
   assert.equal((await page(d, 'GET', '/')).status, 503);
 });
 
-test('/ lists the cards a role may answer, and the rest read-only; support gets 403', async () => {
+test('the inbox lists the cards a role may answer, Other the rest; support gets 403', async () => {
   const d = await makeDesk();
   await seedCard(d, { kind: 'judge_label', title: 'Judge me' });
   await seedCard(d, { kind: 'plan_draft', title: 'Plan me' });
@@ -163,11 +163,11 @@ test('/ lists the cards a role may answer, and the rest read-only; support gets 
   };
   for (const [role, want] of Object.entries(cases)) {
     const { jar } = await signIn(d, role);
-    const { status, text } = await page(d, 'GET', '/', { jar });
-    assert.equal(status, 200, role);
-    const [mineHtml, otherHtml = ''] = text.split('Open cards you can read but not answer');
-    for (const t of want.mine) assert.ok(mineHtml.includes(t), `${role} answers ${t}`);
-    for (const t of want.other) assert.ok(otherHtml.includes(t) && !mineHtml.includes(t), `${role} only reads ${t}`);
+    const inbox = await page(d, 'GET', '/', { jar });
+    const other = await page(d, 'GET', '/?view=other', { jar });
+    assert.equal(inbox.status, 200, role);
+    for (const t of want.mine) assert.ok(inbox.text.includes(t) && !other.text.includes(t), `${role} answers ${t}`);
+    for (const t of want.other) assert.ok(other.text.includes(t) && !inbox.text.includes(t), `${role} only reads ${t}`);
   }
   const { jar } = await signIn(d, 'support');
   const denied = await page(d, 'GET', '/', { jar });
@@ -178,14 +178,14 @@ test('/ lists the cards a role may answer, and the rest read-only; support gets 
 
 test('/ lists newest first and groups by kind', async () => {
   const d = await makeDesk();
-  await seedCard(d, { kind: 'trace_note', title: 'First' });
+  await seedCard(d, { kind: 'judge_label', title: 'First' });
   d.clock.t += 60000;
-  await seedCard(d, { kind: 'trace_note', title: 'Second' });
+  await seedCard(d, { kind: 'judge_label', title: 'Second' });
   await seedCard(d, { kind: 'plan_draft', title: 'A plan' });
   const { jar } = await signIn(d, 'admin');
   const { text } = await page(d, 'GET', '/', { jar });
   assert.ok(text.indexOf('Second') < text.indexOf('First'));
-  assert.ok(text.indexOf('Plan drafts') < text.indexOf('Trace notes'));
+  assert.ok(text.indexOf('<h3>Plan drafts') < text.indexOf('<h3>Judge labels'));
 });
 
 test('the card page escapes a script body, formats its Markdown, quotes in the title and hostile links', async () => {
@@ -208,7 +208,7 @@ test('the card page escapes a script body, formats its Markdown, quotes in the t
   const csp = res.headers.get('content-security-policy');
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
-  assert.match(csp, /style-src 'sha256-/);
+  assert.match(csp, /style-src 'self' 'sha256-/);
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 });
 
@@ -254,10 +254,11 @@ test('answering stores the answer append-only, sends the notice and redirects wi
   const sent = await page(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { csrf, choice: 'pass', note: 'ok' } });
   await d.settle();
   assert.equal(sent.status, 303);
-  assert.equal(sent.res.headers.get('location'), `/cards/${card.id}?saved=1`);
+  assert.equal(sent.res.headers.get('location'), '/?done=1');
   d.clock.t += 1000;
   const again = await page(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { csrf, note: 'second thought' } });
   assert.equal(again.status, 303);
+  assert.equal(again.res.headers.get('location'), `/cards/${card.id}?saved=1`);
   await d.settle();
 
   const rows = (await d.db.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at').bind(card.id).all()).results;
@@ -392,9 +393,9 @@ test('the card page has a back link above the title, a theme switch and the stat
   const { text, res } = await page(d, 'GET', `/cards/${card.id}`, { jar });
   assert.ok(text.indexOf('class="backlink" href="/"') < text.indexOf('<h1>Pick one</h1>'));
   assert.ok(text.includes('<script src="/static/theme.js"></script>'));
-  assert.ok(text.includes('id="theme-toggle" hidden'));
+  assert.ok(text.includes('id="theme-toggle" class="btn btn-ghost" hidden'));
   assert.equal(text.match(/id="feedback"/g).length, 1);
-  assert.ok(text.indexOf('type="submit">Save answer') < text.indexOf('id="feedback"'));
+  assert.ok(text.indexOf('>Save answer</button>') < text.indexOf('id="feedback"'));
   assert.ok(text.indexOf('id="feedback"') < text.indexOf('</form>', text.indexOf('id="feedback"')));
   assert.match(res.headers.get('content-security-policy'), /script-src 'self'/);
 });
@@ -440,11 +441,11 @@ test('phones get the tabs as a bottom bar on the list and card pages, and the li
   const { jar } = await signIn(d, 'trainer');
   const list = await page(d, 'GET', '/?view=history', { jar });
   assert.ok(list.text.includes('viewport-fit=cover'));
-  assert.ok(list.text.includes('<nav class="tabbar" aria-label="Which cards"><a href="/">Waiting</a><a href="/?view=history" aria-current="page">History</a></nav>'));
+  assert.ok(list.text.includes('<nav class="tabbar" aria-label="Which cards"><a class="tab" href="/">Inbox</a><a class="tab" href="/?view=other">Other</a><a class="tab" href="/?view=history" aria-current="page">History</a></nav>'));
   assert.ok(list.text.includes('<script src="/static/refresh.js" defer></script>'));
   assert.ok(list.text.includes('data-l-pull="Pull to refresh"'));
   const cardPage = await page(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(cardPage.text.includes('<nav class="tabbar" aria-label="Which cards"><a href="/">Waiting</a><a href="/?view=history">History</a></nav>'));
+  assert.ok(cardPage.text.includes('<nav class="tabbar" aria-label="Which cards"><a class="tab" href="/" aria-current="page">Inbox</a><a class="tab" href="/?view=other">Other</a><a class="tab" href="/?view=history">History</a></nav>'));
   assert.equal(cardPage.text.includes('/static/refresh.js'), false);
   assert.equal((await page(d, 'GET', '/static/refresh.js')).status, 200);
 });

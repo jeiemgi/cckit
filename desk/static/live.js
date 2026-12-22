@@ -14,7 +14,10 @@
   };
 
   document.addEventListener('htmx:beforeRequest', (e) => {
-    if (isLive(e.detail.elt) && document.visibilityState !== 'visible') e.preventDefault();
+    const el = e.detail.elt;
+    if (!isLive(el)) return;
+    // Nor while the element is not on screen: on a phone the list is hidden behind an open card.
+    if (document.visibilityState !== 'visible' || el.checkVisibility?.() === false) e.preventDefault();
   });
 
   // The card list: send the version on screen, and ask for as many rows as are shown so "Load more" rows stay.
