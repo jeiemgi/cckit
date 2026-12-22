@@ -82,13 +82,13 @@ test('only POST is served, and a missing LOADER answers 503', async () => {
   assert.equal((await rpc(token, 'tools/list', {})).status, 503);
 });
 
-test('a valid agent token lists the code, describe_api, health and wait_for_answer tools', async () => {
+test('a valid agent token lists the code, describe_api, health, how_to_use and wait_for_answer tools', async () => {
   const { d, rpc } = await mcpDesk();
   const r = await rpc(await d.agentToken(), 'tools/list', {});
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'health', 'wait_for_answer']);
+  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'health', 'how_to_use', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
-  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'edit_card', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
+  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'edit_card', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'upload_prototype', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);
   }
 });
@@ -101,7 +101,7 @@ test('describe_api searches the typed client', async () => {
   assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_marked_svg_path']);
   assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
   const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
-  assert.equal(all.length, 10);
+  assert.equal(all.length, 11);
 });
 
 test('code creates, lists, reads and closes cards through the typed client', async () => {
@@ -248,4 +248,19 @@ test('edit_card changes the caller\'s own card, and is refused for another agent
   const refused = await edit(await d.agentToken('agent-b'));
   assert.equal(refused.text, 'Error: desk API 403: only the agent that created a card may edit it');
   assert.deepEqual(JSON.parse((await edit(mine)).text), [card.id, 'After', 2]);
+});
+
+test('upload_prototype stores utf8 and base64 files and refuses a path that would leave the route', async () => {
+  const { d, run } = await mcpDesk();
+  Object.assign(d.env, { PROTO_HOST: 'proto.example.com', DESK_ORIGIN: 'https://desk.example.com' });
+  const token = await d.agentToken();
+  const out = await run(token, `async () => {
+    const card = await codemode.cards_create({ kind: 'plan_draft', title: 'Try it' });
+    await codemode.upload_prototype({ card_id: card.id, path: 'index.html', content: '<p>á</p>', encoding: 'utf8' });
+    await codemode.upload_prototype({ card_id: card.id, path: 'a.txt', content: 'aGk=', encoding: 'base64' });
+    return (await codemode.cards_get({ id: card.id })).prototype.files;
+  }`);
+  assert.deepEqual(JSON.parse(out.text), ['a.txt', 'index.html']);
+  const bad = await run(token, `async () => codemode.upload_prototype({ card_id: 'x', path: '../close', content: '', encoding: 'utf8' })`);
+  assert.match(bad.text, /not a valid prototype path/);
 });

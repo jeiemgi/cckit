@@ -38,7 +38,10 @@
     "OIDC_AUDIENCE": "",
     "OIDC_JWKS_URL": "",
     "OIDC_CLIENT_ID": "",
-    "OIDC_ROLE_CLAIM": "desk_role"
+    "OIDC_ROLE_CLAIM": "desk_role",
+    // Interactive prototypes (see README, Prototypes). Off while either is empty.
+    "PROTO_HOST": "",
+    "DESK_ORIGIN": ""
   },
   "triggers": {
     // Every 5 minutes: retry notices (callback, Langfuse) whose first delivery failed. Daily 06:00 UTC: back up D1 to R2, then

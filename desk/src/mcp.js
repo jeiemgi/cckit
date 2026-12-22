@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`, `wait_for_answer` and `health`. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -14,7 +14,9 @@ import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validatio
 import { z } from 'zod';
 import { authenticate } from './auth.js';
 import { HttpError, json } from './http.js';
+import { agentInstructions } from './guide.js';
 import { KINDS } from './roles.js';
+import { MAX_FILE_BYTES, validPath } from './prototype.js';
 
 // Per sandbox run, in milliseconds. The SDK default is 60 s; an agent's desk calls are D1 reads and writes.
 export const EXEC_TIMEOUT_MS = 30 * 1000;
@@ -30,6 +32,14 @@ const ORIGIN = 'https://desk.internal';
 export const sandboxOptions = (env) => ({ loader: env.LOADER, globalOutbound: null, timeout: EXEC_TIMEOUT_MS });
 
 const enc = encodeURIComponent;
+
+const fromBase64 = (value, name) => {
+  try {
+    return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+  } catch {
+    throw new Error(`${name} is not valid base64`);
+  }
+};
 
 // Builds the tool table for one caller. `call(method, path, init)` runs a desk API request as that caller and
 // returns the Response.
@@ -149,15 +159,23 @@ export function deskTools(call) {
       shape: { card_id: z.string(), content_type: z.enum(IMAGE_TYPES), data_base64: z.string() },
       run: async ({ card_id, content_type, data_base64 }) => {
         if (data_base64.length > MAX_BASE64_CHARS) throw new Error('image is larger than 5 MB');
-        let bytes;
-        try {
-          bytes = Uint8Array.from(atob(data_base64), (c) => c.charCodeAt(0));
-        } catch {
-          throw new Error('data_base64 is not valid base64');
-        }
+        const bytes = fromBase64(data_base64, 'data_base64');
         return read(
           await call('POST', `/api/cards/${enc(card_id)}/images`, { body: bytes, headers: { 'content-type': content_type } }),
         );
+      },
+    },
+    {
+      name: 'upload_prototype',
+      description:
+        'Add or replace one file of a card\'s interactive prototype (static HTML, CSS, JS; no server code). Only on a card this agent created and that is not closed. path is relative, like index.html or js/app.js; the card shows the prototype once index.html exists. content is text (encoding utf8) or base64. At most 1 MB a file, 60 files and 5 MB a card. The page runs sandboxed: no cookies, localStorage or requests to other hosts, so include every library as a file.',
+      shape: { card_id: z.string(), path: z.string(), content: z.string(), encoding: z.enum(['utf8', 'base64']) },
+      run: async ({ card_id, path, content, encoding }) => {
+        // Checked here too: a path with ".." would be rewritten into another route before the API saw it.
+        if (!validPath(path)) throw new Error('path is not a valid prototype path');
+        if (content.length > Math.ceil((MAX_FILE_BYTES * 4) / 3) + 4) throw new Error('a prototype file is at most 1 MB');
+        const body = encoding === 'base64' ? fromBase64(content, 'content') : new TextEncoder().encode(content);
+        return read(await call('PUT', `/api/cards/${enc(card_id)}/prototype/${path}`, { body }));
       },
     },
     {
@@ -186,7 +204,8 @@ Rules: no network (fetch fails), no imports, no TypeScript syntax. Await every c
 {{example}}`;
 
 // Hands out one server per request (stateless) with the code tool and describe_api registered.
-export async function buildServer(call, executor) {
+// `origin` is the desk's own address, for the links in the instructions.
+export async function buildServer(call, executor, origin = ORIGIN) {
   const tools = deskTools(call);
   const upstream = new McpServer({ name: 'review-desk-api', version: '1.0.0' }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
   for (const t of tools) {
@@ -195,6 +214,19 @@ export async function buildServer(call, executor) {
     }));
   }
   const server = await codeMcpServer({ server: upstream, executor, description: DESCRIPTION });
+  // codeMcpServer builds its own McpServer and takes no `instructions` option, so they are set on the
+  // underlying Server, which returns them from initialize. test/mcp-guide.test.mjs fails if a package
+  // update moves the field.
+  const instructions = agentInstructions(origin);
+  server.server._instructions = instructions;
+  server.registerTool(
+    'how_to_use',
+    {
+      description: 'How to use the review desk: when to post a card, which fields to fill, how to get the answer. The same text the server sends at initialize, for clients that do not show it.',
+      inputSchema: {},
+    },
+    async () => ({ content: [{ type: 'text', text: instructions }] }),
+  );
   // Also a tool of its own, so waiting needs no code.
   const wait = tools.find((t) => t.name === 'wait_for_answer');
   server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
@@ -245,7 +277,7 @@ export async function handleMcp(request, env, ctx, deps, api) {
 
   const call = (method, path, init = {}) =>
     api(new Request(`${ORIGIN}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
-  const server = await buildServer(call, deps.makeExecutor(env));
+  const server = await buildServer(call, deps.makeExecutor(env), new URL(request.url).origin);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

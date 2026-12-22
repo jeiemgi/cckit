@@ -9,6 +9,8 @@ import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { listImages, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
+import { connectClients, tokenSetup } from './guide.js';
+import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
 import { callback, login } from './signin.js';
@@ -75,6 +77,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
 .md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md pre{overflow-x:auto;padding:.75rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}.md pre code{border:0;padding:0;background:none}
 .md code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.35rem;padding:.08rem .35rem}
 .links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem;color:var(--link)}
@@ -121,6 +124,7 @@ main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .filters a[aria-current]{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border-color:color-mix(in srgb,var(--hue) 45%,transparent);font-weight:600}
 .filters a.all{--hue:var(--text)}
 .shot{margin:1rem 0}
+.proto{display:block;width:100%;height:70vh;margin:0 0 .5rem;border:1px solid var(--line);border-radius:.6rem;background:#fff}
 .stage{position:relative;line-height:0;max-width:100%;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .stage img{display:block;width:100%;height:auto}
 .overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -164,10 +168,11 @@ export const esc = (value) =>
 const isFragment = (request) =>
   request.headers.get('hx-request') === 'true' && request.headers.get('hx-history-restore-request') !== 'true';
 
-async function securityHeaders(contentType) {
+// `frame` is the one other origin a page may show in an iframe: the prototype host, on a card that has one.
+async function securityHeaders(contentType, frame = null) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'cache-control': 'no-store',
@@ -178,12 +183,12 @@ async function securityHeaders(contentType) {
 const mainHtml = (title, inner, back) =>
   `${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}`;
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, frame = null } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${mainHtml(title, inner, back)}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
-  const headers = await securityHeaders('text/html; charset=utf-8');
+  const headers = await securityHeaders('text/html; charset=utf-8', frame);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
 }
@@ -479,6 +484,11 @@ async function answersSection(card, env, session, { saved = false, note = '' } =
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
 }
 
+// The card's prototype in a sandboxed frame. Never add allow-same-origin or allow-top-navigation.
+const prototypeHtml = (url) =>
+  `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
+<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
+
 const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id))}?v=${esc(version)}`;
 
 // The latest edit's note, and a link to each version it and the edits before it replaced.
@@ -498,11 +508,13 @@ async function currentCard(card, env, session, { saved = false, note = '' } = {}
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
+  const proto = await prototypeUrl(env, card.id);
+  if (proto) inner += prototypeHtml(proto);
   const section = await answersSection(card, env, session, { saved, note });
-  return { inner: inner + section.html, hasImages: section.hasImages };
+  return { inner: inner + section.html, hasImages: section.hasImages, frame: proto && new URL(proto).origin };
 }
 
-// An earlier version, read-only: what it said and offered. Images are not versioned.
+// An earlier version, read-only: what it said and offered. Images and prototype files are not versioned.
 async function earlierVersion(card, env, asked) {
   const versions = await listVersions(env.DB, card.id);
   const old = versions.find((v) => String(v.version) === asked);
@@ -512,9 +524,11 @@ async function earlierVersion(card, env, asked) {
   inner += linksHtml(JSON.parse(old.links_json));
   const options = JSON.parse(old.options_json);
   if (options.length) inner += `<h2>${esc(copy.optionsHeading)}</h2><ul>${options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`;
+  const proto = await prototypeUrl(env, card.id);
+  if (proto) inner += prototypeHtml(proto);
   const images = await listImages(env.DB, card.id);
   inner += imagesHtml(card, images, [], { interactive: false });
-  return { title: old.title, inner, hasImages: false };
+  return { title: old.title, inner, hasImages: false, frame: proto && new URL(proto).origin };
 }
 
 async function cardPage(id, env, session, { saved, version }) {
@@ -522,19 +536,19 @@ async function cardPage(id, env, session, { saved, version }) {
   const shown = version === null || version === String(card.version)
     ? { title: card.title, ...(await currentCard(card, env, session, { saved })) }
     : await earlierVersion(card, env, version);
-  return htmlResponse(200, shown.title, shown.inner, { nav: await nav(env, session), annotate: shown.hasImages, back: true, tabs: { view: null, kind: null } });
+  return htmlResponse(200, shown.title, shown.inner, { nav: await nav(env, session), annotate: shown.hasImages, back: true, tabs: { view: null, kind: null }, frame: shown.frame });
 }
 
 // An answer to a version that is no longer current: nothing was stored. Shows the card as it is now with the
 // typed note still in the form. htmx swaps all of <main>, since the title and body changed too.
 async function staleCardPage(request, id, env, session, { note, hadMarks }) {
   const card = await loadCard(env.DB, id);
-  const { inner, hasImages } = await currentCard(card, env, session, { note });
+  const { inner, hasImages, frame } = await currentCard(card, env, session, { note });
   const warning = `<p class="error" role="alert">${esc(copy.staleCard)}${hadMarks ? ` ${esc(copy.staleMarks)}` : ''}</p>`;
   if (isFragment(request)) {
     return fragmentResponse(409, mainHtml(card.title, warning + inner, true), { 'hx-retarget': 'main', 'hx-reswap': 'innerHTML show:window:top' });
   }
-  return htmlResponse(409, card.title, warning + inner, { nav: await nav(env, session), annotate: hasImages, back: true, tabs: { view: null, kind: null } });
+  return htmlResponse(409, card.title, warning + inner, { nav: await nav(env, session), annotate: hasImages, back: true, tabs: { view: null, kind: null }, frame });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -613,8 +627,23 @@ async function logout(request, env, session) {
   return htmlResponse(200, copy.signedOutTitle, inner, { cookies: [clearCookie(SESSION_COOKIE)] });
 }
 
+// How to connect an MCP client. Public: it holds no token and no card, only config blocks for this host.
+async function connectPage(url) {
+  const clients = connectClients(url.origin)
+    .map(
+      (c) =>
+        `<h2>${esc(c.name)}</h2><p class="meta">${esc(copy.connectFile)}: <code>${esc(c.file)}</code></p><pre><code>${esc(c.block)}</code></pre><p>${esc(c.note)}</p>`,
+    )
+    .join('');
+  const steps = tokenSetup()
+    .map((s) => `<li>${esc(s)}</li>`)
+    .join('');
+  const inner = `<div class="md"><p>${esc(copy.connectIntro)}</p><h2>${esc(copy.connectToken)}</h2><ol>${steps}</ol>${clients}<h2>${esc(copy.connectAfter)}</h2><p>${esc(copy.connectAfterBody)}</p></div>`;
+  return htmlResponse(200, copy.connectTitle, inner);
+}
+
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout', '/connect'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -623,6 +652,7 @@ async function route(request, env, ctx, deps) {
 
   if (pathname === '/login' && method === 'GET') return login(request, env, deps);
   if (pathname === '/auth/callback' && method === 'GET') return callback(request, env, deps);
+  if (pathname === '/connect' && method === 'GET') return connectPage(url);
   if (!sessionConfigured(env)) throw new HttpError(503, copy.notConfigured);
 
   const session = await getSession(request, env, deps);
