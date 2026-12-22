@@ -14,6 +14,7 @@ CREATE TABLE answer_drafts (
   grant_id TEXT NOT NULL,
   drafted_by TEXT NOT NULL,
   person_id TEXT NOT NULL,
+  card_version INTEGER NOT NULL DEFAULT 1, -- the version of the card the app read; a later edit voids the draft
   choice TEXT,
   note TEXT,
   created_at TEXT NOT NULL,

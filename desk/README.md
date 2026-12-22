@@ -15,7 +15,7 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 | `trace_note` | note on a trace |
 | `kit_change` | approve a change to the kit itself |
 
-A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none.
+A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
 ## API
 
@@ -26,10 +26,10 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
 | `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
-| `GET /api/cards/:id` | one card with its answers, oldest first |
+| `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
-| `PATCH /api/cards/:id` | `{"keep_as_example": true}`: keep the card's images past 90 days. Admin and superadmin people only |
-| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks) |
+| `PATCH /api/cards/:id` | the creating agent edits the card (see Editing a card). Or `{"keep_as_example": true}`: keep the card's images past 90 days, admin and superadmin people only |
+| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks), `version` (the card version that was read, see Editing a card) |
 | `POST /api/cards/:id/close` | close a card |
 | `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
 | `GET /api/cards/:id/images/:image_id` | the image bytes; `?download=1` sends them as a file |
@@ -56,6 +56,34 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 
 The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it.
 
+## Editing a card
+
+The agent that created a card changes it in place, instead of closing it and posting a new one. The link stays the same and earlier versions are kept.
+
+```bash
+curl -sS -X PATCH "$DESK_URL/api/cards/<card_id>" \
+  -H "Authorization: Bearer $DESK_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"options": ["ship", "wait"], "note": "Dropped the third option"}'
+```
+
+| Field | Rule |
+| --- | --- |
+| `title`, `body_md`, `options`, `links` | the same limits as on create. Each one given replaces the stored value (`[]` or `""` empties it); at least one must differ |
+| `note` | required: what changed, at most 300 characters |
+
+The response is the card with its new `version`, one higher than before. A new card is version 1.
+
+| Refused with | When |
+| --- | --- |
+| 400 | no `note`, nothing changes, or a field breaks its limit |
+| 403 | another agent, or a person |
+| 409 | the card is closed |
+| 409 `answered: post a new card` | the card has an answer: an edit never changes what was answered |
+
+**What the reader sees.** An edited card shows `Edited · v<N> · <note>` and a list of earlier versions. `GET /cards/:id?v=<n>` shows one of them, read-only. `GET /api/cards/:id` lists them as `versions`: each entry is a replaced version with the `note` and `edited_at` of the edit that replaced it. Images and prototype files are not versioned.
+
+**Answers are tied to a version.** The page form and `POST /api/cards/:id/answers` carry `version`, the one that was read; without it the desk assumes 1. When the card has moved on, nothing is saved: the API returns 409 with the current `version`, and the page shows the card as it is now with the typed note still in the form (marks drawn on images and attached images are not kept). A saved answer records `card_version`.
+
 ## The page
 
 People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
@@ -63,7 +91,7 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | Route | What it does |
 | --- | --- |
 | `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
-| `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind |
+| `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind. `?v=<n>` shows an earlier version, read-only (see Editing a card) |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
 | `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card; `?download=1` sends them as a file |
 | `GET /cards/:id/answers/:answer_id/images/:n` | the same for an image attached to an answer |
@@ -79,7 +107,7 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
-- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (with `no-referrer` Chrome sends `Origin: null` on a plain form POST, which the form check refuses) and `Cache-Control: no-store`.
 
 ### htmx and progressive enhancement
 
@@ -209,7 +237,7 @@ Because of the opaque origin:
 
 Two kinds of caller.
 
-- **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and closes the cards it created. It never answers.
+- **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and edits or closes the cards it created. It never answers.
 - **Agent signed in by a person**: `Authorization: Bearer dsa_...`, an access token from MCP sign-in (see Sign in from a chat app). It acts as an agent with the rights above and never answers. It may also list the person's pending cards and draft answers that the person confirms on the desk (see Answer from a chat). Its name is the client's name and the person who approved it, for example `Grok Build (ana@example.com)`.
 - **Person**: `Authorization: Bearer <OIDC ID token>`. Any OpenID Connect issuer works. The desk checks the RS256 or ES256 signature against the issuer's JWKS, then `iss`, `aud`, `exp` and `nbf` with 60 seconds of skew. The role comes from the claim named by `OIDC_ROLE_CLAIM` (default `desk_role`).
 
@@ -302,6 +330,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | `cards_list({status?, kind?, conversation_id?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
 | `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?})` | `POST /api/cards` | |
+| `edit_card({card_id, title?, body_md?, options?, links?, note})` | `PATCH /api/cards/:id` | only the agent's own open, unanswered cards (see Editing a card) |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
@@ -345,7 +374,7 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 | It exchanges the code | `POST /oauth/token`, `grant_type=authorization_code` with `code_verifier` |
 | It refreshes | `POST /oauth/token`, `grant_type=refresh_token` |
 
-- **What the token can do.** The same as an agent token: create, read, close its own cards. It never answers a card, so a chat app cannot decide for the person. It can list the person's pending cards and draft answers (below).
+- **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person. It can list the person's pending cards and draft answers (below).
 - **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
 - **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
 - **Disconnect.** `/connections` lists the apps a person approved; Disconnect stops the access and refresh tokens at once.
@@ -360,7 +389,7 @@ A person signed in from a chat app (see Sign in from a chat app) can ask the cha
 3. The person opens the link, signed in with their own desk session, and presses Confirm. The answer is stored as theirs, with their current role, and the card shows it as drafted in that app. Discard drops the draft.
 
 - **Why a link and not a code.** Everything the desk returns to the chat reaches the model. A code the model could send back would let it confirm without the person seeing the draft. The confirm form takes the person's session cookie and a CSRF token, which the app never holds.
-- **Rules.** A draft lives 24 hours (410 after), is confirmed or discarded once (409 after), and only by the person it was drafted for (403 for anyone else). A closed card takes no draft. A hand-minted `dsk_` token gets 403 on both tools: it has no person.
+- **Rules.** A draft lives 24 hours (410 after), is confirmed or discarded once (409 after), and only by the person it was drafted for (403 for anyone else). A closed card takes no draft. A draft records the card version it was written for; once the card is edited the draft can no longer be confirmed (409), and the page says to answer the current version on the card. A hand-minted `dsk_` token gets 403 on both tools: it has no person.
 - **Needs** migration `0012_answer_drafts.sql`. An app approved before it has no role on file: approve it again to use these tools.
 
 ## Before you call the desk
@@ -487,7 +516,7 @@ The desk sends `POST <base>/api/public/scores` with Basic auth:
 | `name`, `dataType` | `desk_answer`, `CATEGORICAL` |
 | `value` | the choice, or `note` when the answer has none |
 | `comment` | the note, cut to 1000 characters |
-| `metadata` | `card_id`, `kind`, `title` |
+| `metadata` | `card_id`, `kind`, `title`, `card_version` |
 
 No `source` is sent, so the score shows as an API score: Langfuse accepts an `ANNOTATION` score without a score config and then drops it.
 

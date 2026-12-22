@@ -84,7 +84,7 @@ test('an answer on a traced card is scored in Langfuse', async () => {
     value: 'fail',
     dataType: 'CATEGORICAL',
     comment: 'n'.repeat(1000),
-    metadata: { card_id: card.id, kind: 'judge_label', title: 'Label this' },
+    metadata: { card_id: card.id, kind: 'judge_label', title: 'Label this', card_version: 1 },
   });
 });
 

@@ -234,3 +234,15 @@ test('the person sees their connected agents and disconnects one; its tokens sto
   assert.equal(refresh.json.error, 'invalid_grant');
   assert.ok((await send(d, 'GET', '/connections', { jar })).text.includes('Disconnected'));
 });
+
+// Chrome sends `Origin: null` on a plain form POST from a page whose Referrer-Policy is no-referrer, and the
+// form check then refuses it (the Allow button answered 403 in Chrome). The page must let the origin through.
+test('the consent page lets a browser send its origin with the form', async () => {
+  const d = await makeDesk();
+  const client = (await register(d)).json;
+  const { challenge } = pkce();
+  const q = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256' });
+  const page = await send(d, 'GET', `/oauth/authorize?${q}`, { jar: await signIn(d, 'superadmin') });
+  const policy = page.res.headers.get('referrer-policy');
+  assert.ok(['same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'origin', 'origin-when-cross-origin'].includes(policy), policy);
+});

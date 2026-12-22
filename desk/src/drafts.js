@@ -3,7 +3,7 @@
 // with their own session, and presses Confirm. Nothing the app holds can confirm it, so a model cannot
 // answer for the person even if it sees every response the desk sends it.
 
-import { answerFields, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { StaleCardError, answerFields, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import { HttpError, json } from './http.js';
 import { canAnswer, isRole } from './roles.js';
 
@@ -47,10 +47,10 @@ export async function proposeAnswer(cardId, data, env, who, deps, origin) {
   const now = deps.now();
   const expires = new Date(now.getTime() + DRAFT_SECONDS * 1000).toISOString();
   await env.DB.prepare(
-    `INSERT INTO answer_drafts (id, card_id, grant_id, drafted_by, person_id, choice, note, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO answer_drafts (id, card_id, grant_id, drafted_by, person_id, card_version, choice, note, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, card.id, who.grant, who.client, person.id, choice, note, now.toISOString(), expires)
+    .bind(id, card.id, who.grant, who.client, person.id, card.version, choice, note, now.toISOString(), expires)
     .run();
   return json(
     {
@@ -77,11 +77,13 @@ export async function loadDraft(env, deps, id, session, { forUse = false } = {})
 }
 
 // Confirm: the person's own session answers the card with the draft's choice and note. The draft is claimed
-// first, so a double submit stores one answer.
+// first, so a double submit stores one answer. A card edited after the draft was written voids it: the person
+// answers the new version on the card.
 export async function confirmDraft(env, ctx, deps, id, session) {
   const draft = await loadDraft(env, deps, id, session, { forUse: true });
   const who = { type: 'person', id: session.id, role: session.role };
   const card = await loadAnswerableCard(draft.card_id, env, who);
+  if (draft.card_version !== card.version) throw new StaleCardError(card.version);
   answerFields(card, draft);
   const claimed = await env.DB.prepare(
     'UPDATE answer_drafts SET confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL AND discarded_at IS NULL',
@@ -89,7 +91,16 @@ export async function confirmDraft(env, ctx, deps, id, session) {
     .bind(deps.now().toISOString(), id)
     .run();
   if (!claimed.meta || claimed.meta.changes !== 1) throw new HttpError(409, 'this draft was already confirmed or discarded');
-  const answer = await insertAnswer(card, { choice: draft.choice, note: draft.note }, env, ctx, who, deps, [], { draftedBy: draft.drafted_by });
+  let answer;
+  try {
+    answer = await insertAnswer(
+      card, { choice: draft.choice, note: draft.note, version: draft.card_version }, env, ctx, who, deps, [], { draftedBy: draft.drafted_by },
+    );
+  } catch (e) {
+    // Nothing was saved, so the draft is open again.
+    await env.DB.prepare('UPDATE answer_drafts SET confirmed_at = NULL WHERE id = ?').bind(id).run();
+    throw e;
+  }
   await env.DB.prepare('UPDATE answer_drafts SET answer_id = ? WHERE id = ?').bind(answer.id, id).run();
   return { card, answer };
 }

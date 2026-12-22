@@ -132,6 +132,21 @@ test('a draft expires after 24 hours and can be discarded', async () => {
   assert.equal(await count(d, 'answers'), 0);
 });
 
+test('a card edited after the draft was written voids the draft', async () => {
+  const d = await makeDesk();
+  const { card, agent } = await seedCard(d);
+  const { access, jar } = await chatToken(d);
+  const path = draftPath(await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { choice: 'pass' } }));
+  const page = await send(d, 'GET', path, { jar });
+  const edit = await d.call('PATCH', `/api/cards/${card.id}`, { token: agent, body: { title: 'Label that', note: 'clearer title' } });
+  assert.equal(edit.status, 200);
+  assert.ok((await send(d, 'GET', path, { jar })).text.includes('The card changed after this draft was written'));
+  assert.equal((await send(d, 'POST', `${path}/confirm`, { jar, form: { csrf: csrfIn(page.text) } })).status, 409);
+  assert.equal(await count(d, 'answers'), 0);
+  const row = await d.db.prepare('SELECT confirmed_at FROM answer_drafts').first();
+  assert.equal(row.confirmed_at, null);
+});
+
 test('a closed card takes no draft and no confirm', async () => {
   const d = await makeDesk();
   const { card, agent } = await seedCard(d);

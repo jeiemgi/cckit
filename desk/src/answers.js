@@ -47,6 +47,21 @@ export async function loadAnswerableCard(id, env, who) {
 
 const marksGiven = (raw) => raw !== undefined && raw !== null && !(Array.isArray(raw) && raw.length === 0);
 
+// The card changed after the person read it, so their answer is not stored.
+export class StaleCardError extends HttpError {
+  constructor(version) {
+    super(409, `the card changed: version ${version} is current`, { version });
+  }
+}
+
+// The version the person read. A request without one read version 1: the only version there was to read
+// before cards could be edited.
+function versionRead(raw) {
+  if (raw === undefined || raw === null || raw === '') return 1;
+  if (!/^\d+$/.test(String(raw))) throw new HttpError(400, 'version must be a whole number');
+  return Number(raw);
+}
+
 // Checks a choice and a note against the card. Used for answers and for drafts of them.
 export function answerFields(card, data) {
   const choice = text(data.choice, 'choice', { max: 200 });
@@ -59,12 +74,13 @@ export function answerFields(card, data) {
   return { choice, note };
 }
 
-// Validates `data` ({choice, note, marks}), appends the answer, its marks and its images, queues and sends
+// Validates `data` ({choice, note, marks, version}), appends the answer, its marks and its images, queues and sends
 // the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
 // returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
 // `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
 export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null } = {}) {
   const id = card.id;
+  if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
   const { choice, note } = answerFields(card, data);
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
   if (choice === null && note === null && marks.length === 0 && images.length === 0) {
@@ -76,9 +92,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, drafted_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), draftedBy),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, drafted_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, draftedBy),
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
@@ -97,6 +113,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
     await env.DB.batch(batch);
   } catch (e) {
     if (bucket) await bucket.delete(files.map((f) => f.key)).catch(() => {});
+    // The answers_current_version trigger: an edit landed after the card was loaded.
+    const { version } = await loadCard(env.DB, id);
+    if (version !== card.version) throw new StaleCardError(version);
     throw e;
   }
 

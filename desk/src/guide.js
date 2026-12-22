@@ -29,7 +29,7 @@ Get the answer: call \`wait_for_answer\` with the card id; it returns within 25 
 
 When the person asks you, in a chat signed in with their desk account, what waits for them or to answer a card: \`my_pending\` lists their open cards, and \`propose_answer\` drafts an answer from what they told you. A draft is not an answer: give them its confirm_url, where they confirm it on the desk themselves. Never tell them it is answered until they confirm.
 
-Rules: agents never answer cards. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
+Rules: agents never answer cards. While nobody has answered your card, change it with codemode.edit_card (say what changed in note) instead of closing it and posting another. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
 
 Setting up another client: ${origin}/connect`;
 
