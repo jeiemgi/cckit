@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DAISYUI_TEXT, makeDesk } from './helpers.mjs';
-import { renderMarkdown } from '../src/markdown.js';
 import { csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
 
 const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
@@ -100,27 +99,4 @@ test('daisyUI is served by the desk and the CSP opens styles to the desk only', 
   const { res, text } = await send(d, 'GET', '/', { jar });
   assert.ok(text.includes('<link rel="stylesheet" href="/static/daisyui.css">'));
   assert.match(res.headers.get('content-security-policy'), /; style-src 'self' 'sha256-[^']+';/);
-});
-
-test('a long fenced code block renders in full, as written, with a copy button', async () => {
-  const d = await makeDesk();
-  const lines = Array.from({ length: 300 }, (_, i) => `  step_${i}: echo "<${i}> & done"  # **not bold** ${'x'.repeat(100)}`);
-  const source = ['', ...lines, '', '```not a closing fence', 'last line'].join('\n');
-  const { card } = await seedCard(d, { body_md: `Run this:\n\n\`\`\`\`sh\n${source}\n\`\`\`\`\n\nThen tell me.` });
-  const jar = await signIn(d, 'admin');
-  const { text } = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  const block = /<div class="code"><button type="button" class="btn btn-sm copy" hidden data-l-copied="Copied">Copy<\/button><pre><code>([\s\S]*?)<\/code><\/pre><\/div>/.exec(text);
-  const unescaped = block[1].replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
-  assert.equal(unescaped, source);
-  assert.ok(text.includes('<p>Then tell me.</p>'));
-  assert.ok(text.includes('<script src="/static/copy-code.js" defer></script>'));
-  const script = await send(d, 'GET', '/static/copy-code.js');
-  assert.equal(script.status, 200);
-  new Function(script.text);
-});
-
-test('an indented fence loses its indent, and an unclosed one keeps every line', () => {
-  const code = (md) => /<pre><code>([\s\S]*?)<\/code>/.exec(renderMarkdown(md))[1];
-  assert.equal(code('1. Do\n   ```\n   a\n     b\n   ```'), 'a\n  b');
-  assert.equal(code('```\na\n\nb'), 'a\n\nb');
 });

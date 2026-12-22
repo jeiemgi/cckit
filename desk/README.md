@@ -65,7 +65,6 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
 | `GET /cards/:id/version?v=<hash>` | 204 while the card is unchanged, else the "This card was edited" notice |
 | `GET /static/live.js` | the live update listeners, no auth, cached for 5 minutes |
-| `GET /static/copy-code.js` | the "Copy" button of code blocks, no auth, cached for 5 minutes |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
@@ -76,10 +75,6 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
 - Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, styles only from the desk (`/static/daisyui.css`) and the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
-
-### Code blocks
-
-A fenced block (three backticks) in a body or a note shows whole, with its spaces kept and long lines scrolling sideways, and a "Copy" button that copies exactly its text. Where the browser refuses the clipboard, the button selects the text.
 
 ### Inbox
 

@@ -8,7 +8,6 @@ import annotateCore from '../static/annotate-core.js';
 import theme from '../static/theme.js';
 import refresh from '../static/refresh.js';
 import live from '../static/live.js';
-import copyCode from '../static/copy-code.js';
 import { DynamicWorkerExecutor } from '@cloudflare/codemode';
 import themesCss from '../static/vendor/daisyui/themes.css';
 import buttonCss from '../static/vendor/daisyui/button.css';
@@ -28,7 +27,6 @@ export default createHandler({
   theme,
   refresh,
   live,
-  copyCode,
   daisyui: [themesCss, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss].join('\n'),
   makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),
 });

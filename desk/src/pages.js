@@ -107,10 +107,6 @@ label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 .views{margin:0 0 .9rem}
 .views .tab{color:var(--muted);text-decoration:none;font-weight:600}
 .views .tab[aria-current]{color:var(--text)}
-.code{display:flex;flex-direction:column;gap:.35rem;margin:.75rem 0}
-.code pre{margin:0;padding:.9rem;overflow-x:auto;white-space:pre;overflow-wrap:normal;tab-size:2;background:var(--soft);border:1px solid var(--line);border-radius:.6rem}
-.md .code code{display:block;width:max-content;min-width:100%;font-size:.85rem;line-height:1.5;background:none;border:0;padding:0}
-.code .copy{align-self:flex-end}
 .alert-success{color:var(--ok)}.alert-error{color:var(--bad)}
 .row.card{display:flex;align-items:stretch}
 .row>.tag{align-self:flex-start;margin:0 0 .25rem}
@@ -210,11 +206,11 @@ function mainHtml(title, inner, { back, backTo, pane }) {
   return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', code = false, formTarget = null } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', formTarget = null } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${code ? '<script src="/static/copy-code.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -647,7 +643,7 @@ async function cardPage(id, env, session, saved, done) {
   inner += section.html;
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
   inner += `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, code: true, backTo: listUrl(null, { view }), pane: pane.html, tabs: { view, kind: null }, live: true, frame: proto && new URL(proto).origin });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, backTo: listUrl(null, { view }), pane: pane.html, tabs: { view, kind: null }, live: true, frame: proto && new URL(proto).origin });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.

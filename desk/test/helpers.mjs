@@ -51,8 +51,6 @@ export const REFRESH_TEXT = readFileSync(REFRESH_PATH, 'utf8');
 export const LIVE_PATH = new URL('../static/live.js', import.meta.url);
 export const LIVE_TEXT = readFileSync(LIVE_PATH, 'utf8');
 
-export const COPY_CODE_TEXT = readFileSync(new URL('../static/copy-code.js', import.meta.url), 'utf8');
-
 export const DAISYUI_DIR = new URL('../static/vendor/daisyui/', import.meta.url);
 export const DAISYUI_NAMES = ['themes', 'button', 'badge', 'alert', 'textarea', 'radio', 'tab', 'card'];
 export const DAISYUI_TEXT = DAISYUI_NAMES.map((n) => readFileSync(new URL(`${n}.css`, DAISYUI_DIR), 'utf8')).join('\n');
@@ -137,7 +135,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, copyCode: COPY_CODE_TEXT, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),
