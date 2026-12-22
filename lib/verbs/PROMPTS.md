@@ -4,6 +4,12 @@ Read when a verb is the task; AGENTS.md points here instead of loading it in eve
 machine-readable list is `lib/core/verbs.tsv`; the reference for people is
 `docs-site/src/content/docs/cli-reference.mdx`.
 
+## Loop questions
+
+The person speaks. You run the verb. `lib/core/ask-routes.tsv` is the map: one spoken phrase, one
+verb. `cckit help` prints every verb by the question it answers. Do not ask the person to name a
+skill or a command.
+
 ## Core verbs
 
 Every verb, the question it answers, one prompt to paste, its usage and whether it uses the forge
