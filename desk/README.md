@@ -68,12 +68,14 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | `GET /static/copy-code.js` | the "Copy" button of code blocks, no auth, cached for 5 minutes |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
-| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
+| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
+| `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
+| `GET /connections`, `POST /connections/:id/revoke` | the chat apps the person connected, and a button to disconnect each |
 | `GET /connect` | how to connect an MCP client, no sign-in (see MCP) |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
-- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, styles only from the desk (`/static/daisyui.css`) and the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
 
 ### Code blocks
 
@@ -215,6 +217,7 @@ Because of the opaque origin:
 Two kinds of caller.
 
 - **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and closes the cards it created. It never answers.
+- **Agent signed in by a person**: `Authorization: Bearer dsa_...`, an access token from MCP sign-in (see Sign in from a chat app). It acts as an agent with the rights above and never answers. Its name is the client's name and the person who approved it, for example `Grok Build (ana@example.com)`.
 - **Person**: `Authorization: Bearer <OIDC ID token>`. Any OpenID Connect issuer works. The desk checks the RS256 or ES256 signature against the issuer's JWKS, then `iss`, `aud`, `exp` and `nbf` with 60 seconds of skew. The role comes from the claim named by `OIDC_ROLE_CLAIM` (default `desk_role`).
 
 The whole rule set is one table in `src/roles.js`.
@@ -283,7 +286,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | | |
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
-| Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token). A person's ID token, a session cookie or no header gets 401 |
+| Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token), or `Bearer dsa_...` from sign-in (see Sign in from a chat app). A person's ID token, a session cookie or no header gets 401 with `WWW-Authenticate: Bearer resource_metadata="<desk>/.well-known/oauth-protected-resource"` |
 | Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
 | Instructions | `initialize` returns `instructions` (`src/guide.js`): what the desk is for, when to post a card, which fields to fill, how to wait for the answer. Clients that do not show them to the model can call `how_to_use` |
 
@@ -332,6 +335,25 @@ async () => {
 **Requirements.** The Worker needs the `LOADER` Worker Loader binding and the `nodejs_compat` flag, both in `wrangler.jsonc`. Dynamic Workers run on the Workers Paid plan; without `LOADER`, `/mcp` answers 503 and the rest of the desk is unaffected. Install the packages before deploying or testing: `pnpm install --frozen-lockfile` inside `desk/`.
 
 **Packages.** `@cloudflare/codemode` (MIT) builds the typed client and runs the code; `@modelcontextprotocol/sdk` (MIT) serves the protocol; `zod` (MIT) describes the inputs; `@cfworker/json-schema` (MIT) is the validator the SDK needs where `eval` is blocked. Versions are pinned in `package.json`.
+
+## Sign in from a chat app
+
+A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoint URL alone, no token to copy: Claude, ChatGPT, Codex, Grok and Cursor all do. The app registers itself, opens the desk in a browser, the person signs in with their desk account and presses Allow, and the app gets a token.
+
+| Step | Route |
+| --- | --- |
+| The app calls `/mcp` and gets 401 with `resource_metadata` | `POST /mcp` |
+| It reads the desk's metadata | `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-authorization-server` |
+| It registers (public client, no secret) | `POST /oauth/register`: `redirect_uris` must be `https`, or `http` on `localhost` / `127.0.0.1`; at most 5 |
+| The person signs in and allows it | `GET /oauth/authorize` (PKCE `S256` required, `resource` if sent must be `<desk>/mcp`) |
+| It exchanges the code | `POST /oauth/token`, `grant_type=authorization_code` with `code_verifier` |
+| It refreshes | `POST /oauth/token`, `grant_type=refresh_token` |
+
+- **What the token can do.** The same as an agent token: create, read, close its own cards. It never answers a card, so a chat app cannot decide for the person.
+- **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
+- **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
+- **Disconnect.** `/connections` lists the apps a person approved; Disconnect stops the access and refresh tokens at once.
+- **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
 
 ## Before you call the desk
 
