@@ -27,24 +27,28 @@
     button.textContent = button.dataset[`l${next === 'dark' ? 'Dark' : 'Light'}`] || next;
     button.setAttribute('aria-label', button.textContent);
   };
+  // The switch sits in the account menu and on the settings page, so every one of them follows.
   document.addEventListener('DOMContentLoaded', () => {
-    const button = document.getElementById('theme-toggle');
-    if (!button) return;
-    button.hidden = false;
-    label(button);
+    const buttons = [...document.querySelectorAll('[data-theme-toggle]')];
+    if (buttons.length === 0) return;
+    const labelAll = () => buttons.forEach(label);
+    for (const button of buttons) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        paint(current() === 'dark' ? 'light' : 'dark');
+        try {
+          localStorage.setItem(KEY, root.dataset.theme);
+        } catch {
+          // A browser that blocks storage keeps the pick for this page only.
+        }
+        labelAll();
+      });
+    }
+    labelAll();
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (picked()) return;
       paint(systemDark() ? 'dark' : 'light');
-      label(button);
-    });
-    button.addEventListener('click', () => {
-      paint(current() === 'dark' ? 'light' : 'dark');
-      try {
-        localStorage.setItem(KEY, root.dataset.theme);
-      } catch {
-        // A browser that blocks storage keeps the pick for this page only.
-      }
-      label(button);
+      labelAll();
     });
   });
 })();

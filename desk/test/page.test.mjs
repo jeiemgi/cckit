@@ -393,7 +393,7 @@ test('the card page has a back link above the title, a theme switch and the stat
   const { text, res } = await page(d, 'GET', `/cards/${card.id}`, { jar });
   assert.ok(text.indexOf('class="backlink" href="/"') < text.indexOf('<h1>Pick one</h1>'));
   assert.ok(text.includes('<script src="/static/theme.js"></script>'));
-  assert.ok(text.includes('id="theme-toggle" class="btn btn-ghost" hidden'));
+  assert.ok(text.includes('data-theme-toggle class="btn btn-ghost" hidden'));
   assert.equal(text.match(/id="feedback"/g).length, 1);
   assert.ok(text.indexOf('>Save answer</button>') < text.indexOf('id="feedback"'));
   assert.ok(text.indexOf('id="feedback"') < text.indexOf('</form>', text.indexOf('id="feedback"')));
@@ -435,17 +435,39 @@ test('History lists answered and closed cards with the decision and who closed t
   assert.equal((await page(d, 'GET', '/?view=nope', { jar })).status, 400);
 });
 
-test('phones get the tabs as a bottom bar on the list and card pages, and the list loads pull to refresh', async () => {
+test('the places are one bar on a phone and one row on a wide screen, with the pending count', async () => {
   const d = await makeDesk();
   const card = await seedCard(d, { title: 'A card' });
   const { jar } = await signIn(d, 'trainer');
+  const bar = (text) => /<nav class="tabbar" aria-label="Main">(.*?)<\/nav>/.exec(text)[1];
+  const places = (current, pending) => [['/', 'Inbox'], ['/?view=history', 'History'], ['/connections', 'Agents'], ['/preferences', 'Settings']]
+    .map(([href, label]) => `<a href="${href}"${label === current ? ' aria-current="page"' : ''}>${label}${href === '/' ? `<span class="count" id="count-bar">${pending}</span>` : ''}</a>`)
+    .join('');
   const list = await page(d, 'GET', '/?view=history', { jar });
   assert.ok(list.text.includes('viewport-fit=cover'));
-  assert.ok(list.text.includes('<nav class="tabbar" aria-label="Which cards"><a class="tab" href="/">Inbox</a><a class="tab" href="/?view=other">Other</a><a class="tab" href="/?view=history" aria-current="page">History</a></nav>'));
+  assert.equal(bar(list.text), places('History', 1));
+  assert.ok(list.text.includes('<span class="where" aria-hidden="true">History</span>'));
   assert.ok(list.text.includes('<script src="/static/refresh.js" defer></script>'));
   assert.ok(list.text.includes('data-l-pull="Pull to refresh"'));
   const cardPage = await page(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(cardPage.text.includes('<nav class="tabbar" aria-label="Which cards"><a class="tab" href="/" aria-current="page">Inbox</a><a class="tab" href="/?view=other">Other</a><a class="tab" href="/?view=history">History</a></nav>'));
+  assert.equal(bar(cardPage.text), places('Inbox', 1));
+  assert.ok(cardPage.text.includes('<nav class="places" aria-label="Main"><a href="/" aria-current="page">Inbox<span class="count" id="count-top">1</span></a>'));
+  assert.ok(cardPage.text.includes('<details class="account"><summary'));
+  assert.equal(cardPage.text.includes('class="nextlink"'), false, 'no other card to move on to');
   assert.equal(cardPage.text.includes('/static/refresh.js'), false);
   assert.equal((await page(d, 'GET', '/static/refresh.js')).status, 200);
+});
+
+test('a card links on to the next pending card, and Settings holds what the account menu does', async () => {
+  const d = await makeDesk();
+  const first = await seedCard(d, { title: 'First' });
+  const second = await seedCard(d, { title: 'Second' });
+  const { jar } = await signIn(d, 'admin');
+  const card = await page(d, 'GET', `/cards/${first.id}`, { jar });
+  assert.ok(card.text.includes(`<a class="nextlink" href="/cards/${second.id}">Next `));
+  const prefs = await page(d, 'GET', '/preferences', { jar });
+  assert.equal(prefs.status, 200);
+  const body = /<main>(.*?)<\/main>/s.exec(prefs.text)[1];
+  assert.ok(body.includes('data-theme-toggle') && body.includes('href="/settings"') && body.includes('action="/logout"'));
+  assert.equal((await page(d, 'GET', '/preferences')).status, 302);
 });

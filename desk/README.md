@@ -90,7 +90,16 @@ The response is the card with its new `version`, one higher than before. A new c
 
 ## The page
 
-People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`, or `src/copy.es.js` with `DESK_LANG=es` (see Language and time zone). Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates), drafts and the offline banner (`static/offline.js`, see On a phone) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Inbox, Other and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing. The header buttons sit behind a Menu button there (a popover, no script).
+People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`, or `src/copy.es.js` with `DESK_LANG=es` (see Language and time zone). Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates), drafts and the offline banner (`static/offline.js`, see On a phone) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. See Navigation for the header and the bottom bar.
+
+### Navigation
+
+| Screen | What shows |
+| --- | --- |
+| Wider than 640 px | one top row: the desk's name, Inbox (with the number of pending decisions), History, Agents, and an Account menu (`<details>`, no script) with the light/dark switch, Models, Settings and Sign out |
+| 640 px and below | one top row with the page's name, or on a card the back link and Next; a bar fixed to the bottom with Inbox (with the number), History, Agents and Settings, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`) |
+
+Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. The other open cards are linked from the foot of the inbox. A card has a back link to its list and Next, the following pending card.
 
 ### Language and time zone
 
@@ -115,7 +124,7 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | `GET /manifest.webmanifest`, `GET /icons/icon-180.png`, `GET /icons/icon-512.png` | the home screen manifest and icon, no auth |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
-| `GET /connections`, `POST /connections/:id/revoke` | Agents (linked from the header): how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
+| `GET /connections`, `POST /connections/:id/revoke` | Agents (in the navigation): how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
 | `GET /connect` | the same connection steps, no sign-in (see MCP) |
 | `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
 | `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
@@ -126,7 +135,7 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 
 ### Inbox
 
-The main list holds only what asks you for a decision: open, unanswered cards of a kind your role answers, with or without options. It leaves out `trace_note` cards, which ask nothing, and titles containing `(ignore)` or `(ignorar)`, which mark tests. Everything else that is open is under Other; answered and closed cards are under History.
+The main list holds only what asks you for a decision: open, unanswered cards of a kind your role answers, with or without options. It leaves out `trace_note` cards, which ask nothing, and titles containing `(ignore)` or `(ignorar)`, which mark tests. Everything else that is open is under Other open cards, linked from the foot of the inbox; answered and closed cards are under History.
 
 From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next one opens; after the last, the list says "Nothing to decide".
 
@@ -164,7 +173,7 @@ A list holding a focused field or typed text is not replaced. A card page whose 
 | Control | Without JavaScript | With htmx |
 | --- | --- | --- |
 | answer form | posts, redirects to the next inbox card, or to the same card when it was not in the inbox | posts, then the same redirect (`HX-Redirect`) for an inbox card; else swaps `#answers` (earlier answers, a fresh form, the saved notice) and the status line |
-| kind filter, Inbox / Other / History tabs | link to `/?kind=...&view=...` | the same plain link: the whole page loads, so the address, the selected filter and the tabs match, and back and forward work |
+| kind filter, navigation links | link to `/?kind=...&view=...` | the same plain link: the whole page loads, so the address, the selected filter and the navigation match, and back and forward work |
 | "Load more" | link to `/?before=...` | appends the next rows to `#rows` and replaces the link |
 
 A request with `HX-Request: true` gets a fragment with no `<html>`. An error for such a request is a `<p class="error">` with the real status and `HX-Retarget: #feedback`, so a failed save does not wipe the form. A request with no session gets 401 and `HX-Redirect: /login`. The CSRF token and the `Origin` check are the same as for a plain form; htmx sends the same fields. Responses vary on `HX-Request`.
@@ -316,7 +325,7 @@ starts as a copy of the one shown, and the active scale cannot be removed. A too
 client (a desktop or web front end over Claude Code or Codex) is not a column: its runs read the
 column of the client underneath.
 
-- **Page:** `/settings` (the **Models** link in the header). An admin or superadmin picks the active
+- **Page:** `/settings` (**Models**, in the Account menu or under Settings). An admin or superadmin picks the active
   scale, edits, adds and removes scales; other roles that may read the desk see it read-only.
 - **API:** `GET /api/settings/models` (any agent token, or a person who may read) returns
   `{active, scales, clients, model_ids, updated_at, updated_by}`. With
@@ -457,7 +466,7 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 - **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person. It can list the person's pending cards and draft answers (below).
 - **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
 - **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
-- **Connect and disconnect.** `/connections` (Agents in the header) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once.
+- **Connect and disconnect.** `/connections` (Agents in the navigation) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once.
 - **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
 
 ## Answer from a chat

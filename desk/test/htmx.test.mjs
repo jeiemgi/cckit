@@ -228,5 +228,5 @@ test('kind filters are plain links, so the selected filter follows the page you 
   assert.equal(filters.includes('hx-get'), false);
   assert.ok(filters.includes('<a class="k-judge_label" href="/?kind=judge_label&amp;view=history" aria-current="true">'));
   assert.ok(filters.includes('<a class="all" href="/?view=history">'));
-  assert.ok(page.text.includes('<a class="tab" href="/?kind=judge_label&amp;view=history" aria-current="page">History</a>'), 'the tabs keep the kind');
+  assert.ok(page.text.includes('<a href="/?view=history" aria-current="page">History</a>'), 'the navigation marks the place');
 });

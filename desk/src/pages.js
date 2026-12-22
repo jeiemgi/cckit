@@ -59,11 +59,27 @@ const CSS = `
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{color:var(--link)}
-.top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:calc(.5rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .5rem max(1.25rem,env(safe-area-inset-left));background:var(--bg);border-bottom:1px solid var(--line)}
-.brand{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
+.top{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:1rem;padding:calc(.25rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .25rem max(1.25rem,env(safe-area-inset-left));background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:inline-flex;align-items:center;min-height:44px;font-weight:650;white-space:nowrap;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .top form{margin:0}
-.top .actions{display:flex;gap:.5rem;align-items:center}
-.backlink{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 .75rem;color:var(--muted);text-decoration:none;font-size:.92rem;min-height:44px}
+.top .btn{white-space:nowrap}
+.top .actions{margin-left:auto}
+.where{display:none}
+.places{display:flex;gap:.25rem}
+.places a{position:relative;display:inline-flex;align-items:center;gap:.4rem;min-height:44px;padding:0 .75rem;color:var(--muted);text-decoration:none;font-weight:600}
+.places a[aria-current],.tabbar a[aria-current]{color:var(--text)}
+.places a[aria-current]::after,.tabbar a[aria-current]::after{content:"";position:absolute;left:50%;bottom:4px;width:1.75rem;height:3px;transform:translateX(-50%);border-radius:2px;background:currentColor}
+.count{display:inline-flex;align-items:center;justify-content:center;min-width:1.35rem;height:1.35rem;padding:0 .35rem;border-radius:999px;background:var(--text);color:var(--bg);font-size:.75rem;font-weight:700;line-height:1}
+.count:empty{display:none}
+.account{position:relative;margin-left:auto}
+.account summary{list-style:none;cursor:pointer}.account summary::-webkit-details-marker{display:none}
+.account .menu-items{position:absolute;right:0;top:calc(100% + .35rem);display:flex;flex-direction:column;align-items:stretch;gap:.25rem;width:max-content;min-width:12rem;padding:.5rem;background:var(--surface);border:1px solid var(--line);border-radius:.75rem;box-shadow:0 8px 24px #0004}
+.account .menu-items .btn{width:100%;justify-content:flex-start}
+.prefs{display:grid;gap:.5rem;max-width:22rem}.prefs .btn{width:100%;justify-content:flex-start;min-height:48px}.prefs form{margin:0}
+.cardnav{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:0 0 .5rem}
+.backlink,.nextlink,.otherlink a{display:inline-flex;align-items:center;gap:.35rem;color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:600;min-height:44px}
+.nextlink{margin-left:auto}.nextlink:hover{color:var(--text)}
+.otherlink{margin:.5rem 0}
 .backlink:hover{color:var(--text)}
 .status{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .status .notice,.status .error{margin:.25rem 0}
@@ -139,28 +155,14 @@ select{min-height:44px;font:inherit;max-width:100%}
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
 .answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
-.btn,.views .tab{min-height:2.75rem}
+.btn{min-height:2.75rem}
 .btn:not(.btn-ghost,.btn-primary){background:var(--surface);border-color:var(--line);color:var(--text)}
 input:not([type]),select{min-height:44px;padding:0 .6rem;font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.5rem}
-.brand{white-space:nowrap}
-.top .btn{white-space:nowrap}
-/* The header controls are a row on a wide screen and a popover behind "Menu" on a phone. */
-@media (min-width:641px){
-.menu-button{display:none}
-.top .actions[popover]{display:flex;position:static;inset:auto;width:auto;height:auto;margin:0;padding:0;border:0;overflow:visible;background:transparent;color:inherit}
-}
-@media (max-width:640px){
-.top .actions:popover-open{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;inset:calc(3.9rem + env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) auto auto;width:max-content;min-width:12rem;margin:0;padding:.5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.75rem;box-shadow:0 8px 24px #0004}
-.top .actions .btn{width:100%;justify-content:flex-start}
-}
 .answer-form .textarea{width:100%;min-height:7rem;font-size:1rem}
 .answer-form button[type=submit]{justify-self:start;min-height:44px;margin-top:.5rem}
 .tools button,.withdraw button{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
 .alert{display:block;margin:.5rem 0}
 .tag{font-weight:600}
-.views{margin:0 0 .9rem}
-.views .tab{color:var(--muted);text-decoration:none;font-weight:600}
-.views .tab[aria-current]{color:var(--text)}
 .alert-success{color:var(--ok)}.alert-error{color:var(--bad)}
 .row.card{display:flex;align-items:stretch}
 .row>.tag{align-self:flex-start;margin:0 0 .25rem}
@@ -175,12 +177,9 @@ a.btn{text-decoration:none}
 main.split{max-width:84rem;display:grid;grid-template-columns:minmax(19rem,25rem) minmax(0,1fr);gap:2rem;align-items:start}
 .pane{position:sticky;top:4.5rem;max-height:calc(100vh - 5.5rem);overflow-y:auto;padding:0 2px}
 .detail{max-width:50rem;min-width:0}
-.split .backlink,.at-list .pane .nothing{display:none}
+.at-list .pane .nothing{display:none}
 }
-@media (max-width:899px){.at-card .pane,.at-list .detail{display:none}
-/* An installed app has no browser back button, so the way back stays under the header. */
-.detail .backlink{position:sticky;top:calc(3.8rem + env(safe-area-inset-top));z-index:1;display:flex;background:var(--bg)}
-}
+@media (max-width:899px){.at-card .pane,.at-list .detail{display:none}}
 .offline{position:fixed;left:50%;bottom:calc(1rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;width:max-content;max-width:calc(100% - 2rem);margin:0;padding:.6rem 1rem;background:var(--text);color:var(--bg);border-radius:.6rem;font-weight:600;box-shadow:0 4px 16px #0003}
 .offline[hidden]{display:none}
 /* Room under the last control, so neither the bottom tabs nor the banner covers it. */
@@ -192,14 +191,19 @@ body:has(.offline:not([hidden])) main{padding-bottom:calc(9.5rem + env(safe-area
 .pull{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--muted);font-size:.85rem}
 .pull.ready{color:var(--text)}
 @media (max-width:640px){
-.views{display:none}
+/* One top row: the page's name, or on a page with a way back that row. The places are the bottom bar. */
+.signed-in .brand,.places,.account{display:none}
+.where{display:flex;align-items:center;min-height:44px;font-weight:700;font-size:1.05rem}
+.at-place main h1.page{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.has-back .top{display:none}
+/* An installed app has no browser back button, so the way back stays at the top. */
+.cardnav{position:sticky;top:0;z-index:3;margin:-1.5rem calc(-1 * max(1.25rem,env(safe-area-inset-right))) 1rem calc(-1 * max(1.25rem,env(safe-area-inset-left)));padding:calc(.25rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .25rem max(1.25rem,env(safe-area-inset-left));background:var(--bg);border-bottom:1px solid var(--line)}
 .edited,.offline{bottom:calc(4.5rem + env(safe-area-inset-bottom))}
 :root{--tabbar:56px}
 main{padding-bottom:calc(var(--tabbar) + 1px + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;padding:0 .5rem env(safe-area-inset-bottom);background:var(--bg);border-top:1px solid var(--line)}
-.tabbar a{flex:1;display:flex;align-items:center;justify-content:center;position:relative;height:var(--tabbar);color:var(--muted);text-decoration:none;font-weight:600}
-.tabbar a[aria-current]{color:var(--text)}
-.tabbar a[aria-current]::after{content:"";position:absolute;left:50%;bottom:8px;width:1.75rem;height:3px;transform:translateX(-50%);border-radius:2px;background:currentColor}
+.tabbar a{flex:1;display:flex;align-items:center;justify-content:center;gap:.3rem;position:relative;height:var(--tabbar);min-width:0;color:var(--muted);text-decoration:none;font-weight:600;font-size:.85rem}
+.tabbar a[aria-current]::after{bottom:8px}
 nav.filters{flex-wrap:nowrap;overflow-x:auto;padding:2px 0;scrollbar-width:none}
 nav.filters a{flex:none;padding:0 .7rem;font-size:.8rem}
 }
@@ -276,24 +280,29 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
   });
 }
 
-// One column: the way back, the title and the content.
-const columnHtml = (title, inner, { back, backTo }) =>
-  `${back ? `<a class="backlink" href="${esc(backTo)}">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}`;
+// One column: the way back (and on to the next pending card), the title and the content.
+function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, place = false }) {
+  const nextLink = next ? `<a class="nextlink" href="/cards/${esc(encodeURIComponent(next))}">${esc(copy.next)} <span aria-hidden="true">→</span></a>` : '';
+  const bar = back ? `<nav class="cardnav"><a class="backlink" href="${esc(backTo)}"><span aria-hidden="true">←</span> ${esc(backLabel)}</a>${nextLink}</nav>` : '';
+  const feedback = inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>';
+  return `${bar}<h1${place ? ' class="page"' : ''}>${esc(title)}</h1>${feedback}${inner}`;
+}
 
 // A page is one column, or with a `pane` the list beside what is open. On a narrow screen only one of the
 // two shows: the list at /, the card at /cards/:id.
-function mainHtml(title, inner, { back, backTo, pane }) {
-  if (pane === null) return `<main>${columnHtml(title, inner, { back, backTo })}</main>`;
-  const open = back ? columnHtml(title, inner, { back, backTo }) : inner;
+function mainHtml(title, inner, { pane, ...column }) {
+  const { back } = column;
+  if (pane === null) return `<main>${columnHtml(title, inner, column)}</main>`;
+  const open = back ? columnHtml(title, inner, column) : inner;
   return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, attach = false, back = false, tabs = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', formTarget = null } = {}) {
+async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, formTarget = null } = {}) {
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><button type="button" class="btn btn-ghost menu-button" popovertarget="menu"><span aria-hidden="true">☰</span> ${esc(copy.menu)}</button><div class="actions" id="menu" popover><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -330,10 +339,52 @@ const unchanged = () => new Response(null, { status: 204, headers: { 'cache-cont
 
 const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 
+// What the navigation of a signed-in page needs: the sign-out token and how many decisions wait.
 async function nav(env, session) {
-  const token = await csrfToken(env, session, 'logout');
-  return `<a class="btn btn-ghost" href="/connections">${esc(copy.agentsLink)}</a><a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
-<button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
+  return { csrf: await csrfToken(env, session, 'logout'), pending: await pendingCount(env, session.role) };
+}
+
+// The places of the desk, in the order both navigations show them.
+const PLACES = () => [
+  ['inbox', '/', copy.viewOpen],
+  ['history', '/?view=history', copy.viewHistory],
+  ['agents', '/connections', copy.agentsLink],
+  ['settings', '/preferences', copy.preferences],
+];
+
+// How many decisions wait, as a badge; empty at zero. `oob` swaps it in with a live update of the list.
+const countHtml = (id, pending, oob = false) =>
+  `<span class="count" id="${id}"${oob ? ' hx-swap-oob="true"' : ''}>${pending || ''}</span>`;
+
+const placeLink = (current, pending, badge) => ([id, href, label]) =>
+  `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${esc(label)}${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
+
+const themeButton = () =>
+  `<button type="button" data-theme-toggle class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>`;
+
+const signOutForm = (csrf) =>
+  `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
+
+// The top row. Signed in: on a wide screen the places and the account menu, on a phone only the page's name.
+function headerBar(nav, place) {
+  const brand = `<a class="brand" href="/">${esc(copy.title)}</a>`;
+  if (!nav) return `<header class="top">${brand}<div class="actions">${themeButton()}</div></header>`;
+  const [, , name = copy.title] = PLACES().find(([id]) => id === place) ?? [];
+  const links = PLACES().slice(0, 3).map(placeLink(place, nav.pending, 'count-top')).join('');
+  const menu = `${themeButton()}<a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><a class="btn btn-ghost" href="/preferences">${esc(copy.preferences)}</a>${signOutForm(nav.csrf)}`;
+  return `<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
+}
+
+// The same places as a bar fixed to the bottom of a phone screen. Hidden on wider screens.
+function tabbarHtml(nav, place) {
+  return `<nav class="tabbar" aria-label="${esc(copy.places)}">${PLACES().map(placeLink(place, nav.pending, 'count-bar')).join('')}</nav>`;
+}
+
+// GET /preferences: what the desktop account menu holds, as a page for a phone.
+async function preferencesPage(env, session) {
+  const data = await nav(env, session);
+  const inner = `<div class="prefs">${themeButton()}<a class="btn" href="/settings">${esc(copy.settings)}</a>${signOutForm(data.csrf)}</div>`;
+  return htmlResponse(200, copy.preferences, inner, { nav: data, place: 'settings' });
 }
 
 // GET /settings: the model scales. Tabs pick a scale; an admin sets the active one, edits a scale,
@@ -377,7 +428,7 @@ async function settingsPage(env, session, notice, wanted) {
   } else {
     inner += `<p><strong>${esc(copy.scaleActiveLabel)}</strong> ${esc(doc.scales[doc.active].label)}</p>${tabs}${table}`;
   }
-  return htmlResponse(200, copy.modelsTitle, inner, { nav: await nav(env, session), back: true });
+  return htmlResponse(200, copy.modelsTitle, inner, { nav: await nav(env, session), place: 'settings', back: true, backTo: '/preferences', backLabel: copy.preferences });
 }
 
 // POST /settings: one form per operation. An empty select is "not set" (null).
@@ -429,6 +480,13 @@ const inInbox = (card, role) =>
 // The same rule in SQL, for cards as `c` and the decision kinds as JSON in ?7.
 const INBOX_SQL = `(c.status = 'open' AND c.kind IN (SELECT value FROM json_each(?7))
   AND ${IGNORE_MARKS.map((mark) => `instr(lower(c.title), '${mark}') = 0`).join(' AND ')})`;
+
+async function pendingCount(env, role) {
+  const row = await env.DB.prepare(`SELECT count(*) AS n FROM cards c WHERE ${INBOX_SQL.replace('?7', '?1')}`)
+    .bind(JSON.stringify(decisionKinds(role)))
+    .first();
+  return row.n;
+}
 
 const listUrl = (kind, extra = {}) => {
   const q = new URLSearchParams();
@@ -529,24 +587,7 @@ function moreHtml(last, params, { oob = false } = {}) {
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
 }
 
-// The view tabs and the kind filters are plain links that load the page, so the address, the selected
-// filter, the tabs and the bottom bar always agree, and back and forward work.
-function tabLinks(view, kind) {
-  const tab = (value, href, label) => `<a class="tab" href="${esc(href)}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
-  const labels = { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory };
-  return VIEWS.map((value) => tab(value, listUrl(value === 'open' && ASKS_NOTHING.includes(kind) ? null : kind, { view: value }), labels[value])).join('');
-}
-
-function viewsHtml(view, kind) {
-  return `<nav class="views tabs tabs-border" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind)}</nav>`;
-}
-
-// The same tabs as a bar fixed to the bottom of a phone screen, on every signed-in page. Hidden on wider
-// screens, where the list shows .views above it.
-function tabbarHtml(view, kind) {
-  return `<nav class="tabbar" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind)}</nav>`;
-}
-
+// The kind filters are plain links that load the page, so the address and the selected filter always agree.
 function filtersHtml(kind, view = 'open') {
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
@@ -622,7 +663,8 @@ async function nextInInbox(env, role, card) {
 async function listPane(env, role, params) {
   const { cards, more } = await listCards(env, params, role);
   const html = cardsHtml(cards, more, role, params);
-  const version = await versionOf(html);
+  const pending = await pendingCount(env, role);
+  const version = await versionOf(`${pending}${html}`);
   const body = `<i hidden data-version="${version}"></i>${html}`;
   const href = listUrl(params.kind, {
     view: params.view,
@@ -631,10 +673,15 @@ async function listPane(env, role, params) {
   });
   const live = params.before ? '' : ` hx-get="${esc(href)}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
   const pull = params.current ? '' : ` data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}"`;
+  // The other open cards are not a place of their own: they hang off the inbox.
+  const back = params.view === 'other' ? `<p class="otherlink"><a href="/"><span aria-hidden="true">←</span> ${esc(copy.viewOpen)}</a></p>` : '';
+  const other = params.view === 'open' && !params.conversation ? `<p class="otherlink"><a href="/?view=other">${esc(copy.otherLink)}</a></p>` : '';
   return {
     version,
     body,
-    html: `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards"${live}${pull}>${body}</div>`,
+    // What a live update swaps in: the list, and the badges beside it.
+    update: `${body}${countHtml('count-top', pending, true)}${countHtml('count-bar', pending, true)}`,
+    html: `${back}${filtersHtml(params.kind, params.view)}<div id="cards"${live}${pull}>${body}</div>${other}`,
   };
 }
 
@@ -651,13 +698,14 @@ async function listPage(request, url, env, session) {
   }
   const pane = await listPane(env, session.role, params);
   if (isFragment(request)) {
-    return request.headers.get('x-desk-version') === pane.version ? unchanged() : fragmentResponse(200, pane.body);
+    return request.headers.get('x-desk-version') === pane.version ? unchanged() : fragmentResponse(200, pane.update);
   }
   const done = url.searchParams.get('done') === '1' ? savedNotice() : '';
   const pick = `<div class="pick"><p class="choose">${esc(copy.pickCard)}</p><p class="none">${esc(copy.nothingToAnswer)}</p></div>`;
-  return htmlResponse(200, copy.home, pick, {
-    nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true, live: true,
-    pane: `<h1>${esc(copy.home)}</h1><div id="feedback" aria-live="polite">${done}</div>${pane.html}`,
+  const title = { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[params.view];
+  return htmlResponse(200, title, pick, {
+    nav: await nav(env, session), place: params.view === 'history' ? 'history' : 'inbox', refresh: true, live: true,
+    pane: `<h1 class="page">${esc(title)}</h1><div id="feedback" aria-live="polite">${done}</div>${pane.html}`,
   });
 }
 
@@ -905,12 +953,17 @@ async function earlierVersion(card, env, asked) {
 async function besideCard(env, session, card) {
   const view = inInbox(card, session.role) ? 'open' : card.status === 'open' ? 'other' : 'history';
   const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
-  return { view, pane: pane.html, backTo: listUrl(null, { view }) };
+  return {
+    pane: pane.html,
+    place: view === 'history' ? 'history' : 'inbox',
+    backTo: listUrl(null, { view }),
+    backLabel: { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[view],
+    next: await nextInInbox(env, session.role, card),
+  };
 }
 
 async function cardResponse(status, env, session, card, shown) {
-  const { view, pane, backTo } = await besideCard(env, session, card);
-  return htmlResponse(status, shown.title, shown.inner, { nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, backTo, pane, tabs: { view, kind: null }, live: true, frame: shown.frame });
+  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, live: true, frame: shown.frame });
 }
 
 async function cardPage(id, env, session, { now, saved, version, done }) {
@@ -929,8 +982,8 @@ async function staleCardPage(request, id, env, session, { now, note, hadMarks, h
   const shown = await currentCard(card, env, session, { now, note });
   const warning = `<p class="error alert alert-error alert-soft" role="alert">${esc(copy.staleCard)}${hadMarks ? ` ${esc(copy.staleMarks)}` : ''}${hadImages ? ` ${esc(copy.staleImages)}` : ''}</p>`;
   if (isFragment(request)) {
-    const { backTo } = await besideCard(env, session, card);
-    return fragmentResponse(409, columnHtml(card.title, warning + shown.inner, { back: true, backTo }), { 'hx-retarget': '.detail', 'hx-reswap': 'innerHTML show:window:top' });
+    const beside = await besideCard(env, session, card);
+    return fragmentResponse(409, columnHtml(card.title, warning + shown.inner, { ...beside, back: true }), { 'hx-retarget': '.detail', 'hx-reswap': 'innerHTML show:window:top' });
   }
   return cardResponse(409, env, session, card, { ...shown, title: card.title, inner: warning + shown.inner });
 }
@@ -1088,7 +1141,7 @@ async function connectionsPage(env, session, saved, origin) {
   const notice = saved ? `<p class="notice alert alert-success alert-soft">${esc(copy.connectionRevokedNotice)}</p>` : '';
   // With nothing connected yet, the steps come first; otherwise the list does.
   const inner = rows ? `${notice}${connected}${connectSteps(origin)}` : `${notice}${connectSteps(origin)}${connected}`;
-  return htmlResponse(200, copy.agentsTitle, inner, { nav: await nav(env, session), back: true });
+  return htmlResponse(200, copy.agentsTitle, inner, { nav: await nav(env, session), place: 'agents' });
 }
 
 async function revokeConnection(id, request, env, session, deps) {
@@ -1172,7 +1225,7 @@ async function draftPage(id, env, deps, session) {
 <form method="post" action="${esc(base)}/discard"><input type="hidden" name="csrf" value="${esc(token)}"><button class="btn" type="submit">${esc(copy.draftDiscard)}</button></form>
 <p><a href="${esc(cardHref)}">${esc(copy.draftOpenCard)}</a></p>`;
   }
-  return htmlResponse(200, copy.draftTitle, inner, { nav: await nav(env, session), back: true });
+  return htmlResponse(200, copy.draftTitle, inner, { nav: await nav(env, session), place: 'inbox', back: true });
 }
 
 async function draftDecision(id, action, request, env, ctx, deps, session) {
@@ -1189,7 +1242,7 @@ async function draftDecision(id, action, request, env, ctx, deps, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/slack/link'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
@@ -1216,7 +1269,7 @@ async function route(request, env, ctx, deps) {
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
   const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/slack/link' || card || answer || image || withdraw || version || revoke || draft || attachment;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || image || withdraw || version || revoke || draft || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -1244,6 +1297,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
+  if (pathname === '/preferences' && method === 'GET') return preferencesPage(env, session);
   if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1', url.origin);
   if (pathname === '/slack/link' && method === 'GET') return slackLinkPage(url, env, session, deps);
   if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
