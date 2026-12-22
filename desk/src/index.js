@@ -10,6 +10,7 @@ import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
+import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
 
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
@@ -24,6 +25,7 @@ const MAX_ORIGIN = 200;
 const MAX_MODEL = 100;
 const MAX_REQUESTED_FROM = 500;
 const MAX_AUTHOR = 120;
+const MAX_CONVERSATION = 200;
 // The long poll of /api/cards/:id/wait, in seconds: the most a caller may ask for, and how often D1 is read.
 const MAX_WAIT_S = 25;
 const WAIT_STEP_S = 2;
@@ -119,6 +121,8 @@ async function createCard(request, env, who, deps) {
   const model = text(data.model, 'model', { max: MAX_MODEL });
   const requestedFrom = text(data.requested_from, 'requested_from', { max: MAX_REQUESTED_FROM });
   const author = text(data.author, 'author', { max: MAX_AUTHOR });
+  const conversationId = text(data.conversation_id, 'conversation_id', { max: MAX_CONVERSATION });
+  const conversationTitle = text(data.conversation_title, 'conversation_title', { max: MAX_CONVERSATION });
 
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
@@ -129,13 +133,13 @@ async function createCard(request, env, who, deps) {
   await env.DB.prepare(
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
-                        model, requested_from, author)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        model, requested_from, author, conversation_id, conversation_title)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
-      model, requestedFrom, author,
+      model, requestedFrom, author, conversationId, conversationTitle,
     )
     .run();
   return json(serializeCard(await loadCard(env.DB, id)), 201);
@@ -146,13 +150,17 @@ async function listCards(url, env) {
   const kind = url.searchParams.get('kind');
   if (status && !STATUSES.includes(status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
   if (kind && !KINDS.includes(kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(', ')}`);
+  const conversation = url.searchParams.get('conversation_id') || null;
+  if (conversation && conversation.length > MAX_CONVERSATION) {
+    throw new HttpError(400, `conversation_id must be at most ${MAX_CONVERSATION} characters`);
+  }
   const limit = Math.min(Math.max(Number.parseInt(url.searchParams.get('limit') || '100', 10) || 100, 1), 200);
   const { results } = await env.DB.prepare(
     `SELECT * FROM cards
-      WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2)
+      WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?4 IS NULL OR conversation_id = ?4)
       ORDER BY created_at DESC, id LIMIT ?3`,
   )
-    .bind(status, kind, limit)
+    .bind(status, kind, limit, conversation)
     .all();
   return json({ cards: results.map(serializeCard) });
 }
@@ -163,8 +171,10 @@ async function readCard(id, env) {
     .bind(id)
     .all();
   const marks = await marksByAnswer(env.DB, id);
+  const prototype = await describePrototype(env, id);
   return json({
     ...serializeCard(card),
+    ...(prototype ? { prototype } : {}),
     images: serializeImages(await listImages(env.DB, id)),
     answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
   });
@@ -253,6 +263,8 @@ async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
+  // First, so that nothing of the desk answers on the prototype host.
+  if (isProtoRequest(url, env)) return serveProto(request, url, env);
   if (method === 'GET' && Object.hasOwn(STATIC, pathname) && typeof deps[STATIC[pathname]] === 'string') {
     return new Response(deps[STATIC[pathname]], {
       headers: {
@@ -282,6 +294,13 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+
+  const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
+  if (proto) {
+    const [, id, path] = proto;
+    if (path !== undefined && method === 'PUT') return json(await uploadFile(request, id, path, env, who), 201);
+    if (path === undefined && method === 'DELETE') return json(await deletePrototype(id, env, who));
+  }
 
   const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait))?$/.exec(pathname);
   if (m) {
