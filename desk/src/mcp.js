@@ -87,7 +87,7 @@ export function deskTools(call) {
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title). Say which conversation it belongs to: conversation_id (at most 200 characters, a stable key you reuse for every card of the same chat or thread, such as its link) and conversation_title (at most 200, its title).',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title). Say which conversation it belongs to: conversation_id (at most 200 characters, a stable key you reuse for every card of the same chat or thread, such as its link) and conversation_title (at most 200, its title). blocking: true when you cannot go on until the person answers (waiting on the card sets it too); irreversible: true when the decision cannot be undone, so it is answered on the desk and never from Slack.',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -104,6 +104,8 @@ export function deskTools(call) {
         author: z.string().max(120).optional(),
         conversation_id: z.string().max(200).optional(),
         conversation_title: z.string().max(200).optional(),
+        blocking: z.boolean().optional(),
+        irreversible: z.boolean().optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },

@@ -4,6 +4,7 @@ import { oidcEndpoints, verifyIdToken } from './auth.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { ROLES } from './roles.js';
+import { refreshSlackLinks } from './slack.js';
 import {
   LOGIN_COOKIE, LOGIN_SECONDS, SESSION_COOKIE, SESSION_SECONDS,
   b64url, clearCookie, newSession, randomToken, readCookie, seal, sessionConfigured, setCookie, unseal,
@@ -101,6 +102,11 @@ export async function callback(request, env, deps) {
   const id = String(claims.email || claims.sub || '');
   if (!ROLES.includes(role) || !id) throw fail(403, copy.noRole);
 
+  try {
+    await refreshSlackLinks(env, id, role, deps);
+  } catch (e) {
+    console.error('slack link refresh', e && e.message);
+  }
   const session = await newSession(env, { id, role }, deps);
   return redirect(safeNext(pending.next), {
     cookies: [clearLogin, setCookie(SESSION_COOKIE, session, { maxAge: SESSION_SECONDS })],

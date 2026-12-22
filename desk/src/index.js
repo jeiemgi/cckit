@@ -12,6 +12,7 @@ import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
 import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
+import { handleSlack, isSlackPath, markBlocking, runSlackSync, scheduleSync } from './slack.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
 
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
@@ -87,13 +88,13 @@ function hexId(value, name, pattern, digits) {
 }
 
 const serializeCard = (row) => {
-  const { options_json, links_json, keep_as_example, ...rest } = row;
-  return { ...rest, keep_as_example: keep_as_example === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
+  const { options_json, links_json, keep_as_example, blocking, irreversible, ...rest } = row;
+  return { ...rest, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
 };
 
 const mayRead = (who) => who.type === 'agent' || canRead(who.role);
 
-async function createCard(request, env, who, deps) {
+async function createCard(request, env, ctx, who, deps) {
   const data = await readJson(request);
   const kind = data.kind;
   if (!KINDS.includes(kind)) throw new HttpError(400, `kind must be one of ${KINDS.join(', ')}`);
@@ -125,6 +126,14 @@ async function createCard(request, env, who, deps) {
   const conversationId = text(data.conversation_id, 'conversation_id', { max: MAX_CONVERSATION });
   const conversationTitle = text(data.conversation_title, 'conversation_title', { max: MAX_CONVERSATION });
 
+  const flag = (name) => {
+    if (data[name] === undefined || data[name] === null) return 0;
+    if (typeof data[name] !== 'boolean') throw new HttpError(400, `${name} must be true or false`);
+    return data[name] ? 1 : 0;
+  };
+  const blocking = flag('blocking');
+  const irreversible = flag('irreversible');
+
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
     throw new HttpError(400, 'no such lap');
@@ -134,15 +143,16 @@ async function createCard(request, env, who, deps) {
   await env.DB.prepare(
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
-                        model, requested_from, author, conversation_id, conversation_title)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        model, requested_from, author, conversation_id, conversation_title, blocking, irreversible)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
-      model, requestedFrom, author, conversationId, conversationTitle,
+      model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
     )
     .run();
+  if (blocking) scheduleSync(env, ctx, deps, id);
   return json(serializeCard(await loadCard(env.DB, id)), 201);
 }
 
@@ -183,12 +193,14 @@ async function readCard(id, env) {
 
 // GET /api/cards/:id/wait: returns as soon as the card has an answer newer than `after` (any answer without
 // it) or is closed; 204 when `timeout` seconds pass first. For an agent that has no https endpoint.
-async function waitForAnswer(id, url, env, deps) {
+async function waitForAnswer(id, url, env, ctx, deps) {
   const after = url.searchParams.get('after') || null;
   const asked = url.searchParams.get('timeout') ?? String(MAX_WAIT_S);
   if (!/^\d+$/.test(asked)) throw new HttpError(400, 'timeout must be a whole number of seconds');
   let left = Math.min(Number(asked), MAX_WAIT_S);
   await loadCard(env.DB, id);
+  // A waiting agent is blocked by this card: Slack gets it now (see README, Slack).
+  await markBlocking(env, ctx, deps, id);
   // Answers are append-only, so a later answer always has a higher rowid.
   let seen = 0;
   if (after) {
@@ -217,12 +229,14 @@ async function appendAnswer(id, request, env, ctx, who, deps) {
   return json({ answer: serializeAnswer(answer, await answerMarks(env.DB, answer.id)), card_status: 'answered' }, 201);
 }
 
-async function addImage(id, request, env, who, deps) {
+async function addImage(id, request, env, ctx, who, deps) {
   const card = await loadCard(env.DB, id);
   if (who.type === 'person' && !canCreate(who.role, card.kind)) {
     throw new HttpError(403, `role ${who.role} may not add images to ${card.kind} cards`);
   }
-  return json(await uploadImage(request, card, env, who, deps), 201);
+  const image = await uploadImage(request, card, env, who, deps);
+  scheduleSync(env, ctx, deps, id);
+  return json(image, 201);
 }
 
 async function patchCard(id, request, env, who) {
@@ -234,7 +248,7 @@ async function patchCard(id, request, env, who) {
   return json(serializeCard(await loadCard(env.DB, id)));
 }
 
-async function closeCard(id, env, who, deps) {
+async function closeCard(id, env, ctx, who, deps) {
   const card = await loadCard(env.DB, id);
   const own = who.type === 'agent' && card.created_by_kind === 'agent' && card.created_by === who.name;
   if (who.type === 'agent' ? !own : !canClose(who.role, card.kind)) {
@@ -244,6 +258,7 @@ async function closeCard(id, env, who, deps) {
   await env.DB.prepare("UPDATE cards SET status = 'closed', closed_at = ?, closed_by = ? WHERE id = ?")
     .bind(nowIso(deps), who.type === 'agent' ? who.name : who.id, id)
     .run();
+  scheduleSync(env, ctx, deps, id);
   return json(serializeCard(await loadCard(env.DB, id)));
 }
 
@@ -275,6 +290,7 @@ async function route(request, env, ctx, deps) {
       },
     });
   }
+  if (isSlackPath(pathname)) return handleSlack(request, env, ctx, deps);
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
   if (isOauthApiPath(pathname)) return handleOauthApi(request, env, deps);
   if (pathname === '/mcp') {
@@ -293,14 +309,18 @@ async function route(request, env, ctx, deps) {
   const who = await authenticate(request, env, deps);
   if (who.type === 'person' && !canRead(who.role)) throw new HttpError(403, `role ${who.role} has no access`);
 
-  if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, who, deps);
+  if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, ctx, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
   if (proto) {
     const [, id, path] = proto;
-    if (path !== undefined && method === 'PUT') return json(await uploadFile(request, id, path, env, who), 201);
+    if (path !== undefined && method === 'PUT') {
+      const file = await uploadFile(request, id, path, env, who);
+      scheduleSync(env, ctx, deps, id);
+      return json(file, 201);
+    }
     if (path === undefined && method === 'DELETE') return json(await deletePrototype(id, env, who));
   }
 
@@ -310,9 +330,9 @@ async function route(request, env, ctx, deps) {
     if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
     if (!action && method === 'PATCH') return patchCard(id, request, env, who);
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
-    if (action === 'close' && method === 'POST') return closeCard(id, env, who, deps);
-    if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, deps);
-    if (action === 'images' && method === 'POST') return addImage(id, request, env, who, deps);
+    if (action === 'close' && method === 'POST') return closeCard(id, env, ctx, who, deps);
+    if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, ctx, deps);
+    if (action === 'images' && method === 'POST') return addImage(id, request, env, ctx, who, deps);
   }
   // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
   const parts = pathname.split('/');
@@ -352,7 +372,7 @@ export function createHandler(overrides = {}) {
       return respond(request, env, ctx, deps);
     },
     async scheduled(event, env, ctx) {
-      const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : runDueNotices(env, deps);
+      const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : Promise.all([runDueNotices(env, deps), runSlackSync(env, deps)]);
       if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
       else await work;
     },
