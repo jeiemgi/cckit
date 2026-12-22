@@ -19,6 +19,9 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
+const MAX_ORIGIN = 200;
+const TRACE_ID = /^[0-9a-f]{32}$/;
+const OBSERVATION_ID = /^[0-9a-f]{16}$/;
 // Script files the Worker serves from text it is given. htmx is a pinned vendor file; the annotate files
 // are ours and change with a deploy, so they are not cached for a year.
 const STATIC = {
@@ -64,6 +67,15 @@ function httpsUrl(value, name) {
   return url.toString();
 }
 
+// A trace or observation id: absent, or exactly the lowercase hex the trace store uses.
+function hexId(value, name, pattern, digits) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !pattern.test(value)) {
+    throw new HttpError(400, `${name} must be ${digits} lowercase hex characters`);
+  }
+  return value;
+}
+
 const serializeCard = (row) => {
   const { options_json, links_json, keep_as_example, ...rest } = row;
   return { ...rest, keep_as_example: keep_as_example === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
@@ -93,6 +105,9 @@ async function createCard(request, env, who, deps) {
   }
   const linkList = links.map((l) => httpsUrl(l, 'link'));
   const callback = httpsUrl(data.callback_url, 'callback_url');
+  const origin = text(data.origin, 'origin', { max: MAX_ORIGIN });
+  const traceId = hexId(data.trace_id, 'trace_id', TRACE_ID, 32);
+  const observationId = hexId(data.observation_id, 'observation_id', OBSERVATION_ID, 16);
 
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
@@ -102,12 +117,12 @@ async function createCard(request, env, who, deps) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
-                        created_by_kind, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+                        created_by_kind, created_by, created_at, origin, trace_id, observation_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
-      who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps),
+      who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
     )
     .run();
   return json(serializeCard(await loadCard(env.DB, id)), 201);
@@ -144,7 +159,7 @@ async function readCard(id, env) {
 
 async function appendAnswer(id, request, env, ctx, who, deps) {
   const card = await loadAnswerableCard(id, env, who);
-  const answer = await insertAnswer(card, await readJson(request), env, ctx, who, deps);
+  const answer = await insertAnswer(card, await readJson(request), env, ctx, who, deps, new URL(request.url).origin);
   return json({ answer: serializeAnswer(answer, await answerMarks(env.DB, answer.id)), card_status: 'answered' }, 201);
 }
 

@@ -73,7 +73,7 @@ export function deskTools(call) {
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice.',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id so the answer can be sent back to you, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it.',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -82,6 +82,9 @@ export function deskTools(call) {
         links: z.array(z.string()).optional(),
         lap_id: z.string().optional(),
         callback_url: z.string().optional(),
+        origin: z.string().max(200).optional(),
+        trace_id: z.string().regex(/^[0-9a-f]{32}$/).optional(),
+        observation_id: z.string().regex(/^[0-9a-f]{16}$/).optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },

@@ -7,7 +7,6 @@ import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { listImages, serveImage } from './images.js';
-import { buildingEnabled, readBuilding } from './github.js';
 import { renderMarkdown } from './markdown.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
@@ -69,12 +68,6 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
 .k-plan_draft{--hue:var(--violet)}.k-judge_label{--hue:var(--amber)}.k-trace_note{--hue:var(--cyan)}.k-kit_change{--hue:var(--pink)}
 .s-open{--hue:var(--green)}.s-answered{--hue:var(--blue)}.s-closed{--hue:var(--grey)}
-.c-passing{--hue:var(--green)}.c-failing{--hue:var(--bad)}.c-pending{--hue:var(--amber)}.c-none,.c-unknown,.c-draft{--hue:var(--grey)}
-.build{display:block;padding:.85rem 1rem;margin:.5rem 0;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--hue);border-radius:.65rem;font-weight:550}
-.build .tag{margin-right:.4rem;font-size:.75rem;padding:0 .5rem}
-.build .meta{font-weight:400;margin-top:.15rem}
-.build .meta a{color:var(--link)}
-.build .failed{display:block;font-weight:400;font-size:.85rem;color:var(--bad);margin-top:.15rem}
 .row .tag{margin-right:.4rem;font-size:.75rem;padding:0 .5rem}
 .choice{display:inline-flex;margin:.3rem 0;padding:.1rem .65rem;border-radius:999px;font-weight:600;--hue:var(--violet);color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent)}
 .md{overflow-wrap:anywhere}
@@ -184,7 +177,7 @@ async function htmlResponse(status, title, inner, { nav = '', cookies = [], anno
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind, tabs.building) : ''}</body></html>`;
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8');
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -287,21 +280,20 @@ function moreHtml(last, params, { oob = false } = {}) {
 }
 
 // The view tabs and the kind filters are plain links that load the page, so the address, the selected
-// filter, the tabs and the bottom bar always agree, and back and forward work. "Being built" shows only
-// when the deploy names repositories to read (see github.js).
-function tabLinks(view, kind, building) {
+// filter, the tabs and the bottom bar always agree, and back and forward work.
+function tabLinks(view, kind) {
   const tab = (value, href, label) => `<a href="${esc(href)}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
-  return `${tab('open', listUrl(kind, { view: 'open' }), copy.viewOpen)}${building ? tab('building', '/building', copy.viewBuilding) : ''}${tab('history', listUrl(kind, { view: 'history' }), copy.viewHistory)}`;
+  return `${tab('open', listUrl(kind, { view: 'open' }), copy.viewOpen)}${tab('history', listUrl(kind, { view: 'history' }), copy.viewHistory)}`;
 }
 
-function viewsHtml(view, kind, building) {
-  return `<nav class="views" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind, building)}</nav>`;
+function viewsHtml(view, kind) {
+  return `<nav class="views" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind)}</nav>`;
 }
 
 // The same tabs as a bar fixed to the bottom of a phone screen, on every signed-in page. Hidden on wider
 // screens, where the list shows .views above it.
-function tabbarHtml(view, kind, building) {
-  return `<nav class="tabbar" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind, building)}</nav>`;
+function tabbarHtml(view, kind) {
+  return `<nav class="tabbar" aria-label="${esc(copy.viewLabel)}">${tabLinks(view, kind)}</nav>`;
 }
 
 function filtersHtml(kind, view = 'open') {
@@ -342,41 +334,8 @@ async function listPage(request, url, env, session) {
     }
     return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
   }
-  const building = buildingEnabled(env);
-  const inner = `${viewsHtml(params.view, params.kind, building)}${filtersHtml(params.kind, params.view)}<div id="cards" data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">${cardsHtml(cards, more, session.role, params)}</div>`;
-  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session), tabs: { view: params.view, kind: params.kind, building }, refresh: true });
-}
-
-// What is being built: open pull requests of the configured repositories with their checks, read from
-// GitHub (github.js). Read only; nothing here writes to GitHub or the database.
-function buildRow(item) {
-  const checks = item.checks.state;
-  const label = item.draft ? copy.draft : copy.checks[checks];
-  const issues = item.issues.map((i) => `<a href="${esc(i.url)}">${esc(copy.issue)} #${esc(i.number)}</a>`).join(' · ');
-  const failed = item.checks.failed.length ? `<span class="failed">${esc(copy.failedChecks)}: ${esc(item.checks.failed.join(', '))}</span>` : '';
-  const meta = [
-    esc(item.repo),
-    issues || esc(copy.noIssue),
-    `<a href="${esc(item.url)}">PR ${esc(item.number)}</a>`,
-    esc(item.author),
-    esc(when(item.updated_at)),
-  ].join(' · ');
-  const hue = item.draft ? 'c-draft' : `c-${checks}`;
-  const draftTag = item.draft ? `<span class="tag c-${esc(checks)}">${esc(copy.checks[checks])}</span>` : '';
-  return `<div class="build ${hue}"><span class="tag ${hue}">${esc(label)}</span>${draftTag}${esc(item.title)}${failed}<span class="meta">${meta}</span></div>`;
-}
-
-async function buildingPage(env, session, deps) {
-  if (!buildingEnabled(env)) throw new HttpError(404, copy.buildingOff);
-  const { items, errors, read_at } = await readBuilding(env, deps);
-  let inner = viewsHtml('building', null, true);
-  inner += `<div id="building" data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">`;
-  inner += `<h2>${esc(copy.buildingHeading)}</h2><p class="meta">${esc(copy.buildingSource)} · ${esc(when(read_at))}</p>`;
-  for (const e of errors) inner += `<p class="error" role="alert">${esc(copy.repoUnreadable.replace('{repo}', e.repo).replace('{status}', String(e.status)))}</p>`;
-  if (items.length === 0 && errors.length === 0) inner += `<p>${esc(copy.nothingBuilding)}</p>`;
-  inner += items.map(buildRow).join('');
-  inner += '</div>';
-  return htmlResponse(200, copy.viewBuilding, inner, { nav: await nav(env, session), tabs: { view: 'building', kind: null, building: true }, refresh: true });
+  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards" data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">${cardsHtml(cards, more, session.role, params)}</div>`;
+  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true });
 }
 
 function linksHtml(links) {
@@ -494,7 +453,7 @@ async function cardPage(id, env, session, saved) {
   inner += linksHtml(JSON.parse(card.links_json));
   const section = await answersSection(card, env, session, { saved });
   inner += section.html;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null, building: buildingEnabled(env) } });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null } });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -527,7 +486,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
-  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps);
+  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps, new URL(request.url).origin);
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);
@@ -569,7 +528,7 @@ async function logout(request, env, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/building', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -587,7 +546,7 @@ async function route(request, env, ctx, deps) {
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/building' || card || answer || image || withdraw;
+  const known = pathname === '/' || card || answer || image || withdraw;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -607,7 +566,6 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
-  if (pathname === '/building' && method === 'GET') return buildingPage(env, session, deps);
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
