@@ -433,3 +433,18 @@ test('History lists answered and closed cards with the decision and who closed t
 
   assert.equal((await page(d, 'GET', '/?view=nope', { jar })).status, 400);
 });
+
+test('phones get the tabs as a bottom bar on the list and card pages, and the list loads pull to refresh', async () => {
+  const d = await makeDesk();
+  const card = await seedCard(d, { title: 'A card' });
+  const { jar } = await signIn(d, 'trainer');
+  const list = await page(d, 'GET', '/?view=history', { jar });
+  assert.ok(list.text.includes('viewport-fit=cover'));
+  assert.ok(list.text.includes('<nav class="tabbar" aria-label="Which cards"><a href="/">Waiting</a><a href="/?view=history" aria-current="page">History</a></nav>'));
+  assert.ok(list.text.includes('<script src="/static/refresh.js" defer></script>'));
+  assert.ok(list.text.includes('data-l-pull="Pull to refresh"'));
+  const cardPage = await page(d, 'GET', `/cards/${card.id}`, { jar });
+  assert.ok(cardPage.text.includes('<nav class="tabbar" aria-label="Which cards"><a href="/">Waiting</a><a href="/?view=history">History</a></nav>'));
+  assert.equal(cardPage.text.includes('/static/refresh.js'), false);
+  assert.equal((await page(d, 'GET', '/static/refresh.js')).status, 200);
+});

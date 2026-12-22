@@ -104,6 +104,16 @@ button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.
 .views{display:flex;gap:1.25rem;margin:0 0 .9rem;border-bottom:1px solid var(--line)}
 .views a{padding:.5rem 0;margin-bottom:-1px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
 .views a[aria-current]{color:var(--text);border-bottom-color:var(--text)}
+.tabbar{display:none}
+.pull{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--muted);font-size:.85rem}
+.pull.ready{color:var(--text)}
+@media (max-width:640px){
+.views{display:none}
+main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;padding:0 .5rem env(safe-area-inset-bottom);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+.tabbar a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;color:var(--muted);text-decoration:none;font-weight:600;border-top:2px solid transparent;margin-top:-1px}
+.tabbar a[aria-current]{color:var(--text);border-top-color:var(--text)}
+}
 .row .decided{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 0}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
 .filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
@@ -163,11 +173,11 @@ async function securityHeaders(contentType) {
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} - ${esc(copy.title)}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main></body></html>`;
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8');
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -276,6 +286,14 @@ function viewsHtml(view, kind) {
   return `<nav class="views" aria-label="${esc(copy.viewLabel)}">${tab('open', copy.viewOpen)}${tab('history', copy.viewHistory)}</nav>`;
 }
 
+// The same tabs as a bar fixed to the bottom of a phone screen, on the list and on card pages. Hidden on
+// wider screens, where the list shows .views above it.
+function tabbarHtml(view, kind) {
+  const tab = (value, label) =>
+    `<a href="${esc(listUrl(kind, { view: value }))}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+  return `<nav class="tabbar" aria-label="${esc(copy.viewLabel)}">${tab('open', copy.viewOpen)}${tab('history', copy.viewHistory)}</nav>`;
+}
+
 function filtersHtml(kind, view = 'open') {
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
@@ -314,8 +332,8 @@ async function listPage(request, url, env, session) {
     }
     return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
   }
-  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards">${cardsHtml(cards, more, session.role, params)}</div>`;
-  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session) });
+  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards" data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">${cardsHtml(cards, more, session.role, params)}</div>`;
+  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true });
 }
 
 function linksHtml(links) {
@@ -433,7 +451,7 @@ async function cardPage(id, env, session, saved) {
   inner += linksHtml(JSON.parse(card.links_json));
   const section = await answersSection(card, env, session, { saved });
   inner += section.html;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null } });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
