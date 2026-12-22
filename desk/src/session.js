@@ -83,17 +83,22 @@ export const setCookie = (name, value, { path = '/', maxAge }) =>
 
 export const clearCookie = (name, path = '/') => setCookie(name, '', { path, maxAge: 0 });
 
-// The cookie value for a signed-in person: {id, role, sid, exp}.
+// The cookie value for a signed-in person: {id, role, sid, exp, idt}. `idt` is the issuer's raw ID token,
+// kept only so sign-out can hand it back to the issuer as `id_token_hint`.
 export async function newSession(env, person, deps) {
   const exp = Math.floor(deps.now().getTime() / 1000) + SESSION_SECONDS;
-  return seal(env, 'session', { id: person.id, role: person.role, sid: crypto.randomUUID(), exp });
+  const data = { id: person.id, role: person.role, sid: crypto.randomUUID(), exp };
+  if (typeof person.idToken === 'string') data.idt = person.idToken;
+  return seal(env, 'session', data);
 }
 
-// The signed-in person, or null.
+// The signed-in person, or null. `idToken` is absent for sessions made before the token was kept.
 export async function getSession(request, env, deps) {
   const data = await unseal(env, 'session', readCookie(request, SESSION_COOKIE), deps);
   if (!data || typeof data.id !== 'string' || typeof data.sid !== 'string' || !ROLES.includes(data.role)) return null;
-  return { id: data.id, role: data.role, sid: data.sid, exp: data.exp };
+  const session = { id: data.id, role: data.role, sid: data.sid, exp: data.exp };
+  if (typeof data.idt === 'string') session.idToken = data.idt;
+  return session;
 }
 
 // A form token bound to the session and to what the form acts on (a card id, or 'logout').
