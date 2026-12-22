@@ -489,7 +489,7 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 - **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person. It can list the person's pending cards and draft answers (below).
 - **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
 - **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
-- **Connect and disconnect.** `/connections` (Agents in the navigation) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once.
+- **Connect and disconnect.** `/connections` (Agents in the navigation) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once. Signing an app in again replaces the person's open connection of the same client, and any never-used connection of an app with the same name, so a retried install leaves one entry; a connection that was used stays (another machine).
 - **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
 
 ## Answer from a chat

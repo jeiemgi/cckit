@@ -51,8 +51,8 @@ async function register(d, over = {}) {
 }
 
 // Registers a client, signs `role` in, approves, and exchanges the code. Returns everything a test needs.
-async function signedInClient(d, role = 'superadmin') {
-  const client = (await register(d)).json;
+async function signedInClient(d, role = 'superadmin', over = {}) {
+  const client = (await register(d, over)).json;
   const { verifier, challenge } = pkce();
   const q = new URLSearchParams({
     response_type: 'code', client_id: client.client_id, redirect_uri: REDIRECT,
@@ -245,4 +245,23 @@ test('the consent page lets a browser send its origin with the form', async () =
   const page = await send(d, 'GET', `/oauth/authorize?${q}`, { jar: await signIn(d, 'superadmin') });
   const policy = page.res.headers.get('referrer-policy');
   assert.ok(['same-origin', 'strict-origin', 'strict-origin-when-cross-origin', 'origin', 'origin-when-cross-origin'].includes(policy), policy);
+});
+
+// Installing Codex took three sign-ins, each with its own client, and the Agents page listed three copies.
+test('signing the same app in again replaces its unused connection, keeps a used one and other apps', async () => {
+  const d = await makeDesk({ makeExecutor: noExecutor, loader: {} });
+  const used = await signedInClient(d);
+  assert.equal((await mcp(d, used.tokens.json.access_token)).status, 200);
+  const retry = await signedInClient(d);
+  const other = await signedInClient(d, 'superadmin', { client_name: 'Codex' });
+  const latest = await signedInClient(d);
+  const open = async () => (await d.db.prepare('SELECT client_id FROM oauth_grants WHERE revoked_at IS NULL').all()).results.map((r) => r.client_id).sort();
+  assert.deepEqual(await open(), [used.client.client_id, other.client.client_id, latest.client.client_id].sort());
+  assert.equal((await mcp(d, retry.tokens.json.access_token)).status, 401);
+  assert.equal((await mcp(d, used.tokens.json.access_token)).status, 200);
+  assert.equal((await mcp(d, latest.tokens.json.access_token)).status, 200);
+  // Another person's connection to the same app is theirs.
+  const theirs = await signedInClient(d, 'admin');
+  assert.equal((await mcp(d, latest.tokens.json.access_token)).status, 200);
+  assert.equal((await mcp(d, theirs.tokens.json.access_token)).status, 200);
 });
