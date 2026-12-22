@@ -39,7 +39,7 @@ test('initialize sends instructions that name the tools, the fields and this hos
   assert.equal(r.status, 200);
   const text = r.body.result.instructions;
   assert.equal(typeof text, 'string');
-  for (const word of ['health', 'cards_create', 'wait_for_answer', 'requested_from', 'conversation_id', 'conversation_title', 'never answer', `${ORIGIN}/cards/<id>`, `${ORIGIN}/connections`]) {
+  for (const word of ['health', 'cards_create', 'wait_for_answer', 'requested_from', 'conversation_id', 'conversation_title', 'use its title as conversation_id', 'never answer', `${ORIGIN}/cards/<id>`, `${ORIGIN}/connections`]) {
     assert.ok(text.includes(word), word);
   }
 });
