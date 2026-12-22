@@ -70,6 +70,10 @@ export function fakeR2() {
         httpMetadata: o.opts.httpMetadata,
       };
     },
+    async list({ prefix = '' } = {}) {
+      const found = [...objects].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1));
+      return { objects: found.map(([key, o]) => ({ key, size: o.bytes.length })), truncated: false };
+    },
     async delete(keys) {
       for (const k of [].concat(keys)) objects.delete(k);
     },

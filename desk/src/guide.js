@@ -20,6 +20,7 @@ Post a card with the \`code\` tool, calling codemode.cards_create({...}):
 - options: 2 to 4 short choices, the recommended one first and marked as recommended.
 - Always say who asks and from where: author ("<agent> · <conversation title>"), model (your model id), requested_from (an https link to the chat or thread where the person asked, else plain text), origin (your session id). trace_id (32 lowercase hex) when your session is traced.
 - Screenshots or designs: codemode.images_upload({card_id, content_type, data_base64}) after creating the card.
+- An interactive prototype (static HTML, CSS, JS): codemode.upload_prototype({card_id, path, content, encoding}). It is served publicly by URL from a sandboxed host, so it must hold no secrets or private data.
 
 Then tell the person in your conversation that a decision waits for them, with the link ${origin}/cards/<id>.
 
