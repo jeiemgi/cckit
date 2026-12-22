@@ -101,7 +101,7 @@ test('without the Slack settings nothing is sent and the route does not exist', 
   const { d, slack } = await slackDesk({ SLACK_BOT_TOKEN: '' });
   await blockingCard(d);
   await cron(d);
-  assert.equal(slack.filter((c) => c.url.startsWith('https://slack.com')).length, 0);
+  assert.equal(slack.filter((c) => new URL(c.url).host === 'slack.com').length, 0);
   assert.equal((await interact(d, { type: 'block_actions' })).status, 404);
 });
 
