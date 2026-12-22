@@ -2,7 +2,7 @@
 # desk-wait.sh <card_id> [--max-seconds N] - waits for a person to answer a review desk card.
 # Needs bash, curl, DESK_URL (the desk's address) and DESK_TOKEN (an agent token or an ID token).
 # Exit: 0 answered (prints the card and its answers as JSON), 1 the desk refused, 2 usage,
-#       3 the card was closed without an answer, 4 --max-seconds passed.
+#       3 the card was closed without an answer, 4 --max-seconds passed, 5 the desk is down.
 set -uo pipefail
 
 usage() {
@@ -28,7 +28,21 @@ url="${DESK_URL%/}/api/cards/$card/wait"
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT
 backoff=1
+failures=0
 SECONDS=0
+
+# Exits 5 unless GET /api/health (no token) says ok within 5 seconds.
+check_health() {
+  local code
+  : >"$out"
+  code="$(curl -sS -o "$out" -w '%{http_code}' --max-time 5 "${DESK_URL%/}/api/health" 2>/dev/null)" || code=000
+  if [ "$code" != 200 ] || ! grep -q '"ok":true' "$out"; then
+    echo "desk-wait: the desk is down (health answered $code); try again later" >&2
+    exit 5
+  fi
+}
+
+check_health
 
 while :; do
   wait=25
@@ -49,8 +63,17 @@ while :; do
       grep -q '"answers":\[\]' "$out" && exit 3
       exit 0
       ;;
-    204) backoff=1 ;;
+    204)
+      backoff=1
+      failures=0
+      ;;
     000 | 429 | 5??)
+      # A 429 comes from a desk that is up, so it does not count.
+      [ "$status" = 429 ] || failures=$((failures + 1))
+      if [ "$failures" -ge 3 ]; then
+        check_health
+        failures=0
+      fi
       pause="$backoff"
       if [ -n "$max" ]; then
         left=$((max - SECONDS))

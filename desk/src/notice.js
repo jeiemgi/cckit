@@ -5,7 +5,7 @@ import { answerMarks } from './marks.js';
 // target:
 //   callback  the card's callback_url, signed with NOTICE_SECRET
 //   langfuse  a score on the card's trace
-const MAX_ATTEMPTS = 10;
+export const MAX_ATTEMPTS = 10;
 const BASE_DELAY_MS = 30 * 1000;
 const MAX_DELAY_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 10 * 1000;
@@ -71,6 +71,9 @@ async function noticePayload(db, row) {
     options: JSON.parse(row.options_json),
     origin: row.origin,
     trace_id: row.trace_id,
+    model: row.model,
+    requested_from: row.requested_from,
+    author: row.author,
     choice: row.choice,
     note: row.note,
     answered_by: row.answered_by,
@@ -131,7 +134,8 @@ export async function deliver(noticeId, env, deps) {
     .prepare(
       `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
               a.choice, a.note, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
-              c.origin, c.trace_id, c.observation_id
+              c.origin, c.trace_id, c.observation_id,
+              c.model, c.requested_from, c.author
          FROM notices n
          JOIN answers a ON a.id = n.answer_id
          JOIN cards c ON c.id = n.card_id

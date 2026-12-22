@@ -6,6 +6,7 @@ import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
+import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
@@ -20,6 +21,9 @@ const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
 const MAX_ORIGIN = 200;
+const MAX_MODEL = 100;
+const MAX_REQUESTED_FROM = 500;
+const MAX_AUTHOR = 120;
 // The long poll of /api/cards/:id/wait, in seconds: the most a caller may ask for, and how often D1 is read.
 const MAX_WAIT_S = 25;
 const WAIT_STEP_S = 2;
@@ -112,6 +116,10 @@ async function createCard(request, env, who, deps) {
   const traceId = hexId(data.trace_id, 'trace_id', TRACE_ID, 32);
   const observationId = hexId(data.observation_id, 'observation_id', OBSERVATION_ID, 16);
 
+  const model = text(data.model, 'model', { max: MAX_MODEL });
+  const requestedFrom = text(data.requested_from, 'requested_from', { max: MAX_REQUESTED_FROM });
+  const author = text(data.author, 'author', { max: MAX_AUTHOR });
+
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
     throw new HttpError(400, 'no such lap');
@@ -120,12 +128,14 @@ async function createCard(request, env, who, deps) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
-                        created_by_kind, created_by, created_at, origin, trace_id, observation_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`,
+                        created_by_kind, created_by, created_at, origin, trace_id, observation_id,
+                        model, requested_from, author)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
+      model, requestedFrom, author,
     )
     .run();
   return json(serializeCard(await loadCard(env.DB, id)), 201);
@@ -259,7 +269,12 @@ async function route(request, env, ctx, deps) {
     return handleMcp(request, env, ctx, deps, (req) => respond(req, env, ctx, deps));
   }
   if (!pathname.startsWith('/api/')) throw new HttpError(404, 'not found');
-  if (pathname === '/api/health' && method === 'GET') return json({ ok: true });
+  if (pathname === '/api/health' && method === 'GET') {
+    const report = await healthReport(env, deps);
+    const res = json(report, report.ok ? 200 : 503);
+    res.headers.set('cache-control', 'public, max-age=15');
+    return res;
+  }
 
   const who = await authenticate(request, env, deps);
   if (who.type === 'person' && !canRead(who.role)) throw new HttpError(403, `role ${who.role} has no access`);
