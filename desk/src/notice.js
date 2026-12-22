@@ -1,3 +1,4 @@
+import { answerImages } from './answer-images.js';
 import { answerMarks } from './marks.js';
 
 // Notices: after an answer is stored, tell whoever waits for it. The answer is already safe when a notice
@@ -83,6 +84,8 @@ async function noticePayload(db, row) {
     marks,
     // For each image with marks: where a builder fetches it with the marks drawn on top (bearer token).
     images: imageIds.map((id) => ({ image_id: id, svg_path: `/api/answers/${row.answer_id}/marked/${id}.svg` })),
+    // The images the person attached to the answer (bearer token).
+    answer_images: await answerImages(db, row.card_id, row.answer_id),
   };
 }
 
@@ -124,7 +127,12 @@ const REQUESTS = {
         value: row.choice ?? 'note',
         dataType: 'CATEGORICAL',
         ...(row.note ? { comment: row.note.slice(0, MAX_SCORE_COMMENT) } : {}),
-        metadata: { card_id: row.card_id, kind: row.kind, title: row.title },
+        metadata: {
+          card_id: row.card_id,
+          kind: row.kind,
+          title: row.title,
+          ...(row.card_version ? { card_version: row.card_version } : {}),
+        },
       }),
     };
   },
@@ -135,7 +143,7 @@ export async function deliver(noticeId, env, deps) {
   const row = await db
     .prepare(
       `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
-              a.choice, a.note, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
+              a.choice, a.note, a.card_version, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
               c.origin, c.trace_id, c.observation_id,
               c.model, c.requested_from, c.author, c.conversation_id, c.conversation_title
          FROM notices n

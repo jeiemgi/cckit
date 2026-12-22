@@ -224,7 +224,7 @@ export function toMrkdwn(md) {
 async function cardState(env, card) {
   const row = await env.DB.prepare('SELECT count(*) AS n FROM answers WHERE card_id = ?').bind(card.id).first();
   const reason = await deskOnlyReason(env, card);
-  return { answers: row.n, reason, key: `${card.status}:${row.n}:${reason ? 1 : 0}` };
+  return { answers: row.n, reason, key: `${card.status}:${row.n}:${reason ? 1 : 0}:v${card.version ?? 0}` };
 }
 
 async function cardBlocks(env, card, state) {
@@ -265,7 +265,7 @@ async function cardBlocks(env, card, state) {
     type: 'button',
     action_id: `answer_${i}`,
     text: { type: 'plain_text', text: clip(o, BUTTON_TEXT) },
-    value: `${card.id}:${i}`,
+    value: `${card.id}:${card.version ?? 0}:${i}`,
   }));
   const note = { type: 'button', action_id: 'note', text: { type: 'plain_text', text: copy.slackAddNote }, value: card.id };
   // An actions block holds at most 25 elements; a card has at most 10 options.
@@ -418,7 +418,7 @@ function noteView(card) {
   return {
     type: 'modal',
     callback_id: 'desk_note',
-    private_metadata: card.id,
+    private_metadata: `${card.id}:${card.version ?? 0}`,
     title: { type: 'plain_text', text: clip(copy.slackNoteTitle, 24) },
     submit: { type: 'plain_text', text: copy.slackNoteSend },
     close: { type: 'plain_text', text: copy.slackNoteCancel },
@@ -454,11 +454,12 @@ async function onBlockAction(env, ctx, deps, payload) {
   }
 
   const m = /^answer_(\d+)$/.exec(id);
-  const v = /^([^:]+):(\d+)$/.exec(String(action.value || ''));
-  if (!m || !v || m[1] !== v[2]) return;
-  const card = await env.DB.prepare('SELECT options_json FROM cards WHERE id = ?').bind(v[1]).first();
-  const options = card ? JSON.parse(card.options_json) : [];
-  const choice = options[Number(v[2])];
+  const v = /^([^:]+):(\d+):(\d+)$/.exec(String(action.value || ''));
+  if (!m || !v || m[1] !== v[3]) return;
+  const card = await env.DB.prepare('SELECT options_json, version FROM cards WHERE id = ?').bind(v[1]).first();
+  // The button belongs to the version of the card the person read; an edit since then makes it stale.
+  if (!card || String(card.version ?? 0) !== v[2]) return ephemeral(deps, payload.response_url, copy.slackNoCard);
+  const choice = JSON.parse(card.options_json)[Number(v[3])];
   if (choice === undefined) return ephemeral(deps, payload.response_url, copy.slackNoCard);
   const refused = await answerFromSlack(env, ctx, deps, payload, v[1], { choice });
   if (refused) return ephemeral(deps, payload.response_url, refused);
@@ -471,11 +472,14 @@ async function onViewSubmission(env, ctx, deps, payload) {
   const values = (view.state && view.state.values) || {};
   const picked = values.choice && values.choice.choice && values.choice.choice.selected_option;
   const note = values.note && values.note.note && values.note.note.value;
-  const card = await env.DB.prepare('SELECT options_json FROM cards WHERE id = ?').bind(String(view.private_metadata || '')).first();
-  const options = card ? JSON.parse(card.options_json) : [];
+  const meta = /^([^:]+):(\d+)$/.exec(String(view.private_metadata || ''));
+  if (!meta) return { response_action: 'errors', errors: { note: copy.slackNoCard } };
+  const card = await env.DB.prepare('SELECT options_json, version FROM cards WHERE id = ?').bind(meta[1]).first();
+  if (!card || String(card.version ?? 0) !== meta[2]) return { response_action: 'errors', errors: { note: copy.slackNoCard } };
+  const options = JSON.parse(card.options_json);
   const choice = picked ? options[Number(picked.value)] : undefined;
   if (picked && choice === undefined) return { response_action: 'errors', errors: { note: copy.slackNoCard } };
-  const refused = await answerFromSlack(env, ctx, deps, payload, String(view.private_metadata || ''), {
+  const refused = await answerFromSlack(env, ctx, deps, payload, meta[1], {
     ...(choice !== undefined ? { choice } : {}),
     note: note || null,
   });

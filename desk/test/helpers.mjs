@@ -10,6 +10,7 @@ export const AUDIENCE = 'review-desk';
 export const JWKS_URL = 'https://login.example.com/jwks.json';
 export const TOKEN_URL = 'https://login.example.com/token';
 export const AUTHORIZE_URL = 'https://login.example.com/authorize';
+export const END_SESSION_URL = 'https://login.example.com/logout';
 export const DISCOVERY_URL = 'https://login.example.com/.well-known/openid-configuration';
 export const NOTICE_SECRET = 'example-notice-hmac-key';
 
@@ -47,6 +48,8 @@ export const THEME_PATH = new URL('../static/theme.js', import.meta.url);
 export const THEME_TEXT = readFileSync(THEME_PATH, 'utf8');
 export const REFRESH_PATH = new URL('../static/refresh.js', import.meta.url);
 export const REFRESH_TEXT = readFileSync(REFRESH_PATH, 'utf8');
+
+export const ATTACH_TEXT = readFileSync(new URL('../static/attach.js', import.meta.url), 'utf8');
 
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -112,13 +115,16 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
   const ec = await makeKey('ES256', 'ec-1');
   const clock = { t: Date.UTC(2026, 11, 1, 12, 0, 0) };
   const calls = [];
-  const issuer = { nextIdToken: null, tokenRequests: [], tokenStatus: 200 };
+  const issuer = { nextIdToken: null, tokenRequests: [], tokenStatus: 200, endSession: false };
   const fetchStub = async (url, init) => {
     if (url === JWKS_URL) {
       return new Response(JSON.stringify({ keys: [rsa.jwk, ec.jwk] }), { status: 200 });
     }
     if (url === DISCOVERY_URL) {
-      return new Response(JSON.stringify({ issuer: ISSUER, authorization_endpoint: AUTHORIZE_URL, token_endpoint: TOKEN_URL }));
+      return new Response(JSON.stringify({
+        issuer: ISSUER, authorization_endpoint: AUTHORIZE_URL, token_endpoint: TOKEN_URL,
+        ...(issuer.endSession ? { end_session_endpoint: END_SESSION_URL } : {}),
+      }));
     }
     if (url === TOKEN_URL) {
       issuer.tokenRequests.push(new URLSearchParams(init.body));
@@ -128,7 +134,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, attach: ATTACH_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),

@@ -2,8 +2,12 @@
 // `createHandler({htmx, annotate, annotateCore})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
+import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
+import {
+  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardLinks, cardOptions, cardTitle, editCard, httpsUrl, listVersions,
+} from './cards.js';
 import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
@@ -18,11 +22,7 @@ import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
 const BACKUP_CRON = '0 6 * * *';
 const STATUSES = ['open', 'answered', 'closed'];
-const MAX_TITLE = 200;
-const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REQUEST_BYTES = 128 * 1024;
-const MAX_OPTIONS = 10;
-const MAX_LINKS = 20;
 const MAX_ORIGIN = 200;
 const MAX_MODEL = 100;
 const MAX_REQUESTED_FROM = 500;
@@ -41,6 +41,7 @@ const STATIC = {
   '/static/annotate-core.js': 'annotateCore',
   '/static/theme.js': 'theme',
   '/static/refresh.js': 'refresh',
+  '/static/attach.js': 'attach',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -61,21 +62,6 @@ async function readJson(request) {
     throw new HttpError(400, 'body must be a JSON object');
   }
   return data;
-}
-
-function httpsUrl(value, name) {
-  const raw = text(value, name, { max: 2048 });
-  if (raw === null) return null;
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new HttpError(400, `${name} must be a URL`);
-  }
-  if (url.protocol !== 'https:' || url.username || url.password) {
-    throw new HttpError(400, `${name} must be an https URL without credentials`);
-  }
-  return url.toString();
 }
 
 // A trace or observation id: absent, or exactly the lowercase hex the trace store uses.
@@ -101,20 +87,10 @@ async function createCard(request, env, ctx, who, deps) {
   if (who.type === 'person' && !canCreate(who.role, kind)) {
     throw new HttpError(403, `role ${who.role} may not create ${kind} cards`);
   }
-  const title = text(data.title, 'title', { max: MAX_TITLE, required: true });
-  const body = text(data.body_md ?? '', 'body_md') ?? '';
-  if (encoder.encode(body).length > MAX_BODY_BYTES) throw new HttpError(400, 'body_md is longer than 64 KiB');
-
-  const options = data.options ?? [];
-  if (!Array.isArray(options) || options.length > MAX_OPTIONS) {
-    throw new HttpError(400, `options must be a list of at most ${MAX_OPTIONS} strings`);
-  }
-  for (const o of options) text(o, 'option', { max: 200, required: true });
-  const links = data.links ?? [];
-  if (!Array.isArray(links) || links.length > MAX_LINKS) {
-    throw new HttpError(400, `links must be a list of at most ${MAX_LINKS} URLs`);
-  }
-  const linkList = links.map((l) => httpsUrl(l, 'link'));
+  const title = cardTitle(data.title);
+  const body = cardBody(data.body_md);
+  const options = cardOptions(data.options);
+  const linkList = cardLinks(data.links);
   const callback = httpsUrl(data.callback_url, 'callback_url');
   const origin = text(data.origin, 'origin', { max: MAX_ORIGIN });
   const traceId = hexId(data.trace_id, 'trace_id', TRACE_ID, 32);
@@ -183,11 +159,13 @@ async function readCard(id, env) {
     .all();
   const marks = await marksByAnswer(env.DB, id);
   const prototype = await describePrototype(env, id);
+  const attached = await answerImagesByAnswer(env.DB, id);
   return json({
     ...serializeCard(card),
+    versions: (await listVersions(env.DB, id)).map(({ version, note, edited_at }) => ({ version, note, edited_at })),
     ...(prototype ? { prototype } : {}),
     images: serializeImages(await listImages(env.DB, id)),
-    answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
+    answers: results.map((a) => serializeAnswer(a, marks.get(a.id), attached.get(a.id))),
   });
 }
 
@@ -239,12 +217,20 @@ async function addImage(id, request, env, ctx, who, deps) {
   return json(image, 201);
 }
 
-async function patchCard(id, request, env, who) {
-  if (who.type !== 'person' || !canKeepExample(who.role)) throw new HttpError(403, 'only an admin may change this');
+// PATCH /api/cards/:id is two changes: a person keeping a card as an example, and the creating agent editing it.
+async function patchCard(id, request, env, ctx, who, deps) {
   const data = await readJson(request);
-  if (typeof data.keep_as_example !== 'boolean') throw new HttpError(400, 'keep_as_example must be true or false');
-  await loadCard(env.DB, id);
-  await env.DB.prepare('UPDATE cards SET keep_as_example = ? WHERE id = ?').bind(data.keep_as_example ? 1 : 0, id).run();
+  const isEdit = [...EDITABLE_FIELDS, 'note'].some((name) => Object.hasOwn(data, name));
+  if (Object.hasOwn(data, 'keep_as_example') || (who.type === 'person' && !isEdit)) {
+    if (who.type !== 'person' || !canKeepExample(who.role)) throw new HttpError(403, 'only an admin may change this');
+    if (isEdit) throw new HttpError(400, 'send keep_as_example on its own');
+    if (typeof data.keep_as_example !== 'boolean') throw new HttpError(400, 'keep_as_example must be true or false');
+    await loadCard(env.DB, id);
+    await env.DB.prepare('UPDATE cards SET keep_as_example = ? WHERE id = ?').bind(data.keep_as_example ? 1 : 0, id).run();
+  } else {
+    await editCard(env.DB, await loadCard(env.DB, id), data, who, deps.now());
+    scheduleSync(env, ctx, deps, id);
+  }
   return json(serializeCard(await loadCard(env.DB, id)));
 }
 
@@ -328,16 +314,20 @@ async function route(request, env, ctx, deps) {
   if (m) {
     const [, id, action] = m;
     if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
-    if (!action && method === 'PATCH') return patchCard(id, request, env, who);
+    if (!action && method === 'PATCH') return patchCard(id, request, env, ctx, who, deps);
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
     if (action === 'close' && method === 'POST') return closeCard(id, env, ctx, who, deps);
     if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, ctx, deps);
     if (action === 'images' && method === 'POST') return addImage(id, request, env, ctx, who, deps);
   }
-  // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
+  // /api/cards/:id/images/:image_id, /api/cards/:id/answers/:answer_id/images/:n and /api/answers/:id/marked/:image_id.svg
   const parts = pathname.split('/');
   if (method === 'GET' && mayRead(who)) {
-    if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5]);
+    const download = url.searchParams.get('download') === '1';
+    if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5], { download });
+    if (parts.length === 8 && parts[2] === 'cards' && parts[4] === 'answers' && parts[6] === 'images') {
+      return serveAnswerImage(env, parts[3], parts[5], parts[7], { download });
+    }
     if (parts.length === 6 && parts[2] === 'answers' && parts[4] === 'marked' && parts[5].endsWith('.svg')) {
       return markedSvg(env, parts[3], parts[5].slice(0, -'.svg'.length));
     }
@@ -350,7 +340,7 @@ async function respond(request, env, ctx, deps) {
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    if (e instanceof HttpError) return json({ error: e.message, ...e.extra }, e.status);
     console.error(e);
     return json({ error: 'internal error' }, 500);
   }

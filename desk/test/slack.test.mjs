@@ -50,12 +50,12 @@ async function interact(d, payload, { secret = SIGNING, skew = 0, signature } = 
   return { status: res.status, text };
 }
 
-const click = (cardId, i, user = USER) => ({
+const click = (cardId, i, user = USER, version = 1) => ({
   type: 'block_actions',
   user: { id: user, team_id: 'T0' },
   response_url: RESPONSE_URL,
   trigger_id: 'trigger-1',
-  actions: [{ action_id: `answer_${i}`, value: `${cardId}:${i}` }],
+  actions: [{ action_id: `answer_${i}`, value: `${cardId}:${version}:${i}` }],
 });
 
 // Links USER to a person with `role` through the invitation and the link page.
@@ -257,13 +257,13 @@ test('the note form stores a note with an optional choice', async () => {
   await interact(d, { type: 'block_actions', user: { id: USER }, response_url: RESPONSE_URL, trigger_id: 'tr', actions: [{ action_id: 'note', value: card.id }] });
   const open = slack.find((c) => c.url.endsWith('views.open'));
   assert.equal(open.body.trigger_id, 'tr');
-  assert.equal(open.body.view.private_metadata, card.id);
+  assert.equal(open.body.view.private_metadata, `${card.id}:1`);
   const res = await interact(d, {
     type: 'view_submission',
     user: { id: USER },
     view: {
       callback_id: 'desk_note',
-      private_metadata: card.id,
+      private_metadata: `${card.id}:1`,
       state: { values: { choice: { choice: { selected_option: { value: '0' } } }, note: { note: { value: 'with a tweak' } } } },
     },
   });
@@ -314,7 +314,7 @@ test('a failed post is retried by the cron, and a missed update too', async () =
   down = false;
   await cron(d);
   const row = await d.db.prepare('SELECT state FROM slack_messages').first();
-  assert.equal(row.state, 'answered:1:0');
+  assert.equal(row.state, 'answered:1:0:v1');
 });
 
 test('markdown becomes Slack mrkdwn with the text escaped', () => {
