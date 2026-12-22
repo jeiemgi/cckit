@@ -128,7 +128,14 @@ select{min-height:44px;font:inherit;max-width:100%}
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
 .answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
-.top .btn,.views .tab{min-height:2.75rem}
+.btn,.views .tab{min-height:2.75rem}
+.btn:not(.btn-ghost,.btn-primary){background:var(--surface);border-color:var(--line);color:var(--text)}
+input:not([type]),select{min-height:44px;padding:0 .6rem;font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.5rem}
+.brand{white-space:nowrap}
+@media (max-width:640px){
+.top .actions{gap:0}
+.top .btn{padding:0 .55rem;font-size:.85rem;white-space:nowrap}
+}
 .answer-form .textarea{width:100%;min-height:7rem;font-size:1rem}
 .answer-form button[type=submit]{justify-self:start;min-height:44px;margin-top:.5rem}
 .tools button,.withdraw button{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
