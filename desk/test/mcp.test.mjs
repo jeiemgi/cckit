@@ -82,11 +82,11 @@ test('only POST is served, and a missing LOADER answers 503', async () => {
   assert.equal((await rpc(token, 'tools/list', {})).status, 503);
 });
 
-test('a valid agent token lists the code, describe_api, health and wait_for_answer tools', async () => {
+test('a valid agent token lists the code, describe_api, health, how_to_use and wait_for_answer tools', async () => {
   const { d, rpc } = await mcpDesk();
   const r = await rpc(await d.agentToken(), 'tools/list', {});
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'health', 'wait_for_answer']);
+  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'health', 'how_to_use', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
   for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);

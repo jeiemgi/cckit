@@ -1,0 +1,76 @@
+// What an agent is told about the desk, and how each MCP client connects to it.
+// `agentInstructions(origin)` is sent as the MCP `instructions` at initialize and by the `how_to_use` tool.
+// `connectClients(origin)` is the list the /connect page shows. Neither holds a token: every config block
+// reads it from a file or an environment variable at run time.
+
+export const TOKEN_FILE = '~/.config/cckit/desk-agent-token';
+export const TOKEN_ENV = 'DESK_AGENT_TOKEN';
+export const SERVER_NAME = 'review-desk';
+
+export const agentInstructions = (origin) => `The review desk is where a person makes the decisions agents ask for. It holds questions and answers only: not tasks, logs, notes or progress.
+
+When to use it: you need a person's decision before going on (approve a plan or an issue before filing it, pick between options, label a judged output, note a trace). Do not post status updates or results; tell the person in your own conversation.
+
+Before you post: call the \`health\` tool once and reuse the result for about 5 minutes. When ok is false, keep working on what needs no decision, and tell the person in your conversation if you are blocked.
+
+Post a card with the \`code\` tool, calling codemode.cards_create({...}):
+- kind: plan_draft (approve or change a plan or an issue draft), judge_label (label a judged output), trace_note (a note on a trace), kit_change (a change to the kit itself).
+- title: the question, at most 200 characters.
+- body_md: in the person's language. What was asked, what you found with its evidence, what you recommend and why. Markdown.
+- options: 2 to 4 short choices, the recommended one first and marked as recommended.
+- Always say who asks and from where: author ("<agent> · <conversation title>"), model (your model id), requested_from (an https link to the chat or thread where the person asked, else plain text), origin (your session id). trace_id (32 lowercase hex) when your session is traced.
+- Screenshots or designs: codemode.images_upload({card_id, content_type, data_base64}) after creating the card.
+
+Then tell the person in your conversation that a decision waits for them, with the link ${origin}/cards/<id>.
+
+Get the answer: call \`wait_for_answer\` with the card id; it returns within 25 seconds, so call it again until answered is true. An agent that can run a shell command in the background can run desk-wait.sh instead (see the desk README). An answer has choice, note and marks (numbered points or boxes on an image, each with a note).
+
+Rules: agents never answer cards. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
+
+Setting up another client: ${origin}/connect`;
+
+const json = (value) => JSON.stringify(value, null, 2);
+
+// One entry per client: where the block goes, the block, and what to know about it.
+export const connectClients = (origin) => {
+  const url = `${origin}/mcp`;
+  return [
+    {
+      name: 'Claude Code',
+      file: '.mcp.json (project) or ~/.claude.json (user)',
+      block: json({ mcpServers: { [SERVER_NAME]: { type: 'http', url, headers: { Authorization: `Bearer \${${TOKEN_ENV}}` } } } }),
+      note: `Claude Code expands \${${TOKEN_ENV}} when it starts; if the desk still answers 401, use the stdio bridge below. Do not use "claude mcp add --header" with the token in the command: the shell expands it and the token lands in the file.`,
+    },
+    {
+      name: 'Codex',
+      file: '~/.codex/config.toml',
+      block: `[mcp_servers.${SERVER_NAME}]\nurl = "${url}"\nbearer_token_env_var = "${TOKEN_ENV}"`,
+      note: `Export ${TOKEN_ENV} in the shell that starts Codex. A 401 usually means it is not set there.`,
+    },
+    {
+      name: 'Grok Build',
+      file: '~/.grok/config.toml',
+      block: `[mcp_servers.${SERVER_NAME}]\nurl = "${url}"\nbearer_token_file = "${TOKEN_FILE}"`,
+      note: `Grok reads the file on every request, so no variable is needed. Grok also loads ~/.cursor/mcp.json but does not expand Cursor's \${env:VAR}; an entry here with the same name wins over it.`,
+    },
+    {
+      name: 'Cursor',
+      file: '~/.cursor/mcp.json',
+      block: json({ mcpServers: { [SERVER_NAME]: { url, headers: { Authorization: `Bearer \${env:${TOKEN_ENV}}` } } } }),
+      note: 'Cursor expands ${env:VAR} from the environment Cursor was started in.',
+    },
+    {
+      name: 'Any other client, Gemini CLI included (stdio bridge)',
+      file: 'the client\'s MCP config, as a stdio server',
+      block: json({ mcpServers: { [SERVER_NAME]: { command: 'node', args: ['<path to>/desk-mcp-bridge.mjs', url] } } }),
+      note: `For a client that cannot send a header. desk/scripts/desk-mcp-bridge.mjs (Node 18 or newer, no dependencies) reads the token from ${TOKEN_FILE}, or from the file named by DESK_TOKEN_FILE, and forwards each message to the desk.`,
+    },
+  ];
+};
+
+export const tokenSetup = () => [
+  `Ask the desk owner for an agent token with your agent's name. Each agent gets its own.`,
+  `Save it once: mkdir -p ~/.config/cckit && umask 077 && pbpaste > ${TOKEN_FILE}  (or paste it into that file by hand).`,
+  `For clients that read a variable, add to ~/.zshrc or ~/.bashrc: export ${TOKEN_ENV}="$(cat ${TOKEN_FILE})"`,
+  'Never write the token itself into an MCP config file.',
+];
