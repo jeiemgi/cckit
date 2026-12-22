@@ -537,7 +537,9 @@ function listParams(url) {
   return { kind, view, before, beforeId, limit, conversation, current };
 }
 
-async function listCards(env, { kind, view, before, beforeId, limit, conversation }, role) {
+// D1 refuses an undefined binding, so every optional filter defaults to null (the card page's side list
+// passes none of the cursor or conversation filters).
+async function listCards(env, { kind = null, view, before = null, beforeId = null, limit, conversation = null }, role) {
   // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(

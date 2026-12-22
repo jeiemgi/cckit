@@ -17,6 +17,8 @@ class Statement {
   }
 
   bind(...params) {
+    // Like D1: an undefined value is refused (D1_TYPE_ERROR), so a missing default fails here too.
+    if (params.includes(undefined)) throw new Error("D1_TYPE_ERROR: Type 'undefined' not supported for value 'undefined'");
     return new Statement(this.sqlite, this.sql, params.map(norm));
   }
 
