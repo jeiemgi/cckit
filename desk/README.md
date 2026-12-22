@@ -37,11 +37,12 @@ Routes are JSON in and out, except the three image routes below (image bytes, or
 
 ## The page
 
-People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on the list and on card pages, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`) and pull to refresh on the card list and the Being built view (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting, Being built and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
 
 | Route | What it does |
 | --- | --- |
 | `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
+| `GET /building` | open pull requests of the configured repositories, with the issue each closes and its checks (see Being built). 404 when `GITHUB_REPOS` is empty |
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
 | `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
@@ -109,6 +110,28 @@ At most 50 marks per answer. The desk numbers them: `n` counts from 1 per image 
 **For builders.** The notice (below) carries `marks` and, per image that has marks, `images: [{image_id, svg_path}]`. `GET <svg_path>` with a bearer token returns an SVG of the image's size with the image embedded and the marks drawn on it (a circle and the number for a point, a rectangle and the number for a box); the notes are in one `<desc>` element, one line per mark. Notes are XML-escaped, and the response carries `Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'` and `nosniff`. An image that expired answers 410, since its marks outlive it.
 
 **Expiry.** The daily cron (after the backup) deletes images, object and row, that are older than 90 days and whose card is not kept: an admin or superadmin sets `keep_as_example` with `PATCH /api/cards/:id`. Marks stay.
+
+## Being built
+
+The Being built tab shows what is being built now: every open pull request in the repositories the deploy names, newest update first. Each row shows the pull request title, its checks state (pass, fail, running, none, or unreadable), the names of failed checks, a draft tag, the issue it closes, a link to the pull request, the author and the last update. The tab and `/building` exist only when `GITHUB_REPOS` is set.
+
+- **Source.** The GitHub REST API, read on each page load and cached for a minute per Worker instance. The desk sends only `GET` requests and stores nothing. A repository it cannot read shows an error line with the HTTP status; the others still show.
+- **Issue.** The closing keywords in the pull request body (`Closes #N`, `Fixes #N`, `Resolves #N`), else the number in a `<kind>/<N>-<slug>` branch name.
+- **Checks.** The commit's check runs plus its commit statuses (where CircleCI and other outside services report). A fine-grained token cannot call the Checks API on a private repository, so when that read is refused the commit's GitHub Actions runs stand in, the newest run of each workflow.
+- **Limits.** At most 10 repositories and the 30 most recently updated open pull requests per repository.
+
+| Setting | Kind | What it holds |
+| --- | --- | --- |
+| `GITHUB_REPOS` | variable | `owner/name` entries separated by commas or spaces |
+| `GITHUB_TOKEN` | secret | a read-only token used for every listed repository |
+| `GITHUB_TOKEN_<OWNER>` | secret, optional | the token for that owner's repositories instead; `<OWNER>` upper-cased with every character other than A–Z and 0–9 turned into `_` (`my-org` → `GITHUB_TOKEN_MY_ORG`) |
+
+A fine-grained personal access token covers one owner, so repositories of two owners need two tokens. Create each at GitHub → Settings → Developer settings → Fine-grained tokens with:
+
+- **Resource owner:** the user or organization; **Repository access:** only the listed repositories.
+- **Repository permissions, all Read-only:** Pull requests, Commit statuses, Actions (Metadata is added by GitHub).
+
+Store it with `npx wrangler secret put GITHUB_TOKEN_<OWNER>` (or `GITHUB_TOKEN`) and set `GITHUB_REPOS` under `vars` in your `wrangler.jsonc`, then deploy. Never commit a token.
 
 ## Who can do what
 

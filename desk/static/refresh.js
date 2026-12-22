@@ -1,11 +1,11 @@
 // Pull to refresh on the card list. On a touch screen, pulling the list down from the top of the page past
-// a threshold reloads it. Text comes from data-l-* attributes on #cards; nothing runs without #cards, and
+// a threshold reloads it. Text comes from data-l-* attributes on the list ([data-l-pull]); nothing runs without one, and
 // with JavaScript off the page works as before (the browser's own reload still works).
 (() => {
   const THRESHOLD = 70;
   const MAX = 110;
   document.addEventListener('DOMContentLoaded', () => {
-    const list = document.getElementById('cards');
+    const list = document.querySelector('[data-l-pull]');
     if (!list || !('ontouchstart' in window)) return;
     const hint = document.createElement('div');
     hint.className = 'pull';
