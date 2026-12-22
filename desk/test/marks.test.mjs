@@ -337,3 +337,56 @@ test('a closed card shows its images and marks without a form', async () => {
   assert.equal(page.text.includes('<form method="post" action="/cards/'), false);
   assert.equal((await sendRaw(d, `/cards/${card.id}/images/${image.id}`, { jar: await signIn(d, 'trainer') })).status, 200);
 });
+
+test('the person who placed a mark can remove it after sending; others cannot, and the row is kept', async () => {
+  const d = await makeDesk();
+  const { card, agent, image } = await cardWithImage(d);
+  const jar = await signIn(d, 'trainer');
+  const marks = JSON.stringify([
+    { image_id: image.id, kind: 'point', x: 0.4, y: 0.6, note: 'stray' },
+    { image_id: image.id, kind: 'box', x: 0.1, y: 0.1, w: 0.5, h: 0.2, note: 'keep' },
+  ]);
+  assert.equal((await answerForm(d, jar, card.id, { choice: 'fail', marks })).status, 303);
+  const answerId = (await d.db.prepare('SELECT id FROM answers').first()).id;
+
+  const page = await send(d, 'GET', `/cards/${card.id}`, { jar });
+  assert.ok(page.text.includes(`action="/cards/${card.id}/marks/withdraw"`), 'a remove button per own mark');
+  assert.ok(page.text.includes('aria-label="Remove Image 1, mark 1 (point)"'));
+  const other = await signIn(d, 'admin');
+  const otherPage = await send(d, 'GET', `/cards/${card.id}`, { jar: other });
+  assert.equal(otherPage.text.includes('/marks/withdraw'), false, 'no button on someone else\u2019s marks');
+  const otherTry = await send(d, 'POST', `/cards/${card.id}/marks/withdraw`, {
+    jar: other, form: { csrf: csrfIn(otherPage.text), answer_id: answerId, image_id: image.id, n: '1' },
+  });
+  assert.equal(otherTry.status, 403);
+
+  const noToken = await send(d, 'POST', `/cards/${card.id}/marks/withdraw`, { jar, form: { csrf: 'x', answer_id: answerId, image_id: image.id, n: '1' } });
+  assert.equal(noToken.status, 403);
+
+  const done = await send(d, 'POST', `/cards/${card.id}/marks/withdraw`, {
+    jar, hx: true, form: { csrf: csrfIn(page.text), answer_id: answerId, image_id: image.id, n: '1' },
+  });
+  assert.equal(done.status, 200);
+  assert.equal(done.text.includes('stray'), false);
+  assert.ok(done.text.includes('Image 1, mark 2 (box): keep'));
+  assert.equal((await d.db.prepare('SELECT count(*) AS n FROM answer_marks').first()).n, 2, 'append-only rows stay');
+
+  const api = await d.call('GET', `/api/cards/${card.id}`, { token: agent });
+  assert.deepEqual(api.body.answers[0].marks.map((m) => m.n), [2]);
+  const svg = new TextDecoder().decode((await d.get(`/api/answers/${answerId}/marked/${image.id}.svg`, { token: agent })).bytes);
+  assert.equal(svg.includes('stray'), false);
+  assert.equal(svg.includes('<circle'), false);
+
+  const again = await send(d, 'POST', `/cards/${card.id}/marks/withdraw`, {
+    jar, form: { csrf: csrfIn(page.text), answer_id: answerId, image_id: image.id, n: '9' },
+  });
+  assert.equal(again.status, 404);
+
+  await d.call('POST', `/api/cards/${card.id}/close`, { token: agent });
+  const closed = await send(d, 'GET', `/cards/${card.id}`, { jar });
+  assert.equal(closed.text.includes('/marks/withdraw'), false, 'a closed card is final');
+  const late = await send(d, 'POST', `/cards/${card.id}/marks/withdraw`, {
+    jar, form: { csrf: csrfIn(page.text), answer_id: answerId, image_id: image.id, n: '2' },
+  });
+  assert.equal(late.status, 409);
+});

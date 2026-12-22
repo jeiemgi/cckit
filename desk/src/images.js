@@ -189,7 +189,7 @@ function base64(bytes) {
 export async function markedSvg(env, answerId, imageId) {
   const answer = await env.DB.prepare('SELECT id, card_id FROM answers WHERE id = ?').bind(answerId).first();
   if (!answer) throw new HttpError(404, 'no such answer');
-  const { results: marks } = await env.DB.prepare('SELECT * FROM answer_marks WHERE answer_id = ? AND image_id = ? ORDER BY n')
+  const { results: marks } = await env.DB.prepare(`SELECT m.* FROM answer_marks m WHERE m.answer_id = ? AND m.image_id = ? AND NOT EXISTS (SELECT 1 FROM withdrawn_marks w WHERE w.answer_id = m.answer_id AND w.image_id = m.image_id AND w.n = m.n) ORDER BY m.n`)
     .bind(answerId, imageId)
     .all();
   const row = await env.DB.prepare('SELECT * FROM images WHERE id = ? AND card_id = ?').bind(imageId, answer.card_id).first();

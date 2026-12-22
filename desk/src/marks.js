@@ -64,7 +64,8 @@ export async function marksByAnswer(db, cardId) {
   const { results } = await db
     .prepare(
       `SELECT m.* FROM answer_marks m JOIN answers a ON a.id = m.answer_id
-        WHERE a.card_id = ? ORDER BY m.answer_id, m.image_id, m.n`,
+        WHERE a.card_id = ? AND NOT EXISTS (SELECT 1 FROM withdrawn_marks w WHERE w.answer_id = m.answer_id AND w.image_id = m.image_id AND w.n = m.n)
+        ORDER BY m.answer_id, m.image_id, m.n`,
     )
     .bind(cardId)
     .all();
@@ -78,7 +79,7 @@ export async function marksByAnswer(db, cardId) {
 
 export async function answerMarks(db, answerId) {
   const { results } = await db
-    .prepare('SELECT * FROM answer_marks WHERE answer_id = ? ORDER BY image_id, n')
+    .prepare(`SELECT m.* FROM answer_marks m WHERE m.answer_id = ? AND NOT EXISTS (SELECT 1 FROM withdrawn_marks w WHERE w.answer_id = m.answer_id AND w.image_id = m.image_id AND w.n = m.n) ORDER BY m.image_id, m.n`)
     .bind(answerId)
     .all();
   return results.map(publicMark);

@@ -406,3 +406,30 @@ test('a page with no answer form keeps the feedback area under the title', async
   assert.equal(text.match(/id="feedback"/g).length, 1);
   assert.ok(!text.includes('class="backlink"'));
 });
+
+test('History lists answered and closed cards with the decision and who closed them; Waiting does not', async () => {
+  const d = await makeDesk();
+  await seedCard(d, { title: 'Still open' });
+  const answered = await seedCard(d, { title: 'Was answered' });
+  const closed = await seedCard(d, { title: 'Was closed' });
+  const { jar } = await signIn(d, 'admin');
+  const csrf = csrfIn((await page(d, 'GET', `/cards/${answered.id}`, { jar })).text);
+  await page(d, 'POST', `/cards/${answered.id}/answer`, { jar, form: { csrf, choice: 'pass' } });
+  await d.call('POST', `/api/cards/${closed.id}/close`, { token: await d.personToken('admin') });
+
+  const waiting = await page(d, 'GET', '/', { jar });
+  assert.ok(waiting.text.includes('Still open') && !waiting.text.includes('Was answered') && !waiting.text.includes('Was closed'));
+  assert.ok(waiting.text.includes('href="/?view=history"'));
+
+  const history = await page(d, 'GET', '/?view=history', { jar });
+  assert.equal(history.status, 200);
+  assert.ok(!history.text.includes('Still open'));
+  assert.ok(history.text.includes('Was answered') && history.text.includes('<span class="choice">pass</span>'));
+  assert.ok(history.text.includes('Was closed') && history.text.includes('Closed by'));
+  assert.ok(history.text.includes('aria-current="page">History'));
+
+  const closedPage = await page(d, 'GET', `/cards/${closed.id}`, { jar });
+  assert.ok(closedPage.text.includes('This card is closed and takes no more answers. Closed by'));
+
+  assert.equal((await page(d, 'GET', '/?view=nope', { jar })).status, 400);
+});

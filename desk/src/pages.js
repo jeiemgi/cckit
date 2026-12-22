@@ -101,6 +101,10 @@ button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
 .answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
+.views{display:flex;gap:1.25rem;margin:0 0 .9rem;border-bottom:1px solid var(--line)}
+.views a{padding:.5rem 0;margin-bottom:-1px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
+.views a[aria-current]{color:var(--text);border-bottom-color:var(--text)}
+.row .decided{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 0}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
 .filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
 .filters a[aria-current]{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border-color:color-mix(in srgb,var(--hue) 45%,transparent);font-weight:600}
@@ -121,8 +125,11 @@ button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.
 .mark.draft{pointer-events:none;border-style:dashed}
 .notes{list-style:none;margin:.5rem 0;padding:0}
 .notes li{display:flex;gap:.5rem;align-items:center;margin:.25rem 0}
-.notes input{flex:1;min-height:44px;font:inherit;padding:0 .5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.4rem}
+.notes input{flex:1;min-width:0;min-height:44px;font:inherit;padding:0 .5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.4rem}
 .marklist{margin:.25rem 0;padding-left:1.5rem;font-size:.9rem}
+.marklist li{margin:.25rem 0}.marklist li>span{margin-right:.5rem}
+.withdraw{display:inline}
+button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:.6rem;background:color-mix(in srgb,var(--bad) 8%,transparent);color:var(--bad);font-weight:600;white-space:nowrap}
 `;
 
 let cssHash;
@@ -195,9 +202,13 @@ async function nav(env, session) {
 <button type="submit">${esc(copy.signOut)}</button></form>`;
 }
 
+// The two lists: cards waiting for an answer, and the history of answered and closed ones.
+const VIEWS = ['open', 'history'];
+
 const listUrl = (kind, extra = {}) => {
   const q = new URLSearchParams();
   if (kind) q.set('kind', kind);
+  if (extra.view === 'open') delete extra.view;
   for (const [k, v] of Object.entries(extra)) q.set(k, String(v));
   const qs = q.toString();
   return qs ? `/?${qs}` : '/';
@@ -212,25 +223,39 @@ function listParams(url) {
   if ((before && before.length > 40) || (beforeId && beforeId.length > 100)) throw new HttpError(400, copy.badCursor);
   const asked = Number.parseInt(url.searchParams.get('limit') || '', 10);
   const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), MAX_PAGE_SIZE) : PAGE_SIZE;
-  return { kind, before, beforeId, limit };
+  const view = url.searchParams.get('view') || 'open';
+  if (!VIEWS.includes(view)) throw new HttpError(400, copy.badView);
+  return { kind, view, before, beforeId, limit };
 }
 
-async function listCards(env, { kind, before, beforeId, limit }) {
-  // Newest first, ties broken by id; the cursor is the last row of the page before.
+async function listCards(env, { kind, view, before, beforeId, limit }) {
+  // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
+  // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
-    `SELECT id, kind, title, created_by, created_at FROM cards
-      WHERE status = 'open' AND (?1 IS NULL OR kind = ?1)
+    `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
+            (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
+            (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
+       FROM cards c
+      WHERE (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
       ORDER BY created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1)
+    .bind(kind, before, beforeId, limit + 1, view)
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
 
-function cardRow(c, role, { flat = false } = {}) {
-  const tag = flat ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
-  return `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
+function cardRow(c, role, { flat = false, view = 'open' } = {}) {
+  const tag = flat && view === 'open' ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
+  const head = `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
+  if (view === 'history') {
+    const decided = c.last_choice
+      ? `<span class="choice">${esc(c.last_choice)}</span><span class="meta">${esc(c.last_by)}</span>`
+      : `<span class="meta">${esc(copy.noAnswers)}</span>`;
+    const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
+    return `${head}<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span></a>`;
+  }
+  return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -238,19 +263,34 @@ function moreHtml(last, params, { oob = false } = {}) {
   const attrs = oob ? ' hx-swap-oob="true"' : '';
   if (!last) return `<p id="more"${attrs}></p>`;
   const href = listUrl(params.kind, {
+    view: params.view,
     before: last.created_at, before_id: last.id, ...(params.limit === PAGE_SIZE ? {} : { limit: params.limit }),
   });
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
 }
 
-function filtersHtml(kind) {
-  const link = (value, label) =>
-    `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${esc(listUrl(value))}" hx-get="${esc(listUrl(value))}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+// The view tabs reload the page so the kind filter below them keeps the view; the kind filter swaps #cards.
+function viewsHtml(view, kind) {
+  const tab = (value, label) =>
+    `<a href="${esc(listUrl(kind, { view: value }))}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
+  return `<nav class="views" aria-label="${esc(copy.viewLabel)}">${tab('open', copy.viewOpen)}${tab('history', copy.viewHistory)}</nav>`;
+}
+
+function filtersHtml(kind, view = 'open') {
+  const link = (value, label) => {
+    const href = esc(listUrl(value, { view }));
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}" hx-get="${href}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+  };
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
 // What sits inside #cards: the grouped first page, an empty #rows for the pages that follow, the link for them.
 function cardsHtml(cards, more, role, params) {
+  if (params.view === 'history') {
+    const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
+    const empty = cards.length === 0 ? `<p>${esc(copy.noHistory)}</p>` : '';
+    return `<h2>${esc(copy.historyHeading)}</h2>${empty}${rows}<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+  }
   const mine = cards.filter((c) => canAnswer(role, c.kind));
   const others = cards.filter((c) => !canAnswer(role, c.kind));
   let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
@@ -269,12 +309,12 @@ async function listPage(request, url, env, session) {
   if (isFragment(request)) {
     if (params.before) {
       // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
-      const rows = cards.map((c) => cardRow(c, session.role, { flat: true })).join('');
+      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
       return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
     }
     return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
   }
-  const inner = `${filtersHtml(params.kind)}<div id="cards">${cardsHtml(cards, more, session.role, params)}</div>`;
+  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards">${cardsHtml(cards, more, session.role, params)}</div>`;
   return htmlResponse(200, copy.home, inner, { nav: await nav(env, session) });
 }
 
@@ -325,13 +365,17 @@ function imagesHtml(card, images, history, { interactive }) {
   return `<h2>${esc(copy.imagesHeading)}</h2>${figures.join('')}`;
 }
 
-function earlierMarksHtml(marks, images) {
+// `withdraw` carries the form pieces when the reader placed these marks and may take them back.
+function earlierMarksHtml(marks, images, withdraw = null) {
   if (!marks || marks.length === 0) return '';
   const items = marks
     .map((m) => {
       const at = images.findIndex((img) => img.id === m.image_id);
       const label = fill(copy.earlierMark, { image: at < 0 ? '?' : at + 1, n: m.n, kind: copy.markKinds[m.kind] ?? m.kind });
-      return `<li>${esc(label)}${m.note ? `: ${esc(m.note)}` : ''}</li>`;
+      const button = withdraw
+        ? `<form class="withdraw" method="post" action="${withdraw.action}" hx-post="${withdraw.action}" hx-target="#answers" hx-swap="outerHTML" hx-disabled-elt="find button"><input type="hidden" name="csrf" value="${esc(withdraw.token)}"><input type="hidden" name="answer_id" value="${esc(m.answer_id)}"><input type="hidden" name="image_id" value="${esc(m.image_id)}"><input type="hidden" name="n" value="${esc(m.n)}"><button type="submit" class="remove" aria-label="${esc(fill(copy.withdrawMark, { label }))}">✕ ${esc(copy.withdraw)}</button></form>`
+        : '';
+      return `<li><span>${esc(label)}${m.note ? `: ${esc(m.note)}` : ''}</span>${button}</li>`;
     })
     .join('');
   return `<ol class="marklist" aria-label="${esc(copy.earlierMarks)}">${items}</ol>`;
@@ -349,16 +393,20 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
 
+  const withdrawAction = `/cards/${esc(encodeURIComponent(card.id))}/marks/withdraw`;
+  const withdrawToken = card.status !== 'closed' && answers.some((a) => a.answered_by === session.id) ? await csrfToken(env, session, card.id) : null;
+
   let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
+<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
 
   if (card.status === 'closed') {
-    inner += `<p>${esc(copy.closedCard)}</p>`;
+    const by = card.closed_by ? ` ${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.` : '';
+    inner += `<p>${esc(copy.closedCard)}${esc(by)}</p>`;
   } else if (!canAnswer(session.role, card.kind)) {
     inner += `<p>${esc(copy.cannotAnswer)}</p>`;
   } else {
@@ -426,6 +474,31 @@ async function answerCard(id, request, env, ctx, session, deps) {
   return redirect(`/cards/${encodeURIComponent(id)}?saved=1`, { status: 303 });
 }
 
+// POST /cards/:id/marks/withdraw: the person who placed a mark takes it back. The mark row stays; a
+// withdrawn_marks row hides it everywhere marks are read.
+async function withdrawMark(id, request, env, session, deps) {
+  const form = await readForm(request);
+  await checkForm(request, env, session, id, form);
+  const card = await loadCard(env.DB, id);
+  if (card.status === 'closed') throw new HttpError(409, copy.closedCard);
+  const answerId = form.get('answer_id') ?? '';
+  const imageId = form.get('image_id') ?? '';
+  const n = Number(form.get('n'));
+  if (!Number.isInteger(n)) throw new HttpError(400, copy.badMarks);
+  const answer = await env.DB.prepare('SELECT id, card_id, answered_by FROM answers WHERE id = ?').bind(answerId).first();
+  if (!answer || answer.card_id !== id) throw new HttpError(404, 'no such answer');
+  if (answer.answered_by !== session.id) throw new HttpError(403, copy.notYourMark);
+  const mark = await env.DB.prepare('SELECT 1 FROM answer_marks WHERE answer_id = ? AND image_id = ? AND n = ?').bind(answerId, imageId, n).first();
+  if (!mark) throw new HttpError(404, 'no such mark');
+  await env.DB.prepare(
+    'INSERT OR IGNORE INTO withdrawn_marks (answer_id, image_id, n, withdrawn_by, withdrawn_at) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(answerId, imageId, n, session.id, deps.now().toISOString())
+    .run();
+  if (isFragment(request)) return fragmentResponse(200, (await answersSection(card, env, session)).html);
+  return redirect(`/cards/${encodeURIComponent(id)}`, { status: 303 });
+}
+
 async function logout(request, env, session) {
   if (session) {
     await checkForm(request, env, session, 'logout', await readForm(request));
@@ -435,7 +508,7 @@ async function logout(request, env, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -452,7 +525,8 @@ async function route(request, env, ctx, deps) {
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
-  const known = pathname === '/' || card || answer || image;
+  const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
+  const known = pathname === '/' || card || answer || image || withdraw;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -475,6 +549,7 @@ async function route(request, env, ctx, deps) {
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
+  if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');
 }
 
