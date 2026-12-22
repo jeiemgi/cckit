@@ -187,7 +187,10 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
     'content-type': contentType,
     'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer',
+    // same-origin, not no-referrer: with no-referrer Chrome sends `Origin: null` on a plain form POST, and the
+    // same-origin check in checkForm refuses every form that htmx does not send (the MCP sign-in Allow button,
+    // sign-out). Other sites still get no referrer.
+    'referrer-policy': 'same-origin',
     'cache-control': 'no-store',
   });
 }
