@@ -85,7 +85,7 @@ test('a draft is no answer and no notice; the person confirms it with their own 
   const r = await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { choice: 'pass', note: 'Looks right' } });
   assert.equal(r.status, 201);
   assert.equal(r.json.saved, false);
-  assert.match(r.json.confirm_url, new RegExp(`^${ORIGIN}/drafts/`));
+  assert.ok(r.json.confirm_url.startsWith(`${ORIGIN}/drafts/`), r.json.confirm_url);
   assert.equal(await count(d, 'answers'), 0);
   assert.equal(await count(d, 'notices'), 0);
   // The chat app cannot confirm: the page takes a session, not a token.
@@ -152,6 +152,6 @@ test('the MCP tools return the draft link on the desk host', async () => {
   const pending = JSON.parse((await call('my_pending', {})).json.result.content[0].text);
   assert.deepEqual(pending.cards.map((c) => c.id), [card.id]);
   const draft = JSON.parse((await call('propose_answer', { card_id: card.id, choice: 'pass' })).json.result.content[0].text);
-  assert.match(draft.confirm_url, new RegExp(`^${ORIGIN}/drafts/`));
+  assert.ok(draft.confirm_url.startsWith(`${ORIGIN}/drafts/`), draft.confirm_url);
   assert.equal(await count(d, 'answers'), 0);
 });
