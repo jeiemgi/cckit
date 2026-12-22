@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_answer_image`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_answer_image`, `get_models_scale`, `list_scales`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -168,6 +168,25 @@ export function deskTools(call) {
       },
     },
     {
+      name: 'get_models_scale',
+      description:
+        "The model for each role (judge, build, mechanical) under one scale, by default the active one. billing is `usage` (a client's own plan; give client, such as claude-code, codex or grok-build) or `api` (any call billed by an API key). A null role means not set on the desk: keep your own model. Read-only for agents.",
+      shape: { billing: z.enum(['usage', 'api']), client: z.string().optional(), scale: z.string().optional() },
+      run: async ({ billing, client, scale }) => {
+        const q = new URLSearchParams({ billing });
+        if (client) q.set('client', client);
+        if (scale) q.set('scale', scale);
+        return read(await call('GET', `/api/settings/models?${q}`));
+      },
+    },
+    {
+      name: 'list_scales',
+      description:
+        'Every model scale: {active, scales: {name: {label, usage: {client: {judge, build, mechanical}}, api: {...}}}, clients, model_ids}. Read-only for agents.',
+      shape: {},
+      run: async () => read(await call('GET', '/api/settings/models')),
+    },
+    {
       name: 'images_upload',
       description:
         'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. Returns the image with id, width, height, bytes and path.',
@@ -254,11 +273,13 @@ export async function buildServer(call, executor, origin = ORIGIN) {
     },
     async () => ({ content: [{ type: 'text', text: instructions }] }),
   );
-  // Also a tool of its own, so waiting needs no code.
-  const wait = tools.find((t) => t.name === 'wait_for_answer');
-  server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
-    content: [{ type: 'text', text: JSON.stringify(await wait.run(args)) }],
-  }));
+  // Also tools of their own, so waiting and reading the model scales need no code.
+  for (const name of ['wait_for_answer', 'get_models_scale', 'list_scales']) {
+    const t = tools.find((x) => x.name === name);
+    server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
+      content: [{ type: 'text', text: JSON.stringify(await t.run(args)) }],
+    }));
+  }
   // Also a tool of its own, answering with an image block: a code result would cut the base64.
   const image = tools.find((t) => t.name === 'get_answer_image');
   server.registerTool(image.name, { description: image.description, inputSchema: image.shape }, async (args) => {

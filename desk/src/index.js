@@ -16,6 +16,7 @@ import { serveInstall } from './install.js';
 import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
+import { handleModels } from './settings.js';
 import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
 import { handleSlack, isSlackPath, markBlocking, runSlackSync, scheduleSync } from './slack.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
@@ -43,6 +44,7 @@ const STATIC = {
   '/static/theme.js': 'theme',
   '/static/refresh.js': 'refresh',
   '/static/live.js': 'live',
+  '/static/copy.js': 'copyScript',
   '/static/attach.js': 'attach',
   '/static/offline.js': 'offline',
 };
@@ -310,6 +312,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, ctx, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+  if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
   if (proto) {

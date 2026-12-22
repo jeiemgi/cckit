@@ -57,6 +57,8 @@ export const DAISYUI_NAMES = ['themes', 'button', 'badge', 'alert', 'textarea', 
 export const DAISYUI_TEXT = DAISYUI_NAMES.map((n) => readFileSync(new URL(`${n}.css`, DAISYUI_DIR), 'utf8')).join('\n');
 export const OFFLINE_TEXT = readFileSync(new URL('../static/offline.js', import.meta.url), 'utf8');
 export const ICONS = Object.fromEntries([180, 512].map((s) => [s, readFileSync(new URL(`../static/icons/icon-${s}.png`, import.meta.url))]));
+export const COPY_PATH = new URL('../static/copy.js', import.meta.url);
+export const COPY_TEXT = readFileSync(COPY_PATH, 'utf8');
 export const ATTACH_TEXT = readFileSync(new URL('../static/attach.js', import.meta.url), 'utf8');
 
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
@@ -142,7 +144,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, attach: ATTACH_TEXT, offline: OFFLINE_TEXT, icons: ICONS, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, copyScript: COPY_TEXT, attach: ATTACH_TEXT, offline: OFFLINE_TEXT, icons: ICONS, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),

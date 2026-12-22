@@ -8,6 +8,7 @@ import annotateCore from '../static/annotate-core.js';
 import theme from '../static/theme.js';
 import refresh from '../static/refresh.js';
 import live from '../static/live.js';
+import copyScript from '../static/copy.js';
 import attach from '../static/attach.js';
 import offline from '../static/offline.js';
 import icon180 from '../static/icons/icon-180.png';
@@ -31,6 +32,7 @@ export default createHandler({
   theme,
   refresh,
   live,
+  copyScript,
   daisyui: [themesCss, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss].join('\n'),
   attach,
   offline,

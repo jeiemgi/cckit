@@ -15,7 +15,8 @@ import { connectClients, tokenSetup } from './guide.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
-import { KINDS, canAnswer, canRead } from './roles.js';
+import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
+import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
 import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
 import { completeLink, linkTokenUser, slackConfigured } from './slack.js';
 import {
@@ -51,8 +52,8 @@ const HTMX_CONFIG = JSON.stringify({
 // Page colours come from the daisyUI theme (data-theme, set by static/theme.js), so one switch covers the
 // desk's layout and the components. Unlayered rules here win over daisyUI's, which all sit in a CSS layer.
 const CSS = `
-:root{--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 62%,transparent);--line:color-mix(in oklab,var(--color-base-content) 13%,transparent);--soft:color-mix(in oklab,var(--color-base-content) 7%,transparent);--accent:var(--color-base-content);--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-:root[data-theme=dark]{--bg:var(--color-base-300);--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
+:root{--hl-comment:#5c6068;--hl-keyword:#a0114f;--hl-string:#0a5c36;--hl-number:#0b57b0;--hl-name:#6b2fb3;--hl-type:#8a4100;--hl-add:#0a5c36;--hl-del:#a81c12;--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 62%,transparent);--line:color-mix(in oklab,var(--color-base-content) 13%,transparent);--soft:#f1f1f2;--accent:var(--color-base-content);--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[data-theme=dark]{--soft:#2a313c;--hl-comment:#9a9aa2;--hl-keyword:#ff8fb8;--hl-string:#8ee6a8;--hl-number:#8cc2ff;--hl-name:#cbb2ff;--hl-type:#ffc27a;--hl-add:#8ee6a8;--hl-del:#ffaaa3;--bg:var(--color-base-300);--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{color:var(--link)}
@@ -83,8 +84,29 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .md{overflow-wrap:anywhere}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
-.md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md h3,.md h4,.md h5,.md h6{margin:1rem 0 .4rem;font-size:1rem;line-height:1.35}.md h3{font-size:1.2rem}.md h4{font-size:1.08rem}.md h6{color:var(--muted)}
+.md li>ol,.md li>ul{margin:.3rem 0}
+.md li.task{list-style:none;margin-left:-1.4rem}.md li.task>input{margin:0 .25rem 0 0;width:1rem;height:1rem;vertical-align:-.15rem}
+.md blockquote{margin:.65rem 0;padding:.1rem 0 .1rem .9rem;border-left:3px solid var(--line);color:var(--muted)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.25rem 0}
+.tablewrap{overflow-x:auto;margin:.65rem 0;overflow-wrap:break-word}
+.md table{border-collapse:collapse;min-width:100%;font-size:.92rem;line-height:1.45}
+.md th,.md td{border:1px solid var(--line);padding:.4rem .65rem;text-align:left;vertical-align:top;min-width:5.5rem}
+.md th{background:var(--soft);font-weight:650}
+.md .al-l{text-align:left}.md .al-c{text-align:center}.md .al-r{text-align:right}
 .md pre{overflow-x:auto;padding:.75rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}.md pre code{border:0;padding:0;background:none}
+.codeblock{margin:.65rem 0;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}
+.codebar{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.25rem .35rem 0 1rem;font-size:.75rem;color:var(--muted)}
+.copy-code{display:none;margin-left:auto;min-height:44px;min-width:5rem;padding:0 .75rem;border:1px solid var(--line);border-radius:.4rem;background:var(--surface);color:var(--text)}
+.can-copy .copy-code{display:inline-block}
+.md .codeblock pre{margin:0;padding:.5rem 1rem .75rem;background:none;border:0;tab-size:2}
+.hljs-comment,.hljs-quote,.hljs-meta{color:var(--hl-comment)}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal{color:var(--hl-keyword)}
+.hljs-string,.hljs-regexp{color:var(--hl-string)}
+.hljs-number,.hljs-symbol,.hljs-bullet{color:var(--hl-number)}
+.hljs-attr,.hljs-attribute,.hljs-title,.hljs-section{color:var(--hl-name)}
+.hljs-built_in,.hljs-type,.hljs-variable,.hljs-template-variable{color:var(--hl-type)}
+.hljs-addition{color:var(--hl-add)}.hljs-deletion{color:var(--hl-del)}
 .md code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.35rem;padding:.08rem .35rem}
 .links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem;color:var(--link)}
@@ -101,6 +123,8 @@ label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var
 .field{display:grid;gap:.35rem;margin-top:.5rem}
 .field label{font-size:.9rem;color:var(--muted)}
 label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
+select{min-height:44px;font:inherit;max-width:100%}
+.scale td,.scale th{padding:.4rem .6rem;text-align:left}.wide{overflow-x:auto}.scales{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}.scales [aria-current]{font-weight:600;border-color:var(--text)}
 .answer{margin:.5rem 0;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
 .answer{border-left:3px solid var(--blue)}
 .answer .md{margin-top:.35rem}
@@ -241,7 +265,7 @@ async function htmlResponse(status, title, inner, { nav = '', cookies = [], anno
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -280,8 +304,92 @@ const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 
 async function nav(env, session) {
   const token = await csrfToken(env, session, 'logout');
-  return `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
+  return `<a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
 <button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
+}
+
+// GET /settings: the model scales. Tabs pick a scale; an admin sets the active one, edits a scale,
+// adds or removes one. Everyone else reads.
+async function settingsPage(env, session, notice, wanted) {
+  const doc = await readDocument(env.DB, env);
+  const names = Object.keys(doc.scales);
+  const shown = doc.scales[wanted] ? wanted : doc.active;
+  const scale = doc.scales[shown];
+  const editable = canSetModels(session.role);
+  const cols = [...clients(env).map((c) => ({ billing: 'usage', client: c.id, head: c.id })), { billing: 'api', client: null, head: copy.billing_api }];
+  const cellName = (col, r) => (col.billing === 'api' ? `api.${r}` : `usage.${col.client}.${r}`);
+  const value = (col, r) => (col.billing === 'api' ? scale.api[r] : scale.usage[col.client][r]);
+  const cell = (col, r) => {
+    const v = value(col, r);
+    if (!editable) return esc(v ?? copy.modelUnset);
+    const ids = idsFor(env, col.billing, col.client);
+    const opts = [`<option value="">${esc(copy.modelUnset)}</option>`]
+      .concat(ids.map((id) => `<option value="${esc(id)}"${id === v ? ' selected' : ''}>${esc(id)}</option>`));
+    return `<select name="${esc(cellName(col, r))}" aria-label="${esc(`${col.head}: ${copy[`role_${r}`]}`)}">${opts.join('')}</select>`;
+  };
+  const usageCount = cols.length - 1;
+  const head = `<tr><th></th><th scope="colgroup" colspan="${usageCount}">${esc(copy.billing_usage)}</th><th scope="col">${esc(copy.billing_api_group)}</th></tr>
+<tr><th></th>${cols.map((c) => `<th scope="col">${esc(c.head)}</th>`).join('')}</tr>`;
+  const rows = MODEL_ROLES.map((r) => `<tr><th scope="row">${esc(copy[`role_${r}`])}</th>${cols.map((c) => `<td>${cell(c, r)}</td>`).join('')}</tr>`).join('');
+  const table = `<div class="wide"><table class="scale"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+  const tabs = `<nav class="scales" aria-label="${esc(copy.scales)}">${names
+    .map((n) => `<a class="btn"${n === shown ? ' aria-current="page"' : ''} href="/settings?scale=${encodeURIComponent(n)}">${esc(doc.scales[n].label)}${n === doc.active ? ` · ${esc(copy.scaleActive)}` : ''}</a>`)
+    .join('')}</nav>`;
+  const meta = doc.updated_at ? `<p class="meta">${esc(copy.modelsUpdated)} ${esc(when(doc.updated_at))} · ${esc(doc.updated_by)}</p>` : '';
+  const notices = { saved: copy.modelsSaved, activated: copy.scaleActivated, created: copy.scaleCreated, removed: copy.scaleRemoved };
+  let inner = `${notices[notice] ? `<p role="status">${esc(notices[notice])}</p>` : ''}<p>${esc(copy.modelsIntro)}</p>${meta}`;
+  if (editable) {
+    const token = await csrfToken(env, session, 'settings');
+    const form = (op, body) => `<form method="post" action="/settings"><input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="op" value="${op}"><input type="hidden" name="scale" value="${esc(shown)}">${body}</form>`;
+    inner += form('activate', `<label>${esc(copy.scaleActiveLabel)} <select name="active">${names.map((n) => `<option value="${esc(n)}"${n === doc.active ? ' selected' : ''}>${esc(doc.scales[n].label)}</option>`).join('')}</select></label> <button type="submit" class="btn">${esc(copy.scaleUse)}</button>`);
+    inner += tabs;
+    inner += form('save', `<p><label>${esc(copy.scaleLabel)} <input name="label" maxlength="40" value="${esc(scale.label)}"></label></p>${table}<p><button type="submit" class="btn">${esc(copy.save)}</button></p>`);
+    if (shown !== doc.active) inner += form('remove', `<p><button type="submit" class="btn">${esc(copy.scaleRemove)}</button></p>`);
+    inner += `<h2>${esc(copy.scaleNew)}</h2>` + form('create', `<p>${esc(copy.scaleNewIntro)}</p><p><label>${esc(copy.scaleName)} <input name="name" required pattern="[a-z0-9][a-z0-9-]{0,31}" maxlength="32"></label> <label>${esc(copy.scaleLabel)} <input name="label" maxlength="40"></label> <button type="submit" class="btn">${esc(copy.scaleCreate)}</button></p>`);
+  } else {
+    inner += `<p><strong>${esc(copy.scaleActiveLabel)}</strong> ${esc(doc.scales[doc.active].label)}</p>${tabs}${table}`;
+  }
+  return htmlResponse(200, copy.modelsTitle, inner, { nav: await nav(env, session), back: true });
+}
+
+// POST /settings: one form per operation. An empty select is "not set" (null).
+async function saveSettings(request, env, session, deps) {
+  if (!canSetModels(session.role)) throw new HttpError(403, copy.modelsNotYours);
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'settings', form);
+  const doc = await readDocument(env.DB, env);
+  const next = { active: doc.active, scales: { ...doc.scales } };
+  const shown = String(form.get('scale') || '');
+  const op = form.get('op');
+  let notice = 'saved';
+  let goTo = shown;
+  if (op === 'activate') {
+    next.active = String(form.get('active') || '');
+    notice = 'activated';
+  } else if (op === 'save') {
+    if (!next.scales[shown]) throw new HttpError(404, copy.notFoundTitle);
+    const cells = (prefix) => Object.fromEntries(MODEL_ROLES.map((r) => [r, form.get(`${prefix}.${r}`) || null]));
+    next.scales[shown] = {
+      label: String(form.get('label') || shown),
+      usage: Object.fromEntries(clients(env).map((c) => [c.id, cells(`usage.${c.id}`)])),
+      api: cells('api'),
+    };
+  } else if (op === 'create') {
+    const name = String(form.get('name') || '').trim();
+    if (next.scales[name]) throw new HttpError(409, copy.scaleExists);
+    next.scales[name] = { ...structuredClone(doc.scales[shown] ?? emptyScale(env, name)), label: String(form.get('label') || name) };
+    notice = 'created';
+    goTo = name;
+  } else if (op === 'remove') {
+    if (shown === doc.active) throw new HttpError(409, copy.scaleRemoveActive);
+    delete next.scales[shown];
+    notice = 'removed';
+    goTo = doc.active;
+  } else {
+    throw new HttpError(400, copy.errorTitle);
+  }
+  await writeDocument(env.DB, env, parseDocument(next, env), session.id, deps.now().toISOString());
+  return redirect(`/settings?scale=${encodeURIComponent(goTo)}&notice=${notice}`, { status: 303 });
 }
 
 // The three lists: the inbox, the other open cards, and the history of answered and closed ones.
@@ -964,7 +1072,7 @@ async function connectPage(url) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/slack/link'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/slack/link'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
@@ -989,7 +1097,7 @@ async function route(request, env, ctx, deps) {
   const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/slack/link' || card || answer || image || withdraw || version || revoke || attachment;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/slack/link' || card || answer || image || withdraw || version || revoke || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -1013,6 +1121,8 @@ async function route(request, env, ctx, deps) {
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
   if (version && method === 'GET') return cardEdited(idOf(version), url, env);
+  if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('notice'), url.searchParams.get('scale'));
+  if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
   if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
