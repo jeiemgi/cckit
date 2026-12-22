@@ -14,6 +14,7 @@ import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validatio
 import { z } from 'zod';
 import { authenticate } from './auth.js';
 import { HttpError, json } from './http.js';
+import { wwwAuthenticate } from './oauth.js';
 import { agentInstructions } from './guide.js';
 import { KINDS } from './roles.js';
 import { MAX_ANSWER_IMAGES } from './answer-images.js';
@@ -284,11 +285,23 @@ export async function buildServer(call, executor, origin = ORIGIN) {
 export async function handleMcp(request, env, ctx, deps, api) {
   const header = request.headers.get('authorization') || '';
   const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
-  if (!token || !token.startsWith('dsk_')) {
-    return json({ error: 'the MCP endpoint takes an agent token: Authorization: Bearer dsk_...' }, 401);
+  // A 401 names the resource metadata, so a client that supports MCP sign-in starts it (src/oauth.js).
+  const refuse = (message) => {
+    const res = json({ error: message }, 401);
+    res.headers.set('www-authenticate', wwwAuthenticate(new URL(request.url).origin));
+    return res;
+  };
+  if (!token || !(token.startsWith('dsk_') || token.startsWith('dsa_'))) {
+    return refuse('the MCP endpoint takes an agent token (Authorization: Bearer dsk_...) or an MCP sign-in token');
   }
-  const who = await authenticate(request, env, deps);
-  if (who.type !== 'agent') throw new HttpError(401, 'the MCP endpoint takes an agent token');
+  let who;
+  try {
+    who = await authenticate(request, env, deps);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 401) return refuse(e.message);
+    throw e;
+  }
+  if (who.type !== 'agent') return refuse('the MCP endpoint takes an agent token');
   if (request.method !== 'POST') {
     return json({ error: 'use POST' }, 405);
   }

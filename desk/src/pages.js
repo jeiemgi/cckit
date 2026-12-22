@@ -12,6 +12,7 @@ import { renderMarkdown } from './markdown.js';
 import { connectClients, tokenSetup } from './guide.js';
 import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
+import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
 import { callback, login } from './signin.js';
 import {
@@ -180,22 +181,22 @@ const isFragment = (request) =>
   request.headers.get('hx-request') === 'true' && request.headers.get('hx-history-restore-request') !== 'true';
 
 // `frame` is the one other origin a page may show in an iframe: the prototype host, on a card that has one.
-async function securityHeaders(contentType, frame = null) {
+async function securityHeaders(contentType, frame = null, formTarget = null) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${frame ? `; frame-src ${frame}` : ''}`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'cache-control': 'no-store',
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, attach = false, back = false, tabs = null, refresh = false, frame = null } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, attach = false, back = false, tabs = null, refresh = false, frame = null, formTarget = null } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
-  const headers = await securityHeaders('text/html; charset=utf-8', frame);
+  const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
 }
@@ -656,6 +657,60 @@ async function logout(request, env, session) {
   return htmlResponse(200, copy.signedOutTitle, inner, { cookies: [clearCookie(SESSION_COOKIE)] });
 }
 
+// The fields of an authorization request, carried through the consent form unchanged.
+const AUTHORIZE_FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
+
+// MCP sign-in, step 2: the signed-in person approves or refuses a client (src/oauth.js does the rest).
+async function authorizePage(request, url, env, session) {
+  const checked = await checkAuthorize(url.searchParams, env, url.origin);
+  if (checked.error) return redirect(redirectWith(checked.redirectUri, { error: checked.error, error_description: checked.description, state: checked.state }));
+  const token = await csrfToken(env, session, `oauth:${checked.client.id}`);
+  const hidden = AUTHORIZE_FIELDS.filter((f) => url.searchParams.get(f) !== null)
+    .map((f) => `<input type="hidden" name="${f}" value="${esc(url.searchParams.get(f))}">`)
+    .join('');
+  const host = new URL(checked.redirectUri).host;
+  const inner = `<div class="panel md"><p>${esc(fill(copy.authorizeAsk, { client: checked.client.name, person: session.id }))}</p><p>${esc(copy.authorizeMay)}</p><p class="meta">${esc(copy.authorizeReturn)}: ${esc(host)}</p></div>
+<form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${esc(token)}">${hidden}
+<p><button class="btn" type="submit" name="decision" value="allow">${esc(copy.authorizeAllow)}</button> <button class="btn" type="submit" name="decision" value="deny">${esc(copy.authorizeDeny)}</button></p></form>`;
+  // The consent form's answer redirects to the client; browsers apply form-action to that redirect too.
+  return htmlResponse(200, copy.authorizeTitle, inner, { nav: await nav(env, session), formTarget: new URL(checked.redirectUri).origin });
+}
+
+async function authorizeDecision(request, url, env, session, deps) {
+  const form = await readForm(request);
+  const checked = await checkAuthorize(form, env, url.origin);
+  await checkForm(request, env, session, `oauth:${checked.client.id}`, form);
+  if (checked.error) return redirect(redirectWith(checked.redirectUri, { error: checked.error, error_description: checked.description, state: checked.state }), { status: 303 });
+  if (form.get('decision') !== 'allow') {
+    return redirect(redirectWith(checked.redirectUri, { error: 'access_denied', state: checked.state }), { status: 303 });
+  }
+  const code = await issueCode(env, deps, checked, session.id);
+  return redirect(redirectWith(checked.redirectUri, { code, state: checked.state, iss: url.origin }), { status: 303 });
+}
+
+// The clients this person approved, with a button to disconnect each.
+async function connectionsPage(env, session, saved) {
+  const token = await csrfToken(env, session, 'connections');
+  const rows = (await grantsOf(env, session.id))
+    .map((g) => {
+      const state = g.revoked_at ? `${copy.connectionRevoked} ${when(g.revoked_at)}` : `${copy.connectionLastUsed}: ${g.last_used_at ? when(g.last_used_at) : copy.connectionNever}`;
+      const button = g.revoked_at
+        ? ''
+        : `<form method="post" action="/connections/${esc(encodeURIComponent(g.id))}/revoke"><input type="hidden" name="csrf" value="${esc(token)}"><button type="submit">${esc(copy.connectionRevoke)}</button></form>`;
+      return `<div class="panel"><strong>${esc(g.name)}</strong><p class="meta">${esc(copy.connectionSince)} ${esc(when(g.created_at))} · ${esc(state)}</p>${button}</div>`;
+    })
+    .join('');
+  const inner = `${saved ? `<p class="notice">${esc(copy.connectionRevokedNotice)}</p>` : ''}<p>${esc(copy.connectionsIntro)}</p>${rows || `<p>${esc(copy.noConnections)}</p>`}`;
+  return htmlResponse(200, copy.connectionsTitle, inner, { nav: await nav(env, session), back: true });
+}
+
+async function revokeConnection(id, request, env, session, deps) {
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'connections', form);
+  if (!(await revokeGrant(env, deps, session.id, id))) throw new HttpError(404, 'not found');
+  return redirect('/connections?revoked=1', { status: 303 });
+}
+
 // How to connect an MCP client. Public: it holds no token and no card, only config blocks for this host.
 async function connectPage(url) {
   const clients = connectClients(url.origin)
@@ -672,7 +727,9 @@ async function connectPage(url) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', '/connect'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout', '/connect', '/oauth/authorize', '/connections'].includes(pathname) ||
+  /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
+  /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -692,13 +749,15 @@ async function route(request, env, ctx, deps) {
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
   const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
-  const known = pathname === '/' || card || answer || image || withdraw || attachment;
+  const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || card || answer || image || withdraw || revoke || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
       return new Response(null, { status: 401, headers: { 'hx-redirect': '/login', 'cache-control': 'no-store' } });
     }
-    if (method === 'GET') return redirect('/login');
+    // After sign-in the person comes back here, with the query (an MCP sign-in request) intact.
+    if (method === 'GET') return redirect(pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(pathname + url.search)}`);
     throw new HttpError(401, copy.signInExpired);
   }
   if (!canRead(session.role)) {
@@ -712,6 +771,10 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
+  if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
+  if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
+  if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
   const download = url.searchParams.get('download') === '1';
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2), { download });
   if (attachment && method === 'GET') return serveAnswerImage(env, idOf(attachment), idOf(attachment, 2), idOf(attachment, 3), { download });

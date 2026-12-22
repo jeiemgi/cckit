@@ -163,7 +163,7 @@ test('serving: bearer route and cookie route, by role, with the exact headers', 
   assert.equal((await sendRaw(d, pagePath, { jar: await signIn(d, 'support') })).status, 403);
   const anonymous = await sendRaw(d, pagePath);
   assert.equal(anonymous.status, 302);
-  assert.equal(anonymous.res.headers.get('location'), '/login');
+  assert.equal(anonymous.res.headers.get('location'), `/login?next=${encodeURIComponent(pagePath)}`);
 
   const other = (await seedCard(d, {}, 'other')).card;
   assert.equal((await d.get(`/api/cards/${other.id}/images/${up.body.id}`, { token: agent })).status, 404, "another card's id");
