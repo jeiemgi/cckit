@@ -43,6 +43,9 @@ function github(routes) {
   return { seen, fetch };
 }
 
+// A request to the GitHub API host, compared by parsed host rather than by string prefix.
+const toGitHub = (c) => new URL(c.url).host === 'api.github.com';
+
 const PULLS = '/pulls?state=open&sort=updated&direction=desc&per_page=30';
 
 beforeEach(() => clearBuildingCache());
@@ -116,7 +119,7 @@ test('/building lists open pull requests with their issue and checks, read only'
   assert.ok(t.includes('<span class="tag c-passing">Checks pass</span>Fix login'), 'the newest Actions run of a workflow counts');
   assert.ok(t.includes('Could not read other/gone (HTTP 401). Check the token.'));
 
-  const githubCalls = gh.seen.filter((c) => c.url.startsWith(API));
+  const githubCalls = gh.seen.filter(toGitHub);
   assert.ok(githubCalls.every((c) => c.method === 'GET'), 'nothing is written to GitHub');
   assert.ok(githubCalls.filter((c) => c.url.includes('/other/')).every((c) => c.auth === 'Bearer tok-other'));
   assert.ok(githubCalls.filter((c) => c.url.includes('/acme/')).every((c) => c.auth === 'Bearer tok-shared'));
@@ -125,10 +128,10 @@ test('/building lists open pull requests with their issue and checks, read only'
   // Within a minute the same read is served from memory; after it, GitHub is read again.
   const before = githubCalls.length;
   await page(d, '/building', jar);
-  assert.equal(gh.seen.filter((c) => c.url.startsWith(API)).length, before);
+  assert.equal(gh.seen.filter(toGitHub).length, before);
   d.clock.t += 61 * 1000;
   await page(d, '/building', jar);
-  assert.ok(gh.seen.filter((c) => c.url.startsWith(API)).length > before);
+  assert.ok(gh.seen.filter(toGitHub).length > before);
 
   // The other pages carry the third tab too.
   const list = await page(d, '/', jar);
