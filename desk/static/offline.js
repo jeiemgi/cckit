@@ -1,0 +1,79 @@
+// For a phone that loses its connection, and for an app the system can close at any moment: a half-written
+// answer (note and choice) is kept in localStorage until the desk stores it, and a banner says when there
+// is no connection. Attached images and marks on images are not kept. Without this script nothing changes.
+
+(() => {
+  const PREFIX = 'desk-draft:';
+  const FORM = 'form.answer-form';
+  const keyOf = (form) => PREFIX + form.getAttribute('action');
+  // A browser that blocks storage simply keeps no draft.
+  const storage = (act) => {
+    try {
+      return act(window.localStorage);
+    } catch {
+      return null;
+    }
+  };
+
+  const save = (form) => {
+    const note = form.querySelector('textarea')?.value ?? '';
+    const choice = form.querySelector('input[name=choice]:checked')?.value ?? '';
+    storage((s) => (note || choice ? s.setItem(keyOf(form), JSON.stringify({ note, choice })) : s.removeItem(keyOf(form))));
+  };
+
+  // Never over something already in the form.
+  const restore = () => {
+    for (const form of document.querySelectorAll(FORM)) {
+      const draft = storage((s) => JSON.parse(s.getItem(keyOf(form))));
+      if (!draft) continue;
+      const note = form.querySelector('textarea');
+      if (note && !note.value) note.value = draft.note;
+      if (form.querySelector('input[name=choice]:checked')) continue;
+      for (const radio of form.querySelectorAll('input[name=choice]')) radio.checked = radio.value === draft.choice;
+    }
+  };
+
+  const banner = (offline) => {
+    const el = document.getElementById('offline');
+    if (el) el.hidden = !offline;
+  };
+
+  for (const type of ['input', 'change']) {
+    document.addEventListener(type, (e) => {
+      const form = e.target.closest?.(FORM);
+      if (form) save(form);
+    });
+  }
+
+  document.addEventListener('htmx:beforeOnLoad', (e) => {
+    banner(false);
+    const form = e.detail.requestConfig.elt;
+    // 200 or 204: stored. A refusal (stale card, expired session) keeps the draft.
+    if (form.matches?.(FORM) && (e.detail.xhr.status === 200 || e.detail.xhr.status === 204)) {
+      storage((s) => s.removeItem(keyOf(form)));
+    }
+  });
+  document.addEventListener('htmx:sendError', () => banner(true));
+  document.addEventListener('htmx:afterSwap', restore);
+
+  document.addEventListener('submit', (e) => {
+    if (e.target.getAttribute('action') !== '/logout') return;
+    storage((s) => Object.keys(s).filter((k) => k.startsWith(PREFIX)).forEach((k) => s.removeItem(k)));
+  });
+
+  // Offline, a link would swap this screen for the browser's error page, so it stays put.
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest?.('a[href]');
+    if (!navigator.onLine && link && !link.target && link.origin === window.location.origin) {
+      e.preventDefault();
+      banner(true);
+    }
+  });
+
+  window.addEventListener('offline', () => banner(true));
+  window.addEventListener('online', () => banner(false));
+  document.addEventListener('DOMContentLoaded', () => {
+    restore();
+    banner(!navigator.onLine);
+  });
+})();

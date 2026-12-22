@@ -1,5 +1,6 @@
 // The light/dark switch. The page follows the system setting until the person picks a mode; the pick is
-// kept in localStorage and set on <html data-theme> before the page paints, so there is no flash.
+// kept in localStorage. <html data-theme> (daisyUI's light or dark theme) is set before the page paints, so
+// there is no flash.
 (() => {
   const root = document.documentElement;
   const KEY = 'desk-theme';
@@ -11,28 +12,43 @@
     }
   };
   const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const current = () => root.dataset.theme || (systemDark() ? 'dark' : 'light');
-  const saved = stored();
-  if (saved === 'dark' || saved === 'light') root.dataset.theme = saved;
+  const current = () => root.dataset.theme;
+  const picked = () => ['dark', 'light'].includes(stored());
+  // The browser's own chrome (status bar, toolbar) takes the same colour as the page.
+  const paint = (theme) => {
+    root.dataset.theme = theme;
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = meta.dataset[theme];
+  };
+  paint(picked() ? stored() : systemDark() ? 'dark' : 'light');
 
   const label = (button) => {
     const next = current() === 'dark' ? 'light' : 'dark';
     button.textContent = button.dataset[`l${next === 'dark' ? 'Dark' : 'Light'}`] || next;
     button.setAttribute('aria-label', button.textContent);
   };
+  // The switch sits in the account menu and on the settings page, so every one of them follows.
   document.addEventListener('DOMContentLoaded', () => {
-    const button = document.getElementById('theme-toggle');
-    if (!button) return;
-    button.hidden = false;
-    label(button);
-    button.addEventListener('click', () => {
-      root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
-      try {
-        localStorage.setItem(KEY, root.dataset.theme);
-      } catch {
-        // A browser that blocks storage keeps the pick for this page only.
-      }
-      label(button);
+    const buttons = [...document.querySelectorAll('[data-theme-toggle]')];
+    if (buttons.length === 0) return;
+    const labelAll = () => buttons.forEach(label);
+    for (const button of buttons) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        paint(current() === 'dark' ? 'light' : 'dark');
+        try {
+          localStorage.setItem(KEY, root.dataset.theme);
+        } catch {
+          // A browser that blocks storage keeps the pick for this page only.
+        }
+        labelAll();
+      });
+    }
+    labelAll();
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (picked()) return;
+      paint(systemDark() ? 'dark' : 'light');
+      labelAll();
     });
   });
 })();

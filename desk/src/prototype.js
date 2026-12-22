@@ -73,7 +73,7 @@ async function listFiles(bucket, cardId) {
   let cursor;
   do {
     const page = await bucket.list({ prefix: prefix(cardId), cursor });
-    for (const o of page.objects) files.push({ path: o.key.slice(prefix(cardId).length), size: o.size, key: o.key });
+    for (const o of page.objects) files.push({ path: o.key.slice(prefix(cardId).length), size: o.size, etag: o.etag, key: o.key });
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   return files;
@@ -84,6 +84,12 @@ export async function prototypeUrl(env, cardId) {
   const config = protoConfig(env);
   if (!config || !env.IMAGES) return null;
   return (await env.IMAGES.head(`${prefix(cardId)}index.html`)) ? fileUrl(config, cardId) : null;
+}
+
+// Changes when a file of the card's prototype is added, replaced or removed; empty without prototypes.
+export async function prototypeStamp(env, cardId) {
+  if (!protoConfig(env) || !env.IMAGES) return [];
+  return (await listFiles(env.IMAGES, cardId)).map((f) => [f.path, f.size, f.etag]);
 }
 
 // The `prototype` field of GET /api/cards/:id: {url, files}, or null.

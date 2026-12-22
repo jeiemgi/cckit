@@ -4,7 +4,7 @@
 // and only the tags below are ever produced, so no HTML in the input reaches the page. No inline styles:
 // the pages' CSP forbids them.
 
-import copy from './copy.js';
+import { copy } from './lang.js';
 import { highlight } from './highlight.js';
 
 // How deep quotes and lists may nest; past it the text stays a paragraph.

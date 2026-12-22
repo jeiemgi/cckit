@@ -1,5 +1,5 @@
 // Review desk Worker: cards that agents post, answers that people append.
-// `createHandler({htmx, annotate, annotateCore})` takes the text of the script files; src/worker.js passes them in.
+// `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui, attach, offline, icons})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
@@ -13,6 +13,7 @@ import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
 import { myPending, proposeAnswer } from './drafts.js';
+import { serveInstall } from './install.js';
 import { useLanguage } from './lang.js';
 import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
@@ -44,8 +45,10 @@ const STATIC = {
   '/static/annotate-core.js': 'annotateCore',
   '/static/theme.js': 'theme',
   '/static/refresh.js': 'refresh',
+  '/static/live.js': 'live',
   '/static/copy.js': 'copyScript',
   '/static/attach.js': 'attach',
+  '/static/offline.js': 'offline',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -271,6 +274,11 @@ async function route(request, env, ctx, deps) {
   const method = request.method;
   // First, so that nothing of the desk answers on the prototype host.
   if (isProtoRequest(url, env)) return serveProto(request, url, env);
+  if (method === 'GET' && pathname === '/static/daisyui.css' && typeof deps.daisyui === 'string') {
+    return new Response(deps.daisyui, {
+      headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': FIRST_PARTY_CACHE, 'x-content-type-options': 'nosniff' },
+    });
+  }
   if (method === 'GET' && Object.hasOwn(STATIC, pathname) && typeof deps[STATIC[pathname]] === 'string') {
     return new Response(deps[STATIC[pathname]], {
       headers: {
@@ -279,6 +287,10 @@ async function route(request, env, ctx, deps) {
         'x-content-type-options': 'nosniff',
       },
     });
+  }
+  if (method === 'GET') {
+    const install = await serveInstall(pathname, env, deps);
+    if (install) return install;
   }
   if (isSlackPath(pathname)) return handleSlack(request, env, ctx, deps);
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);

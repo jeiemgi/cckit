@@ -115,7 +115,10 @@ test('card bodies and answer notes show code blocks, and the page loads the copy
     headers: { cookie: jar, origin: ORIGIN, 'hx-request': 'true', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ csrf, choice: 'ok', note: fence('sql', 'select 1;') }).toString(),
   }), d.env, d.ctx);
-  assert.ok((await answered.text()).includes('<pre><code class="language-sql"><span class="hljs-keyword">select</span>'));
+  // Answered from the inbox, so the desk moves on; the note shows on the card.
+  assert.equal(answered.status, 204);
+  const after = await d.handler.fetch(new Request(url, { headers: { cookie: jar } }), d.env, d.ctx);
+  assert.ok((await after.text()).includes('<pre><code class="language-sql"><span class="hljs-keyword">select</span>'));
 
   const script = await d.handler.fetch(new Request(`${ORIGIN}/static/copy.js`), d.env, d.ctx);
   assert.equal(script.status, 200);
@@ -130,7 +133,8 @@ test('text colors pass 4.5:1 on the code background in both themes', () => {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
   const themes = css.split('\n').filter((line) => line.includes('--hl-keyword:'));
-  assert.equal(themes.length, 3);
+  // One per daisyUI theme: the page follows data-theme, which static/theme.js sets.
+  assert.equal(themes.length, 2);
   for (const line of themes) {
     const soft = lum(/--soft:(#[0-9a-f]+)/.exec(line)[1]);
     for (const [, name, hex] of line.matchAll(/--(hl-[a-z]+):(#[0-9a-f]+)/g)) {

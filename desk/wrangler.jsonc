@@ -5,7 +5,7 @@
   "main": "src/worker.js",
   // htmx is vendored as text and served at /static/htmx.min.js (see vendor/README.md). The annotate
   // script and its helpers (static/*.js) are served the same way.
-  "rules": [{ "type": "Text", "globs": ["**/*.min.js", "**/static/*.js"], "fallthrough": true }],
+  "rules": [{ "type": "Text", "globs": ["**/*.min.js", "**/static/*.js", "**/static/vendor/daisyui/*.css"], "fallthrough": true }, { "type": "Data", "globs": ["**/static/icons/*.png"], "fallthrough": true }],
   "compatibility_date": "2026-11-01",
   // nodejs_compat: the MCP SDK and @cloudflare/codemode use Node built-ins. LOADER runs agent code in a
   // Dynamic Worker (see README, MCP).
@@ -40,6 +40,10 @@
     "OIDC_CLIENT_ID": "",
     "OIDC_ROLE_CLAIM": "desk_role",
     // Interactive prototypes (see README, Prototypes). Off while either is empty.
+    // The name and icon on a phone's home screen (see README, On a phone). Empty: "Review desk" and the built-in icon.
+    "APP_NAME": "",
+    "APP_SHORT_NAME": "",
+    "APP_ICON_URL": "",
     "PROTO_HOST": "",
     "DESK_ORIGIN": "",
     // The page's language ("en" or "es") and the IANA time zone of a card header's exact time (see README).

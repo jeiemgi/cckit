@@ -118,7 +118,7 @@ for (const hx of [false, true]) {
     const form = { csrf: csrfIn(before.text), version: '1', choice: 'pass', note: 'typed </textarea> note' };
     const res = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, form, hx });
     assert.equal(res.status, 409);
-    assert.equal(res.res.headers.get('hx-retarget'), hx ? 'main' : null);
+    assert.equal(res.res.headers.get('hx-retarget'), hx ? '.detail' : null);
     assert.equal(res.text.includes('<!doctype html>'), !hx);
     assert.match(res.text, /This card changed while you were reading it/);
     assert.match(res.text, /Label &lt;that&gt;/);
@@ -128,7 +128,9 @@ for (const hx of [false, true]) {
     assert.equal(await answerCount(d), 0);
 
     const sent = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { ...form, version: '2' }, hx });
-    assert.equal(sent.status, hx ? 200 : 303);
+    // Answered from the inbox, so on to the next card (here none is left).
+    assert.equal(sent.status, hx ? 204 : 303);
+    assert.equal(sent.res.headers.get(hx ? 'hx-redirect' : 'location'), '/?done=1');
     assert.equal(await answerCount(d), 1);
   });
 }

@@ -77,7 +77,8 @@ test('de-dup cuts whole words only and never drops the first part of the author'
 
 test('flags become chips, and a status shows only once the card is not open', async () => {
   const { d, jar, create, page } = await desk();
-  const card = await create({ blocking: true, irreversible: true, options: ['yes'] });
+  // Outside the inbox, so the answer swaps in place instead of moving on to the next card.
+  const card = await create({ title: 'Try it (ignore)', blocking: true, irreversible: true, options: ['yes'] });
   const open = await page(card);
   assert.ok(visible(open).includes('>Irreversible<') && visible(open).includes('>Blocking an agent<'));
   assert.equal(visible(open).includes('s-open'), false);

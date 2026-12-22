@@ -266,6 +266,8 @@ test('an htmx save returns the section with the marks as faded history', async (
   const d = await makeDesk();
   const { card, image } = await cardWithImage(d);
   const jar = await signIn(d, 'trainer');
+  // Already answered, so it is out of the inbox and a save stays on the card.
+  await d.call('POST', `/api/cards/${card.id}/answers`, { token: await d.personToken('admin'), body: { choice: 'pass' } });
   const page = await send(d, 'GET', `/cards/${card.id}`, { jar });
   const marks = JSON.stringify([{ image_id: image.id, kind: 'point', x: 0.5, y: 0.5, note: 'look <here>' }]);
   const saved = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page.text), choice: 'fail', marks } });
