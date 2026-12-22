@@ -41,7 +41,10 @@
     "OIDC_ROLE_CLAIM": "desk_role",
     // Interactive prototypes (see README, Prototypes). Off while either is empty.
     "PROTO_HOST": "",
-    "DESK_ORIGIN": ""
+    "DESK_ORIGIN": "",
+    // The page's language ("en" or "es") and the IANA time zone of a card header's exact time (see README).
+    "DESK_LANG": "en",
+    "DESK_TIMEZONE": "UTC"
   },
   "triggers": {
     // Every 5 minutes: retry notices (callback, Langfuse) whose first delivery failed. Daily 06:00 UTC: back up D1 to R2, then

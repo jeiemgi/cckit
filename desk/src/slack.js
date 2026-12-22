@@ -8,8 +8,8 @@
 
 import { insertAnswer, loadCard } from './answers.js';
 import { sha256Hex } from './auth.js';
-import copy from './copy.js';
 import { HttpError } from './http.js';
+import { copy } from './lang.js';
 import { prototypeUrl } from './prototype.js';
 import { canAnswer } from './roles.js';
 import { randomToken } from './session.js';

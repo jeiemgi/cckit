@@ -37,12 +37,11 @@ test('each field has a length limit and must be a string', async () => {
   }
 });
 
-test('the card page shows one line with a link for an https address; the list shows its host', async () => {
+test('the card page links an https address from its header; the list shows its host', async () => {
   const { create, html } = await desk();
   const { body } = await create({ model: 'model-a', author: 'Agent A', requested_from: 'https://chat.example.com/t/1' });
   const card = await html(`/cards/${body.id}`);
-  assert.ok(has(card, '<p class="meta provenance">Agent A · model-a · <a href="https://chat.example.com/t/1" rel="noopener noreferrer">Where it was asked</a></p>'));
-  assert.ok(card.indexOf('class="meta provenance"') < card.indexOf('id="card-meta"'));
+  assert.ok(has(card, '<a href="https://chat.example.com/t/1" rel="noopener noreferrer">chat.example.com</a>'));
   assert.ok(has(await html('/'), '<span class="meta provenance">Agent A · model-a · chat.example.com</span></a>'));
 });
 
@@ -51,15 +50,15 @@ test('anything else is escaped text, never a link', async () => {
   for (const where of ['javascript:alert(1)', 'http://chat.example.com/t', 'https://user:pw@chat.example.com/', 'team chat <b>"x"</b>']) {
     const { body } = await create({ requested_from: where, author: '<script>alert(1)</script>' });
     const card = await html(`/cards/${body.id}`);
-    assert.equal(has(card, 'Where it was asked'), false, where);
+    assert.equal(has(card, 'rel="noopener noreferrer"'), false, where);
     assert.equal(has(card, '<script>alert'), false);
     assert.equal(has(card, '<b>'), false);
     assert.ok(has(card, '&lt;script&gt;'));
   }
 });
 
-test('a card without them shows no line', async () => {
+test('a card without them shows no line on the list', async () => {
   const { create, html } = await desk();
-  const { body } = await create({});
-  assert.equal(has(await html(`/cards/${body.id}`), 'provenance'), false);
+  await create({});
+  assert.equal(has(await html('/'), 'provenance'), false);
 });

@@ -13,6 +13,7 @@ import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
 import { myPending, proposeAnswer } from './drafts.js';
+import { useLanguage } from './lang.js';
 import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
@@ -365,9 +366,11 @@ export function createHandler(overrides = {}) {
   const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), ...overrides };
   return {
     async fetch(request, env, ctx) {
+      useLanguage(env);
       return respond(request, env, ctx, deps);
     },
     async scheduled(event, env, ctx) {
+      useLanguage(env);
       const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : Promise.all([runDueNotices(env, deps), runSlackSync(env, deps)]);
       if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
       else await work;
