@@ -127,7 +127,12 @@ const REQUESTS = {
         value: row.choice ?? 'note',
         dataType: 'CATEGORICAL',
         ...(row.note ? { comment: row.note.slice(0, MAX_SCORE_COMMENT) } : {}),
-        metadata: { card_id: row.card_id, kind: row.kind, title: row.title },
+        metadata: {
+          card_id: row.card_id,
+          kind: row.kind,
+          title: row.title,
+          ...(row.card_version ? { card_version: row.card_version } : {}),
+        },
       }),
     };
   },
@@ -138,7 +143,7 @@ export async function deliver(noticeId, env, deps) {
   const row = await db
     .prepare(
       `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
-              a.choice, a.note, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
+              a.choice, a.note, a.card_version, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
               c.origin, c.trace_id, c.observation_id,
               c.model, c.requested_from, c.author, c.conversation_id, c.conversation_title
          FROM notices n
