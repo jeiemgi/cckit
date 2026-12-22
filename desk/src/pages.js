@@ -10,7 +10,7 @@ import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
-import { connectClients, tokenSetup } from './guide.js';
+import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
@@ -105,6 +105,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .hljs-attr,.hljs-attribute,.hljs-title,.hljs-section{color:var(--hl-name)}
 .hljs-built_in,.hljs-type,.hljs-variable,.hljs-template-variable{color:var(--hl-type)}
 .hljs-addition{color:var(--hl-add)}.hljs-deletion{color:var(--hl-del)}
+.md details{margin-top:1.5rem}.md summary{cursor:pointer;font-weight:600}.md .client{margin-top:1.25rem}
 .md code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.35rem;padding:.08rem .35rem}
 .links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem;color:var(--link)}
@@ -259,7 +260,7 @@ const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 
 async function nav(env, session) {
   const token = await csrfToken(env, session, 'logout');
-  return `<a class="btn" href="/settings">${esc(copy.settings)}</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
+  return `<a class="btn" href="/connections">${esc(copy.agentsLink)}</a><a class="btn" href="/settings">${esc(copy.settings)}</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
 <button type="submit">${esc(copy.signOut)}</button></form>`;
 }
 
@@ -864,7 +865,7 @@ async function authorizeDecision(request, url, env, session, deps) {
 }
 
 // The clients this person approved, with a button to disconnect each.
-async function connectionsPage(env, session, saved) {
+async function connectionsPage(env, session, saved, origin) {
   const token = await csrfToken(env, session, 'connections');
   const rows = (await grantsOf(env, session.id))
     .map((g) => {
@@ -875,8 +876,11 @@ async function connectionsPage(env, session, saved) {
       return `<div class="panel"><strong>${esc(g.name)}</strong><p class="meta">${esc(copy.connectionSince)} ${esc(when(g.created_at))} · ${esc(state)}</p>${button}</div>`;
     })
     .join('');
-  const inner = `${saved ? `<p class="notice">${esc(copy.connectionRevokedNotice)}</p>` : ''}<p>${esc(copy.connectionsIntro)}</p>${rows || `<p>${esc(copy.noConnections)}</p>`}`;
-  return htmlResponse(200, copy.connectionsTitle, inner, { nav: await nav(env, session), back: true });
+  const connected = `<h2>${esc(copy.connectionsTitle)}</h2><p>${esc(copy.connectionsIntro)}</p>${rows || `<p>${esc(copy.noConnections)}</p>`}`;
+  const notice = saved ? `<p class="notice">${esc(copy.connectionRevokedNotice)}</p>` : '';
+  // With nothing connected yet, the steps come first; otherwise the list does.
+  const inner = rows ? `${notice}${connected}${connectSteps(origin)}` : `${notice}${connectSteps(origin)}${connected}`;
+  return htmlResponse(200, copy.agentsTitle, inner, { nav: await nav(env, session), back: true });
 }
 
 async function revokeConnection(id, request, env, session, deps) {
@@ -910,18 +914,31 @@ async function slackLinkDecision(request, env, session, deps) {
 }
 
 // How to connect an MCP client. Public: it holds no token and no card, only config blocks for this host.
-async function connectPage(url) {
-  const clients = connectClients(url.origin)
+// How to connect an agent: sign-in steps per client first, then token setup folded. Holds no token.
+function connectSteps(origin) {
+  const signIn = signInClients(origin)
     .map(
       (c) =>
-        `<h2>${esc(c.name)}</h2><p class="meta">${esc(copy.connectFile)}: <code>${esc(c.file)}</code></p><pre><code>${esc(c.block)}</code></pre><p>${esc(c.note)}</p>`,
+        `<div class="client"><h3>${esc(c.name)}</h3><pre><code>${esc(c.command)}</code></pre><ol>${c.steps.map((st) => `<li>${esc(st)}</li>`).join('')}</ol></div>`,
     )
     .join('');
-  const steps = tokenSetup()
-    .map((s) => `<li>${esc(s)}</li>`)
+  const tokenClients = connectClients(origin)
+    .map(
+      (c) =>
+        `<h3>${esc(c.name)}</h3><p class="meta">${esc(copy.connectFile)}: <code>${esc(c.file)}</code></p><pre><code>${esc(c.block)}</code></pre><p>${esc(c.note)}</p>`,
+    )
     .join('');
-  const inner = `<div class="md"><p>${esc(copy.connectIntro)}</p><h2>${esc(copy.connectToken)}</h2><ol>${steps}</ol>${clients}<h2>${esc(copy.connectAfter)}</h2><p>${esc(copy.connectAfterBody)}</p></div>`;
-  return htmlResponse(200, copy.connectTitle, inner);
+  const tokenSteps = tokenSetup()
+    .map((st) => `<li>${esc(st)}</li>`)
+    .join('');
+  return `<div class="md"><h2>${esc(copy.connectAddTitle)}</h2><p>${esc(copy.connectIntro)}</p>${signIn}
+<h3>${esc(copy.connectAfter)}</h3><p>${esc(copy.connectAfterBody)}</p>
+<details><summary>${esc(copy.connectToken)}</summary><p>${esc(copy.connectTokenIntro)}</p><ol>${tokenSteps}</ol>${tokenClients}</details></div>`;
+}
+
+// Public: the same steps for someone not signed in yet.
+async function connectPage(url) {
+  return htmlResponse(200, copy.connectTitle, `${connectSteps(url.origin)}<p><a class="btn" href="/connections">${esc(copy.connectSeeYours)}</a></p>`);
 }
 
 export const isPagePath = (pathname) =>
@@ -974,7 +991,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
-  if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
+  if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1', url.origin);
   if (pathname === '/slack/link' && method === 'GET') return slackLinkPage(url, env, session, deps);
   if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
   if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
