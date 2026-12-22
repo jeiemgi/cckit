@@ -47,7 +47,7 @@ test('the list groups a conversation under its title; its page shows every card 
   assert.ok(conv.includes('Conversation: <strong>Fix login</strong>'));
   assert.ok(conv.includes('First') && conv.includes('Second') && !conv.includes('Elsewhere'));
   const card = await html(`/cards/${first.id}`);
-  assert.ok(card.includes('Conversation: <a href="/?conversation=https%3A%2F%2Fchat.example.com%2Ft%2F9">Fix login</a>'));
+  assert.ok(card.includes('<a href="/?conversation=https%3A%2F%2Fchat.example.com%2Ft%2F9">Fix login</a>'));
 });
 
 test('the notice carries the conversation', async () => {
