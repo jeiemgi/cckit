@@ -1,9 +1,11 @@
 // Shared HTTP helpers: JSON responses and the error type routes throw.
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  // `extra` adds fields to the JSON error body.
+  constructor(status, message, extra = {}) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 

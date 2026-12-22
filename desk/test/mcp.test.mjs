@@ -88,7 +88,7 @@ test('a valid agent token lists the code, describe_api, health and wait_for_answ
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'health', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
-  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
+  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'edit_card', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);
   }
 });
@@ -101,7 +101,7 @@ test('describe_api searches the typed client', async () => {
   assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_marked_svg_path']);
   assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
   const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
-  assert.equal(all.length, 9);
+  assert.equal(all.length, 10);
 });
 
 test('code creates, lists, reads and closes cards through the typed client', async () => {
@@ -237,4 +237,15 @@ test('health returns the desk\'s own report, without running code', async () => 
   d.env.IMAGES = undefined;
   assert.equal((await read()).images, 'missing');
   assert.equal(runs.length, 0);
+});
+
+test('edit_card changes the caller\'s own card, and is refused for another agent', async () => {
+  const { d, run } = await mcpDesk();
+  const mine = await d.agentToken('agent-a');
+  const card = (await d.call('POST', '/api/cards', { token: mine, body: { kind: 'trace_note', title: 'Before' } })).body;
+  const edit = (token) => run(token, `async () => { const c = await codemode.edit_card({ card_id: '${card.id}', title: 'After', note: 'clearer title' }); return [c.id, c.title, c.version]; }`);
+
+  const refused = await edit(await d.agentToken('agent-b'));
+  assert.equal(refused.text, 'Error: desk API 403: only the agent that created a card may edit it');
+  assert.deepEqual(JSON.parse((await edit(mine)).text), [card.id, 'After', 2]);
 });

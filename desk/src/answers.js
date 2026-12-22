@@ -45,10 +45,26 @@ export async function loadAnswerableCard(id, env, who) {
 
 const marksGiven = (raw) => raw !== undefined && raw !== null && !(Array.isArray(raw) && raw.length === 0);
 
-// Validates `data` ({choice, note, marks}), appends the answer and its marks in one batch, queues and sends
+// The card changed after the person read it, so their answer is not stored.
+export class StaleCardError extends HttpError {
+  constructor(version) {
+    super(409, `the card changed: version ${version} is current`, { version });
+  }
+}
+
+// The version the person read. A request without one read version 1: the only version there was to read
+// before cards could be edited.
+function versionRead(raw) {
+  if (raw === undefined || raw === null || raw === '') return 1;
+  if (!/^\d+$/.test(String(raw))) throw new HttpError(400, 'version must be a whole number');
+  return Number(raw);
+}
+
+// Validates `data` ({choice, note, marks, version}), appends the answer and its marks in one batch, queues and sends
 // the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}.
 export async function insertAnswer(card, data, env, ctx, who, deps) {
   const id = card.id;
+  if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
@@ -64,14 +80,21 @@ export async function insertAnswer(card, data, env, ctx, who, deps) {
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString()),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version),
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
   for (const n of notices) batch.push(enqueueStatement(env.DB, { ...n, answerId, cardId: id, now }));
-  await env.DB.batch(batch);
+  try {
+    await env.DB.batch(batch);
+  } catch (e) {
+    // The answers_current_version trigger: an edit landed after the card was loaded.
+    const { version } = await loadCard(env.DB, id);
+    if (version !== card.version) throw new StaleCardError(version);
+    throw e;
+  }
 
   if (notices.length) {
     const send = Promise.all(notices.map((n) => deliver(n.id, env, deps).catch(() => false)));
