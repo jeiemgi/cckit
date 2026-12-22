@@ -3,23 +3,26 @@
 // the answer form, the kind filter and "Load more" swap fragments; without it every one still works as a
 // plain link or form. Every value that reaches the page goes through `esc`.
 
+import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
 import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
-import { listImages, serveImage } from './images.js';
+import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { connectClients, tokenSetup } from './guide.js';
 import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
-import { callback, login } from './signin.js';
+import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
 import {
   SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
 } from './session.js';
 
 // Room for 50 marks of 1000 characters each, URL-encoded, beside the answer's own note.
 const MAX_FORM_BYTES = 256 * 1024;
+// The same beside the images of a multipart answer.
+const MAX_UPLOAD_BYTES = MAX_ANSWER_IMAGES * MAX_IMAGE_BYTES + MAX_FORM_BYTES;
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const HTMX_CONFIG = JSON.stringify({
@@ -76,7 +79,16 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .md{overflow-wrap:anywhere}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
-.md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md h3,.md h4,.md h5,.md h6{margin:1rem 0 .4rem;font-size:1rem;line-height:1.35}.md h3{font-size:1.2rem}.md h4{font-size:1.08rem}.md h6{color:var(--muted)}
+.md li>ol,.md li>ul{margin:.3rem 0}
+.md li.task{list-style:none;margin-left:-1.4rem}.md li.task>input{margin:0 .25rem 0 0;width:1rem;height:1rem;vertical-align:-.15rem}
+.md blockquote{margin:.65rem 0;padding:.1rem 0 .1rem .9rem;border-left:3px solid var(--line);color:var(--muted)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.25rem 0}
+.tablewrap{overflow-x:auto;margin:.65rem 0;overflow-wrap:break-word}
+.md table{border-collapse:collapse;min-width:100%;font-size:.92rem;line-height:1.45}
+.md th,.md td{border:1px solid var(--line);padding:.4rem .65rem;text-align:left;vertical-align:top;min-width:5.5rem}
+.md th{background:var(--soft);font-weight:650}
+.md .al-l{text-align:left}.md .al-c{text-align:center}.md .al-r{text-align:right}
 .md pre{overflow-x:auto;padding:.75rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}.md pre code{border:0;padding:0;background:none}
 .codeblock{margin:.65rem 0;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}
 .codebar{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.25rem .35rem 0 1rem;font-size:.75rem;color:var(--muted)}
@@ -142,6 +154,15 @@ main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .layer{position:absolute;inset:0}
 .armed .layer{cursor:crosshair;touch-action:none}
+.stage:not(.armed) .layer{pointer-events:none}
+.layer .mark:not(.draft){pointer-events:auto}
+.imglinks{display:flex;gap:1rem;margin:.25rem 0;font-size:.9rem}
+.attached{display:flex;flex-wrap:wrap;gap:.75rem;margin:.5rem 0 0;padding:0;list-style:none;font-size:.9rem}
+.attached img{display:block;width:8rem;height:8rem;object-fit:cover;border:1px solid var(--line);border-radius:.5rem}
+.attached li>a+a{display:inline-block;margin-top:.25rem}
+input[type=file]{font:inherit;min-height:44px;max-width:100%}
+.picked{margin:0;padding:0;list-style:none}
+.picked li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;margin:.25rem 0;overflow-wrap:anywhere}
 .tools{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
 .tools button{border:1px solid var(--line);border-radius:.5rem;background:var(--surface);color:var(--text)}
 .tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:650}
@@ -191,11 +212,11 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, frame = null, formTarget = null } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, attach = false, back = false, tabs = null, refresh = false, frame = null, formTarget = null } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -439,6 +460,32 @@ const annotateLabels = () =>
     .map(([k, v]) => ` data-l-${k}="${esc(v)}"`)
     .join('');
 
+const imageLinks = (src) =>
+  `<a href="${src}" target="_blank" rel="noopener">${esc(copy.openFull)}</a> <a href="${src}?download=1" download>${esc(copy.download)}</a>`;
+
+// The images a person attached to one answer.
+function attachedHtml(cardId, answerId, images = []) {
+  if (images.length === 0) return '';
+  const items = images
+    .map((img) => {
+      const src = `/cards/${esc(encodeURIComponent(cardId))}/answers/${esc(encodeURIComponent(answerId))}/images/${img.n}`;
+      const alt = esc(fill(copy.imageAlt, { n: img.n, total: images.length }));
+      return `<li><a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${alt}" loading="lazy"></a><a href="${src}?download=1" download>${esc(copy.download)}</a></li>`;
+    })
+    .join('');
+  return `<ul class="attached">${items}</ul>`;
+}
+
+// The file field. static/attach.js adds pasted images to it and lists what is chosen.
+function attachHtml() {
+  const labels = Object.entries({
+    remove: copy.attachRemove, many: fill(copy.attachTooMany, { max: MAX_ANSWER_IMAGES }), big: copy.attachTooBig, type: copy.attachBadType,
+  })
+    .map(([k, v]) => ` data-l-${k}="${esc(v)}"`)
+    .join('');
+  return `<div class="field" data-attach data-max="${MAX_ANSWER_IMAGES}" data-max-bytes="${MAX_IMAGE_BYTES}"${labels}><label for="images">${esc(fill(copy.attachLabel, { max: MAX_ANSWER_IMAGES }))}</label><input type="file" id="images" name="images" accept="${ANSWER_TYPES.join(',')}" multiple><ul class="picked"></ul><p class="meta" role="status" data-attach-status></p></div>`;
+}
+
 // Every image of the card. Earlier answers' marks are drawn faded in an SVG laid over the image, which needs no
 // script. When `interactive`, the annotate script adds the tools on top.
 function imagesHtml(card, images, history, { interactive }) {
@@ -453,7 +500,7 @@ function imagesHtml(card, images, history, { interactive }) {
       : '';
     const src = `/cards/${esc(encodeURIComponent(card.id))}/images/${esc(encodeURIComponent(img.id))}`;
     const alt = esc(fill(copy.imageAlt, { n: i + 1, total: images.length }));
-    return `<figure class="shot"${attrs}><div class="stage"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}">${overlay}<div class="layer"></div></div></figure>`;
+    return `<figure class="shot"${attrs}><div class="stage"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}"></a>${overlay}<div class="layer"></div></div><p class="imglinks">${imageLinks(src)}</p></figure>`;
   });
   return `<h2>${esc(copy.imagesHeading)}</h2>${figures.join('')}`;
 }
@@ -483,6 +530,7 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   const options = JSON.parse(card.options_json);
   const images = await listImages(env.DB, card.id);
   const marksOf = await marksByAnswer(env.DB, card.id);
+  const attached = await answerImagesByAnswer(env.DB, card.id);
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
 
@@ -493,7 +541,7 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
+<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
 
@@ -509,13 +557,14 @@ async function answersSection(card, env, session, { saved = false } = {}) {
       .map((o) => `<label class="opt"><input type="radio" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
-<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button">
+<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
 <input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></div>
+${attachHtml()}
 <div class="status"><button type="submit">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice" role="status">${esc(copy.saved)}</p>`;
-  return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
+  return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
 }
 
 // The card's prototype in a sandboxed frame. Never add allow-same-origin or allow-top-navigation.
@@ -538,7 +587,7 @@ async function cardPage(id, env, session, saved) {
   if (proto) inner += prototypeHtml(proto);
   const section = await answersSection(card, env, session, { saved });
   inner += section.html;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null }, frame: proto && new URL(proto).origin });
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, attach: section.hasForm, back: true, tabs: { view: null, kind: null }, frame: proto && new URL(proto).origin });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -554,16 +603,32 @@ async function readForm(request) {
   return new URLSearchParams(body);
 }
 
+// The answer form is multipart (it may carry images); a plain urlencoded one is read too.
+async function readAnswerForm(request) {
+  const type = request.headers.get('content-type') || '';
+  if (!type.toLowerCase().startsWith('multipart/form-data')) return readForm(request);
+  const bytes = await readCapped(request, MAX_UPLOAD_BYTES, 'request body too large');
+  try {
+    return await new Response(bytes, { headers: { 'content-type': type } }).formData();
+  } catch {
+    throw new HttpError(400, copy.badUpload);
+  }
+}
+
 async function answerCard(id, request, env, ctx, session, deps) {
-  const form = await readForm(request);
+  const form = await readAnswerForm(request);
+  const field = (name) => {
+    const value = form.get(name);
+    return typeof value === 'string' ? value : '';
+  };
   await checkForm(request, env, session, id, form);
   const who = { type: 'person', id: session.id, role: session.role };
   const card = await loadAnswerableCard(id, env, who);
-  const choice = form.get('choice');
-  const note = (form.get('note') ?? '').trim();
+  const choice = field('choice');
+  const note = field('note').trim();
   // The annotate script fills the hidden `marks` field with JSON; without the script it stays empty.
   let marks = null;
-  const rawMarks = (form.get('marks') ?? '').trim();
+  const rawMarks = field('marks').trim();
   if (rawMarks) {
     try {
       marks = JSON.parse(rawMarks);
@@ -571,7 +636,8 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
-  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps);
+  const images = await readAnswerImages(form.getAll('images'));
+  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps, images);
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);
@@ -604,12 +670,17 @@ async function withdrawMark(id, request, env, session, deps) {
   return redirect(`/cards/${encodeURIComponent(id)}`, { status: 303 });
 }
 
-async function logout(request, env, session) {
-  if (session) {
-    await checkForm(request, env, session, 'logout', await readForm(request));
-  }
-  const inner = `<p>${esc(copy.signedOutBody)}</p><p><a class="btn" href="/login">${esc(copy.signIn)}</a></p>`;
-  return htmlResponse(200, copy.signedOutTitle, inner, { cookies: [clearCookie(SESSION_COOKIE)] });
+const signedOutPage = (cookies = []) =>
+  htmlResponse(200, copy.signedOutTitle, `<p>${esc(copy.signedOutBody)}</p><p><a class="btn" href="/login">${esc(copy.signIn)}</a></p>`, { cookies });
+
+async function logout(request, env, session, deps) {
+  const cookies = [clearCookie(SESSION_COOKIE)];
+  if (!session) return signedOutPage(cookies);
+  await checkForm(request, env, session, 'logout', await readForm(request));
+  // 303 so the browser follows with a GET; the issuer sends it back to /signed-out.
+  const target = await endSessionUrl(request, env, session, deps);
+  if (target) return redirect(target, { status: 303, cookies });
+  return signedOutPage(cookies);
 }
 
 // The fields of an authorization request, carried through the consent form unchanged.
@@ -682,9 +753,9 @@ async function connectPage(url) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', '/connect', '/oauth/authorize', '/connections'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
-  /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -693,18 +764,20 @@ async function route(request, env, ctx, deps) {
 
   if (pathname === '/login' && method === 'GET') return login(request, env, deps);
   if (pathname === '/auth/callback' && method === 'GET') return callback(request, env, deps);
+  if (pathname === SIGNED_OUT_PATH && method === 'GET') return signedOutPage();
   if (pathname === '/connect' && method === 'GET') return connectPage(url);
   if (!sessionConfigured(env)) throw new HttpError(503, copy.notConfigured);
 
   const session = await getSession(request, env, deps);
-  if (pathname === '/logout' && method === 'POST') return logout(request, env, session);
+  if (pathname === '/logout' && method === 'POST') return logout(request, env, session, deps);
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
+  const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || card || answer || image || withdraw || revoke;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || card || answer || image || withdraw || revoke || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -729,7 +802,9 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
   if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
   if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
-  if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
+  const download = url.searchParams.get('download') === '1';
+  if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2), { download });
+  if (attachment && method === 'GET') return serveAnswerImage(env, idOf(attachment), idOf(attachment, 2), idOf(attachment, 3), { download });
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);

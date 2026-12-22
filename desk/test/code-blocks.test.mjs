@@ -73,11 +73,14 @@ test('an unclosed fence is a block to the end; a longer fence holds a shorter on
   assert.deepEqual(codeOf(renderMarkdown('````md\n```\nx\n```\n````')), ['```\nx\n```']);
 });
 
-test('an indented fence drops only its own indent; text and list numbers go on after it', () => {
-  const html = renderMarkdown('5. Run:\n\n   ```sh\n   a\n     b\n   ```\n\n6. Then');
-  assert.deepEqual(codeOf(html), ['a\n  b']);
-  assert.ok(html.startsWith('<ol start="5"><li>Run:</li></ol>'));
-  assert.ok(html.endsWith('<ol start="6"><li>Then</li></ol>'));
+test('a fence indented under a list item stays in it; after an unindented one the numbers go on', () => {
+  const inside = renderMarkdown('5. Run:\n\n   ```sh\n   a\n     b\n   ```\n\n6. Then');
+  assert.deepEqual(codeOf(inside), ['a\n  b']);
+  assert.ok(inside.startsWith('<ol start="5"><li><p>Run:</p><div class="codeblock">'));
+  assert.ok(inside.endsWith('</div></li><li>Then</li></ol>'));
+  const between = renderMarkdown('5. Run:\n\n```sh\na\n```\n\n6. Then');
+  assert.ok(between.startsWith('<ol start="5"><li>Run:</li></ol>'));
+  assert.ok(between.endsWith('<ol start="6"><li>Then</li></ol>'));
 });
 
 test('one Copy button per block, none for inline code', () => {
