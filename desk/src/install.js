@@ -1,7 +1,7 @@
 // What a phone needs to put the desk on its home screen: the web app manifest and the icon. There is no
 // service worker: nothing of the desk is cached on the device, so no page or API answer can be served stale.
 
-import copy from './copy.js';
+import { copy } from './lang.js';
 
 export const ICON_SIZES = [180, 512];
 export const MANIFEST_PATH = '/manifest.webmanifest';

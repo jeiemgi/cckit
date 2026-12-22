@@ -1,8 +1,8 @@
 // OpenID Connect authorization-code flow with PKCE, for people using the pages.
 
 import { oidcEndpoints, verifyIdToken } from './auth.js';
-import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
+import { copy } from './lang.js';
 import { ROLES } from './roles.js';
 import { refreshSlackLinks } from './slack.js';
 import {

@@ -6,12 +6,13 @@
 import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
 import { StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import { listVersions } from './cards.js';
-import copy from './copy.js';
+import { ago, exactTime, originOf } from './card-header.js';
 import { HttpError, redirect } from './http.js';
 import { MANIFEST_PATH, THEME_COLORS, iconPath } from './install.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
+import { copy } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
@@ -80,6 +81,14 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
 .k-plan_draft{--hue:var(--violet)}.k-judge_label{--hue:var(--amber)}.k-trace_note{--hue:var(--cyan)}.k-kit_change{--hue:var(--pink)}
 .s-open{--hue:var(--green)}.s-answered{--hue:var(--blue)}.s-closed{--hue:var(--grey)}
+.origin{margin:0 0 1.25rem}
+.asked{margin:0;overflow-wrap:anywhere}.asked a,.origin dd a{color:var(--link)}
+.facts{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 0;align-items:center;font-size:.85rem;color:var(--muted)}
+.tag.warn{--hue:var(--bad)}.tag.wait{--hue:var(--amber)}
+.origin details{margin-top:.25rem;font-size:.85rem;color:var(--muted)}
+.origin summary{cursor:pointer;min-height:32px;display:list-item;line-height:32px}
+.origin dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.2rem .75rem;margin:.25rem 0 0}
+.origin dd{margin:0;overflow-wrap:anywhere;color:var(--text)}
 .row .tag{margin-right:.4rem;font-size:.75rem;padding:0 .5rem}
 .choice{display:inline-flex;margin:.3rem 0;padding:.1rem .65rem;border-radius:999px;font-weight:600;--hue:var(--violet);color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent)}
 .md{overflow-wrap:anywhere}
@@ -134,11 +143,15 @@ select{min-height:44px;font:inherit;max-width:100%}
 .btn:not(.btn-ghost,.btn-primary){background:var(--surface);border-color:var(--line);color:var(--text)}
 input:not([type]),select{min-height:44px;padding:0 .6rem;font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.5rem}
 .brand{white-space:nowrap}
+.top .btn{white-space:nowrap}
+/* The header controls are a row on a wide screen and a popover behind "Menu" on a phone. */
+@media (min-width:641px){
+.menu-button{display:none}
+.top .actions[popover]{display:flex;position:static;inset:auto;width:auto;height:auto;margin:0;padding:0;border:0;overflow:visible;background:transparent;color:inherit}
+}
 @media (max-width:640px){
-/* Four header controls leave no room for the name; the tabs and the back link lead home. */
-.brand{display:none}
-.top .actions{flex:1;justify-content:space-between;gap:0;overflow-x:auto}
-.top .btn{padding:0 .55rem;font-size:.9rem;white-space:nowrap}
+.top .actions:popover-open{display:flex;flex-direction:column;align-items:stretch;gap:.25rem;position:fixed;inset:calc(3.9rem + env(safe-area-inset-top)) max(.75rem,env(safe-area-inset-right)) auto auto;width:max-content;min-width:12rem;margin:0;padding:.5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.75rem;box-shadow:0 8px 24px #0004}
+.top .actions .btn{width:100%;justify-content:flex-start}
 }
 .answer-form .textarea{width:100%;min-height:7rem;font-size:1rem}
 .answer-form button[type=submit]{justify-self:start;min-height:44px;margin-top:.5rem}
@@ -276,11 +289,11 @@ function mainHtml(title, inner, { back, backTo, pane }) {
 }
 
 async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, attach = false, back = false, tabs = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', formTarget = null } = {}) {
-  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><button type="button" class="btn btn-ghost menu-button" popovertarget="menu"><span aria-hidden="true">☰</span> ${esc(copy.menu)}</button><div class="actions" id="menu" popover><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -475,21 +488,19 @@ function httpsOf(value) {
   }
 }
 
-// Who asked and from where: "author · model · where". `link` is off inside a list row, which is itself a
-// link, so there an https address shows as its host.
-function provenanceHtml(card, { link = false } = {}) {
+// Who asked and from where on a list row: "author · model · where". The row is itself a link, so an https
+// address shows as its host.
+function provenanceHtml(card) {
   const parts = [card.author, card.model].filter(Boolean).map(esc);
   if (card.requested_from) {
     const url = httpsOf(card.requested_from);
-    if (!url) parts.push(esc(card.requested_from));
-    else if (link) parts.push(`<a href="${esc(url.href)}" rel="noopener noreferrer">${esc(copy.askedFrom)}</a>`);
-    else parts.push(esc(url.host));
+    parts.push(esc(url ? url.host : card.requested_from));
   }
   return parts.join(' · ');
 }
 
-const provenanceLine = (card, tag, options) => {
-  const inner = provenanceHtml(card, options);
+const provenanceLine = (card, tag) => {
+  const inner = provenanceHtml(card);
   return inner ? `<${tag} class="meta provenance">${inner}</${tag}>` : '';
 };
 
@@ -502,7 +513,7 @@ function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) 
       ? `<span class="choice">${esc(c.last_choice)}</span><span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
     const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
+    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
   }
   return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
 }
@@ -627,7 +638,7 @@ async function listPane(env, role, params) {
   };
 }
 
-const savedNotice = `<p class="notice alert alert-success alert-soft" role="status">${copy.saved}</p>`;
+const savedNotice = () => `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
 
 async function listPage(request, url, env, session) {
   const params = listParams(url);
@@ -642,7 +653,7 @@ async function listPage(request, url, env, session) {
   if (isFragment(request)) {
     return request.headers.get('x-desk-version') === pane.version ? unchanged() : fragmentResponse(200, pane.body);
   }
-  const done = url.searchParams.get('done') === '1' ? savedNotice : '';
+  const done = url.searchParams.get('done') === '1' ? savedNotice() : '';
   const pick = `<div class="pick"><p class="choose">${esc(copy.pickCard)}</p><p class="none">${esc(copy.nothingToAnswer)}</p></div>`;
   return htmlResponse(200, copy.home, pick, {
     nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true, live: true,
@@ -663,11 +674,49 @@ function linksHtml(links) {
   return `<h2>${esc(copy.links)}</h2><ul class="links">${items}</ul>`;
 }
 
-const metaHtml = (card, { oob = false } = {}) =>
-  `<p class="tags" id="card-meta"${oob ? ' hx-swap-oob="true"' : ''}><span class="tag badge k-${esc(card.kind)}" title="${esc(copy.kind)}">${esc(copy.kinds[card.kind] ?? card.kind)}</span><span class="tag badge s-${esc(card.status)}" title="${esc(copy.status)}">${esc(card.status)}</span>
-<span>${esc(copy.askedBy)}: ${esc(card.created_by)} · ${esc(copy.askedAt)}: ${esc(when(card.created_at))}</span></p>`;
-
 const fill = (template, values) => template.replace(/\{(\w+)\}/g, (whole, key) => (Object.hasOwn(values, key) ? String(values[key]) : whole));
+
+// One sentence: who asks and from where, with the conversation named once and linked (to requested_from
+// when that is https, else to the conversation's page).
+function askedHtml(card) {
+  const url = card.requested_from ? httpsOf(card.requested_from) : null;
+  const { who, title, place } = originOf({ author: card.author, token: card.created_by, title: card.conversation_title, place: url ? '' : card.requested_from });
+  let conversation = esc(title);
+  if (url) conversation = `<a href="${esc(url.href)}" rel="noopener noreferrer">${esc(title || url.host)}</a>`;
+  else if (card.conversation_id) conversation = `<a href="${esc(listUrl(null, { conversation: card.conversation_id }))}">${esc(title || copy.thisConversation)}</a>`;
+  const template = conversation ? (place ? copy.asksFromPlaceIn : copy.asksFrom) : (place ? copy.asksFrom : copy.asks);
+  return fill(esc(template), { who: `<strong>${esc(who)}</strong>`, place: esc(place), conversation, from: conversation || esc(place) });
+}
+
+// What the person needs at a glance, then the rest under "Details". `oob` is for the htmx swap after an answer.
+function headerHtml(card, env, now, { oob = false } = {}) {
+  const local = exactTime(card.created_at, env.DESK_TIMEZONE, copy.lang);
+  const chips = [
+    `<span class="tag k-${esc(card.kind)}">${esc(copy.needs[card.kind] ?? card.kind)}</span>`,
+    card.irreversible ? `<span class="tag warn">${esc(copy.irreversible)}</span>` : '',
+    card.blocking && card.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '',
+    card.status === 'open' ? '' : `<span class="tag s-${esc(card.status)}">${esc(copy.statuses[card.status] ?? card.status)}</span>`,
+  ].join('');
+  const details = [
+    [copy.detailModel, card.model],
+    [copy.detailAuthor, card.author],
+    [copy.detailToken, card.created_by],
+    [copy.detailPlace, card.requested_from],
+    [copy.detailOrigin, card.origin],
+    [copy.detailLocal, local],
+    [copy.detailUtc, `${String(card.created_at).slice(0, 19).replace('T', ' ')} UTC`],
+    [copy.detailVersion, card.version],
+  ]
+    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`);
+  if (card.conversation_id) {
+    const href = listUrl(null, { conversation: card.conversation_id });
+    details.push(`<dt>${esc(copy.conversation)}</dt><dd><a href="${esc(href)}">${esc(copy.conversationAll)}</a></dd>`);
+  }
+  return `<div id="card-meta"${oob ? ' hx-swap-oob="true"' : ''} class="origin"><p class="asked">${askedHtml(card)}</p>
+<p class="facts">${chips}<time datetime="${esc(card.created_at)}" title="${esc(local)}">${esc(ago(card.created_at, now, copy))}</time></p>
+<details><summary>${esc(copy.details)}</summary><dl>${details.join('')}</dl></details></div>`;
+}
 
 // Labels the annotate script needs; it reads them from data attributes so no string lives in the script.
 const annotateLabels = () =>
@@ -822,13 +871,8 @@ function editedHtml(card, versions) {
 }
 
 // The card as it is now, with the answer form. `note` refills the form after a refused answer.
-async function currentCard(card, env, session, { saved = false, note = '' } = {}) {
-  let inner = provenanceLine(card, 'p', { link: true });
-  if (card.conversation_id) {
-    const href = listUrl(null, { conversation: card.conversation_id });
-    inner += `<p class="meta">${esc(copy.conversation)}: <a href="${esc(href)}">${esc(card.conversation_title || card.conversation_id)}</a></p>`;
-  }
-  inner += metaHtml(card);
+async function currentCard(card, env, session, { now, saved = false, note = '' }) {
+  let inner = headerHtml(card, env, now);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
@@ -869,20 +913,20 @@ async function cardResponse(status, env, session, card, shown) {
   return htmlResponse(status, shown.title, shown.inner, { nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, backTo, pane, tabs: { view, kind: null }, live: true, frame: shown.frame });
 }
 
-async function cardPage(id, env, session, { saved, version, done }) {
+async function cardPage(id, env, session, { now, saved, version, done }) {
   const card = await loadCard(env.DB, id);
   const shown = version === null || version === String(card.version)
-    ? { title: card.title, ...(await currentCard(card, env, session, { saved })) }
+    ? { title: card.title, ...(await currentCard(card, env, session, { now, saved })) }
     : await earlierVersion(card, env, version);
-  if (done) shown.inner = savedNotice + shown.inner;
+  if (done) shown.inner = savedNotice() + shown.inner;
   return cardResponse(200, env, session, card, shown);
 }
 
 // An answer to a version that is no longer current: nothing was stored. Shows the card as it is now with the
 // typed note still in the form. htmx swaps the whole card column, since the title and body changed too.
-async function staleCardPage(request, id, env, session, { note, hadMarks, hadImages }) {
+async function staleCardPage(request, id, env, session, { now, note, hadMarks, hadImages }) {
   const card = await loadCard(env.DB, id);
-  const shown = await currentCard(card, env, session, { note });
+  const shown = await currentCard(card, env, session, { now, note });
   const warning = `<p class="error alert alert-error alert-soft" role="alert">${esc(copy.staleCard)}${hadMarks ? ` ${esc(copy.staleMarks)}` : ''}${hadImages ? ` ${esc(copy.staleImages)}` : ''}</p>`;
   if (isFragment(request)) {
     const { backTo } = await besideCard(env, session, card);
@@ -945,7 +989,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
     await insertAnswer(card, { choice: choice || null, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
   } catch (e) {
     if (!(e instanceof StaleCardError)) throw e;
-    return staleCardPage(request, id, env, session, { note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
+    return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }
   if (decided) {
     const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';
@@ -954,7 +998,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
-    return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);
+    return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${headerHtml(fresh, env, deps.now(), { oob: true })}`);
   }
   return redirect(`/cards/${encodeURIComponent(id)}?saved=1`, { status: 303 });
 }
@@ -1209,7 +1253,7 @@ async function route(request, env, ctx, deps) {
   const download = url.searchParams.get('download') === '1';
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2), { download });
   if (attachment && method === 'GET') return serveAnswerImage(env, idOf(attachment), idOf(attachment, 2), idOf(attachment, 3), { download });
-  if (card && method === 'GET') return cardPage(idOf(card), env, session, { saved: url.searchParams.get('saved') === '1', version: url.searchParams.get('v'), done: url.searchParams.get('done') === '1' });
+  if (card && method === 'GET') return cardPage(idOf(card), env, session, { now: deps.now(), saved: url.searchParams.get('saved') === '1', version: url.searchParams.get('v'), done: url.searchParams.get('done') === '1' });
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');

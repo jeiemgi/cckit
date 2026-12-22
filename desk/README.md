@@ -58,7 +58,7 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
 | `irreversible` | `true` or `false` (default) | the decision cannot be undone. Slack shows such a card only as a link to the desk |
 
-The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it.
+Under the title, a card page says in one sentence who asks (`author`, else the token's name) and from where, with `conversation_title` once and linked (to `requested_from` when it is https, else to the conversation's page); a part that repeats another is left out. Below it: what answer the card needs, `irreversible` and `blocking` chips, the status once it is not open, and how long ago it was asked (the exact time on hover). "Details" holds the rest: model, the raw `author` and `requested_from`, token name, `origin`, local and UTC time, version. Each card of the list shows `author`, `model` and `requested_from` in one line (an https URL as its host). These are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it (in its sentence, or under Details).
 
 ## Editing a card
 
@@ -90,7 +90,14 @@ The response is the card with its new `version`, one higher than before. A new c
 
 ## The page
 
-People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`. Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates), drafts and the offline banner (`static/offline.js`, see On a phone) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Inbox, Other and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`, or `src/copy.es.js` with `DESK_LANG=es` (see Language and time zone). Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates), drafts and the offline banner (`static/offline.js`, see On a phone) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Inbox, Other and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing. The header buttons sit behind a Menu button there (a popover, no script).
+
+### Language and time zone
+
+| Var | Value |
+| --- | --- |
+| `DESK_LANG` | `en` (default) or `es`: the language of the pages and the Slack messages. A new language is a module with the keys of `src/copy.js`, added in `src/lang.js` |
+| `DESK_TIMEZONE` | the IANA zone of the exact time in a card's header, for example `America/Mexico_City`; `UTC` when unset or unknown. Other times on the pages are UTC |
 
 | Route | What it does |
 | --- | --- |
