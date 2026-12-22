@@ -24,8 +24,8 @@ Routes are JSON in and out, except the three image routes below (image bytes, or
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author` (see below) |
-| `GET /api/cards?status=&kind=&limit=` | list, newest first |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title` (see below) |
+| `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
 | `PATCH /api/cards/:id` | `{"keep_as_example": true}`: keep the card's images past 90 days. Admin and superadmin people only |
@@ -48,8 +48,10 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `model` | string, at most 100 characters | the model id that asked, for example `claude-opus-5-5` |
 | `requested_from` | string, at most 500 characters | where the request was made: an https URL, such as a chat thread link, or plain text |
 | `author` | string, at most 120 characters | the agent or person that created the card, for example `Claude · <thread title>` |
+| `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
+| `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 
-The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too.
+The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it.
 
 ## The page
 
@@ -66,6 +68,7 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
 | `GET /connections`, `POST /connections/:id/revoke` | the chat apps the person connected, and a button to disconnect each |
+| `GET /connect` | how to connect an MCP client, no sign-in (see MCP) |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
@@ -256,29 +259,28 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
 | Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token), or `Bearer dsa_...` from sign-in (see Sign in from a chat app). A person's ID token, a session cookie or no header gets 401 with `WWW-Authenticate: Bearer resource_metadata="<desk>/.well-known/oauth-protected-resource"` |
-| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk) |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
+| Instructions | `initialize` returns `instructions` (`src/guide.js`): what the desk is for, when to post a card, which fields to fill, how to wait for the answer. Clients that do not show them to the model can call `how_to_use` |
 
-**Configure an agent.** Point any MCP client that speaks Streamable HTTP at the endpoint with the header, for example in a `.mcp.json`:
+**Configure an agent.** `GET /connect` (no sign-in) shows the config block for Claude Code, Codex, Grok Build and Cursor with this host's address, and how to save the token. Every block reads the token from `~/.config/cckit/desk-agent-token` or the `DESK_AGENT_TOKEN` variable; none holds it. The blocks are built in `src/guide.js`.
 
-```json
-{
-  "mcpServers": {
-    "review-desk": {
-      "type": "http",
-      "url": "https://desk.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${DESK_AGENT_TOKEN}" }
-    }
-  }
-}
-```
+| Client | Where the token comes from |
+| --- | --- |
+| Claude Code | `"Authorization": "Bearer ${DESK_AGENT_TOKEN}"` in `.mcp.json` |
+| Codex | `bearer_token_env_var = "DESK_AGENT_TOKEN"` in `~/.codex/config.toml` |
+| Grok Build | `bearer_token_file = "~/.config/cckit/desk-agent-token"` in `~/.grok/config.toml`. Grok also loads `~/.cursor/mcp.json` but does not expand Cursor's `${env:VAR}`, so it sends the text as written and gets 401; its own entry with the same name wins |
+| Cursor | `"Authorization": "Bearer ${env:DESK_AGENT_TOKEN}"` in `~/.cursor/mcp.json` |
+| Any other client | the stdio bridge below |
+
+**Stdio bridge.** `scripts/desk-mcp-bridge.mjs <desk>/mcp` is a stdio MCP server for a client that cannot send a header (Node 18 or newer, no dependencies). It reads the token from the file named by `DESK_TOKEN_FILE`, else `~/.config/cckit/desk-agent-token`, on every request, forwards each message to `/mcp`, and writes the answers, JSON or server-sent events, to stdout. A refused request becomes a JSON-RPC error for that id. The token is never printed.
 
 **The client.** Inside `code` the model has one global, `codemode`, with these calls. Each one becomes the matching API request, sent with the caller's own token, so `roles.js` and the route checks decide what succeeds. A refused call throws an `Error` whose message starts `desk API <status>:`.
 
 | Call | API route | Notes |
 | --- | --- | --- |
-| `cards_list({status?, kind?, limit?})` | `GET /api/cards` | |
+| `cards_list({status?, kind?, conversation_id?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
-| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?})` | `POST /api/cards` | |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?})` | `POST /api/cards` | |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
@@ -403,7 +405,7 @@ The desk POSTs JSON to the card's `callback_url`:
 
 ```json
 {"card_id": "...", "answer_id": "...", "kind": "judge_label", "title": "...", "options": ["pass", "fail"],
- "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "choice": "pass", "note": null,
+ "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "conversation_id": null, "conversation_title": null, "choice": "pass", "note": null,
  "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
  "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
  "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}

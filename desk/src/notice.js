@@ -74,6 +74,8 @@ async function noticePayload(db, row) {
     model: row.model,
     requested_from: row.requested_from,
     author: row.author,
+    conversation_id: row.conversation_id,
+    conversation_title: row.conversation_title,
     choice: row.choice,
     note: row.note,
     answered_by: row.answered_by,
@@ -135,7 +137,7 @@ export async function deliver(noticeId, env, deps) {
       `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
               a.choice, a.note, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
               c.origin, c.trace_id, c.observation_id,
-              c.model, c.requested_from, c.author
+              c.model, c.requested_from, c.author, c.conversation_id, c.conversation_title
          FROM notices n
          JOIN answers a ON a.id = n.answer_id
          JOIN cards c ON c.id = n.card_id
