@@ -82,11 +82,11 @@ test('only POST is served, and a missing LOADER answers 503', async () => {
   assert.equal((await rpc(token, 'tools/list', {})).status, 503);
 });
 
-test('a valid agent token lists the code and describe_api tools', async () => {
+test('a valid agent token lists the code, describe_api and wait_for_answer tools', async () => {
   const { d, rpc } = await mcpDesk();
   const r = await rpc(await d.agentToken(), 'tools/list', {});
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api']);
+  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
   for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);
@@ -101,7 +101,7 @@ test('describe_api searches the typed client', async () => {
   assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_marked_svg_path']);
   assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
   const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
-  assert.equal(all.length, 8);
+  assert.equal(all.length, 9);
 });
 
 test('code creates, lists, reads and closes cards through the typed client', async () => {
@@ -213,4 +213,16 @@ test('each request gets a fresh executor run with only the codemode provider', a
   await run(token, 'async () => 1');
   await run(token, 'async () => 2');
   assert.deepEqual(runs, [['codemode'], ['codemode']]);
+});
+
+test('wait_for_answer says not answered, then returns the answers', async () => {
+  const { d, rpc } = await mcpDesk();
+  const token = await d.agentToken();
+  const { body: card } = await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title: 'L' } });
+  const ask = async (args) => JSON.parse((await rpc(token, 'tools/call', { name: 'wait_for_answer', arguments: args })).body.result.content[0].text);
+  assert.deepEqual(await ask({ card_id: card.id, timeout_seconds: 0 }), { answered: false });
+  await d.call('POST', `/api/cards/${card.id}/answers`, { token: await d.personToken('trainer'), body: { note: 'ok' } });
+  const got = await ask({ card_id: card.id });
+  assert.equal(got.answered, true);
+  assert.equal(got.answers[0].note, 'ok');
 });

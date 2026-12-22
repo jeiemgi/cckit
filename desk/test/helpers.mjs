@@ -98,7 +98,7 @@ export const webpExtended = (w, h) =>
   pad([...tag('RIFF'), 0, 0, 0, 0, ...tag('WEBP'), ...tag('VP8X'), 10, 0, 0, 0, 0, 0, 0, 0, ...le24(w - 1), ...le24(h - 1)]);
 
 // A desk with one RS256 key and one ES256 key published, and a clock tests can move.
-export async function makeDesk({ callbackFetch, makeExecutor, loader } = {}) {
+export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = {}) {
   clearJwksCache();
   const db = createD1();
   const rsa = await makeKey('RS256', 'rsa-1');
@@ -121,7 +121,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader } = {}) {
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, makeExecutor });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),

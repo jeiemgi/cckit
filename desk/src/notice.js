@@ -1,12 +1,15 @@
 import { answerMarks } from './marks.js';
 
-// Notices: after an answer is stored, tell the asking agent. The answer is already safe when the
-// notice goes out; a failed notice is recorded and retried, never rolled back.
-
+// Notices: after an answer is stored, tell whoever waits for it. The answer is already safe when a notice
+// goes out; a failed notice is recorded and retried, never rolled back. Each row of `notices` has one
+// target:
+//   callback  the card's callback_url, signed with NOTICE_SECRET
+//   langfuse  a score on the card's trace
 const MAX_ATTEMPTS = 10;
 const BASE_DELAY_MS = 30 * 1000;
 const MAX_DELAY_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 10 * 1000;
+const MAX_SCORE_COMMENT = 1000;
 
 const encoder = new TextEncoder();
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -28,22 +31,107 @@ export async function verifySignature(secret, timestamp, body, header) {
   return crypto.subtle.verify('HMAC', await hmacKey(secret, 'verify'), expected, encoder.encode(`${timestamp}.${body}`));
 }
 
-export function enqueueStatement(db, { id, answerId, cardId, url, now }) {
+// Trailing slashes are trimmed in a loop: a regex for it backtracks polynomially on a long run of '/'.
+const scoresUrl = (env) => {
+  let base = String(env.LANGFUSE_BASE_URL);
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  return `${base}/api/public/scores`;
+};
+const langfuseConfigured = (env) => Boolean(env.LANGFUSE_BASE_URL && env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY);
+
+// Where an answer on this card goes, as [{target, url}].
+export function noticeTargets(env, card) {
+  const targets = [];
+  if (card.callback_url) targets.push({ target: 'callback', url: card.callback_url });
+  if (card.trace_id && langfuseConfigured(env)) targets.push({ target: 'langfuse', url: scoresUrl(env) });
+  return targets;
+}
+
+export function enqueueStatement(db, { id, answerId, cardId, url, target, now }) {
   // First attempt is made inline; the schedule picks it up a minute later if that never finished.
   const due = new Date(now.getTime() + 60 * 1000).toISOString();
   return db
-    .prepare('INSERT INTO notices (id, answer_id, card_id, url, attempts, next_attempt_at) VALUES (?, ?, ?, ?, 0, ?)')
-    .bind(id, answerId, cardId, url, due);
+    .prepare(
+      'INSERT INTO notices (id, answer_id, card_id, url, target, attempts, next_attempt_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+    )
+    .bind(id, answerId, cardId, url, target, due);
 }
 
 const backoff = (attempts) => Math.min(BASE_DELAY_MS * 2 ** (attempts - 1), MAX_DELAY_MS);
+
+// What a callback receives.
+async function noticePayload(db, row) {
+  const marks = await answerMarks(db, row.answer_id);
+  const imageIds = [...new Set(marks.map((m) => m.image_id))];
+  return {
+    card_id: row.card_id,
+    answer_id: row.answer_id,
+    kind: row.kind,
+    title: row.title,
+    options: JSON.parse(row.options_json),
+    origin: row.origin,
+    trace_id: row.trace_id,
+    choice: row.choice,
+    note: row.note,
+    answered_by: row.answered_by,
+    answered_at: row.answered_at,
+    marks,
+    // For each image with marks: where a builder fetches it with the marks drawn on top (bearer token).
+    images: imageIds.map((id) => ({ image_id: id, svg_path: `/api/answers/${row.answer_id}/marked/${id}.svg` })),
+  };
+}
+
+const basicAuth = (user, password) =>
+  `Basic ${btoa(String.fromCharCode(...encoder.encode(`${user}:${password}`)))}`;
+
+// The request for a row's target: {url, headers, body}, or {error} when the deploy cannot send it.
+const REQUESTS = {
+  async callback(row, env, db, now) {
+    if (!env.NOTICE_SECRET) return { error: 'NOTICE_SECRET is not set' };
+    const body = JSON.stringify(await noticePayload(db, row));
+    const timestamp = String(Math.floor(now.getTime() / 1000));
+    return {
+      url: row.url,
+      headers: {
+        'content-type': 'application/json',
+        'x-desk-timestamp': timestamp,
+        'x-desk-signature': await sign(env.NOTICE_SECRET, timestamp, body),
+      },
+      body,
+    };
+  },
+
+  // The score id is the answer id, so a retry overwrites the score. No `source` is sent: Langfuse drops an
+  // ANNOTATION score that has no score config, after answering 200.
+  async langfuse(row, env) {
+    if (!langfuseConfigured(env)) return { error: 'LANGFUSE_BASE_URL or a Langfuse key is not set' };
+    return {
+      url: scoresUrl(env),
+      headers: {
+        authorization: basicAuth(env.LANGFUSE_PUBLIC_KEY, env.LANGFUSE_SECRET_KEY),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        id: row.answer_id,
+        traceId: row.trace_id,
+        ...(row.observation_id ? { observationId: row.observation_id } : {}),
+        name: 'desk_answer',
+        value: row.choice ?? 'note',
+        dataType: 'CATEGORICAL',
+        ...(row.note ? { comment: row.note.slice(0, MAX_SCORE_COMMENT) } : {}),
+        metadata: { card_id: row.card_id, kind: row.kind, title: row.title },
+      }),
+    };
+  },
+};
 
 export async function deliver(noticeId, env, deps) {
   const db = env.DB;
   const row = await db
     .prepare(
-      `SELECT n.id, n.url, n.attempts, a.id AS answer_id, a.card_id, a.choice, a.note, a.answered_by,
-              a.created_at AS answered_at, c.kind
+      `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
+              a.choice, a.note, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
+              c.origin, c.trace_id, c.observation_id
          FROM notices n
          JOIN answers a ON a.id = n.answer_id
          JOIN cards c ON c.id = n.card_id
@@ -57,38 +145,20 @@ export async function deliver(noticeId, env, deps) {
   const attempts = row.attempts + 1;
   let status = null;
   let error = null;
-  if (!env.NOTICE_SECRET) {
-    error = 'NOTICE_SECRET is not set';
+  const request = await REQUESTS[row.target](row, env, db, now);
+  if (request.error) {
+    error = request.error;
   } else {
-    const marks = await answerMarks(db, row.answer_id);
-    const imageIds = [...new Set(marks.map((m) => m.image_id))];
-    const body = JSON.stringify({
-      card_id: row.card_id,
-      answer_id: row.answer_id,
-      kind: row.kind,
-      choice: row.choice,
-      note: row.note,
-      answered_by: row.answered_by,
-      answered_at: row.answered_at,
-      marks,
-      // For each image with marks: where a builder fetches it with the marks drawn on top (bearer token).
-      images: imageIds.map((id) => ({ image_id: id, svg_path: `/api/answers/${row.answer_id}/marked/${id}.svg` })),
-    });
-    const timestamp = String(Math.floor(now.getTime() / 1000));
     try {
-      const res = await deps.fetch(row.url, {
+      const res = await deps.fetch(request.url, {
         method: 'POST',
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: {
-          'content-type': 'application/json',
-          'x-desk-timestamp': timestamp,
-          'x-desk-signature': await sign(env.NOTICE_SECRET, timestamp, body),
-        },
-        body,
+        headers: request.headers,
+        body: request.body,
       });
       status = res.status;
-      if (!res.ok) error = `callback answered ${res.status}`;
+      if (!res.ok) error = `${row.target} answered ${res.status}`;
     } catch (e) {
       error = String(e && e.message ? e.message : e).slice(0, 300);
     }

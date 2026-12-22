@@ -19,6 +19,12 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
+const MAX_ORIGIN = 200;
+// The long poll of /api/cards/:id/wait, in seconds: the most a caller may ask for, and how often D1 is read.
+const MAX_WAIT_S = 25;
+const WAIT_STEP_S = 2;
+const TRACE_ID = /^[0-9a-f]{32}$/;
+const OBSERVATION_ID = /^[0-9a-f]{16}$/;
 // Script files the Worker serves from text it is given. htmx is a pinned vendor file; the annotate files
 // are ours and change with a deploy, so they are not cached for a year.
 const STATIC = {
@@ -64,6 +70,15 @@ function httpsUrl(value, name) {
   return url.toString();
 }
 
+// A trace or observation id: absent, or exactly the lowercase hex the trace store uses.
+function hexId(value, name, pattern, digits) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !pattern.test(value)) {
+    throw new HttpError(400, `${name} must be ${digits} lowercase hex characters`);
+  }
+  return value;
+}
+
 const serializeCard = (row) => {
   const { options_json, links_json, keep_as_example, ...rest } = row;
   return { ...rest, keep_as_example: keep_as_example === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
@@ -93,6 +108,9 @@ async function createCard(request, env, who, deps) {
   }
   const linkList = links.map((l) => httpsUrl(l, 'link'));
   const callback = httpsUrl(data.callback_url, 'callback_url');
+  const origin = text(data.origin, 'origin', { max: MAX_ORIGIN });
+  const traceId = hexId(data.trace_id, 'trace_id', TRACE_ID, 32);
+  const observationId = hexId(data.observation_id, 'observation_id', OBSERVATION_ID, 16);
 
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
@@ -102,12 +120,12 @@ async function createCard(request, env, who, deps) {
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
-                        created_by_kind, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+                        created_by_kind, created_by, created_at, origin, trace_id, observation_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
-      who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps),
+      who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
     )
     .run();
   return json(serializeCard(await loadCard(env.DB, id)), 201);
@@ -140,6 +158,36 @@ async function readCard(id, env) {
     images: serializeImages(await listImages(env.DB, id)),
     answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
   });
+}
+
+// GET /api/cards/:id/wait: returns as soon as the card has an answer newer than `after` (any answer without
+// it) or is closed; 204 when `timeout` seconds pass first. For an agent that has no https endpoint.
+async function waitForAnswer(id, url, env, deps) {
+  const after = url.searchParams.get('after') || null;
+  const asked = url.searchParams.get('timeout') ?? String(MAX_WAIT_S);
+  if (!/^\d+$/.test(asked)) throw new HttpError(400, 'timeout must be a whole number of seconds');
+  let left = Math.min(Number(asked), MAX_WAIT_S);
+  await loadCard(env.DB, id);
+  // Answers are append-only, so a later answer always has a higher rowid.
+  let seen = 0;
+  if (after) {
+    const row = await env.DB.prepare('SELECT rowid AS n FROM answers WHERE id = ? AND card_id = ?').bind(after, id).first();
+    if (!row) throw new HttpError(400, 'after is not an answer of this card');
+    seen = row.n;
+  }
+  for (;;) {
+    const state = await env.DB.prepare(
+      `SELECT status, EXISTS (SELECT 1 FROM answers WHERE card_id = ?1 AND rowid > ?2) AS answered
+         FROM cards WHERE id = ?1`,
+    )
+      .bind(id, seen)
+      .first();
+    if (state.answered || state.status === 'closed') return readCard(id, env);
+    if (left <= 0) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    const step = Math.min(WAIT_STEP_S, left);
+    await deps.sleep(step * 1000);
+    left -= step;
+  }
 }
 
 async function appendAnswer(id, request, env, ctx, who, deps) {
@@ -220,13 +268,14 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
 
-  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images))?$/.exec(pathname);
+  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait))?$/.exec(pathname);
   if (m) {
     const [, id, action] = m;
     if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
     if (!action && method === 'PATCH') return patchCard(id, request, env, who);
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
     if (action === 'close' && method === 'POST') return closeCard(id, env, who, deps);
+    if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, deps);
     if (action === 'images' && method === 'POST') return addImage(id, request, env, who, deps);
   }
   // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
@@ -261,7 +310,7 @@ async function runDaily(env, deps) {
 }
 
 export function createHandler(overrides = {}) {
-  const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), ...overrides };
+  const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), ...overrides };
   return {
     async fetch(request, env, ctx) {
       return respond(request, env, ctx, deps);
