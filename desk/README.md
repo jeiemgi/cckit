@@ -60,7 +60,7 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | Control | Without JavaScript | With htmx |
 | --- | --- | --- |
 | answer form | posts, redirects to the card with a saved notice | posts, swaps `#answers` (earlier answers, a fresh form, the saved notice) and the status line |
-| kind filter | link to `/?kind=...` | fetches the list fragment into `#cards` |
+| kind filter, Waiting / History tabs | link to `/?kind=...&view=...` | the same plain link: the whole page loads, so the address, the selected filter and the tabs match, and back and forward work |
 | "Load more" | link to `/?before=...` | appends the next rows to `#rows` and replaces the link |
 
 A request with `HX-Request: true` gets a fragment with no `<html>`. An error for such a request is a `<p class="error">` with the real status and `HX-Retarget: #feedback`, so a failed save does not wipe the form. A request with no session gets 401 and `HX-Redirect: /login`. The CSRF token and the `Origin` check are the same as for a plain form; htmx sends the same fields. Responses vary on `HX-Request`.

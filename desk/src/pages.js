@@ -279,7 +279,8 @@ function moreHtml(last, params, { oob = false } = {}) {
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
 }
 
-// The view tabs reload the page so the kind filter below them keeps the view; the kind filter swaps #cards.
+// The view tabs and the kind filters are plain links that load the page, so the address, the selected
+// filter, the tabs and the bottom bar always agree, and back and forward work.
 function viewsHtml(view, kind) {
   const tab = (value, label) =>
     `<a href="${esc(listUrl(kind, { view: value }))}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
@@ -297,7 +298,7 @@ function tabbarHtml(view, kind) {
 function filtersHtml(kind, view = 'open') {
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
-    return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}" hx-get="${href}" hx-target="#cards" hx-swap="innerHTML"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
   };
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }

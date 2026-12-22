@@ -211,6 +211,18 @@ test('the filter and load-more controls are plain links that work without htmx',
   for (const n of [1, 2, 3]) await seedCard(d, { title: `Link ${n}` });
   const jar = await signIn(d, 'admin');
   const { text } = await send(d, 'GET', '/?limit=2', { jar });
-  assert.ok(text.includes('<a class="k-trace_note" href="/?kind=trace_note" hx-get="/?kind=trace_note"'));
+  assert.ok(text.includes('<a class="k-trace_note" href="/?kind=trace_note">'));
   assert.ok(hrefsOf(text).some((h) => h.startsWith('/?before=')));
+});
+
+test('kind filters are plain links, so the selected filter follows the page you are on', async () => {
+  const d = await makeDesk();
+  await seedCard(d, { kind: 'judge_label', title: 'Judge me' });
+  const jar = await signIn(d, 'admin');
+  const page = await send(d, 'GET', '/?kind=judge_label&view=history', { jar });
+  const filters = /<nav class="filters"[^>]*>(.*?)<\/nav>/.exec(page.text)[1];
+  assert.equal(filters.includes('hx-get'), false);
+  assert.ok(filters.includes('<a class="k-judge_label" href="/?kind=judge_label&amp;view=history" aria-current="true">'));
+  assert.ok(filters.includes('<a class="all" href="/?view=history">'));
+  assert.ok(page.text.includes('<a href="/?kind=judge_label&amp;view=history" aria-current="page">History</a>'), 'the tabs keep the kind');
 });
