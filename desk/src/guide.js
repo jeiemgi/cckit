@@ -25,7 +25,7 @@ Post a card with the \`code\` tool, calling codemode.cards_create({...}):
 
 Then tell the person in your conversation that a decision waits for them, with the link ${origin}/cards/<id>.
 
-Get the answer: call \`wait_for_answer\` with the card id; it returns within 25 seconds, so call it again until answered is true. An agent that can run a shell command in the background can run desk-wait.sh instead (see the desk README). An answer has choice, note and marks (numbered points or boxes on an image, each with a note).
+Get the answer: call \`wait_for_answer\` with the card id; it returns within 25 seconds, so call it again until answered is true. An agent that can run a shell command in the background can run desk-wait.sh instead (see the desk README). An answer has choice, note, marks (numbered points or boxes on an image, each with a note) and images the person attached: see each with the get_answer_image tool ({card_id, answer_id, n}).
 
 Rules: agents never answer cards. While nobody has answered your card, change it with codemode.edit_card (say what changed in note) instead of closing it and posting another. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
 

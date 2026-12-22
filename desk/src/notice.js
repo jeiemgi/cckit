@@ -1,3 +1,4 @@
+import { answerImages } from './answer-images.js';
 import { answerMarks } from './marks.js';
 
 // Notices: after an answer is stored, tell whoever waits for it. The answer is already safe when a notice
@@ -83,6 +84,8 @@ async function noticePayload(db, row) {
     marks,
     // For each image with marks: where a builder fetches it with the marks drawn on top (bearer token).
     images: imageIds.map((id) => ({ image_id: id, svg_path: `/api/answers/${row.answer_id}/marked/${id}.svg` })),
+    // The images the person attached to the answer (bearer token).
+    answer_images: await answerImages(db, row.card_id, row.answer_id),
   };
 }
 

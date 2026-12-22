@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_answer_image`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -17,6 +17,7 @@ import { HttpError, json } from './http.js';
 import { wwwAuthenticate } from './oauth.js';
 import { agentInstructions } from './guide.js';
 import { KINDS } from './roles.js';
+import { MAX_ANSWER_IMAGES } from './answer-images.js';
 import { MAX_FILE_BYTES, validPath } from './prototype.js';
 
 // Per sandbox run, in milliseconds. The SDK default is 60 s; an agent's desk calls are D1 reads and writes.
@@ -33,6 +34,12 @@ const ORIGIN = 'https://desk.internal';
 export const sandboxOptions = (env) => ({ loader: env.LOADER, globalOutbound: null, timeout: EXEC_TIMEOUT_MS });
 
 const enc = encodeURIComponent;
+
+const toBase64 = (bytes) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
 
 const fromBase64 = (value, name) => {
   try {
@@ -80,7 +87,7 @@ export function deskTools(call) {
     },
     {
       name: 'cards_get',
-      description: 'One card with its images and its answers (oldest first, with their marks).',
+      description: 'One card with its images and its answers (oldest first, with their marks and attached images).',
       shape: { id: z.string() },
       run: async ({ id }) => read(await call('GET', `/api/cards/${enc(id)}`)),
     },
@@ -185,6 +192,18 @@ export function deskTools(call) {
       },
     },
     {
+      name: 'get_answer_image',
+      description:
+        'One image a person attached to an answer, as base64: {content_type, bytes, data_base64}. Each answer lists its images with their n. Call the MCP tool of this name to see the image; inside code the base64 is too long to return.',
+      shape: { card_id: z.string(), answer_id: z.string(), n: z.number().int().min(1).max(MAX_ANSWER_IMAGES) },
+      run: async ({ card_id, answer_id, n }) => {
+        const res = await call('GET', `/api/cards/${enc(card_id)}/answers/${enc(answer_id)}/images/${n}`);
+        if (!res.ok) await read(res);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        return { content_type: res.headers.get('content-type'), bytes: bytes.length, data_base64: toBase64(bytes) };
+      },
+    },
+    {
       name: 'images_marked_svg_path',
       description:
         'The API path of the SVG that draws one answer\'s marks on one image. The path is relative to the desk host and needs this agent token to fetch; code in the sandbox cannot fetch it, so hand it to the caller.',
@@ -238,6 +257,17 @@ export async function buildServer(call, executor, origin = ORIGIN) {
   server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
     content: [{ type: 'text', text: JSON.stringify(await wait.run(args)) }],
   }));
+  // Also a tool of its own, answering with an image block: a code result would cut the base64.
+  const image = tools.find((t) => t.name === 'get_answer_image');
+  server.registerTool(image.name, { description: image.description, inputSchema: image.shape }, async (args) => {
+    const { content_type, bytes, data_base64 } = await image.run(args);
+    return {
+      content: [
+        { type: 'image', data: data_base64, mimeType: content_type },
+        { type: 'text', text: JSON.stringify({ content_type, bytes }) },
+      ],
+    };
+  });
   server.registerTool(
     'health',
     {

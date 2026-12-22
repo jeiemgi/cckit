@@ -1,7 +1,7 @@
 // Editing a card: who may, what is kept, and that an answer is tied to the version its author read.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeDesk } from './helpers.mjs';
+import { makeDesk, png } from './helpers.mjs';
 import { csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
 
 async function editable(over = {}) {
@@ -151,4 +151,30 @@ test('the card page shows the edit, and an earlier version is read-only', async 
 
   assert.match((await send(d, 'GET', `/cards/${card.id}?v=2`, { jar })).text, /class="answer-form"/);
   for (const v of ['3', '0', 'x']) assert.equal((await send(d, 'GET', `/cards/${card.id}?v=${v}`, { jar })).status, 404);
+});
+
+test('a stale answer with an attached image stores neither the answer nor the file', async () => {
+  const { d, card, patch } = await editable();
+  const jar = await signIn(d, 'trainer');
+  const before = await send(d, 'GET', `/cards/${card.id}`, { jar });
+  await patch({ title: 'Label that', note: 'x' });
+
+  const form = new FormData();
+  form.set('csrf', csrfIn(before.text));
+  form.set('version', '1');
+  form.set('note', 'with a picture');
+  form.set('images', new Blob([png(2, 2)], { type: 'image/png' }), 'a.png');
+  const res = await d.handler.fetch(
+    new Request(`https://desk.example.com/cards/${card.id}/answer`, {
+      method: 'POST',
+      headers: { cookie: `desk_session=${jar.desk_session}`, origin: 'https://desk.example.com' },
+      body: form,
+    }),
+    d.env,
+    d.ctx,
+  );
+  assert.equal(res.status, 409);
+  assert.match(await res.text(), /The images you attached were not kept/);
+  assert.equal(await answerCount(d), 0);
+  assert.equal(d.env.IMAGES.objects.size, 0);
 });

@@ -1,7 +1,9 @@
 // Storing an answer. The JSON route and the page both go through here, so the rules, the
 // append-only insert and the notice are written once.
 
+import { answerImageKey } from './answer-images.js';
 import { HttpError } from './http.js';
+import { bucketOf } from './images.js';
 import { cardImageIds, markStatements, validateMarks } from './marks.js';
 import { deliver, enqueueStatement, noticeTargets } from './notice.js';
 import { canAnswer } from './roles.js';
@@ -21,9 +23,9 @@ export const text = (value, name, { max, required = false } = {}) => {
 
 // `marks` are the answer's rows from answer_marks (see marks.js). marks_json is the column the first
 // schema had; nothing writes it now and it is left out of the answer.
-export const serializeAnswer = (row, marks = []) => {
+export const serializeAnswer = (row, marks = [], images = []) => {
   const { marks_json, ...rest } = row;
-  return { ...rest, marks: marks.map(({ answer_id, ...m }) => m) };
+  return { ...rest, marks: marks.map(({ answer_id, ...m }) => m), images };
 };
 
 export async function loadCard(db, id) {
@@ -60,16 +62,19 @@ function versionRead(raw) {
   return Number(raw);
 }
 
-// Validates `data` ({choice, note, marks, version}), appends the answer and its marks in one batch, queues and sends
-// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}.
-export async function insertAnswer(card, data, env, ctx, who, deps) {
+// Validates `data` ({choice, note, marks, version}), appends the answer, its marks and its images, queues and sends
+// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
+// returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
+export async function insertAnswer(card, data, env, ctx, who, deps, images = []) {
   const id = card.id;
   if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
-  if (choice === null && note === null && marks.length === 0) throw new HttpError(400, 'send a choice, a note or marks');
+  if (choice === null && note === null && marks.length === 0 && images.length === 0) {
+    throw new HttpError(400, 'send a choice, a note, marks or images');
+  }
   const options = JSON.parse(card.options_json);
   if (choice !== null && options.length > 0 && !options.includes(choice)) {
     throw new HttpError(400, 'choice is not one of the card options');
@@ -87,9 +92,20 @@ export async function insertAnswer(card, data, env, ctx, who, deps) {
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
   for (const n of notices) batch.push(enqueueStatement(env.DB, { ...n, answerId, cardId: id, now }));
+  const files = images.map((image, i) => ({ ...image, n: i + 1, key: answerImageKey(answerId, i + 1, image.type) }));
+  for (const f of files) {
+    batch.push(
+      env.DB.prepare('INSERT INTO answer_images (answer_id, n, content_type, bytes, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(answerId, f.n, f.type, f.bytes.length, now.toISOString()),
+    );
+  }
+  // The objects go first, so a saved answer never names an image that is not there.
+  const bucket = files.length ? bucketOf(env) : null;
   try {
+    for (const f of files) await bucket.put(f.key, f.bytes, { httpMetadata: { contentType: f.type } });
     await env.DB.batch(batch);
   } catch (e) {
+    if (bucket) await bucket.delete(files.map((f) => f.key)).catch(() => {});
     // The answers_current_version trigger: an edit landed after the card was loaded.
     const { version } = await loadCard(env.DB, id);
     if (version !== card.version) throw new StaleCardError(version);
