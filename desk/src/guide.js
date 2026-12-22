@@ -19,7 +19,7 @@ Post a card with the \`code\` tool, calling codemode.cards_create({...}):
 - body_md: in the person's language. What was asked, what you found with its evidence, what you recommend and why. Markdown.
 - options: 2 to 4 short choices, the recommended one first and marked as recommended.
 - Always say who asks and from where: author ("<agent> · <conversation title>"), model (your model id), requested_from (an https link to the chat or thread where the person asked, else plain text), origin (your session id). trace_id (32 lowercase hex) when your session is traced.
-- Group your cards by conversation: conversation_id is a stable id of the chat or thread you work in (the same on every card from it, at most 200 characters), conversation_title its name as the person sees it. The desk shows the cards of one conversation together; cards_list({conversation_id}) returns them.
+- Group your cards by conversation: conversation_id is a stable id of the chat or thread you work in (the same on every card from it, at most 200 characters), conversation_title its name as the person sees it. Send both on every card. If your tool shows you no id for the conversation, use its title as conversation_id, or make one up when the conversation starts and reuse it. The desk shows the cards of one conversation together; cards_list({conversation_id}) returns them.
 - blocking: true when you cannot go on without the answer; irreversible: true when the decision cannot be undone (a production change, a deletion, a message sent outside). A desk that sends cards to Slack sends the blocking ones and keeps irreversible ones on the desk.
 - Screenshots or designs: codemode.images_upload({card_id, content_type, data_base64}) after creating the card.
 - An interactive prototype (static HTML, CSS, JS): codemode.upload_prototype({card_id, path, content, encoding}). It is served publicly by URL from a sandboxed host, so it must hold no secrets or private data.
@@ -32,9 +32,42 @@ When the person asks you, in a chat signed in with their desk account, what wait
 
 Rules: agents never answer cards. While nobody has answered your card, change it with codemode.edit_card (say what changed in note) instead of closing it and posting another. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
 
-Setting up another client: ${origin}/connect`;
+Setting up another client: ${origin}/connections`;
 
 const json = (value) => JSON.stringify(value, null, 2);
+
+// Sign-in first: one entry per client that supports MCP sign-in (OAuth). `steps` are what the person does,
+// `command` is what they copy. Each was checked against the client's own docs; see the README.
+export const signInClients = (origin) => {
+  const url = `${origin}/mcp`;
+  return [
+    {
+      name: 'Claude Code',
+      command: `claude mcp add --transport http --scope user ${SERVER_NAME} ${url}`,
+      steps: ['Run the command in a terminal.', 'In Claude Code, type /mcp, pick review-desk and choose Authenticate (or run: claude mcp login review-desk).'],
+    },
+    {
+      name: 'Codex',
+      command: `codex mcp add ${SERVER_NAME} --url ${url}\ncodex mcp login ${SERVER_NAME}`,
+      steps: ['Run both lines in a terminal. The second one opens the browser.'],
+    },
+    {
+      name: 'Grok Build',
+      command: `grok mcp add --transport http ${SERVER_NAME} ${url}`,
+      steps: ['Run the command in a terminal.', 'In Grok, type /mcps, select review-desk and press i to sign in.'],
+    },
+    {
+      name: 'Cursor',
+      command: json({ mcpServers: { [SERVER_NAME]: { url } } }),
+      steps: ['Add this to ~/.cursor/mcp.json (or Cursor Settings, MCP, Add new server).', 'In Cursor Settings, MCP, press Connect (or Needs login) beside review-desk.'],
+    },
+    {
+      name: 'Claude (claude.ai and the desktop app)',
+      command: url,
+      steps: ['Settings, Connectors, Add custom connector. Name it review-desk and paste this address.', 'Press Connect.'],
+    },
+  ];
+};
 
 // One entry per client: where the block goes, the block, and what to know about it.
 export const connectClients = (origin) => {
