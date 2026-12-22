@@ -86,10 +86,15 @@ test('wait refuses no token, a role that may not read, an unknown card and bad p
 });
 
 // The script, run against the desk behind a real HTTP server. `fail` answers that many requests with 503.
-async function serve(d, { fail = 0 } = {}) {
+async function serve(d, { fail = 0, down = () => false } = {}) {
   let failures = fail;
   const server = createServer(async (req, res) => {
-    if (failures > 0) {
+    if (down(req.url)) {
+      res.writeHead(503).end();
+      return;
+    }
+    // The script's health check is answered; only its waits fail.
+    if (failures > 0 && req.url !== '/api/health') {
       failures -= 1;
       res.writeHead(503).end();
       return;
@@ -131,7 +136,29 @@ test('desk-wait.sh exits 3 on a card closed without answers, 1 when refused, 4 o
   await d.call('POST', `/api/cards/${card.id}/close`, { token: agent });
   assert.equal((await run([card.id], env)).code, 3);
   s.close();
-  assert.equal((await run([card.id, '--max-seconds', '1'], env)).code, 4, 'no server: retried until the time passes');
+  assert.equal((await run([card.id, '--max-seconds', '1'], env)).code, 5, 'no server: the health check fails first');
   assert.equal((await run([card.id], { DESK_TOKEN: agent })).code, 2);
   assert.equal((await run([], env)).code, 2);
+});
+
+test('desk-wait.sh exits 5 without waiting when health is not ok', async () => {
+  const { d, agent, card } = await waiting();
+  const seen = [];
+  const s = await serve(d, { down: (url) => seen.push(url) > 0 });
+  const res = await run([card.id], { DESK_URL: s.url, DESK_TOKEN: agent });
+  s.close();
+  assert.equal(res.code, 5);
+  assert.equal(res.stderr.trim().split('\n').length, 1);
+  assert.deepEqual(seen, ['/api/health']);
+});
+
+test('desk-wait.sh checks health again after 3 failures in a row and exits 5 when it is down', async () => {
+  const { d, agent, card } = await waiting();
+  const seen = [];
+  // Healthy for the first check, then down.
+  const s = await serve(d, { down: (url) => seen.push(url) > 1 });
+  const res = await run([card.id], { DESK_URL: s.url, DESK_TOKEN: agent });
+  s.close();
+  assert.equal(res.code, 5, res.stderr);
+  assert.deepEqual(seen.map((u) => u.split('?')[0]), ['/api/health', ...Array(3).fill(`/api/cards/${card.id}/wait`), '/api/health']);
 });

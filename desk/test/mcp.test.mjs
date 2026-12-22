@@ -82,11 +82,11 @@ test('only POST is served, and a missing LOADER answers 503', async () => {
   assert.equal((await rpc(token, 'tools/list', {})).status, 503);
 });
 
-test('a valid agent token lists the code, describe_api, get_models_scale and wait_for_answer tools', async () => {
+test('a valid agent token lists the code, describe_api, get_models_scale, health and wait_for_answer tools', async () => {
   const { d, rpc } = await mcpDesk();
   const r = await rpc(await d.agentToken(), 'tools/list', {});
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'get_models_scale', 'wait_for_answer']);
+  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'get_models_scale', 'health', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
   for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);
@@ -227,7 +227,19 @@ test('wait_for_answer says not answered, then returns the answers', async () => 
   assert.equal(got.answers[0].note, 'ok');
 });
 
-test('get_models_scale returns the scale an admin set, and the code tool cannot change it', async () => {
+test('health returns the desk\'s own report, without running code', async () => {
+  const { d, rpc, runs } = await mcpDesk();
+  const token = await d.agentToken();
+  const read = async () => JSON.parse((await rpc(token, 'tools/call', { name: 'health', arguments: {} })).body.result.content[0].text);
+  const report = await read();
+  assert.equal(report.ok, true);
+  assert.deepEqual(report.notices, { failed: 0, stuck: 0 });
+  d.env.IMAGES = undefined;
+  assert.equal((await read()).images, 'missing');
+  assert.equal(runs.length, 0);
+});
+
+test('get_models_scale returns the scale an admin set', async () => {
   const { d, rpc } = await mcpDesk();
   const token = await d.agentToken();
   const read = async () => JSON.parse((await rpc(token, 'tools/call', { name: 'get_models_scale', arguments: {} })).body.result.content[0].text);

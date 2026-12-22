@@ -283,6 +283,7 @@ async function listCards(env, { kind, view, before, beforeId, limit }) {
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
+            c.author, c.model, c.requested_from,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
        FROM cards c
@@ -295,6 +296,34 @@ async function listCards(env, { kind, view, before, beforeId, limit }) {
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
 
+// `requested_from` as a URL when it is an https one without credentials, else null: only those become links.
+function httpsOf(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// Who asked and from where: "author · model · where". `link` is off inside a list row, which is itself a
+// link, so there an https address shows as its host.
+function provenanceHtml(card, { link = false } = {}) {
+  const parts = [card.author, card.model].filter(Boolean).map(esc);
+  if (card.requested_from) {
+    const url = httpsOf(card.requested_from);
+    if (!url) parts.push(esc(card.requested_from));
+    else if (link) parts.push(`<a href="${esc(url.href)}" rel="noopener noreferrer">${esc(copy.askedFrom)}</a>`);
+    else parts.push(esc(url.host));
+  }
+  return parts.join(' · ');
+}
+
+const provenanceLine = (card, tag, options) => {
+  const inner = provenanceHtml(card, options);
+  return inner ? `<${tag} class="meta provenance">${inner}</${tag}>` : '';
+};
+
 function cardRow(c, role, { flat = false, view = 'open' } = {}) {
   const tag = flat && view === 'open' ? ` · ${copy.kinds[c.kind] ?? c.kind}${canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`}` : '';
   const head = `<a class="row k-${esc(c.kind)}" href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
@@ -303,9 +332,9 @@ function cardRow(c, role, { flat = false, view = 'open' } = {}) {
       ? `<span class="choice">${esc(c.last_choice)}</span><span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
     const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${head}<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span></a>`;
+    return `${head}<span class="tag s-${esc(c.status)}">${esc(c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
   }
-  return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span></a>`;
+  return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -488,6 +517,7 @@ async function answersSection(card, env, session, { saved = false } = {}) {
 async function cardPage(id, env, session, saved) {
   const card = await loadCard(env.DB, id);
   let inner = '';
+  inner += provenanceLine(card, 'p', { link: true });
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
