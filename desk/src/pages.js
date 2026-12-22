@@ -12,7 +12,7 @@ import { MANIFEST_PATH, THEME_COLORS, iconPath } from './install.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
-import { copy } from './lang.js';
+import { copy, zone } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
@@ -339,7 +339,8 @@ async function versionOf(value) {
 
 const unchanged = () => new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 
-const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
+// A stored time, shown in the desk's zone like the card header.
+const when = (iso) => exactTime(iso, zone, copy.lang);
 
 // What the navigation of a signed-in page needs: the sign-out token and how many decisions wait.
 async function nav(env, session) {

@@ -9,6 +9,10 @@ const LANGUAGES = { en, es };
 
 export let copy = en;
 
+// The IANA time zone lists show their times in (DESK_TIMEZONE, UTC by default), set with the language.
+export let zone = 'UTC';
+
 export function useLanguage(env) {
   copy = Object.hasOwn(LANGUAGES, env?.DESK_LANG) ? LANGUAGES[env.DESK_LANG] : en;
+  zone = env?.DESK_TIMEZONE || 'UTC';
 }
