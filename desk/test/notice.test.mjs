@@ -24,7 +24,7 @@ test('a notice carries a signature the receiver can verify', async () => {
   const { url, init } = d.calls[0];
   assert.equal(url, 'https://agent.example.com/hook');
   const payload = JSON.parse(init.body);
-  assert.deepEqual(Object.keys(payload).sort(), ['answer_id', 'answered_at', 'answered_by', 'author', 'card_id', 'choice', 'images', 'kind', 'marks', 'model', 'note', 'options', 'origin', 'requested_from', 'title', 'trace_id']);
+  assert.deepEqual(Object.keys(payload).sort(), ['answer_id', 'answered_at', 'answered_by', 'author', 'card_id', 'choice', 'conversation_id', 'conversation_title', 'images', 'kind', 'marks', 'model', 'note', 'options', 'origin', 'requested_from', 'title', 'trace_id']);
   assert.equal(payload.card_id, id);
   assert.equal(payload.answer_id, res.body.answer.id);
   assert.equal(payload.kind, 'judge_label');

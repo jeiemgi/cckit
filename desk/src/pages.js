@@ -240,23 +240,26 @@ function listParams(url) {
   const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), MAX_PAGE_SIZE) : PAGE_SIZE;
   const view = url.searchParams.get('view') || 'open';
   if (!VIEWS.includes(view)) throw new HttpError(400, copy.badView);
-  return { kind, view, before, beforeId, limit };
+  const conversation = url.searchParams.get('conversation') || null;
+  if (conversation && conversation.length > 200) throw new HttpError(400, copy.badConversation);
+  return { kind, view, before, beforeId, limit, conversation };
 }
 
-async function listCards(env, { kind, view, before, beforeId, limit }) {
+async function listCards(env, { kind, view, before, beforeId, limit, conversation }) {
   // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
-            c.author, c.model, c.requested_from,
+            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
        FROM cards c
-      WHERE (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END) AND (?1 IS NULL OR kind = ?1)
+      WHERE (?6 IS NOT NULL OR (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
+        AND (?6 IS NULL OR c.conversation_id = ?6)
       ORDER BY created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1, view)
+    .bind(kind, before, beforeId, limit + 1, view, conversation)
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
@@ -307,7 +310,7 @@ function moreHtml(last, params, { oob = false } = {}) {
   const attrs = oob ? ' hx-swap-oob="true"' : '';
   if (!last) return `<p id="more"${attrs}></p>`;
   const href = listUrl(params.kind, {
-    view: params.view,
+    view: params.view, ...(params.conversation ? { conversation: params.conversation } : {}),
     before: last.created_at, before_id: last.id, ...(params.limit === PAGE_SIZE ? {} : { limit: params.limit }),
   });
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
@@ -338,8 +341,18 @@ function filtersHtml(kind, view = 'open') {
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
+// Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
+const conversationHeading = (card, id) =>
+  `<p class="conversation-filter">${esc(copy.conversation)}: <strong>${esc(card?.conversation_title || id)}</strong> · <a href="/">${esc(copy.conversationClear)}</a></p>`;
+
 // What sits inside #cards: the grouped first page, an empty #rows for the pages that follow, the link for them.
 function cardsHtml(cards, more, role, params) {
+  if (params.conversation) {
+    // One conversation: every card of it, open or not, newest first, each with its status.
+    const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
+    const empty = cards.length === 0 ? `<p>${esc(copy.noCardsAtAll)}</p>` : '';
+    return `${conversationHeading(cards[0], params.conversation)}${empty}${rows}<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+  }
   if (params.view === 'history') {
     const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
     const empty = cards.length === 0 ? `<p>${esc(copy.noHistory)}</p>` : '';
@@ -349,8 +362,21 @@ function cardsHtml(cards, more, role, params) {
   const others = cards.filter((c) => !canAnswer(role, c.kind));
   let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
   if (mine.length === 0) inner += `<p>${esc(cards.length === 0 ? copy.noCardsAtAll : copy.nothingToAnswer)}</p>`;
+  // Cards of one conversation sit together, newest conversation first; the rest are grouped by kind.
+  const byConversation = new Map();
+  for (const c of mine) {
+    if (!c.conversation_id) continue;
+    if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
+    byConversation.get(c.conversation_id).push(c);
+  }
+  for (const [conversationId, group] of byConversation) {
+    const title = group.find((c) => c.conversation_title)?.conversation_title || conversationId;
+    const href = listUrl(null, { conversation: conversationId });
+    inner += `<h3 class="conversation">${esc(title)} <a class="meta" href="${esc(href)}">${esc(copy.conversationAll)}</a></h3>${group.map((c) => cardRow(c, role)).join('')}`;
+  }
+  const rest = mine.filter((c) => !c.conversation_id);
   for (const kind of KINDS) {
-    const group = mine.filter((c) => c.kind === kind);
+    const group = rest.filter((c) => c.kind === kind);
     if (group.length) inner += `<h3>${esc(copy.kinds[kind])}</h3>${group.map((c) => cardRow(c, role)).join('')}`;
   }
   if (others.length) inner += `<h2>${esc(copy.readOnly)}</h2>${others.map((c) => cardRow(c, role)).join('')}`;
@@ -363,7 +389,7 @@ async function listPage(request, url, env, session) {
   if (isFragment(request)) {
     if (params.before) {
       // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
-      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
+      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.conversation ? 'history' : params.view })).join('');
       return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
     }
     return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
@@ -488,6 +514,10 @@ async function cardPage(id, env, session, saved) {
   const card = await loadCard(env.DB, id);
   let inner = '';
   inner += provenanceLine(card, 'p', { link: true });
+  if (card.conversation_id) {
+    const href = listUrl(null, { conversation: card.conversation_id });
+    inner += `<p class="meta">${esc(copy.conversation)}: <a href="${esc(href)}">${esc(card.conversation_title || card.conversation_id)}</a></p>`;
+  }
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
