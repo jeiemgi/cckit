@@ -66,6 +66,19 @@ test('a card page is told its card was edited, and is not told about answers', a
   assert.equal((await poll(d, path, { jar: await signIn(d, 'support') })).status, 403);
 });
 
+test('replacing a file of a prototype counts as an edit', async () => {
+  const d = await makeDesk();
+  Object.assign(d.env, { PROTO_HOST: 'proto.example.com', DESK_ORIGIN: 'https://desk.example.com' });
+  const jar = await signIn(d, 'admin');
+  const { card } = await seedCard(d);
+  const file = `proto/${card.id}/index.html`;
+  await d.env.IMAGES.put(file, new TextEncoder().encode('<p>one</p>'));
+  const path = POLL.exec((await send(d, 'GET', `/cards/${card.id}`, { jar })).text)[1];
+  assert.equal((await poll(d, path, { jar })).status, 204);
+  await d.env.IMAGES.put(file, new TextEncoder().encode('<p>two</p>'));
+  assert.equal((await poll(d, path, { jar })).status, 200);
+});
+
 // static/live.js run against a stand-in document.
 function load() {
   const listeners = {};
