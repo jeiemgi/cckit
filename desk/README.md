@@ -131,7 +131,7 @@ A fine-grained personal access token covers one owner, so repositories of two ow
 - **Resource owner:** the user or organization; **Repository access:** only the listed repositories.
 - **Repository permissions, all Read-only:** Pull requests, Commit statuses, Actions (Metadata is added by GitHub).
 
-Store it with `npx wrangler secret put GITHUB_TOKEN_<OWNER>` (or `GITHUB_TOKEN`) and set `GITHUB_REPOS` under `vars` in your `wrangler.jsonc`, then deploy. Never commit a token.
+Store it with `npx wrangler secret put GITHUB_TOKEN_<OWNER>` (or `GITHUB_TOKEN`) and add `"GITHUB_REPOS": "owner/a,owner/b"` under `vars` in your deploy copy of `wrangler.jsonc`, then deploy. A secret put after that takes effect without another deploy. Never commit a token.
 
 ## Who can do what
 
