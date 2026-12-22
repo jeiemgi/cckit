@@ -148,7 +148,7 @@ test('the card page frames the prototype without allow-same-origin and allows on
   await put('index.html', 'x');
   const page = await send(d, 'GET', `/cards/${card.id}`, { jar });
   const frame = /<iframe[^>]*>/.exec(page.text)[0];
-  assert.match(frame, new RegExp(`src="https://${PROTO}/${card.id}/index.html"`));
+  assert.equal(/src="([^"]*)"/.exec(frame)[1], `https://${PROTO}/${card.id}/index.html`);
   assert.equal(/sandbox="([^"]*)"/.exec(frame)[1], 'allow-scripts allow-forms allow-modals');
   assert.match(page.text, /Open full screen/);
   const csp = page.res.headers.get('content-security-policy');
