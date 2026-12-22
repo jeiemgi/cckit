@@ -22,7 +22,8 @@ async function desk(vars = {}) {
 }
 
 const headerOf = (html) => /<div id="card-meta"[\s\S]*?<\/details><\/div>/.exec(html)[0];
-const sentence = (html) => /<p class="asked">(.*?)<\/p>/.exec(html)[1].replace(/<[^>]+>/g, '');
+// The words of the sentence: the pieces outside its tags (values are escaped, so every "<" opens a tag).
+const sentence = (html) => /<p class="asked">(.*?)<\/p>/.exec(html)[1].split(/[<>]/).filter((_, i) => i % 2 === 0).join('');
 const visible = (html) => headerOf(html).split('<details>')[0];
 const count = (text, part) => text.split(part).length - 1;
 
