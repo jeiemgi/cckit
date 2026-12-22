@@ -11,6 +11,7 @@ import {
 
 const CALLBACK_PATH = '/auth/callback';
 const LOGIN_PATH = '/auth';
+export const SIGNED_OUT_PATH = '/signed-out';
 
 function requireConfigured(env) {
   const ok = env.OIDC_ISSUER && env.OIDC_AUDIENCE && env.OIDC_JWKS_URL && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET;
@@ -18,6 +19,12 @@ function requireConfigured(env) {
 }
 
 const redirectUri = (request) => `${new URL(request.url).origin}${CALLBACK_PATH}`;
+
+// Where to go after sign-in: a path on this desk only (`/...`, never `//host` or a full URL), else the list.
+export function safeNext(value) {
+  if (typeof value !== 'string' || value.length > 2000 || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+  return value;
+}
 
 export async function login(request, env, deps) {
   requireConfigured(env);
@@ -38,7 +45,8 @@ export async function login(request, env, deps) {
   target.searchParams.set('code_challenge', challenge);
   target.searchParams.set('code_challenge_method', 'S256');
 
-  const cookie = await seal(env, 'login', { state, nonce, verifier, exp });
+  const next = safeNext(new URL(request.url).searchParams.get('next'));
+  const cookie = await seal(env, 'login', { state, nonce, verifier, exp, next });
   return redirect(target.toString(), {
     cookies: [setCookie(LOGIN_COOKIE, cookie, { path: LOGIN_PATH, maxAge: LOGIN_SECONDS })],
   });
@@ -94,8 +102,28 @@ export async function callback(request, env, deps) {
   const id = String(claims.email || claims.sub || '');
   if (!ROLES.includes(role) || !id) throw fail(403, copy.noRole);
 
-  const session = await newSession(env, { id, role }, deps);
-  return redirect('/', {
+  const session = await newSession(env, { id, role, idToken }, deps);
+  return redirect(safeNext(pending.next), {
     cookies: [clearLogin, setCookie(SESSION_COOKIE, session, { maxAge: SESSION_SECONDS })],
   });
+}
+
+// RP-initiated logout: where to send the browser so the issuer ends its own session too, or null when the
+// issuer advertises no end-session endpoint, the session kept no ID token, or discovery is unavailable.
+// Without this, the next "Sign in" finds the issuer session alive and signs the person straight back in.
+export async function endSessionUrl(request, env, session, deps) {
+  if (!session?.idToken || !env.OIDC_ISSUER || !env.OIDC_CLIENT_ID) return null;
+  let endpoints;
+  try {
+    endpoints = await oidcEndpoints(env, deps);
+  } catch {
+    return null;
+  }
+  if (!endpoints.end_session_endpoint) return null;
+  const target = new URL(endpoints.end_session_endpoint);
+  target.searchParams.set('id_token_hint', session.idToken);
+  target.searchParams.set('client_id', env.OIDC_CLIENT_ID);
+  target.searchParams.set('post_logout_redirect_uri', `${new URL(request.url).origin}${SIGNED_OUT_PATH}`);
+  target.searchParams.set('state', randomToken());
+  return target.toString();
 }

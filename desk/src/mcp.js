@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_models_scale` and `health`. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_answer_image`, `get_models_scale`, `list_scales`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -14,7 +14,11 @@ import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validatio
 import { z } from 'zod';
 import { authenticate } from './auth.js';
 import { HttpError, json } from './http.js';
+import { wwwAuthenticate } from './oauth.js';
+import { agentInstructions } from './guide.js';
 import { KINDS } from './roles.js';
+import { MAX_ANSWER_IMAGES } from './answer-images.js';
+import { MAX_FILE_BYTES, validPath } from './prototype.js';
 
 // Per sandbox run, in milliseconds. The SDK default is 60 s; an agent's desk calls are D1 reads and writes.
 export const EXEC_TIMEOUT_MS = 30 * 1000;
@@ -30,6 +34,20 @@ const ORIGIN = 'https://desk.internal';
 export const sandboxOptions = (env) => ({ loader: env.LOADER, globalOutbound: null, timeout: EXEC_TIMEOUT_MS });
 
 const enc = encodeURIComponent;
+
+const toBase64 = (bytes) => {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
+const fromBase64 = (value, name) => {
+  try {
+    return Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+  } catch {
+    throw new Error(`${name} is not valid base64`);
+  }
+};
 
 // Builds the tool table for one caller. `call(method, path, init)` runs a desk API request as that caller and
 // returns the Response.
@@ -49,16 +67,19 @@ export function deskTools(call) {
   return [
     {
       name: 'cards_list',
-      description: 'List cards, newest first. Filter by status and kind; limit is 1 to 200 (default 100).',
+      description:
+        'List cards, newest first. Filter by status, kind and conversation_id (the cards of one conversation, to pick up where it left off); limit is 1 to 200 (default 100).',
       shape: {
         status: z.enum(['open', 'answered', 'closed']).optional(),
         kind: z.enum(KINDS).optional(),
+        conversation_id: z.string().max(200).optional(),
         limit: z.number().int().min(1).max(200).optional(),
       },
-      run: async ({ status, kind, limit }) => {
+      run: async ({ status, kind, conversation_id, limit }) => {
         const q = new URLSearchParams();
         if (status) q.set('status', status);
         if (kind) q.set('kind', kind);
+        if (conversation_id) q.set('conversation_id', conversation_id);
         if (limit) q.set('limit', String(limit));
         const qs = q.toString();
         return read(await call('GET', `/api/cards${qs ? `?${qs}` : ''}`));
@@ -66,14 +87,14 @@ export function deskTools(call) {
     },
     {
       name: 'cards_get',
-      description: 'One card with its images and its answers (oldest first, with their marks).',
+      description: 'One card with its images and its answers (oldest first, with their marks and attached images).',
       shape: { id: z.string() },
       run: async ({ id }) => read(await call('GET', `/api/cards/${enc(id)}`)),
     },
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title).',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title). Say which conversation it belongs to: conversation_id (at most 200 characters, a stable key you reuse for every card of the same chat or thread, such as its link) and conversation_title (at most 200, its title).',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -88,8 +109,24 @@ export function deskTools(call) {
         model: z.string().max(100).optional(),
         requested_from: z.string().max(500).optional(),
         author: z.string().max(120).optional(),
+        conversation_id: z.string().max(200).optional(),
+        conversation_title: z.string().max(200).optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
+    },
+    {
+      name: 'edit_card',
+      description:
+        'Change an open, unanswered card this agent created, instead of closing it and posting a new one: the link stays and earlier versions are kept. Give the fields to replace (title, body_md, options, links, with the limits of cards_create) and note, which says what changed (at most 300 characters). An answered card refuses with 409: post a new card.',
+      shape: {
+        card_id: z.string(),
+        title: z.string().optional(),
+        body_md: z.string().optional(),
+        options: z.array(z.string()).optional(),
+        links: z.array(z.string()).optional(),
+        note: z.string().max(300),
+      },
+      run: async ({ card_id, ...changes }) => read(await call('PATCH', `/api/cards/${enc(card_id)}`, jsonBody(changes))),
     },
     {
       name: 'cards_close',
@@ -131,7 +168,19 @@ export function deskTools(call) {
     {
       name: 'get_models_scale',
       description:
-        'The models scale: the model id for each role (judge, build, mechanical) in two sections by how a run is billed, `plan` (a Claude plan\'s usage) and `api` (an API key). null means not set on the desk: keep your own default. Read-only for agents.',
+        "The model for each role (judge, build, mechanical) under one scale, by default the active one. billing is `usage` (a client's own plan; give client, such as claude-code, codex or grok-build) or `api` (any call billed by an API key). A null role means not set on the desk: keep your own model. Read-only for agents.",
+      shape: { billing: z.enum(['usage', 'api']), client: z.string().optional(), scale: z.string().optional() },
+      run: async ({ billing, client, scale }) => {
+        const q = new URLSearchParams({ billing });
+        if (client) q.set('client', client);
+        if (scale) q.set('scale', scale);
+        return read(await call('GET', `/api/settings/models?${q}`));
+      },
+    },
+    {
+      name: 'list_scales',
+      description:
+        'Every model scale: {active, scales: {name: {label, usage: {client: {judge, build, mechanical}}, api: {...}}}, clients, model_ids}. Read-only for agents.',
       shape: {},
       run: async () => read(await call('GET', '/api/settings/models')),
     },
@@ -142,15 +191,35 @@ export function deskTools(call) {
       shape: { card_id: z.string(), content_type: z.enum(IMAGE_TYPES), data_base64: z.string() },
       run: async ({ card_id, content_type, data_base64 }) => {
         if (data_base64.length > MAX_BASE64_CHARS) throw new Error('image is larger than 5 MB');
-        let bytes;
-        try {
-          bytes = Uint8Array.from(atob(data_base64), (c) => c.charCodeAt(0));
-        } catch {
-          throw new Error('data_base64 is not valid base64');
-        }
+        const bytes = fromBase64(data_base64, 'data_base64');
         return read(
           await call('POST', `/api/cards/${enc(card_id)}/images`, { body: bytes, headers: { 'content-type': content_type } }),
         );
+      },
+    },
+    {
+      name: 'upload_prototype',
+      description:
+        'Add or replace one file of a card\'s interactive prototype (static HTML, CSS, JS; no server code). Only on a card this agent created and that is not closed. path is relative, like index.html or js/app.js; the card shows the prototype once index.html exists. content is text (encoding utf8) or base64. At most 1 MB a file, 60 files and 5 MB a card. The page runs sandboxed: no cookies, localStorage or requests to other hosts, so include every library as a file.',
+      shape: { card_id: z.string(), path: z.string(), content: z.string(), encoding: z.enum(['utf8', 'base64']) },
+      run: async ({ card_id, path, content, encoding }) => {
+        // Checked here too: a path with ".." would be rewritten into another route before the API saw it.
+        if (!validPath(path)) throw new Error('path is not a valid prototype path');
+        if (content.length > Math.ceil((MAX_FILE_BYTES * 4) / 3) + 4) throw new Error('a prototype file is at most 1 MB');
+        const body = encoding === 'base64' ? fromBase64(content, 'content') : new TextEncoder().encode(content);
+        return read(await call('PUT', `/api/cards/${enc(card_id)}/prototype/${path}`, { body }));
+      },
+    },
+    {
+      name: 'get_answer_image',
+      description:
+        'One image a person attached to an answer, as base64: {content_type, bytes, data_base64}. Each answer lists its images with their n. Call the MCP tool of this name to see the image; inside code the base64 is too long to return.',
+      shape: { card_id: z.string(), answer_id: z.string(), n: z.number().int().min(1).max(MAX_ANSWER_IMAGES) },
+      run: async ({ card_id, answer_id, n }) => {
+        const res = await call('GET', `/api/cards/${enc(card_id)}/answers/${enc(answer_id)}/images/${n}`);
+        if (!res.ok) await read(res);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        return { content_type: res.headers.get('content-type'), bytes: bytes.length, data_base64: toBase64(bytes) };
       },
     },
     {
@@ -179,7 +248,8 @@ Rules: no network (fetch fails), no imports, no TypeScript syntax. Await every c
 {{example}}`;
 
 // Hands out one server per request (stateless) with the code tool and describe_api registered.
-export async function buildServer(call, executor) {
+// `origin` is the desk's own address, for the links in the instructions.
+export async function buildServer(call, executor, origin = ORIGIN) {
   const tools = deskTools(call);
   const upstream = new McpServer({ name: 'review-desk-api', version: '1.0.0' }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
   for (const t of tools) {
@@ -188,13 +258,37 @@ export async function buildServer(call, executor) {
     }));
   }
   const server = await codeMcpServer({ server: upstream, executor, description: DESCRIPTION });
-  // Also tools of their own, so waiting and reading the models scale need no code.
-  for (const name of ['wait_for_answer', 'get_models_scale']) {
+  // codeMcpServer builds its own McpServer and takes no `instructions` option, so they are set on the
+  // underlying Server, which returns them from initialize. test/mcp-guide.test.mjs fails if a package
+  // update moves the field.
+  const instructions = agentInstructions(origin);
+  server.server._instructions = instructions;
+  server.registerTool(
+    'how_to_use',
+    {
+      description: 'How to use the review desk: when to post a card, which fields to fill, how to get the answer. The same text the server sends at initialize, for clients that do not show it.',
+      inputSchema: {},
+    },
+    async () => ({ content: [{ type: 'text', text: instructions }] }),
+  );
+  // Also tools of their own, so waiting and reading the model scales need no code.
+  for (const name of ['wait_for_answer', 'get_models_scale', 'list_scales']) {
     const t = tools.find((x) => x.name === name);
     server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
       content: [{ type: 'text', text: JSON.stringify(await t.run(args)) }],
     }));
   }
+  // Also a tool of its own, answering with an image block: a code result would cut the base64.
+  const image = tools.find((t) => t.name === 'get_answer_image');
+  server.registerTool(image.name, { description: image.description, inputSchema: image.shape }, async (args) => {
+    const { content_type, bytes, data_base64 } = await image.run(args);
+    return {
+      content: [
+        { type: 'image', data: data_base64, mimeType: content_type },
+        { type: 'text', text: JSON.stringify({ content_type, bytes }) },
+      ],
+    };
+  });
   server.registerTool(
     'health',
     {
@@ -226,11 +320,23 @@ export async function buildServer(call, executor) {
 export async function handleMcp(request, env, ctx, deps, api) {
   const header = request.headers.get('authorization') || '';
   const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
-  if (!token || !token.startsWith('dsk_')) {
-    return json({ error: 'the MCP endpoint takes an agent token: Authorization: Bearer dsk_...' }, 401);
+  // A 401 names the resource metadata, so a client that supports MCP sign-in starts it (src/oauth.js).
+  const refuse = (message) => {
+    const res = json({ error: message }, 401);
+    res.headers.set('www-authenticate', wwwAuthenticate(new URL(request.url).origin));
+    return res;
+  };
+  if (!token || !(token.startsWith('dsk_') || token.startsWith('dsa_'))) {
+    return refuse('the MCP endpoint takes an agent token (Authorization: Bearer dsk_...) or an MCP sign-in token');
   }
-  const who = await authenticate(request, env, deps);
-  if (who.type !== 'agent') throw new HttpError(401, 'the MCP endpoint takes an agent token');
+  let who;
+  try {
+    who = await authenticate(request, env, deps);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 401) return refuse(e.message);
+    throw e;
+  }
+  if (who.type !== 'agent') return refuse('the MCP endpoint takes an agent token');
   if (request.method !== 'POST') {
     return json({ error: 'use POST' }, 405);
   }
@@ -240,7 +346,7 @@ export async function handleMcp(request, env, ctx, deps, api) {
 
   const call = (method, path, init = {}) =>
     api(new Request(`${ORIGIN}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
-  const server = await buildServer(call, deps.makeExecutor(env));
+  const server = await buildServer(call, deps.makeExecutor(env), new URL(request.url).origin);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

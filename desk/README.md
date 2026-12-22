@@ -15,25 +15,28 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 | `trace_note` | note on a trace |
 | `kit_change` | approve a change to the kit itself |
 
-A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none.
+A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
 ## API
 
-Routes are JSON in and out, except the three image routes below (image bytes, or an SVG). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
+Routes are JSON in and out, except the image routes below (image bytes, or an SVG) and the prototype upload (raw bytes in). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
 
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author` (see below) |
-| `GET /api/cards?status=&kind=&limit=` | list, newest first |
-| `GET /api/cards/:id` | one card with its answers, oldest first |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title` (see below) |
+| `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
+| `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
-| `PATCH /api/cards/:id` | `{"keep_as_example": true}`: keep the card's images past 90 days. Admin and superadmin people only |
-| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks) |
+| `PATCH /api/cards/:id` | the creating agent edits the card (see Editing a card). Or `{"keep_as_example": true}`: keep the card's images past 90 days, admin and superadmin people only |
+| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks), `version` (the card version that was read, see Editing a card) |
 | `POST /api/cards/:id/close` | close a card |
 | `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
-| `GET /api/cards/:id/images/:image_id` | the image bytes |
+| `GET /api/cards/:id/images/:image_id` | the image bytes; `?download=1` sends them as a file |
+| `GET /api/cards/:id/answers/:answer_id/images/:n` | an image attached to an answer; `?download=1` as above (see Images on answers) |
 | `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
+| `PUT /api/cards/:id/prototype/<path>` | add or replace one file of the card's prototype (see Prototypes) |
+| `DELETE /api/cards/:id/prototype` | remove the card's prototype |
 | `POST /api/laps` | start a lap: `name` |
 
 Optional fields of a new card say who asked and where its answer goes. `GET /api/cards/:id` returns them; a bad value is a 400.
@@ -46,22 +49,58 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `model` | string, at most 100 characters | the model id that asked, for example `claude-opus-5-5` |
 | `requested_from` | string, at most 500 characters | where the request was made: an https URL, such as a chat thread link, or plain text |
 | `author` | string, at most 120 characters | the agent or person that created the card, for example `Claude · <thread title>` |
+| `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
+| `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 
-The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too.
+The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it.
+
+## Editing a card
+
+The agent that created a card changes it in place, instead of closing it and posting a new one. The link stays the same and earlier versions are kept.
+
+```bash
+curl -sS -X PATCH "$DESK_URL/api/cards/<card_id>" \
+  -H "Authorization: Bearer $DESK_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"options": ["ship", "wait"], "note": "Dropped the third option"}'
+```
+
+| Field | Rule |
+| --- | --- |
+| `title`, `body_md`, `options`, `links` | the same limits as on create. Each one given replaces the stored value (`[]` or `""` empties it); at least one must differ |
+| `note` | required: what changed, at most 300 characters |
+
+The response is the card with its new `version`, one higher than before. A new card is version 1.
+
+| Refused with | When |
+| --- | --- |
+| 400 | no `note`, nothing changes, or a field breaks its limit |
+| 403 | another agent, or a person |
+| 409 | the card is closed |
+| 409 `answered: post a new card` | the card has an answer: an edit never changes what was answered |
+
+**What the reader sees.** An edited card shows `Edited · v<N> · <note>` and a list of earlier versions. `GET /cards/:id?v=<n>` shows one of them, read-only. `GET /api/cards/:id` lists them as `versions`: each entry is a replaced version with the `note` and `edited_at` of the edit that replaced it. Images and prototype files are not versioned.
+
+**Answers are tied to a version.** The page form and `POST /api/cards/:id/answers` carry `version`, the one that was read; without it the desk assumes 1. When the card has moved on, nothing is saved: the API returns 409 with the current `version`, and the page shows the card as it is now with the typed note still in the form (marks drawn on images and attached images are not kept). A saved answer records `card_version`.
 
 ## The page
 
-People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
 
 | Route | What it does |
 | --- | --- |
 | `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
-| `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
+| `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind. `?v=<n>` shows an earlier version, read-only (see Editing a card) |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
-| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
+| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card; `?download=1` sends them as a file |
+| `GET /cards/:id/answers/:answer_id/images/:n` | the same for an image attached to an answer |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
-| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
+| `GET /static/attach.js` | the image field's script, no auth, cached for 5 minutes |
+| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
+| `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
+| `GET /connections`, `POST /connections/:id/revoke` | the chat apps the person connected, and a button to disconnect each |
+| `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
+| `GET /connect` | how to connect an MCP client, no sign-in (see MCP) |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
@@ -92,7 +131,9 @@ To update htmx:
 
 Authorization-code flow with PKCE (S256) and a nonce. `GET /login` reads the issuer's `${OIDC_ISSUER}/.well-known/openid-configuration` (cached 10 minutes), keeps the state, nonce and PKCE verifier in a signed cookie that lives 10 minutes, and redirects. `GET /auth/callback` checks the state, exchanges the code at the token endpoint with `client_secret_post`, verifies the ID token the way the API does, checks the nonce, then sets the session cookie.
 
-The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role and an expiry, signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role, an expiry and the issuer's raw ID token (about 1.3 KB of cookie with an ES256 token), signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+
+`POST /logout` clears the session cookie. When the issuer's discovery document has an `end_session_endpoint` and the session holds an ID token, it then answers `303` to that endpoint with `id_token_hint`, `client_id`, `post_logout_redirect_uri=https://<desk host>/signed-out` and a `state`, so the issuer ends its own session too and the next "Sign in" asks for credentials again (OpenID Connect RP-initiated logout). Without the endpoint, or for a session from before the token was kept, it shows the signed-out page and the issuer session stays alive.
 
 The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
@@ -102,7 +143,9 @@ An agent attaches images to a card; a person marks points and boxes on them and 
 
 **Upload.** `POST /api/cards/:id/images` takes the raw bytes with `Content-Type: image/png`, `image/jpeg` or `image/webp`, from an agent or from a person whose role creates that kind of card (`roles.js`). The desk checks the bytes, not only the header: the signature and the PNG IHDR, JPEG start-of-frame or WebP VP8, VP8L or VP8X header must agree with the type, and they give the width and height. Limits: 5 MB (413), the three types (415, also when the header and the bytes disagree), 20 images per card (409), none on a closed card (409). The object goes to the R2 bucket bound as `IMAGES`, key `cards/<card_id>/<image_id>`; without the binding the route answers 503.
 
-**Serving.** The bytes are served only to a signed-in reader of the card: `GET /cards/:id/images/:image_id` for the page (session cookie) and `GET /api/cards/:id/images/:image_id` (bearer). Headers: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`. `GET /api/cards/:id` lists a card's `images`.
+**Full size and download.** Each thumbnail on the card page opens the full image in a new tab at its natural size, where the browser's image viewer fits and zooms it; while Point or Box is picked, a tap places a mark instead. Each image also has Open full size and Download links. `?download=1` on any image route answers `Content-Disposition: attachment` with the name `<card-title-slug>-<n>.<ext>`.
+
+**Serving.** The bytes are served only to a signed-in reader of the card: `GET /cards/:id/images/:image_id` for the page (session cookie) and `GET /api/cards/:id/images/:image_id` (bearer). Headers: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline` (`attachment` with `?download=1`). `GET /api/cards/:id` lists a card's `images`.
 
 **Marks.** An answer carries `marks`, a list of `{image_id, kind, x, y, w, h, note}`:
 
@@ -124,11 +167,75 @@ At most 50 marks per answer. The desk numbers them: `n` counts from 1 per image 
 
 **Expiry.** The daily cron (after the backup) deletes images, object and row, that are older than 90 days and whose card is not kept: an admin or superadmin sets `keep_as_example` with `PATCH /api/cards/:id`. Marks stay.
 
+## Images on answers
+
+The person who answers can attach up to 5 images (PNG, JPEG, WebP or GIF, 5 MB each) with the file field, or by pasting into the note. Only the page takes them, as `multipart/form-data` on `POST /cards/:id/answer`; `POST /api/cards/:id/answers` stays JSON and ignores images. An answer may be only images.
+
+The type comes from the bytes, not from what the browser declares. Too many (400), too large (413) or another type (415) refuses the whole answer. The objects are written to the `IMAGES` bucket under `answers/<answer_id>/<n>.<ext>` before the answer and its `answer_images` rows are inserted in one batch; if either step fails, the objects are removed and nothing is saved.
+
+Each answer in `GET /api/cards/:id`, the `wait` response and the MCP card reads carries `images: [{n, url, content_type, bytes}]`, and the webhook body carries the same list as `answer_images`. `url` is a path on the desk host that needs the bearer token. MCP-only agents call `get_answer_image`.
+
+Answer images are part of the answer: they are append-only and the 90-day expiry never deletes them.
+
+## Prototypes
+
+An agent uploads a static prototype to a card it created: HTML, CSS and JavaScript of any kind, htmx included. The person tries it inside the card and answers the card, before anything is built in a repository. There is no server logic, only files. `POST`, `PUT`, `PATCH` and `DELETE` to a file return that same file and write nothing, so `hx-post="saved.html"` shows a fixed response.
+
+```bash
+for f in index.html app.css app.js; do
+  curl -sS --fail-with-body -X PUT "$DESK_URL/api/cards/$CARD_ID/prototype/$f" \
+    -H "Authorization: Bearer $DESK_TOKEN" --data-binary "@$f"
+done
+curl -sS -X DELETE "$DESK_URL/api/cards/$CARD_ID/prototype" -H "Authorization: Bearer $DESK_TOKEN"   # remove all
+```
+
+The MCP client has the same upload: `upload_prototype({card_id, path, content, encoding})`, `encoding` `utf8` or `base64`.
+
+| Rule | Value |
+| --- | --- |
+| who writes (upload and delete) | the agent that created the card; not after the card is closed |
+| path | `a-z A-Z 0-9 . _ / -`, no `..`, no empty or `.` segment, at most 200 characters |
+| size | 1 MB a file, 5 MB and 60 files a card (413, 413, 409) |
+| served types | by extension: `html css js mjs json svg png jpg webp woff2 txt`, else `application/octet-stream` |
+
+The card shows the frame once `index.html` exists, with a link that opens it full screen, and `GET /api/cards/:id` then returns `prototype: {url, files}`. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
+
+### Turning it on
+
+Give the Worker a second hostname, for example `desk-proto.example.com` beside `desk.example.com` (a second custom domain), and set two vars:
+
+| Var | Value |
+| --- | --- |
+| `PROTO_HOST` | the second hostname, no scheme: `desk-proto.example.com` |
+| `DESK_ORIGIN` | the desk's origin, the only one that may frame a prototype: `https://desk.example.com` |
+
+While either is empty, or both name the same host, upload and delete answer 404 and no card shows a frame.
+
+### Isolation
+
+A prototype is code nobody reviewed, so it never runs with the desk's origin or cookies.
+
+| Rule | Why |
+| --- | --- |
+| Only `PROTO_HOST` serves the files, and it serves nothing else: `/api`, `/login`, `/mcp`, `/static` and every page are 404 there | a prototype cannot reach the desk on its own host |
+| The session cookie is host-only on the desk host | the browser never sends it to `PROTO_HOST` |
+| Every response carries `Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals; default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; form-action 'self'; frame-ancestors <DESK_ORIGIN>`, `nosniff`, `Referrer-Policy: no-referrer` and no `Set-Cookie` | the page has an opaque origin, loads and sends nothing elsewhere, even opened full screen |
+| The frame is `sandbox="allow-scripts allow-forms allow-modals"`, without `allow-same-origin` or `allow-top-navigation`; the card page's `frame-src` names only `PROTO_HOST` | the prototype cannot read or replace the card |
+
+Because of the opaque origin:
+
+- `localStorage`, `sessionStorage`, `document.cookie` and service workers fail. Keep state in memory.
+- Scripts from a CDN are blocked. Upload every library as a file.
+- The prototype host answers with `Access-Control-Allow-Origin: *`, else htmx, `fetch` and module scripts could not read the prototype's own files.
+
+**The files have no sign-in.** Anyone who has the address, which holds the card's id, can read them. Put no secret and no personal data in a prototype.
+
 ## Who can do what
 
 Two kinds of caller.
 
-- **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and closes the cards it created. It never answers.
+- **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and edits or closes the cards it created. It never answers.
+- **Agent signed in by a person**: `Authorization: Bearer dsa_...`, an access token from MCP sign-in (see Sign in from a chat app). It acts as an agent with the rights above and never answers. Its name is the client's name and the person who approved it, for example `Grok Build (ana@example.com)`.
 - **Person**: `Authorization: Bearer <OIDC ID token>`. Any OpenID Connect issuer works. The desk checks the RS256 or ES256 signature against the issuer's JWKS, then `iss`, `aud`, `exp` and `nbf` with 60 seconds of skew. The role comes from the claim named by `OIDC_ROLE_CLAIM` (default `desk_role`).
 
 The whole rule set is one table in `src/roles.js`.
@@ -143,20 +250,36 @@ The whole rule set is one table in `src/roles.js`.
 
 A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
 
-## Models scale
+## Model scales
 
-Which model each role of the loop runs on, set by a person on the desk and read by agents. Two
-sections, by how a run is billed: **Plan usage** (a Claude plan) and **API key**. Roles: `judge`,
-`build`, `mechanical`. A role left "not set" is `null`: the agent keeps its own default.
+Which model each role of the loop runs on, set by a person on the desk and read by agents. A
+**scale** has an id (`standard`, `saver`, ...), a label and a table: rows are the roles (`judge`,
+`build` and anything escalated, `mechanical`), columns are how a run is billed.
 
-- **Page:** `/settings` (the **Models** link in the header). An admin or superadmin changes it; other
-  roles that may read the desk see it read-only.
+- **Usage sessions:** one column per client (`claude-code`, `codex`, `grok-build`), billed to that
+  client's own plan. A cell offers only that client's provider's models.
+- **API tokens:** one column for any call billed by an API key; any listed model.
+
+A cell left "not set" is `null`: the run keeps its own model. One scale is **active**; a new scale
+starts as a copy of the one shown, and the active scale cannot be removed. A tool that wraps another
+client (a desktop or web front end over Claude Code or Codex) is not a column: its runs read the
+column of the client underneath.
+
+- **Page:** `/settings` (the **Models** link in the header). An admin or superadmin picks the active
+  scale, edits, adds and removes scales; other roles that may read the desk see it read-only.
 - **API:** `GET /api/settings/models` (any agent token, or a person who may read) returns
-  `{plan, api, updated_at, updated_by, model_ids}`. `PUT /api/settings/models` takes `{plan, api}`
-  and only an admin or superadmin person may call it; an agent token gets 403.
-- **MCP:** the `get_models_scale` tool returns the same object. It is read-only.
+  `{active, scales, clients, model_ids, updated_at, updated_by}`. With
+  `?billing=usage&client=<id>` or `?billing=api` it returns one column of the active scale,
+  `{scale, label, active, billing, client, judge, build, mechanical, updated_at}`; `&scale=<id>`
+  reads another scale. `PUT /api/settings/models` takes `{active, scales}` and only an admin or
+  superadmin person may call it; an agent token gets 403.
+- **MCP:** `get_models_scale({billing, client?, scale?})` returns one column; `list_scales()` the
+  whole document. Both are read-only.
 - **Allowed ids:** a built-in list of Claude model ids; the `MODEL_IDS` var (comma-separated)
-  replaces it. Any other value is a 400.
+  replaces it. A model's provider is read from its prefix (`claude-` Anthropic, `gpt-`, `o<digit>`
+  and `codex-` OpenAI, `grok-` xAI); an id that matches none is offered in the API column only. The
+  `MODEL_CLIENTS` var (`client:provider`, comma-separated) replaces the client list. Any other value
+  is a 400.
 - **History:** every change is also written to `settings_history`, which refuses updates and deletes.
 
 ## Deploy
@@ -178,13 +301,15 @@ npx wrangler@4 secret put OIDC_CLIENT_SECRET  # the client secret from the issue
 npx wrangler@4 secret put SESSION_SECRET      # 32 random bytes, for example: openssl rand -base64 32
 ```
 
-At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
+At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. For sign-out to end the issuer session, also register the post-logout redirect URI `https://<desk host>/signed-out` and allow RP-initiated logout for the client. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
 
 ```bash
 npx wrangler@4 deploy
 ```
 
 Then add a custom domain (for example `desk.example.com`) in the Cloudflare dashboard under the Worker's Settings, Domains and Routes.
+
+For interactive prototypes, add a second custom domain and set `PROTO_HOST` and `DESK_ORIGIN` (see Prototypes).
 
 Create the buckets before the first deploy (see Backup, Images and marks): `npx wrangler@4 r2 bucket create review-desk-backups` and `npx wrangler@4 r2 bucket create review-desk-images`. Keep the image bucket private: the Worker is the only reader.
 
@@ -211,35 +336,37 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | | |
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
-| Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token). A person's ID token, a session cookie or no header gets 401 |
-| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk) |
+| Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token), or `Bearer dsa_...` from sign-in (see Sign in from a chat app). A person's ID token, a session cookie or no header gets 401 with `WWW-Authenticate: Bearer resource_metadata="<desk>/.well-known/oauth-protected-resource"` |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `get_answer_image` returns an attached image as an MCP image block; `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
+| Instructions | `initialize` returns `instructions` (`src/guide.js`): what the desk is for, when to post a card, which fields to fill, how to wait for the answer. Clients that do not show them to the model can call `how_to_use` |
 
-**Configure an agent.** Point any MCP client that speaks Streamable HTTP at the endpoint with the header, for example in a `.mcp.json`:
+**Configure an agent.** `GET /connect` (no sign-in) shows the config block for Claude Code, Codex, Grok Build and Cursor with this host's address, and how to save the token. Every block reads the token from `~/.config/cckit/desk-agent-token` or the `DESK_AGENT_TOKEN` variable; none holds it. The blocks are built in `src/guide.js`.
 
-```json
-{
-  "mcpServers": {
-    "review-desk": {
-      "type": "http",
-      "url": "https://desk.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${DESK_AGENT_TOKEN}" }
-    }
-  }
-}
-```
+| Client | Where the token comes from |
+| --- | --- |
+| Claude Code | `"Authorization": "Bearer ${DESK_AGENT_TOKEN}"` in `.mcp.json` |
+| Codex | `bearer_token_env_var = "DESK_AGENT_TOKEN"` in `~/.codex/config.toml` |
+| Grok Build | `bearer_token_file = "~/.config/cckit/desk-agent-token"` in `~/.grok/config.toml`. Grok also loads `~/.cursor/mcp.json` but does not expand Cursor's `${env:VAR}`, so it sends the text as written and gets 401; its own entry with the same name wins |
+| Cursor | `"Authorization": "Bearer ${env:DESK_AGENT_TOKEN}"` in `~/.cursor/mcp.json` |
+| Any other client | the stdio bridge below |
+
+**Stdio bridge.** `scripts/desk-mcp-bridge.mjs <desk>/mcp` is a stdio MCP server for a client that cannot send a header (Node 18 or newer, no dependencies). It reads the token from the file named by `DESK_TOKEN_FILE`, else `~/.config/cckit/desk-agent-token`, on every request, forwards each message to `/mcp`, and writes the answers, JSON or server-sent events, to stdout. A refused request becomes a JSON-RPC error for that id. The token is never printed.
 
 **The client.** Inside `code` the model has one global, `codemode`, with these calls. Each one becomes the matching API request, sent with the caller's own token, so `roles.js` and the route checks decide what succeeds. A refused call throws an `Error` whose message starts `desk API <status>:`.
 
 | Call | API route | Notes |
 | --- | --- | --- |
-| `cards_list({status?, kind?, limit?})` | `GET /api/cards` | |
+| `cards_list({status?, kind?, conversation_id?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
-| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?})` | `POST /api/cards` | |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?})` | `POST /api/cards` | |
+| `edit_card({card_id, title?, body_md?, options?, links?, note})` | `PATCH /api/cards/:id` | only the agent's own open, unanswered cards (see Editing a card) |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
 | `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
 | `images_upload({card_id, content_type, data_base64})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card |
+| `upload_prototype({card_id, path, content, encoding})` | `PUT /api/cards/:id/prototype/<path>` | see Prototypes |
+| `get_answer_image({card_id, answer_id, n})` | `GET /api/cards/:id/answers/:answer_id/images/:n` | returns `{content_type, bytes, data_base64}`; also an MCP tool of its own, which returns the image itself (a `code` result would cut it) |
 | `images_marked_svg_path({answer_id, image_id})` | `GET /api/answers/:id/marked/:image_id.svg` | returns `{path}` after checking the route answers; fetch it with the token outside the sandbox |
 
 ```js
@@ -260,6 +387,25 @@ async () => {
 **Requirements.** The Worker needs the `LOADER` Worker Loader binding and the `nodejs_compat` flag, both in `wrangler.jsonc`. Dynamic Workers run on the Workers Paid plan; without `LOADER`, `/mcp` answers 503 and the rest of the desk is unaffected. Install the packages before deploying or testing: `pnpm install --frozen-lockfile` inside `desk/`.
 
 **Packages.** `@cloudflare/codemode` (MIT) builds the typed client and runs the code; `@modelcontextprotocol/sdk` (MIT) serves the protocol; `zod` (MIT) describes the inputs; `@cfworker/json-schema` (MIT) is the validator the SDK needs where `eval` is blocked. Versions are pinned in `package.json`.
+
+## Sign in from a chat app
+
+A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoint URL alone, no token to copy: Claude, ChatGPT, Codex, Grok and Cursor all do. The app registers itself, opens the desk in a browser, the person signs in with their desk account and presses Allow, and the app gets a token.
+
+| Step | Route |
+| --- | --- |
+| The app calls `/mcp` and gets 401 with `resource_metadata` | `POST /mcp` |
+| It reads the desk's metadata | `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-authorization-server` |
+| It registers (public client, no secret) | `POST /oauth/register`: `redirect_uris` must be `https`, or `http` on `localhost` / `127.0.0.1`; at most 5 |
+| The person signs in and allows it | `GET /oauth/authorize` (PKCE `S256` required, `resource` if sent must be `<desk>/mcp`) |
+| It exchanges the code | `POST /oauth/token`, `grant_type=authorization_code` with `code_verifier` |
+| It refreshes | `POST /oauth/token`, `grant_type=refresh_token` |
+
+- **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person.
+- **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
+- **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
+- **Disconnect.** `/connections` lists the apps a person approved; Disconnect stops the access and refresh tokens at once.
+- **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
 
 ## Before you call the desk
 
@@ -339,10 +485,11 @@ The desk POSTs JSON to the card's `callback_url`:
 
 ```json
 {"card_id": "...", "answer_id": "...", "kind": "judge_label", "title": "...", "options": ["pass", "fail"],
- "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "choice": "pass", "note": null,
+ "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "conversation_id": null, "conversation_title": null, "choice": "pass", "note": null,
  "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
  "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
- "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}
+ "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}],
+ "answer_images": [{"n": 1, "url": "/api/cards/<card_id>/answers/<answer_id>/images/1", "content_type": "image/png", "bytes": 1234}]}
 ```
 
 Headers: `X-Desk-Timestamp` (Unix seconds) and `X-Desk-Signature: sha256=<hex>`, the HMAC-SHA256 of `"<timestamp>.<body>"` with `NOTICE_SECRET`.
@@ -384,7 +531,7 @@ The desk sends `POST <base>/api/public/scores` with Basic auth:
 | `name`, `dataType` | `desk_answer`, `CATEGORICAL` |
 | `value` | the choice, or `note` when the answer has none |
 | `comment` | the note, cut to 1000 characters |
-| `metadata` | `card_id`, `kind`, `title` |
+| `metadata` | `card_id`, `kind`, `title`, `card_version` |
 
 No `source` is sent, so the score shows as an API score: Langfuse accepts an `ANNOTATION` score without a score config and then drops it.
 

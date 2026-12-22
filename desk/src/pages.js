@@ -3,21 +3,28 @@
 // the answer form, the kind filter and "Load more" swap fragments; without it every one still works as a
 // plain link or form. Every value that reaches the page goes through `esc`.
 
-import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
+import { StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { listVersions } from './cards.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
-import { listImages, serveImage } from './images.js';
+import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
+import { connectClients, tokenSetup } from './guide.js';
+import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
+import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
-import { BILLINGS, MODEL_ROLES, modelIds, parseScale, readScale, writeScale } from './settings.js';
-import { callback, login } from './signin.js';
+import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
+import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
 import {
   SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
 } from './session.js';
 
 // Room for 50 marks of 1000 characters each, URL-encoded, beside the answer's own note.
 const MAX_FORM_BYTES = 256 * 1024;
+// The same beside the images of a multipart answer.
+const MAX_UPLOAD_BYTES = MAX_ANSWER_IMAGES * MAX_IMAGE_BYTES + MAX_FORM_BYTES;
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const HTMX_CONFIG = JSON.stringify({
@@ -75,6 +82,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
 .md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md pre{overflow-x:auto;padding:.75rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}.md pre code{border:0;padding:0;background:none}
 .md code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.35rem;padding:.08rem .35rem}
 .links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem;color:var(--link)}
@@ -97,7 +105,7 @@ textarea{width:100%;min-height:7rem;font:inherit;padding:.65rem .8rem;background
 textarea:focus,label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
 select{min-height:44px;font:inherit;max-width:100%}
-.scale td,.scale th{padding:.4rem .6rem;text-align:left}
+.scale td,.scale th{padding:.4rem .6rem;text-align:left}.wide{overflow-x:auto}.tabs{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}.tabs [aria-current]{font-weight:600;border-color:var(--text)}
 button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
 .top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
 .btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
@@ -123,11 +131,21 @@ main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .filters a[aria-current]{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border-color:color-mix(in srgb,var(--hue) 45%,transparent);font-weight:600}
 .filters a.all{--hue:var(--text)}
 .shot{margin:1rem 0}
+.proto{display:block;width:100%;height:70vh;margin:0 0 .5rem;border:1px solid var(--line);border-radius:.6rem;background:#fff}
 .stage{position:relative;line-height:0;max-width:100%;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
 .stage img{display:block;width:100%;height:auto}
 .overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .layer{position:absolute;inset:0}
 .armed .layer{cursor:crosshair;touch-action:none}
+.stage:not(.armed) .layer{pointer-events:none}
+.layer .mark:not(.draft){pointer-events:auto}
+.imglinks{display:flex;gap:1rem;margin:.25rem 0;font-size:.9rem}
+.attached{display:flex;flex-wrap:wrap;gap:.75rem;margin:.5rem 0 0;padding:0;list-style:none;font-size:.9rem}
+.attached img{display:block;width:8rem;height:8rem;object-fit:cover;border:1px solid var(--line);border-radius:.5rem}
+.attached li>a+a{display:inline-block;margin-top:.25rem}
+input[type=file]{font:inherit;min-height:44px;max-width:100%}
+.picked{margin:0;padding:0;list-style:none}
+.picked li{display:flex;gap:.5rem;align-items:center;justify-content:space-between;margin:.25rem 0;overflow-wrap:anywhere}
 .tools{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
 .tools button{border:1px solid var(--line);border-radius:.5rem;background:var(--surface);color:var(--text)}
 .tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:650}
@@ -166,22 +184,27 @@ export const esc = (value) =>
 const isFragment = (request) =>
   request.headers.get('hx-request') === 'true' && request.headers.get('hx-history-restore-request') !== 'true';
 
-async function securityHeaders(contentType) {
+// `frame` is the one other origin a page may show in an iframe: the prototype host, on a card that has one.
+async function securityHeaders(contentType, frame = null, formTarget = null) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     'cache-control': 'no-store',
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false } = {}) {
+// What sits inside <main>.
+const mainHtml = (title, inner, back) =>
+  `${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}`;
+
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, attach = false, back = false, tabs = null, refresh = false, frame = null, formTarget = null } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
-  const headers = await securityHeaders('text/html; charset=utf-8');
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${mainHtml(title, inner, back)}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+  const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
 }
@@ -215,41 +238,88 @@ async function nav(env, session) {
 <button type="submit">${esc(copy.signOut)}</button></form>`;
 }
 
-// GET /settings: the models scale, a form for a person who may set it, a table for everyone else.
-async function settingsPage(env, session, saved) {
-  const scale = await readScale(env.DB);
-  const ids = modelIds(env);
+// GET /settings: the model scales. Tabs pick a scale; an admin sets the active one, edits a scale,
+// adds or removes one. Everyone else reads.
+async function settingsPage(env, session, notice, wanted) {
+  const doc = await readDocument(env.DB, env);
+  const names = Object.keys(doc.scales);
+  const shown = doc.scales[wanted] ? wanted : doc.active;
+  const scale = doc.scales[shown];
   const editable = canSetModels(session.role);
-  const cell = (b, r) => {
-    const v = scale[b][r];
+  const cols = [...clients(env).map((c) => ({ billing: 'usage', client: c.id, head: c.id })), { billing: 'api', client: null, head: copy.billing_api }];
+  const cellName = (col, r) => (col.billing === 'api' ? `api.${r}` : `usage.${col.client}.${r}`);
+  const value = (col, r) => (col.billing === 'api' ? scale.api[r] : scale.usage[col.client][r]);
+  const cell = (col, r) => {
+    const v = value(col, r);
     if (!editable) return esc(v ?? copy.modelUnset);
+    const ids = idsFor(env, col.billing, col.client);
     const opts = [`<option value="">${esc(copy.modelUnset)}</option>`]
       .concat(ids.map((id) => `<option value="${esc(id)}"${id === v ? ' selected' : ''}>${esc(id)}</option>`));
-    return `<select name="${esc(`${b}.${r}`)}" aria-label="${esc(`${copy[`billing_${b}`]}: ${copy[`role_${r}`]}`)}">${opts.join('')}</select>`;
+    return `<select name="${esc(cellName(col, r))}" aria-label="${esc(`${col.head}: ${copy[`role_${r}`]}`)}">${opts.join('')}</select>`;
   };
-  const rows = MODEL_ROLES.map(
-    (r) => `<tr><th scope="row">${esc(copy[`role_${r}`])}</th>${BILLINGS.map((b) => `<td>${cell(b, r)}</td>`).join('')}</tr>`,
-  ).join('');
-  const table = `<table class="scale"><thead><tr><th></th>${BILLINGS.map((b) => `<th scope="col">${esc(copy[`billing_${b}`])}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
-  const meta = scale.updated_at ? `<p class="meta">${esc(copy.modelsUpdated)} ${esc(when(scale.updated_at))} · ${esc(scale.updated_by)}</p>` : '';
-  let inner = `${saved ? `<p role="status">${esc(copy.modelsSaved)}</p>` : ''}<p>${esc(copy.modelsIntro)}</p>${meta}`;
+  const usageCount = cols.length - 1;
+  const head = `<tr><th></th><th scope="colgroup" colspan="${usageCount}">${esc(copy.billing_usage)}</th><th scope="col">${esc(copy.billing_api_group)}</th></tr>
+<tr><th></th>${cols.map((c) => `<th scope="col">${esc(c.head)}</th>`).join('')}</tr>`;
+  const rows = MODEL_ROLES.map((r) => `<tr><th scope="row">${esc(copy[`role_${r}`])}</th>${cols.map((c) => `<td>${cell(c, r)}</td>`).join('')}</tr>`).join('');
+  const table = `<div class="wide"><table class="scale"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+  const tabs = `<nav class="tabs" aria-label="${esc(copy.scales)}">${names
+    .map((n) => `<a class="btn"${n === shown ? ' aria-current="page"' : ''} href="/settings?scale=${encodeURIComponent(n)}">${esc(doc.scales[n].label)}${n === doc.active ? ` · ${esc(copy.scaleActive)}` : ''}</a>`)
+    .join('')}</nav>`;
+  const meta = doc.updated_at ? `<p class="meta">${esc(copy.modelsUpdated)} ${esc(when(doc.updated_at))} · ${esc(doc.updated_by)}</p>` : '';
+  const notices = { saved: copy.modelsSaved, activated: copy.scaleActivated, created: copy.scaleCreated, removed: copy.scaleRemoved };
+  let inner = `${notices[notice] ? `<p role="status">${esc(notices[notice])}</p>` : ''}<p>${esc(copy.modelsIntro)}</p>${meta}`;
   if (editable) {
     const token = await csrfToken(env, session, 'settings');
-    inner += `<form method="post" action="/settings"><input type="hidden" name="csrf" value="${esc(token)}">${table}<p><button type="submit">${esc(copy.save)}</button></p></form>`;
+    const form = (op, body) => `<form method="post" action="/settings"><input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="op" value="${op}"><input type="hidden" name="scale" value="${esc(shown)}">${body}</form>`;
+    inner += form('activate', `<label>${esc(copy.scaleActiveLabel)} <select name="active">${names.map((n) => `<option value="${esc(n)}"${n === doc.active ? ' selected' : ''}>${esc(doc.scales[n].label)}</option>`).join('')}</select></label> <button type="submit">${esc(copy.scaleUse)}</button>`);
+    inner += tabs;
+    inner += form('save', `<p><label>${esc(copy.scaleLabel)} <input name="label" maxlength="40" value="${esc(scale.label)}"></label></p>${table}<p><button type="submit">${esc(copy.save)}</button></p>`);
+    if (shown !== doc.active) inner += form('remove', `<p><button type="submit">${esc(copy.scaleRemove)}</button></p>`);
+    inner += `<h2>${esc(copy.scaleNew)}</h2>` + form('create', `<p>${esc(copy.scaleNewIntro)}</p><p><label>${esc(copy.scaleName)} <input name="name" required pattern="[a-z0-9][a-z0-9-]{0,31}" maxlength="32"></label> <label>${esc(copy.scaleLabel)} <input name="label" maxlength="40"></label> <button type="submit">${esc(copy.scaleCreate)}</button></p>`);
   } else {
-    inner += table;
+    inner += `<p><strong>${esc(copy.scaleActiveLabel)}</strong> ${esc(doc.scales[doc.active].label)}</p>${tabs}${table}`;
   }
   return htmlResponse(200, copy.modelsTitle, inner, { nav: await nav(env, session), back: true });
 }
 
-// POST /settings: an empty select is "not set" (null).
+// POST /settings: one form per operation. An empty select is "not set" (null).
 async function saveSettings(request, env, session, deps) {
   if (!canSetModels(session.role)) throw new HttpError(403, copy.modelsNotYours);
   const form = await readForm(request);
   await checkForm(request, env, session, 'settings', form);
-  const data = Object.fromEntries(BILLINGS.map((b) => [b, Object.fromEntries(MODEL_ROLES.map((r) => [r, form.get(`${b}.${r}`) || null]))]));
-  await writeScale(env.DB, parseScale(data, env), session.id, deps.now().toISOString());
-  return redirect('/settings?saved=1', { status: 303 });
+  const doc = await readDocument(env.DB, env);
+  const next = { active: doc.active, scales: { ...doc.scales } };
+  const shown = String(form.get('scale') || '');
+  const op = form.get('op');
+  let notice = 'saved';
+  let goTo = shown;
+  if (op === 'activate') {
+    next.active = String(form.get('active') || '');
+    notice = 'activated';
+  } else if (op === 'save') {
+    if (!next.scales[shown]) throw new HttpError(404, copy.notFoundTitle);
+    const cells = (prefix) => Object.fromEntries(MODEL_ROLES.map((r) => [r, form.get(`${prefix}.${r}`) || null]));
+    next.scales[shown] = {
+      label: String(form.get('label') || shown),
+      usage: Object.fromEntries(clients(env).map((c) => [c.id, cells(`usage.${c.id}`)])),
+      api: cells('api'),
+    };
+  } else if (op === 'create') {
+    const name = String(form.get('name') || '').trim();
+    if (next.scales[name]) throw new HttpError(409, copy.scaleExists);
+    next.scales[name] = { ...structuredClone(doc.scales[shown] ?? emptyScale(env, name)), label: String(form.get('label') || name) };
+    notice = 'created';
+    goTo = name;
+  } else if (op === 'remove') {
+    if (shown === doc.active) throw new HttpError(409, copy.scaleRemoveActive);
+    delete next.scales[shown];
+    notice = 'removed';
+    goTo = doc.active;
+  } else {
+    throw new HttpError(400, copy.errorTitle);
+  }
+  await writeDocument(env.DB, env, parseDocument(next, env), session.id, deps.now().toISOString());
+  return redirect(`/settings?scale=${encodeURIComponent(goTo)}&notice=${notice}`, { status: 303 });
 }
 
 // The two lists: cards waiting for an answer, and the history of answered and closed ones.
@@ -275,23 +345,26 @@ function listParams(url) {
   const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), MAX_PAGE_SIZE) : PAGE_SIZE;
   const view = url.searchParams.get('view') || 'open';
   if (!VIEWS.includes(view)) throw new HttpError(400, copy.badView);
-  return { kind, view, before, beforeId, limit };
+  const conversation = url.searchParams.get('conversation') || null;
+  if (conversation && conversation.length > 200) throw new HttpError(400, copy.badConversation);
+  return { kind, view, before, beforeId, limit, conversation };
 }
 
-async function listCards(env, { kind, view, before, beforeId, limit }) {
+async function listCards(env, { kind, view, before, beforeId, limit, conversation }) {
   // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
-            c.author, c.model, c.requested_from,
+            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
        FROM cards c
-      WHERE (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END) AND (?1 IS NULL OR kind = ?1)
+      WHERE (?6 IS NOT NULL OR (CASE WHEN ?5 = 'history' THEN c.status <> 'open' ELSE c.status = 'open' END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
+        AND (?6 IS NULL OR c.conversation_id = ?6)
       ORDER BY created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1, view)
+    .bind(kind, before, beforeId, limit + 1, view, conversation)
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
@@ -342,7 +415,7 @@ function moreHtml(last, params, { oob = false } = {}) {
   const attrs = oob ? ' hx-swap-oob="true"' : '';
   if (!last) return `<p id="more"${attrs}></p>`;
   const href = listUrl(params.kind, {
-    view: params.view,
+    view: params.view, ...(params.conversation ? { conversation: params.conversation } : {}),
     before: last.created_at, before_id: last.id, ...(params.limit === PAGE_SIZE ? {} : { limit: params.limit }),
   });
   return `<p id="more"${attrs}><a class="btn" href="${esc(href)}" hx-get="${esc(href)}" hx-target="#rows" hx-swap="beforeend">${esc(copy.loadMore)}</a></p>`;
@@ -373,8 +446,18 @@ function filtersHtml(kind, view = 'open') {
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
+// Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
+const conversationHeading = (card, id) =>
+  `<p class="conversation-filter">${esc(copy.conversation)}: <strong>${esc(card?.conversation_title || id)}</strong> · <a href="/">${esc(copy.conversationClear)}</a></p>`;
+
 // What sits inside #cards: the grouped first page, an empty #rows for the pages that follow, the link for them.
 function cardsHtml(cards, more, role, params) {
+  if (params.conversation) {
+    // One conversation: every card of it, open or not, newest first, each with its status.
+    const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
+    const empty = cards.length === 0 ? `<p>${esc(copy.noCardsAtAll)}</p>` : '';
+    return `${conversationHeading(cards[0], params.conversation)}${empty}${rows}<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
+  }
   if (params.view === 'history') {
     const rows = cards.map((c) => cardRow(c, role, { view: 'history' })).join('');
     const empty = cards.length === 0 ? `<p>${esc(copy.noHistory)}</p>` : '';
@@ -384,8 +467,21 @@ function cardsHtml(cards, more, role, params) {
   const others = cards.filter((c) => !canAnswer(role, c.kind));
   let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
   if (mine.length === 0) inner += `<p>${esc(cards.length === 0 ? copy.noCardsAtAll : copy.nothingToAnswer)}</p>`;
+  // Cards of one conversation sit together, newest conversation first; the rest are grouped by kind.
+  const byConversation = new Map();
+  for (const c of mine) {
+    if (!c.conversation_id) continue;
+    if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
+    byConversation.get(c.conversation_id).push(c);
+  }
+  for (const [conversationId, group] of byConversation) {
+    const title = group.find((c) => c.conversation_title)?.conversation_title || conversationId;
+    const href = listUrl(null, { conversation: conversationId });
+    inner += `<h3 class="conversation">${esc(title)} <a class="meta" href="${esc(href)}">${esc(copy.conversationAll)}</a></h3>${group.map((c) => cardRow(c, role)).join('')}`;
+  }
+  const rest = mine.filter((c) => !c.conversation_id);
   for (const kind of KINDS) {
-    const group = mine.filter((c) => c.kind === kind);
+    const group = rest.filter((c) => c.kind === kind);
     if (group.length) inner += `<h3>${esc(copy.kinds[kind])}</h3>${group.map((c) => cardRow(c, role)).join('')}`;
   }
   if (others.length) inner += `<h2>${esc(copy.readOnly)}</h2>${others.map((c) => cardRow(c, role)).join('')}`;
@@ -398,7 +494,7 @@ async function listPage(request, url, env, session) {
   if (isFragment(request)) {
     if (params.before) {
       // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
-      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
+      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.conversation ? 'history' : params.view })).join('');
       return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
     }
     return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
@@ -435,6 +531,32 @@ const annotateLabels = () =>
     .map(([k, v]) => ` data-l-${k}="${esc(v)}"`)
     .join('');
 
+const imageLinks = (src) =>
+  `<a href="${src}" target="_blank" rel="noopener">${esc(copy.openFull)}</a> <a href="${src}?download=1" download>${esc(copy.download)}</a>`;
+
+// The images a person attached to one answer.
+function attachedHtml(cardId, answerId, images = []) {
+  if (images.length === 0) return '';
+  const items = images
+    .map((img) => {
+      const src = `/cards/${esc(encodeURIComponent(cardId))}/answers/${esc(encodeURIComponent(answerId))}/images/${img.n}`;
+      const alt = esc(fill(copy.imageAlt, { n: img.n, total: images.length }));
+      return `<li><a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${alt}" loading="lazy"></a><a href="${src}?download=1" download>${esc(copy.download)}</a></li>`;
+    })
+    .join('');
+  return `<ul class="attached">${items}</ul>`;
+}
+
+// The file field. static/attach.js adds pasted images to it and lists what is chosen.
+function attachHtml() {
+  const labels = Object.entries({
+    remove: copy.attachRemove, many: fill(copy.attachTooMany, { max: MAX_ANSWER_IMAGES }), big: copy.attachTooBig, type: copy.attachBadType,
+  })
+    .map(([k, v]) => ` data-l-${k}="${esc(v)}"`)
+    .join('');
+  return `<div class="field" data-attach data-max="${MAX_ANSWER_IMAGES}" data-max-bytes="${MAX_IMAGE_BYTES}"${labels}><label for="images">${esc(fill(copy.attachLabel, { max: MAX_ANSWER_IMAGES }))}</label><input type="file" id="images" name="images" accept="${ANSWER_TYPES.join(',')}" multiple><ul class="picked"></ul><p class="meta" role="status" data-attach-status></p></div>`;
+}
+
 // Every image of the card. Earlier answers' marks are drawn faded in an SVG laid over the image, which needs no
 // script. When `interactive`, the annotate script adds the tools on top.
 function imagesHtml(card, images, history, { interactive }) {
@@ -449,7 +571,7 @@ function imagesHtml(card, images, history, { interactive }) {
       : '';
     const src = `/cards/${esc(encodeURIComponent(card.id))}/images/${esc(encodeURIComponent(img.id))}`;
     const alt = esc(fill(copy.imageAlt, { n: i + 1, total: images.length }));
-    return `<figure class="shot"${attrs}><div class="stage"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}">${overlay}<div class="layer"></div></div></figure>`;
+    return `<figure class="shot"${attrs}><div class="stage"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}"></a>${overlay}<div class="layer"></div></div><p class="imglinks">${imageLinks(src)}</p></figure>`;
   });
   return `<h2>${esc(copy.imagesHeading)}</h2>${figures.join('')}`;
 }
@@ -472,13 +594,14 @@ function earlierMarksHtml(marks, images, withdraw = null) {
 
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
-async function answersSection(card, env, session, { saved = false } = {}) {
+async function answersSection(card, env, session, { saved = false, note = '' } = {}) {
   const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(card.id)
     .all();
   const options = JSON.parse(card.options_json);
   const images = await listImages(env.DB, card.id);
   const marksOf = await marksByAnswer(env.DB, card.id);
+  const attached = await answerImagesByAnswer(env.DB, card.id);
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
 
@@ -489,7 +612,7 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
+<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
 
@@ -505,25 +628,85 @@ async function answersSection(card, env, session, { saved = false } = {}) {
       .map((o) => `<label class="opt"><input type="radio" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
-<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
-<div class="field"><label for="note">${esc(copy.note)}</label><textarea id="note" name="note"></textarea></div>
+<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
+<div class="field"><label for="note">${esc(copy.note)}</label><textarea id="note" name="note">${esc(note)}</textarea></div>
+${attachHtml()}
 <div class="status"><button type="submit">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice" role="status">${esc(copy.saved)}</p>`;
-  return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
+  return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
 }
 
-async function cardPage(id, env, session, saved) {
-  const card = await loadCard(env.DB, id);
-  let inner = '';
-  inner += provenanceLine(card, 'p', { link: true });
+// The card's prototype in a sandboxed frame. Never add allow-same-origin or allow-top-navigation.
+const prototypeHtml = (url) =>
+  `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
+<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
+
+const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id))}?v=${esc(version)}`;
+
+// The latest edit's note, and a link to each version it and the edits before it replaced.
+function editedHtml(card, versions) {
+  if (card.version <= 1 || versions.length === 0) return '';
+  const items = versions
+    .map((v) => `<li><a href="${versionHref(card, v.version)}">v${esc(v.version)}</a> <span class="meta">${esc(copy.replacedAt)} ${esc(when(v.edited_at))} · ${esc(v.note)}</span></li>`)
+    .reverse()
+    .join('');
+  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)}</p><h2>${esc(copy.earlierVersions)}</h2><ul>${items}</ul>`;
+}
+
+// The card as it is now, with the answer form. `note` refills the form after a refused answer.
+async function currentCard(card, env, session, { saved = false, note = '' } = {}) {
+  let inner = provenanceLine(card, 'p', { link: true });
+  if (card.conversation_id) {
+    const href = listUrl(null, { conversation: card.conversation_id });
+    inner += `<p class="meta">${esc(copy.conversation)}: <a href="${esc(href)}">${esc(card.conversation_title || card.conversation_id)}</a></p>`;
+  }
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
-  const section = await answersSection(card, env, session, { saved });
-  inner += section.html;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null } });
+  inner += editedHtml(card, await listVersions(env.DB, card.id));
+  const proto = await prototypeUrl(env, card.id);
+  if (proto) inner += prototypeHtml(proto);
+  const section = await answersSection(card, env, session, { saved, note });
+  return { inner: inner + section.html, hasImages: section.hasImages, hasForm: section.hasForm, frame: proto && new URL(proto).origin };
+}
+
+// An earlier version, read-only: what it said and offered. Images and prototype files are not versioned.
+async function earlierVersion(card, env, asked) {
+  const versions = await listVersions(env.DB, card.id);
+  const old = versions.find((v) => String(v.version) === asked);
+  if (!old) throw new HttpError(404, 'no such version');
+  let inner = `<p class="notice">${esc(fill(copy.oldVersion, { v: old.version, current: card.version }))} <a href="/cards/${esc(encodeURIComponent(card.id))}">${esc(copy.currentVersion)}</a></p>`;
+  if (old.body_md) inner += `<div class="panel md">${renderMarkdown(old.body_md)}</div>`;
+  inner += linksHtml(JSON.parse(old.links_json));
+  const options = JSON.parse(old.options_json);
+  if (options.length) inner += `<h2>${esc(copy.optionsHeading)}</h2><ul>${options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`;
+  const proto = await prototypeUrl(env, card.id);
+  if (proto) inner += prototypeHtml(proto);
+  const images = await listImages(env.DB, card.id);
+  inner += imagesHtml(card, images, [], { interactive: false });
+  return { title: old.title, inner, hasImages: false, frame: proto && new URL(proto).origin };
+}
+
+async function cardPage(id, env, session, { saved, version }) {
+  const card = await loadCard(env.DB, id);
+  const shown = version === null || version === String(card.version)
+    ? { title: card.title, ...(await currentCard(card, env, session, { saved })) }
+    : await earlierVersion(card, env, version);
+  return htmlResponse(200, shown.title, shown.inner, { nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, tabs: { view: null, kind: null }, frame: shown.frame });
+}
+
+// An answer to a version that is no longer current: nothing was stored. Shows the card as it is now with the
+// typed note still in the form. htmx swaps all of <main>, since the title and body changed too.
+async function staleCardPage(request, id, env, session, { note, hadMarks, hadImages }) {
+  const card = await loadCard(env.DB, id);
+  const { inner, hasImages, hasForm, frame } = await currentCard(card, env, session, { note });
+  const warning = `<p class="error" role="alert">${esc(copy.staleCard)}${hadMarks ? ` ${esc(copy.staleMarks)}` : ''}${hadImages ? ` ${esc(copy.staleImages)}` : ''}</p>`;
+  if (isFragment(request)) {
+    return fragmentResponse(409, mainHtml(card.title, warning + inner, true), { 'hx-retarget': 'main', 'hx-reswap': 'innerHTML show:window:top' });
+  }
+  return htmlResponse(409, card.title, warning + inner, { nav: await nav(env, session), annotate: hasImages, attach: hasForm, back: true, tabs: { view: null, kind: null }, frame });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -539,16 +722,32 @@ async function readForm(request) {
   return new URLSearchParams(body);
 }
 
+// The answer form is multipart (it may carry images); a plain urlencoded one is read too.
+async function readAnswerForm(request) {
+  const type = request.headers.get('content-type') || '';
+  if (!type.toLowerCase().startsWith('multipart/form-data')) return readForm(request);
+  const bytes = await readCapped(request, MAX_UPLOAD_BYTES, 'request body too large');
+  try {
+    return await new Response(bytes, { headers: { 'content-type': type } }).formData();
+  } catch {
+    throw new HttpError(400, copy.badUpload);
+  }
+}
+
 async function answerCard(id, request, env, ctx, session, deps) {
-  const form = await readForm(request);
+  const form = await readAnswerForm(request);
+  const field = (name) => {
+    const value = form.get(name);
+    return typeof value === 'string' ? value : '';
+  };
   await checkForm(request, env, session, id, form);
   const who = { type: 'person', id: session.id, role: session.role };
   const card = await loadAnswerableCard(id, env, who);
-  const choice = form.get('choice');
-  const note = (form.get('note') ?? '').trim();
+  const choice = field('choice');
+  const note = field('note').trim();
   // The annotate script fills the hidden `marks` field with JSON; without the script it stays empty.
   let marks = null;
-  const rawMarks = (form.get('marks') ?? '').trim();
+  const rawMarks = field('marks').trim();
   if (rawMarks) {
     try {
       marks = JSON.parse(rawMarks);
@@ -556,7 +755,13 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
-  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps);
+  const images = await readAnswerImages(form.getAll('images'));
+  try {
+    await insertAnswer(card, { choice: choice || null, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
+  } catch (e) {
+    if (!(e instanceof StaleCardError)) throw e;
+    return staleCardPage(request, id, env, session, { note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
+  }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);
@@ -589,16 +794,92 @@ async function withdrawMark(id, request, env, session, deps) {
   return redirect(`/cards/${encodeURIComponent(id)}`, { status: 303 });
 }
 
-async function logout(request, env, session) {
-  if (session) {
-    await checkForm(request, env, session, 'logout', await readForm(request));
+const signedOutPage = (cookies = []) =>
+  htmlResponse(200, copy.signedOutTitle, `<p>${esc(copy.signedOutBody)}</p><p><a class="btn" href="/login">${esc(copy.signIn)}</a></p>`, { cookies });
+
+async function logout(request, env, session, deps) {
+  const cookies = [clearCookie(SESSION_COOKIE)];
+  if (!session) return signedOutPage(cookies);
+  await checkForm(request, env, session, 'logout', await readForm(request));
+  // 303 so the browser follows with a GET; the issuer sends it back to /signed-out.
+  const target = await endSessionUrl(request, env, session, deps);
+  if (target) return redirect(target, { status: 303, cookies });
+  return signedOutPage(cookies);
+}
+
+// The fields of an authorization request, carried through the consent form unchanged.
+const AUTHORIZE_FIELDS = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
+
+// MCP sign-in, step 2: the signed-in person approves or refuses a client (src/oauth.js does the rest).
+async function authorizePage(request, url, env, session) {
+  const checked = await checkAuthorize(url.searchParams, env, url.origin);
+  if (checked.error) return redirect(redirectWith(checked.redirectUri, { error: checked.error, error_description: checked.description, state: checked.state }));
+  const token = await csrfToken(env, session, `oauth:${checked.client.id}`);
+  const hidden = AUTHORIZE_FIELDS.filter((f) => url.searchParams.get(f) !== null)
+    .map((f) => `<input type="hidden" name="${f}" value="${esc(url.searchParams.get(f))}">`)
+    .join('');
+  const host = new URL(checked.redirectUri).host;
+  const inner = `<div class="panel md"><p>${esc(fill(copy.authorizeAsk, { client: checked.client.name, person: session.id }))}</p><p>${esc(copy.authorizeMay)}</p><p class="meta">${esc(copy.authorizeReturn)}: ${esc(host)}</p></div>
+<form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${esc(token)}">${hidden}
+<p><button class="btn" type="submit" name="decision" value="allow">${esc(copy.authorizeAllow)}</button> <button class="btn" type="submit" name="decision" value="deny">${esc(copy.authorizeDeny)}</button></p></form>`;
+  // The consent form's answer redirects to the client; browsers apply form-action to that redirect too.
+  return htmlResponse(200, copy.authorizeTitle, inner, { nav: await nav(env, session), formTarget: new URL(checked.redirectUri).origin });
+}
+
+async function authorizeDecision(request, url, env, session, deps) {
+  const form = await readForm(request);
+  const checked = await checkAuthorize(form, env, url.origin);
+  await checkForm(request, env, session, `oauth:${checked.client.id}`, form);
+  if (checked.error) return redirect(redirectWith(checked.redirectUri, { error: checked.error, error_description: checked.description, state: checked.state }), { status: 303 });
+  if (form.get('decision') !== 'allow') {
+    return redirect(redirectWith(checked.redirectUri, { error: 'access_denied', state: checked.state }), { status: 303 });
   }
-  const inner = `<p>${esc(copy.signedOutBody)}</p><p><a class="btn" href="/login">${esc(copy.signIn)}</a></p>`;
-  return htmlResponse(200, copy.signedOutTitle, inner, { cookies: [clearCookie(SESSION_COOKIE)] });
+  const code = await issueCode(env, deps, checked, session.id);
+  return redirect(redirectWith(checked.redirectUri, { code, state: checked.state, iss: url.origin }), { status: 303 });
+}
+
+// The clients this person approved, with a button to disconnect each.
+async function connectionsPage(env, session, saved) {
+  const token = await csrfToken(env, session, 'connections');
+  const rows = (await grantsOf(env, session.id))
+    .map((g) => {
+      const state = g.revoked_at ? `${copy.connectionRevoked} ${when(g.revoked_at)}` : `${copy.connectionLastUsed}: ${g.last_used_at ? when(g.last_used_at) : copy.connectionNever}`;
+      const button = g.revoked_at
+        ? ''
+        : `<form method="post" action="/connections/${esc(encodeURIComponent(g.id))}/revoke"><input type="hidden" name="csrf" value="${esc(token)}"><button type="submit">${esc(copy.connectionRevoke)}</button></form>`;
+      return `<div class="panel"><strong>${esc(g.name)}</strong><p class="meta">${esc(copy.connectionSince)} ${esc(when(g.created_at))} · ${esc(state)}</p>${button}</div>`;
+    })
+    .join('');
+  const inner = `${saved ? `<p class="notice">${esc(copy.connectionRevokedNotice)}</p>` : ''}<p>${esc(copy.connectionsIntro)}</p>${rows || `<p>${esc(copy.noConnections)}</p>`}`;
+  return htmlResponse(200, copy.connectionsTitle, inner, { nav: await nav(env, session), back: true });
+}
+
+async function revokeConnection(id, request, env, session, deps) {
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'connections', form);
+  if (!(await revokeGrant(env, deps, session.id, id))) throw new HttpError(404, 'not found');
+  return redirect('/connections?revoked=1', { status: 303 });
+}
+
+// How to connect an MCP client. Public: it holds no token and no card, only config blocks for this host.
+async function connectPage(url) {
+  const clients = connectClients(url.origin)
+    .map(
+      (c) =>
+        `<h2>${esc(c.name)}</h2><p class="meta">${esc(copy.connectFile)}: <code>${esc(c.file)}</code></p><pre><code>${esc(c.block)}</code></pre><p>${esc(c.note)}</p>`,
+    )
+    .join('');
+  const steps = tokenSetup()
+    .map((s) => `<li>${esc(s)}</li>`)
+    .join('');
+  const inner = `<div class="md"><p>${esc(copy.connectIntro)}</p><h2>${esc(copy.connectToken)}</h2><ol>${steps}</ol>${clients}<h2>${esc(copy.connectAfter)}</h2><p>${esc(copy.connectAfterBody)}</p></div>`;
+  return htmlResponse(200, copy.connectTitle, inner);
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', '/settings'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings'].includes(pathname) ||
+  /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
+  /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -607,22 +888,27 @@ async function route(request, env, ctx, deps) {
 
   if (pathname === '/login' && method === 'GET') return login(request, env, deps);
   if (pathname === '/auth/callback' && method === 'GET') return callback(request, env, deps);
+  if (pathname === SIGNED_OUT_PATH && method === 'GET') return signedOutPage();
+  if (pathname === '/connect' && method === 'GET') return connectPage(url);
   if (!sessionConfigured(env)) throw new HttpError(503, copy.notConfigured);
 
   const session = await getSession(request, env, deps);
-  if (pathname === '/logout' && method === 'POST') return logout(request, env, session);
+  if (pathname === '/logout' && method === 'POST') return logout(request, env, session, deps);
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/settings' || card || answer || image || withdraw;
+  const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
+  const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || card || answer || image || withdraw || revoke || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
       return new Response(null, { status: 401, headers: { 'hx-redirect': '/login', 'cache-control': 'no-store' } });
     }
-    if (method === 'GET') return redirect('/login');
+    // After sign-in the person comes back here, with the query (an MCP sign-in request) intact.
+    if (method === 'GET') return redirect(pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(pathname + url.search)}`);
     throw new HttpError(401, copy.signInExpired);
   }
   if (!canRead(session.role)) {
@@ -636,10 +922,16 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
-  if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('saved') === '1');
+  if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('notice'), url.searchParams.get('scale'));
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
-  if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
-  if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
+  if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
+  if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
+  if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
+  if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
+  const download = url.searchParams.get('download') === '1';
+  if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2), { download });
+  if (attachment && method === 'GET') return serveAnswerImage(env, idOf(attachment), idOf(attachment, 2), idOf(attachment, 3), { download });
+  if (card && method === 'GET') return cardPage(idOf(card), env, session, { saved: url.searchParams.get('saved') === '1', version: url.searchParams.get('v') });
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');
