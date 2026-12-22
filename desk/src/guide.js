@@ -28,6 +28,8 @@ Then tell the person in your conversation that a decision waits for them, with t
 
 Get the answer: call \`wait_for_answer\` with the card id; it returns within 25 seconds, so call it again until answered is true. An agent that can run a shell command in the background can run desk-wait.sh instead (see the desk README). An answer has choice, note, marks (numbered points or boxes on an image, each with a note) and images the person attached: see each with the get_answer_image tool ({card_id, answer_id, n}).
 
+When the person asks you, in a chat signed in with their desk account, what waits for them or to answer a card: \`my_pending\` lists their open cards, and \`propose_answer\` drafts an answer from what they told you. A draft is not an answer: give them its confirm_url, where they confirm it on the desk themselves. Never tell them it is answered until they confirm.
+
 Rules: agents never answer cards. While nobody has answered your card, change it with codemode.edit_card (say what changed in note) instead of closing it and posting another. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
 
 Setting up another client: ${origin}/connections`;

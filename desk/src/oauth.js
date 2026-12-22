@@ -166,12 +166,12 @@ export function redirectWith(redirectUri, values) {
 }
 
 // Stores a one-time code for an approved request and returns it.
-export async function issueCode(env, deps, { client, redirectUri, challenge }, personId) {
+export async function issueCode(env, deps, { client, redirectUri, challenge }, personId, personRole = null) {
   const code = randomToken(32);
   await env.DB.prepare(
-    'INSERT INTO oauth_codes (code_sha256, client_id, person_id, redirect_uri, code_challenge, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO oauth_codes (code_sha256, client_id, person_id, redirect_uri, code_challenge, expires_at, person_role) VALUES (?, ?, ?, ?, ?, ?, ?)',
   )
-    .bind(await sha256Hex(code), client.id, personId, redirectUri, challenge, iso(deps, CODE_SECONDS))
+    .bind(await sha256Hex(code), client.id, personId, redirectUri, challenge, iso(deps, CODE_SECONDS), personRole)
     .run();
   return code;
 }
@@ -217,10 +217,10 @@ async function token(request, env, deps) {
     if (!used.meta || used.meta.changes !== 1) return oauthError(400, 'invalid_grant', 'the code was already used');
     const t = await newTokens();
     await env.DB.prepare(
-      `INSERT INTO oauth_grants (id, client_id, person_id, access_sha256, access_expires_at, refresh_sha256, refresh_expires_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO oauth_grants (id, client_id, person_id, access_sha256, access_expires_at, refresh_sha256, refresh_expires_at, created_at, person_role)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(crypto.randomUUID(), row.client_id, row.person_id, t.accessHash, iso(deps, ACCESS_SECONDS), t.refreshHash, iso(deps, REFRESH_SECONDS), now)
+      .bind(crypto.randomUUID(), row.client_id, row.person_id, t.accessHash, iso(deps, ACCESS_SECONDS), t.refreshHash, iso(deps, REFRESH_SECONDS), now, row.person_role)
       .run();
     return tokenResponse(t);
   }
@@ -267,7 +267,7 @@ export async function handleOauthApi(request, env, deps) {
 export async function agentFromAccessToken(env, deps, accessToken) {
   const hash = await sha256Hex(accessToken);
   const row = await env.DB.prepare(
-    `SELECT g.id, g.person_id, g.access_expires_at, g.revoked_at, g.last_used_at, c.id AS client_id, c.name
+    `SELECT g.id, g.person_id, g.person_role, g.access_expires_at, g.revoked_at, g.last_used_at, c.id AS client_id, c.name
        FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
       WHERE g.access_sha256 = ?`,
   )
@@ -280,7 +280,12 @@ export async function agentFromAccessToken(env, deps, accessToken) {
   }
   // The person is part of the name: cards are owned by name, so a client cannot take the name of a hand-minted
   // token, or of the same client approved by someone else, and close their cards.
-  return { type: 'agent', id: row.client_id, name: `${row.name} (${row.person_id})`, person: row.person_id, grant: row.id };
+  // `personRole` is what the person could do when they approved the client; it lists their pending cards
+  // (drafts.js). It never lets the token answer: the person confirms on the desk with their own session.
+  return {
+    type: 'agent', id: row.client_id, name: `${row.name} (${row.person_id})`, client: row.name,
+    person: row.person_id, personRole: row.person_role, grant: row.id,
+  };
 }
 
 // A person's approved clients, newest first, for the connections page.
