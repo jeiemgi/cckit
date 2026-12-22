@@ -52,7 +52,7 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `observation_id` | 16 lowercase hex characters | one observation of that trace |
 | `model` | string, at most 100 characters | the model id that asked, for example `claude-opus-5-5` |
 | `requested_from` | string, at most 500 characters | where the request was made: an https URL, such as a chat thread link, or plain text |
-| `author` | string, at most 120 characters | the agent or person that created the card, for example `Claude · <thread title>` |
+| `author` | string, at most 120 characters | the agent or app that created the card, by name only, for example `Codex`; the card header reads `<author> pregunta desde <requested_from>: <conversation_title>` |
 | `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
 | `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 | `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
