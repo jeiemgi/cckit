@@ -2,6 +2,7 @@
 // `createHandler({htmx, annotate, annotateCore})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
+import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
@@ -38,6 +39,7 @@ const STATIC = {
   '/static/annotate-core.js': 'annotateCore',
   '/static/theme.js': 'theme',
   '/static/refresh.js': 'refresh',
+  '/static/attach.js': 'attach',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -165,11 +167,12 @@ async function readCard(id, env) {
     .all();
   const marks = await marksByAnswer(env.DB, id);
   const prototype = await describePrototype(env, id);
+  const attached = await answerImagesByAnswer(env.DB, id);
   return json({
     ...serializeCard(card),
     ...(prototype ? { prototype } : {}),
     images: serializeImages(await listImages(env.DB, id)),
-    answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
+    answers: results.map((a) => serializeAnswer(a, marks.get(a.id), attached.get(a.id))),
   });
 }
 
@@ -305,10 +308,14 @@ async function route(request, env, ctx, deps) {
     if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, deps);
     if (action === 'images' && method === 'POST') return addImage(id, request, env, who, deps);
   }
-  // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
+  // /api/cards/:id/images/:image_id, /api/cards/:id/answers/:answer_id/images/:n and /api/answers/:id/marked/:image_id.svg
   const parts = pathname.split('/');
   if (method === 'GET' && mayRead(who)) {
-    if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5]);
+    const download = url.searchParams.get('download') === '1';
+    if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5], { download });
+    if (parts.length === 8 && parts[2] === 'cards' && parts[4] === 'answers' && parts[6] === 'images') {
+      return serveAnswerImage(env, parts[3], parts[5], parts[7], { download });
+    }
     if (parts.length === 6 && parts[2] === 'answers' && parts[4] === 'marked' && parts[5].endsWith('.svg')) {
       return markedSvg(env, parts[3], parts[5].slice(0, -'.svg'.length));
     }
