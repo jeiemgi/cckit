@@ -25,8 +25,8 @@ export const text = (value, name, { max, required = false } = {}) => {
 // `marks` are the answer's rows from answer_marks (see marks.js). marks_json is the column the first
 // schema had; nothing writes it now and it is left out of the answer.
 export const serializeAnswer = (row, marks = [], images = []) => {
-  const { marks_json, ...rest } = row;
-  return { ...rest, marks: marks.map(({ answer_id, ...m }) => m), images };
+  const { marks_json, choices_json, ...rest } = row;
+  return { ...rest, choices: JSON.parse(choices_json), marks: marks.map(({ answer_id, ...m }) => m), images };
 };
 
 export async function loadCard(db, id) {
@@ -63,7 +63,31 @@ function versionRead(raw) {
   return Number(raw);
 }
 
-// Checks a choice and a note against the card. Used for answers and for drafts of them.
+// A card with items_required was answered with rows left empty.
+export class MissingItemsError extends HttpError {
+  constructor(missing) {
+    super(400, `choices: every item needs one (missing: ${missing.join(', ')})`);
+  }
+}
+
+// {item_id: option} for the rows the person chose, in the card's order.
+function itemChoices(card, given) {
+  const items = JSON.parse(card.items_json);
+  const chosen = given ?? {};
+  if (typeof chosen !== 'object' || Array.isArray(chosen)) throw new HttpError(400, 'choices must be an object of item id to option');
+  const ids = new Set(items.map((i) => i.id));
+  if (Object.keys(chosen).some((id) => !ids.has(id))) throw new HttpError(400, 'choices names an item the card does not have');
+  const picked = items.filter((i) => Object.hasOwn(chosen, i.id));
+  for (const i of picked) {
+    if (!i.options.includes(chosen[i.id])) throw new HttpError(400, `choices.${i.id} is not one of that item's options`);
+  }
+  if (card.items_required && picked.length < items.length) {
+    throw new MissingItemsError(items.filter((i) => !Object.hasOwn(chosen, i.id)).map((i) => i.id));
+  }
+  return Object.fromEntries(picked.map((i) => [i.id, chosen[i.id]]));
+}
+
+// Checks a choice, the item choices and a note against the card. Used for answers and for drafts of them.
 export function answerFields(card, data) {
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
@@ -72,20 +96,20 @@ export function answerFields(card, data) {
   if (choice !== null && options.length > 0 && !options.includes(choice)) {
     throw new HttpError(400, 'choice is not one of the card options');
   }
-  return { choice, note };
+  return { choice, note, choices: itemChoices(card, data.choices) };
 }
 
-// Validates `data` ({choice, note, marks, version}), appends the answer, its marks and its images, queues and sends
+// Validates `data` ({choice, choices, note, marks, version}), appends the answer, its marks and its images, queues and sends
 // the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
 // returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
 // `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
 export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null } = {}) {
   const id = card.id;
   if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
-  const { choice, note } = answerFields(card, data);
+  const { choice, note, choices } = answerFields(card, data);
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
-  if (choice === null && note === null && marks.length === 0 && images.length === 0) {
-    throw new HttpError(400, 'send a choice, a note, marks or images');
+  if (choice === null && note === null && Object.keys(choices).length === 0 && marks.length === 0 && images.length === 0) {
+    throw new HttpError(400, 'send a choice, item choices, a note, marks or images');
   }
 
   const answerId = crypto.randomUUID();
@@ -93,9 +117,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by, choices_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy, JSON.stringify(choices)),
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];

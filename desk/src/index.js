@@ -6,7 +6,7 @@ import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import {
-  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardLinks, cardOptions, cardTitle, editCard, httpsUrl, listVersions,
+  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardLinks, cardOptions, cardTitle, editCard, httpsUrl, listVersions,
 } from './cards.js';
 import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
@@ -81,8 +81,8 @@ function hexId(value, name, pattern, digits) {
 }
 
 const serializeCard = (row) => {
-  const { options_json, links_json, keep_as_example, blocking, irreversible, ...rest } = row;
-  return { ...rest, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json) };
+  const { options_json, links_json, items_json, items_required, keep_as_example, blocking, irreversible, ...rest } = row;
+  return { ...rest, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json), items: JSON.parse(items_json), items_required: items_required === 1 };
 };
 
 const mayRead = (who) => who.type === 'agent' || canRead(who.role);
@@ -98,6 +98,8 @@ async function createCard(request, env, ctx, who, deps) {
   const body = cardBody(data.body_md);
   const options = cardOptions(data.options);
   const linkList = cardLinks(data.links);
+  const items = cardItems(data.items);
+  const itemsRequired = cardItemsRequired(data.items_required, items);
   const callback = httpsUrl(data.callback_url, 'callback_url');
   const origin = text(data.origin, 'origin', { max: MAX_ORIGIN });
   const traceId = hexId(data.trace_id, 'trace_id', TRACE_ID, 32);
@@ -126,13 +128,15 @@ async function createCard(request, env, ctx, who, deps) {
   await env.DB.prepare(
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
-                        model, requested_from, author, conversation_id, conversation_title, blocking, irreversible)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        model, requested_from, author, conversation_id, conversation_title, blocking, irreversible,
+                        items_json, items_required)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
       model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
+      JSON.stringify(items), itemsRequired,
     )
     .run();
   if (blocking) scheduleSync(env, ctx, deps, id);

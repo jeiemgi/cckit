@@ -41,6 +41,7 @@ export async function proposeAnswer(cardId, data, env, who, deps, origin) {
   const card = await loadCard(env.DB, cardId);
   if (!canAnswer(person.role, card.kind)) throw new HttpError(403, `role ${person.role} may not answer ${card.kind} cards`);
   if (card.status === 'closed') throw new HttpError(409, 'card is closed');
+  if (card.items_required) throw new HttpError(409, 'this card asks a choice for every item: answer it on the desk');
   const { choice, note } = answerFields(card, data);
   if (choice === null && note === null) throw new HttpError(400, 'send a choice or a note');
   const id = crypto.randomUUID();

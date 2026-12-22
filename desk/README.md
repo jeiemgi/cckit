@@ -26,12 +26,12 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
 | `PATCH /api/cards/:id` | the creating agent edits the card (see Editing a card). Or `{"keep_as_example": true}`: keep the card's images past 90 days, admin and superadmin people only |
-| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks), `version` (the card version that was read, see Editing a card) |
+| `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `choices` (`{item_id: option}`, see Items), `note`, `marks` (see Images and marks), `version` (the card version that was read, see Editing a card) |
 | `POST /api/cards/:id/close` | close a card |
 | `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
 | `GET /api/cards/:id/images/:image_id` | the image bytes; `?download=1` sends them as a file |
@@ -60,6 +60,29 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 
 Under the title, a card page says in one sentence who asks (`author`, else the token's name) and from where, with `conversation_title` once and linked (to `requested_from` when it is https, else to the conversation's page); a part that repeats another is left out. Below it: what answer the card needs, `irreversible` and `blocking` chips, the status once it is not open, and how long ago it was asked (the exact time on hover). "Details" holds the rest: model, the raw `author` and `requested_from`, token name, `origin`, local and UTC time, version. Each card of the list shows `author`, `model` and `requested_from` in one line (an https URL as its host). These are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it (in its sentence, or under Details).
 
+## Items: one choice per row
+
+A card with `items` asks a decision for each row, such as an owner for each of 12 issues, and takes one Send. It may also have `options`, a choice for the whole card.
+
+```json
+{"kind": "plan_draft", "title": "Who takes each issue?", "items_required": true,
+ "items": [{"id": "issue-101", "label": "#101 Fix the login redirect", "options": ["claude", "codex"]}]}
+```
+
+| Field | Rule |
+| --- | --- |
+| `items` | at most 50 objects with exactly `id`, `label`, `options` |
+| `id` | 1 to 64 characters of `a-z`, `0-9`, `_` or `-`; unique in the card |
+| `label` | one line of plain text, at most 200 characters; Markdown and HTML show as typed |
+| `options` | 2 to 8 different strings of one line, at most 60 characters each |
+| `items_required` | `true`: every row needs a choice. Default `false`. Needs `items` |
+
+Anything else is a 400 that names the field. `GET /api/cards` and `GET /api/cards/:id` return `items` and `items_required` (`[]` and `false` without them).
+
+**The answer** carries `choices`, `{item_id: option}`, with only the rows that were chosen (`{}` when none). It is in `answers[]` of `GET /api/cards/:id` and of the wait route, in the callback body and in the Langfuse score. An unknown id, an option the row does not have, or an empty row on an `items_required` card is a 400 and nothing is saved.
+
+On the page each row is a group of radio buttons, so it works without JavaScript. A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A card with items is not answered from Slack, and a chat draft carries no `choices` (see Answer from a chat).
+
 ## Editing a card
 
 The agent that created a card changes it in place, instead of closing it and posting a new one. The link stays the same and earlier versions are kept.
@@ -72,7 +95,7 @@ curl -sS -X PATCH "$DESK_URL/api/cards/<card_id>" \
 
 | Field | Rule |
 | --- | --- |
-| `title`, `body_md`, `options`, `links` | the same limits as on create. Each one given replaces the stored value (`[]` or `""` empties it); at least one must differ |
+| `title`, `body_md`, `options`, `links`, `items`, `items_required` | the same limits as on create. Each one given replaces the stored value (`[]` or `""` empties it); at least one must differ. Emptying `items` also turns `items_required` off |
 | `note` | required: what changed, at most 300 characters |
 
 The response is the card with its new `version`, one higher than before. A new card is version 1.
@@ -145,7 +168,7 @@ Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendo
 
 ### On a phone
 
-The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note and choice, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
+The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note, choice and item choices, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
 
 | Var | What it sets | Empty |
 | --- | --- | --- |
@@ -418,8 +441,8 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- | --- |
 | `cards_list({status?, kind?, conversation_id?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
-| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?, blocking?, irreversible?})` | `POST /api/cards` | |
-| `edit_card({card_id, title?, body_md?, options?, links?, note})` | `PATCH /api/cards/:id` | only the agent's own open, unanswered cards (see Editing a card) |
+| `cards_create({kind, title, body_md?, options?, items?, items_required?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?, blocking?, irreversible?})` | `POST /api/cards` | |
+| `edit_card({card_id, title?, body_md?, options?, items?, items_required?, links?, note})` | `PATCH /api/cards/:id` | only the agent's own open, unanswered cards (see Editing a card) |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
@@ -474,7 +497,7 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 A person signed in from a chat app (see Sign in from a chat app) can ask the chat what waits for them and answer from there. The chat only drafts; the person confirms on the desk.
 
 1. `my_pending` lists the open cards the person may answer, by the role they had when they approved the app, each with its link.
-2. `propose_answer({card_id, choice?, note?})` stores a draft and returns `confirm_url` (`/drafts/<id>`). No answer exists yet and no notice is sent.
+2. `propose_answer({card_id, choice?, note?})` stores a draft and returns `confirm_url` (`/drafts/<id>`). No answer exists yet and no notice is sent. A draft carries no item choices: on a card with `items_required` it is refused (409), and the person answers on the desk.
 3. The person opens the link, signed in with their own desk session, and presses Confirm. The answer is stored as theirs, with their current role, and the card shows it as drafted in that app. Discard drops the draft.
 
 - **Why a link and not a code.** Everything the desk returns to the chat reaches the model. A code the model could send back would let it confirm without the person seeing the draft. The confirm form takes the person's session cookie and a CSRF token, which the app never holds.
@@ -577,7 +600,7 @@ Agent tokens have no Slack route, and typed messages are never read: only button
 
 ### What stays on the desk
 
-A card is answered on the desk, and its Slack message holds only a summary and "Open on the desk", when it is `irreversible`, its body is longer than 2,500 characters, or it has images or a prototype. A click on such a card is refused too.
+A card is answered on the desk, and its Slack message holds only a summary and "Open on the desk", when it is `irreversible`, its body is longer than 2,500 characters, or it has items, images or a prototype. A click on such a card is refused too.
 
 ### What gets sent
 
@@ -597,8 +620,8 @@ After an answer is stored, the desk also sends it on. Each destination has its o
 The desk POSTs JSON to the card's `callback_url`:
 
 ```json
-{"card_id": "...", "answer_id": "...", "kind": "judge_label", "title": "...", "options": ["pass", "fail"],
- "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "conversation_id": null, "conversation_title": null, "choice": "pass", "note": null,
+{"card_id": "...", "answer_id": "...", "kind": "judge_label", "title": "...", "options": ["pass", "fail"], "items": [],
+ "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "conversation_id": null, "conversation_title": null, "choice": "pass", "choices": {}, "note": null,
  "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
  "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
  "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}],
@@ -642,8 +665,8 @@ The desk sends `POST <base>/api/public/scores` with Basic auth:
 | `id` | the answer id, so a retry overwrites the score instead of adding one |
 | `traceId`, `observationId` | from the card; `observationId` only when it has one |
 | `name`, `dataType` | `desk_answer`, `CATEGORICAL` |
-| `value` | the choice, or `note` when the answer has none |
-| `comment` | the note, cut to 1000 characters |
+| `value` | the card's choice; without one, `items` when the answer has item choices, else `note` |
+| `comment` | the item choices as `id=choice; …`, then the note, cut to 1000 characters. A list that does not fit ends in `+N more`; a long note keeps at least 300 of them |
 | `metadata` | `card_id`, `kind`, `title`, `card_version` |
 
 No `source` is sent, so the score shows as an API score: Langfuse accepts an `ANNOTATION` score without a score config and then drops it.

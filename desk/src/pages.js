@@ -4,7 +4,7 @@
 // plain link or form. Every value that reaches the page goes through `esc`.
 
 import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
-import { StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import { listVersions } from './cards.js';
 import { ago, exactTime, originOf } from './card-header.js';
 import { HttpError, redirect } from './http.js';
@@ -149,6 +149,23 @@ form.answer-form{display:grid;gap:.5rem}
 label.opt{display:flex;align-items:center;gap:.75rem;min-height:48px;padding:.6rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
 label.opt:hover{border-color:var(--muted)}
 label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var(--violet);background:color-mix(in srgb,var(--violet) 10%,var(--surface))}
+.items{margin:0;padding:0;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
+.items>li{display:grid;gap:.4rem;padding:.6rem .9rem}
+.items>li+li{border-top:1px solid var(--line)}
+.item-label{overflow-wrap:anywhere;font-size:.92rem}
+.segments{display:flex;flex-wrap:wrap;gap:.3rem}
+.segment{position:relative;flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:44px;min-width:3.5rem;max-width:100%;padding:.25rem .65rem;border:1px solid var(--line);border-radius:.5rem;text-align:center;overflow-wrap:anywhere;font-size:.9rem;cursor:pointer}
+.segment:hover{border-color:var(--muted)}
+.segment input{position:absolute;opacity:0;width:1px;height:1px}
+.segment:has(input:checked){background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}
+.segment:has(input:focus-visible){outline:2px solid var(--violet);outline-offset:1px}
+.picks{font-size:.92rem;margin-top:.35rem}
+.picks>li{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.75rem;padding:.35rem .75rem}
+.picks .choice{margin:0;border-radius:.6rem;text-align:right;overflow-wrap:anywhere;max-width:12rem}
+.row .picks{display:block;font-weight:400;font-size:.85rem}
+.row .picks>span{display:flex;justify-content:space-between;gap:.75rem;overflow-wrap:anywhere}
+.row .picks b{text-align:right;max-width:50%}
+@media (min-width:600px){.items:not(.picks)>li{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:.75rem}.items:not(.picks) .segments{justify-content:flex-end}}
 .field{display:grid;gap:.35rem;margin-top:.5rem}
 .field label{font-size:.9rem;color:var(--muted)}
 label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
@@ -525,7 +542,8 @@ async function listCards(env, { kind, view, before, beforeId, limit, conversatio
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
-            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title,
+            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title, c.items_json,
+            (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choices,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
        FROM cards c
@@ -567,16 +585,62 @@ const provenanceLine = (card, tag) => {
   return inner ? `<${tag} class="meta provenance">${inner}</${tag}>` : '';
 };
 
+// The rows of an answered card, each with what was chosen. `choices` is {item_id: option}.
+const chosenOf = (choices, item) => (Object.hasOwn(choices, item.id) ? choices[item.id] : null);
+
+function picksHtml(items, choices) {
+  if (items.length === 0) return '';
+  const rows = items
+    .map((item) => {
+      const chosen = chosenOf(choices, item);
+      return `<li><span class="item-label">${esc(item.label)}</span>${chosen === null ? `<span class="meta">${esc(copy.itemEmpty)}</span>` : `<span class="choice">${esc(chosen)}</span>`}</li>`;
+    })
+    .join('');
+  return `<ul class="items picks">${rows}</ul>`;
+}
+
+// The same inside a list row, which is a link: spans only.
+function rowPicksHtml(items, choices) {
+  if (items.length === 0) return '';
+  const rows = items.map((item) => `<span><span>${esc(item.label)}</span><b>${esc(chosenOf(choices, item) ?? copy.itemEmpty)}</b></span>`).join('');
+  return `<span class="picks">${rows}</span>`;
+}
+
+// One segmented control (a radio group) per item. With `required` the browser asks for every row too.
+function itemsFieldHtml(items, required) {
+  if (items.length === 0) return '';
+  const rows = items
+    .map((item) => {
+      const id = `item-${esc(item.id)}`;
+      const segments = item.options
+        .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${required ? ' required' : ''}><span>${esc(o)}</span></label>`)
+        .join('');
+      return `<li><span class="item-label" id="${id}">${esc(item.label)}</span><div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div></li>`;
+    })
+    .join('');
+  return `${required ? `<p class="meta">${esc(copy.itemsRequired)}</p>` : ''}<ul class="items">${rows}</ul>`;
+}
+
+// The items of a card nobody can answer from this view: what each row offers.
+function itemsListHtml(items) {
+  if (items.length === 0) return '';
+  const rows = items.map((item) => `<li>${esc(item.label)}: ${item.options.map(esc).join(' · ')}</li>`).join('');
+  return `<h2>${esc(copy.itemsHeading)}</h2><ul>${rows}</ul>`;
+}
+
 function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) {
   const readOnly = canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`;
   const tag = flat && view !== 'history' ? ` · ${copy.kinds[c.kind] ?? c.kind}${readOnly}` : view === 'other' ? readOnly : '';
   const head = `<a class="row card card-border k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag badge k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
   if (view === 'history') {
-    const decided = c.last_choice
-      ? `<span class="choice">${esc(c.last_choice)}</span><span class="meta">${esc(c.last_by)}</span>`
+    const items = JSON.parse(c.items_json);
+    const chip = c.last_choice ? `<span class="choice">${esc(c.last_choice)}</span>` : '';
+    const decided = c.last_by && (chip || items.length)
+      ? `${chip}<span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
+    const picks = c.last_by ? rowPicksHtml(items, JSON.parse(c.last_choices)) : '';
     const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
+    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span>${picks}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
   }
   return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
 }
@@ -848,6 +912,7 @@ async function answersSection(card, env, session, { saved = false, note = '' } =
     .bind(card.id)
     .all();
   const options = JSON.parse(card.options_json);
+  const items = JSON.parse(card.items_json);
   const images = await listImages(env.DB, card.id);
   const marksOf = await marksByAnswer(env.DB, card.id);
   const attached = await answerImagesByAnswer(env.DB, card.id);
@@ -862,9 +927,11 @@ async function answersSection(card, env, session, { saved = false, note = '' } =
   for (const a of answers) {
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}</span>
-<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
+${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
+  // Without a form, the rows of an unanswered card are still readable.
+  if (!interactive && answers.length === 0) inner += itemsListHtml(items);
 
   if (card.status === 'closed') {
     const by = card.closed_by ? ` ${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.` : '';
@@ -879,7 +946,7 @@ async function answersSection(card, env, session, { saved = false, note = '' } =
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1)}${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
@@ -892,7 +959,7 @@ ${attachHtml()}
 async function cardVersion(env, card) {
   const images = await listImages(env.DB, card.id);
   return versionOf(JSON.stringify([
-    card.kind, card.title, card.body_md, card.options_json, card.links_json, images.map((img) => img.id),
+    card.kind, card.title, card.body_md, card.options_json, card.links_json, card.items_json, card.items_required, images.map((img) => img.id),
     await prototypeStamp(env, card.id),
   ]));
 }
@@ -947,6 +1014,7 @@ async function earlierVersion(card, env, asked) {
   inner += linksHtml(JSON.parse(old.links_json));
   const options = JSON.parse(old.options_json);
   if (options.length) inner += `<h2>${esc(copy.optionsHeading)}</h2><ul>${options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`;
+  inner += itemsListHtml(JSON.parse(old.items_json));
   const proto = await prototypeUrl(env, card.id);
   if (proto) inner += prototypeHtml(proto);
   const images = await listImages(env.DB, card.id);
@@ -1029,6 +1097,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const card = await loadAnswerableCard(id, env, who);
   const choice = field('choice');
   const note = field('note').trim();
+  const choices = Object.fromEntries([...form.keys()].filter((k) => k.startsWith('item.')).map((k) => [k.slice('item.'.length), field(k)]));
   // The annotate script fills the hidden `marks` field with JSON; without the script it stays empty.
   let marks = null;
   const rawMarks = field('marks').trim();
@@ -1044,8 +1113,9 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const next = decided ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
-    await insertAnswer(card, { choice: choice || null, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
+    await insertAnswer(card, { choice: choice || null, choices, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
   } catch (e) {
+    if (e instanceof MissingItemsError) throw new HttpError(400, copy.itemsMissing);
     if (!(e instanceof StaleCardError)) throw e;
     return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }

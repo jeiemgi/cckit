@@ -9,7 +9,14 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
 const MAX_EDIT_NOTE = 300;
-export const EDITABLE_FIELDS = ['title', 'body_md', 'options', 'links'];
+const MAX_ITEMS = 50;
+const MAX_ITEM_LABEL = 200;
+const MIN_ITEM_OPTIONS = 2;
+const MAX_ITEM_OPTIONS = 8;
+const MAX_ITEM_OPTION = 60;
+const ITEM_ID = /^[a-z0-9_-]{1,64}$/;
+const ITEM_KEYS = ['id', 'label', 'options'];
+export const EDITABLE_FIELDS = ['title', 'body_md', 'options', 'links', 'items', 'items_required'];
 const encoder = new TextEncoder();
 
 export function httpsUrl(value, name) {
@@ -52,7 +59,49 @@ export function cardLinks(value) {
   return links.map((l) => httpsUrl(l, 'link'));
 }
 
-// Replaces the given fields of an open card. `data` is {title?, body_md?, options?, links?, note}. The copy of
+// One line of plain text: an item's label or one of its options.
+function plainLine(value, name, max) {
+  if (typeof value !== 'string' || !value.trim()) throw new HttpError(400, `${name} must be a non-empty string`);
+  if (value.length > max) throw new HttpError(400, `${name} is longer than ${max} characters`);
+  if (/\p{Cc}/u.test(value)) throw new HttpError(400, `${name} must be one line of plain text`);
+  return value;
+}
+
+// The rows of a card that asks one choice per item: [{id, label, options}].
+export function cardItems(value) {
+  const items = value ?? [];
+  if (!Array.isArray(items) || items.length > MAX_ITEMS) {
+    throw new HttpError(400, `items must be a list of at most ${MAX_ITEMS} objects`);
+  }
+  const ids = new Set();
+  return items.map((item, i) => {
+    const at = `items[${i}]`;
+    if (item === null || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some((k) => !ITEM_KEYS.includes(k))) {
+      throw new HttpError(400, `${at} must be an object with only ${ITEM_KEYS.join(', ')}`);
+    }
+    const { id, label, options } = item;
+    if (typeof id !== 'string' || !ITEM_ID.test(id)) throw new HttpError(400, `${at}.id must be 1 to 64 characters of a-z, 0-9, _ or -`);
+    if (ids.has(id)) throw new HttpError(400, `${at}.id "${id}" is used twice`);
+    ids.add(id);
+    plainLine(label, `${at}.label`, MAX_ITEM_LABEL);
+    if (!Array.isArray(options) || options.length < MIN_ITEM_OPTIONS || options.length > MAX_ITEM_OPTIONS) {
+      throw new HttpError(400, `${at}.options must be a list of ${MIN_ITEM_OPTIONS} to ${MAX_ITEM_OPTIONS} strings`);
+    }
+    for (const o of options) plainLine(o, `${at} option`, MAX_ITEM_OPTION);
+    if (new Set(options).size !== options.length) throw new HttpError(400, `${at}.options repeats an option`);
+    return { id, label, options: [...options] };
+  });
+}
+
+// items_required for a card with these items; `value` is what the request sent.
+export function cardItemsRequired(value, items) {
+  if (value === undefined || value === null) return 0;
+  if (typeof value !== 'boolean') throw new HttpError(400, 'items_required must be true or false');
+  if (value && items.length === 0) throw new HttpError(400, 'items_required needs items');
+  return value ? 1 : 0;
+}
+
+// Replaces the given fields of an open card. `data` is {title?, body_md?, options?, links?, items?, items_required?, note}. The copy of
 // the old version and the update go in one batch, and both only match the version this request read, so an
 // answer or another edit that arrived meanwhile wins.
 export async function editCard(db, card, data, who, now) {
@@ -73,7 +122,11 @@ export async function editCard(db, card, data, who, now) {
     body_md: given('body_md') ? cardBody(data.body_md) : card.body_md,
     options_json: given('options') ? JSON.stringify(cardOptions(data.options)) : card.options_json,
     links_json: given('links') ? JSON.stringify(cardLinks(data.links)) : card.links_json,
+    items_json: given('items') ? JSON.stringify(cardItems(data.items)) : card.items_json,
   };
+  const items = JSON.parse(next.items_json);
+  // A card left without items has no rows to require.
+  next.items_required = given('items_required') ? cardItemsRequired(data.items_required, items) : items.length ? card.items_required : 0;
   if (Object.entries(next).every(([k, v]) => v === card[k])) {
     throw new HttpError(400, `change at least one of ${EDITABLE_FIELDS.join(', ')}`);
   }
@@ -82,13 +135,13 @@ export async function editCard(db, card, data, who, now) {
   const [, updated] = await db.batch([
     db
       .prepare(
-        `INSERT INTO card_versions (card_id, version, title, body_md, options_json, links_json, note, edited_by, edited_at)
-         SELECT id, version, title, body_md, options_json, links_json, ?, ?, ? FROM cards WHERE ${unchanged}`,
+        `INSERT INTO card_versions (card_id, version, title, body_md, options_json, links_json, items_json, items_required, note, edited_by, edited_at)
+         SELECT id, version, title, body_md, options_json, links_json, items_json, items_required, ?, ?, ? FROM cards WHERE ${unchanged}`,
       )
       .bind(note, who.name, now.toISOString(), card.id, card.version),
     db
-      .prepare(`UPDATE cards SET title = ?, body_md = ?, options_json = ?, links_json = ?, version = version + 1 WHERE ${unchanged}`)
-      .bind(next.title, next.body_md, next.options_json, next.links_json, card.id, card.version),
+      .prepare(`UPDATE cards SET title = ?, body_md = ?, options_json = ?, links_json = ?, items_json = ?, items_required = ?, version = version + 1 WHERE ${unchanged}`)
+      .bind(next.title, next.body_md, next.options_json, next.links_json, next.items_json, next.items_required, card.id, card.version),
   ]);
   if (updated.meta.changes === 0) throw new HttpError(409, 'the card was answered, closed or edited meanwhile: read it again');
 }
