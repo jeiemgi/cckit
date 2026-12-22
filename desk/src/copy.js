@@ -2,6 +2,10 @@
 
 export default {
   title: 'Review desk',
+  conversation: 'Conversation',
+  conversationAll: 'all its cards',
+  conversationClear: 'all cards',
+  badConversation: 'The conversation id is too long.',
   connectTitle: 'Connect an agent',
   connectIntro: 'Any agent that speaks MCP can post cards here and wait for the answer. Add one of the blocks below to its config. Each block reads the token from a file or a variable; none holds it.',
   connectToken: 'The token',
