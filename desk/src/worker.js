@@ -7,6 +7,7 @@ import annotate from '../static/annotate.js';
 import annotateCore from '../static/annotate-core.js';
 import theme from '../static/theme.js';
 import refresh from '../static/refresh.js';
+import copyScript from '../static/copy.js';
 import attach from '../static/attach.js';
 import { DynamicWorkerExecutor } from '@cloudflare/codemode';
 import { createHandler } from './index.js';
@@ -18,6 +19,7 @@ export default createHandler({
   annotateCore,
   theme,
   refresh,
+  copyScript,
   attach,
   makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),
 });

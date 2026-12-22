@@ -15,6 +15,8 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 | `trace_note` | note on a trace |
 | `kit_change` | approve a change to the kit itself |
 
+`body_md` and answer notes are Markdown, a safe subset (`src/markdown.js`): headings `#` to `####`, horizontal rules, block quotes, nested and task lists, tables, fenced code blocks, bold, italic, strikethrough, inline code, and `https` or `mailto` links. Raw HTML is shown as text. A fenced block gets a Copy button, and colors when tagged `json`, `bash`, `sh`, `shell`, `console`, `javascript`, `typescript`, `sql`, `diff` or `yaml`.
+
 A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
 ## API

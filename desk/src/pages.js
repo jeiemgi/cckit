@@ -42,9 +42,9 @@ const HTMX_CONFIG = JSON.stringify({
 });
 
 const CSS = `
-:root{color-scheme:light dark;--bg:#fafafa;--surface:#fff;--text:#111113;--muted:#6b6b70;--line:#e5e5e7;--soft:#f1f1f2;--accent:#18181b;--accent-text:#fafafa;--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
+:root{color-scheme:light dark;--hl-comment:#5c6068;--hl-keyword:#a0114f;--hl-string:#0a5c36;--hl-number:#0b57b0;--hl-name:#6b2fb3;--hl-type:#8a4100;--hl-add:#0a5c36;--hl-del:#a81c12;--bg:#fafafa;--surface:#fff;--text:#111113;--muted:#6b6b70;--line:#e5e5e7;--soft:#f1f1f2;--accent:#18181b;--accent-text:#fafafa;--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--hl-comment:#9a9aa2;--hl-keyword:#ff8fb8;--hl-string:#8ee6a8;--hl-number:#8cc2ff;--hl-name:#cbb2ff;--hl-type:#ffc27a;--hl-add:#8ee6a8;--hl-del:#ffaaa3;--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}}
+:root[data-theme=dark]{color-scheme:dark;--hl-comment:#9a9aa2;--hl-keyword:#ff8fb8;--hl-string:#8ee6a8;--hl-number:#8cc2ff;--hl-name:#cbb2ff;--hl-type:#ffc27a;--hl-add:#8ee6a8;--hl-del:#ffaaa3;--bg:#0b0b0c;--surface:#131314;--text:#ececed;--muted:#8b8b90;--line:#242426;--soft:#1c1c1e;--accent:#ececed;--accent-text:#0b0b0c;--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
 :root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
@@ -81,8 +81,29 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .md{overflow-wrap:anywhere}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
-.md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md h3,.md h4,.md h5,.md h6{margin:1rem 0 .4rem;font-size:1rem;line-height:1.35}.md h3{font-size:1.2rem}.md h4{font-size:1.08rem}.md h6{color:var(--muted)}
+.md li>ol,.md li>ul{margin:.3rem 0}
+.md li.task{list-style:none;margin-left:-1.4rem}.md li.task>input{margin:0 .25rem 0 0;width:1rem;height:1rem;vertical-align:-.15rem}
+.md blockquote{margin:.65rem 0;padding:.1rem 0 .1rem .9rem;border-left:3px solid var(--line);color:var(--muted)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.25rem 0}
+.tablewrap{overflow-x:auto;margin:.65rem 0;overflow-wrap:break-word}
+.md table{border-collapse:collapse;min-width:100%;font-size:.92rem;line-height:1.45}
+.md th,.md td{border:1px solid var(--line);padding:.4rem .65rem;text-align:left;vertical-align:top;min-width:5.5rem}
+.md th{background:var(--soft);font-weight:650}
+.md .al-l{text-align:left}.md .al-c{text-align:center}.md .al-r{text-align:right}
 .md pre{overflow-x:auto;padding:.75rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}.md pre code{border:0;padding:0;background:none}
+.codeblock{margin:.65rem 0;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}
+.codebar{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.25rem .35rem 0 1rem;font-size:.75rem;color:var(--muted)}
+.copy-code{display:none;margin-left:auto;min-height:36px;min-width:5rem;padding:0 .75rem;border:1px solid var(--line);border-radius:.4rem;background:var(--surface);color:var(--text)}
+.can-copy .copy-code{display:inline-block}
+.md .codeblock pre{margin:0;padding:.5rem 1rem .75rem;background:none;border:0;tab-size:2}
+.hljs-comment,.hljs-quote,.hljs-meta{color:var(--hl-comment)}
+.hljs-keyword,.hljs-selector-tag,.hljs-literal{color:var(--hl-keyword)}
+.hljs-string,.hljs-regexp{color:var(--hl-string)}
+.hljs-number,.hljs-symbol,.hljs-bullet{color:var(--hl-number)}
+.hljs-attr,.hljs-attribute,.hljs-title,.hljs-section{color:var(--hl-name)}
+.hljs-built_in,.hljs-type,.hljs-variable,.hljs-template-variable{color:var(--hl-type)}
+.hljs-addition{color:var(--hl-add)}.hljs-deletion{color:var(--hl-del)}
 .md code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.35rem;padding:.08rem .35rem}
 .links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem;color:var(--link)}
@@ -204,7 +225,7 @@ async function htmlResponse(status, title, inner, { nav = '', cookies = [], anno
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${mainHtml(title, inner, back)}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${mainHtml(title, inner, back)}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });

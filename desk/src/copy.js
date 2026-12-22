@@ -1,6 +1,8 @@
 // Every string the pages show. A deploy that wants another language replaces this module.
 
 export default {
+  copyCode: 'Copy',
+  copiedCode: 'Copied',
   title: 'Review desk',
   authorizeTitle: 'Connect an agent',
   authorizeAsk: '{client} asks to use this desk as an agent, approved by {person}.',

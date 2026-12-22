@@ -41,6 +41,7 @@ const STATIC = {
   '/static/annotate-core.js': 'annotateCore',
   '/static/theme.js': 'theme',
   '/static/refresh.js': 'refresh',
+  '/static/copy.js': 'copyScript',
   '/static/attach.js': 'attach',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
