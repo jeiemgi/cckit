@@ -12,7 +12,7 @@
 #                        [--verbs <timings.json>]
 #       Append a checkpoint to benchmarks/runs/<X.Y.Z>.json. Without --from it runs the benchmark
 #       (run.sh --json) --passes times (default 1). Each --from is one pass already run: the JSON
-#       `cckit bench run --json` printed. Passes are summed, so score = answers right / answers asked.
+#       `cckit loop bench run --json` printed. Passes are summed, so score = answers right / answers asked.
 #       --verbs attaches a per-verb measurement already taken (the JSON verb-timings.sh --json
 #       printed) as the checkpoint's `verbs`: wall milliseconds and gh calls per verb.
 #       Rewrites the results page when benchmark.config.json names one in `resultsPage`.
@@ -260,7 +260,7 @@ cmd_check() {
   all="$(cp_all)" || return 2
   if [ ! -f "$RUNS/$version.json" ] || [ "$(jq '(.checkpoints // []) | length' "$RUNS/$version.json" 2>/dev/null || echo 0)" -eq 0 ]; then
     echo "benchmark check: no recorded checkpoint for $version (expected $RUNS/$version.json)"
-    echo "  record one: cckit bench checkpoint $version"
+    echo "  record one: cckit loop bench checkpoint $version"
     return 1
   fi
   local verdict line
@@ -326,7 +326,7 @@ cp_render_page() {
       "description: The documentation benchmark score recorded at every checkpoint of every release.",
       "---",
       "",
-      "<!-- Generated from benchmarks/runs/*.json by `cckit bench page`. Do not edit by hand: lib/core/check.sh fails when this page differs from the run files. -->",
+      "<!-- Generated from benchmarks/runs/*.json by `cckit loop bench page`. Do not edit by hand: lib/core/check.sh fails when this page differs from the run files. -->",
       "",
       "Each release records the [documentation benchmark](/benchmark/) as one or more checkpoints: a run, the fixes it showed were needed, then another run. A release is refused when its last checkpoint scores lower than the checkpoint recorded before it, counted over the questions both checkpoints asked ([How cckit itself is released](/releasing-cckit/#the-benchmark-check)).",
       "",
@@ -386,7 +386,7 @@ cmd_page() {
       echo "benchmark results page is current: $out"; return 0
     fi
     echo "benchmark results page is stale: $out" >&2
-    echo "  regenerate: cckit bench page --out $out" >&2
+    echo "  regenerate: cckit loop bench page --out $out" >&2
     return 1
   fi
   if [ -n "$out" ]; then

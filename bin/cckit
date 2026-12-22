@@ -75,7 +75,8 @@ _first_arg="${1:-}"
 # An old verb name (a `kind=alias` row of lib/core/verbs.tsv) still works (#557): it prints a
 # one-line notice on stderr and runs the verb it was renamed to. A target may carry words after the
 # verb (#588); they go in front of the typed arguments. CCKIT_VERB keeps the typed name, so a
-# refusal names what the user ran. The owner retired every alias but `effort` on 2026-12-21 (#737).
+# refusal names what the user ran. The owner retired every alias but `effort` on 2026-12-21 (#737);
+# `bench` is an alias of `loop bench` (#722).
 if _alias_target="$(verbs_alias_target "$cmd")"; then
   verbs_alias_notice "$cmd" "$_alias_target" >&2
   # shellcheck disable=SC2086 # the target's words split on purpose: "status --board" → status, --board
@@ -85,10 +86,10 @@ fi
 
 # `--json` is the documented output flag. Three verbs own a `--json` of their own, with another
 # shape, and receive it untouched: `commands --json` (the full catalog), `status --board --json`
-# (the board as one document) and `bench … --json`. Everywhere else it means CCKIT_OUTPUT=json.
+# (the board as one document) and `loop bench … --json`. Everywhere else it means CCKIT_OUTPUT=json.
 if [ "$_json_flag" = 1 ]; then
   case "$cmd" in
-    commands|bench) set -- "$@" --json ;;
+    commands|loop) set -- "$@" --json ;;
     status) case " $* " in *" --board "*) set -- "$@" --json ;; *) CCKIT_OUTPUT="json" ;; esac ;;
     *) CCKIT_OUTPUT="json" ;;
   esac
@@ -390,39 +391,10 @@ RETIRED
   doctor)      exec "$ROOT/lib/verbs/kit-doctor.sh" "$@" ;;
   add)         exec "$ROOT/lib/verbs/kit-add.sh" "$@" ;;
   digest)      exec "$ROOT/lib/verbs/kit-digest.sh" "$@" ;;
-  bench)
-    # Documentation benchmark (#200) — score how well this project finds + uses its OWN canonical
-    # docs. Runs the PROJECT's scaffolded harness if present, else cckit's own copy. BENCH_KIT_ROOT
-    # lets the runner fall back to the shipped example set before a project grows its own data.
-    BENCH_ROOT="$PWD/scripts/benchmark"; [ -d "$BENCH_ROOT" ] || BENCH_ROOT="$ROOT/scripts/benchmark"
-    export BENCH_KIT_ROOT="$ROOT"
-    sub="${1:-report}"; shift || true
-    BENCH_USAGE='cckit bench <run|quality|report|gate|stop-check> [--dry] [--json]
-cckit bench checkpoint <X.Y.Z> [--passes N] [--from <run.json>] [--model <name>] [--note <text>] [--verbs <timings.json>]
-cckit bench checkpoints [--json] | check <X.Y.Z> | page [--out <file>] [--check]
-cckit bench verbs [--runs N] [--checkout <dir>] [--verb "<verb>"] [--json]   (attach: checkpoint <X.Y.Z> --verbs <file>)'
-    case "$sub" in
-      run)        exec bash "$BENCH_ROOT/run.sh" "$@" ;;
-      quality)    exec bash "$BENCH_ROOT/run-quality.sh" "$@" ;;
-      report)     exec bash "$BENCH_ROOT/report.sh" "$@" ;;
-      gate)       exec bash "$BENCH_ROOT/gate.sh" "$@" ;;
-      stop-check) exec bash "$BENCH_ROOT/stop-check.sh" "$@" ;;
-      # Recorded checkpoints per release version (#452). A project scaffolded before checkpoint.sh
-      # existed has no copy of it, so these fall back to cckit's own.
-      checkpoint|checkpoints|check|page)
-        CP="$BENCH_ROOT/checkpoint.sh"; [ -f "$CP" ] || CP="$ROOT/scripts/benchmark/checkpoint.sh"
-        case "$sub" in
-          checkpoint)  exec bash "$CP" record "$@" ;;
-          checkpoints) exec bash "$CP" list "$@" ;;
-          *)           exec bash "$CP" "$sub" "$@" ;;
-        esac ;;
-      # Wall time + gh call count of the read-only verbs (#452). Same fallback as the checkpoint verbs.
-      verbs)
-        VT="$BENCH_ROOT/verb-timings.sh"; [ -f "$VT" ] || VT="$ROOT/scripts/benchmark/verb-timings.sh"
-        exec bash "$VT" "$@" ;;
-      -h|--help)  echo "$BENCH_USAGE"; exit 0 ;;
-      *) echo "$BENCH_USAGE" >&2; exit 2 ;;
-    esac
+  loop)
+    # The engineering loop (#722): Node 22 modules under lib/loop/. `cckit bench` aliases `loop bench`.
+    command -v node >/dev/null || { echo "cckit loop needs Node 22" >&2; exit 1; }
+    exec node "$ROOT/lib/loop/index.mjs" "$@"
     ;;
   scan)        source "$LIB/core/project-scan.sh"; project_scan "$@" ;;
   debug)       exec "$ROOT/lib/verbs/debug.sh" "$@" ;;

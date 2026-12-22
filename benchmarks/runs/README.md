@@ -1,7 +1,7 @@
 # Recorded benchmark checkpoints
 
 One file per release version: `<X.Y.Z>.json`. A file holds every checkpoint taken while that version
-was being built. Write these files with `cckit bench checkpoint <X.Y.Z>`, not by hand.
+was being built. Write these files with `cckit loop bench checkpoint <X.Y.Z>`, not by hand.
 
 ```json
 {
@@ -42,9 +42,9 @@ was being built. Write these files with `cckit bench checkpoint <X.Y.Z>`, not by
 | `results[].passed`, `.asked` | per question: passes answered right, of passes asked |
 | `results[].pass` | true only when every pass was right |
 | `results[].got` | the answer of the first pass that missed, else the last answer |
-| `verbs` | optional, written by `--verbs <file>`: one row per measured verb, `{ "verb", "runs", "min_ms", "median_ms", "gh_calls" }`, plus `exit` when the verb exited non-zero. The file is the output of `cckit bench verbs --json` |
+| `verbs` | optional, written by `--verbs <file>`: one row per measured verb, `{ "verb", "runs", "min_ms", "median_ms", "gh_calls" }`, plus `exit` when the verb exited non-zero. The file is the output of `cckit loop bench verbs --json` |
 
-`cckit bench check <X.Y.Z>` compares the version's last checkpoint with the checkpoint recorded
+`cckit loop bench check <X.Y.Z>` compares the version's last checkpoint with the checkpoint recorded
 before it over the questions both asked: the `results` rows whose `set` and `id` match. On those
 rows it compares the sum of `passed` over the sum of `asked`, as fractions. Rows only one of the two
 has are counted in the output (`N new, M removed`) and do not decide the verdict. When no row
@@ -52,8 +52,8 @@ matches, the checkpoint is a new baseline and passes. `verbs` is not read by the
 `cckit release <X.Y.Z>` refuses on a missing file or a lower score. Files whose name is not `X.Y.Z.json` are ignored. A file named `X.Y.Z.json` that is not
 valid JSON with a `checkpoints` array stops every checkpoint verb with exit 2 and its path on stderr.
 
-A run with an empty `got` is refused (exit 2): `cckit bench run` stores an empty answer only when
+A run with an empty `got` is refused (exit 2): `cckit loop bench run` stores an empty answer only when
 the model backend failed.
 
 The public page `docs-site/src/content/docs/benchmark-results.md` is generated from these files
-(`cckit bench page`); `scripts/benchmark/checkpoint-test.sh` fails when it differs.
+(`cckit loop bench page`); `scripts/benchmark/checkpoint-test.sh` fails when it differs.

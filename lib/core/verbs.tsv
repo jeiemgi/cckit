@@ -1,7 +1,7 @@
 # lib/core/verbs.tsv — the ONE source for every cckit verb (#555).
 #
 # Read by bin/cckit (help, `<verb> --help`, `commands`, the alias path), by lib/core/verbs.sh and
-# by scripts/verbs-check.sh, which fails on drift between this file and the dispatcher's case labels,
+# by lib/core/verbs-test.sh, which fails on drift between this file and the dispatcher's case labels,
 # the CLI reference page, skills/routing.yaml and lib/core/forge-report.sh.
 #
 # Format: tab-separated, one row per line, exactly 10 fields; `#` lines and blank lines are skipped.
@@ -54,7 +54,7 @@ cleanup	verb	-	clean	forge	kit-cleanup	no	How do I delete the merged branches an
 review	group	-	-	-	-	-	How do I check and review the work?	-	-
 page	verb	-	review	forge	kit-page	yes	How do I review a plan or a decision as a page?	Open this plan as a review page and record my answer.	cckit page <mode|open|poll|reply|end|answer>
 debug	verb	-	review	git	-	no	What is the browser doing on this page?	Debug this page in the browser and tell me what fails.	cckit debug [--check] <args>
-bench	verb	-	review	forge	-	yes	How well are this project's docs found and used?	Run the docs benchmark and report the score.	cckit bench <run|quality|report|gate|stop-check> [--dry] [--json]\ncckit bench checkpoint <X.Y.Z> · checkpoints · check <X.Y.Z> · page\ncckit bench verbs [--runs N] [--json]
+loop	verb	-	review	git	-	yes	How do I run the engineering loop?	Run the loop step I name.	cckit loop <trace|send|pr-traces|judge|rule-judge|evidence-judge|bench|lap|open-coding|groups> [args]\ncckit loop bench <run|quality|report|gate|stop-check> [--dry] [--json]\ncckit loop bench checkpoint <X.Y.Z> · checkpoints · check <X.Y.Z> · page\ncckit loop bench verbs [--runs N] [--json]
 digest	verb	-	review	git	kit-digest	no	What does this file or page say, in short?	Summarize this file with the local model.	cckit digest <path|url>
 
 setup	group	-	-	-	-	-	How do I set up, update or ship cckit?	-	-
@@ -78,5 +78,7 @@ scan	verb	-	catalog	git	-	no	What stack is this repo, and what kit state does it
 
 # Old names. Each runs its target after a one-line notice on stderr. The owner retired the others
 # on 2026-12-21 (#737); `effort` stays while efforts' old subcommands still answer with the reason.
+# `bench` is the old name of `loop bench` (#722) and stays until 1.0.
 # A target may carry words after the verb; they go in front of the typed arguments (#588).
 effort	alias	plan	-	forge	-	-	-	-	-
+bench	alias	loop bench	-	git	-	-	-	-	-

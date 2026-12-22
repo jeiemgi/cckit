@@ -16,7 +16,7 @@
 # the questions both asked (two checkpoints with no question in common are not compared). Otherwise
 # the release is refused (exit 1), in a dry run as well. --skip-bench-check overrides, and says so.
 # The runs are always read from this repo's benchmarks/ dir. BENCH_DIR is NOT honoured here: it is
-# the variable `cckit bench` reads, and one left exported for another project would move the
+# the variable `cckit loop bench` reads, and one left exported for another project would move the
 # release check to that project's runs without a word. KIT_RELEASE_BENCH_DIR points the check
 # elsewhere (the tests use it), and the release prints the directory when it is set.
 # Env: TAP_DIR=~/Dev/jeiemgi/homebrew-cckit (where the tap repo is cloned)

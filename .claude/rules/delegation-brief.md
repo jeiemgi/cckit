@@ -9,9 +9,10 @@ when an agent rediscovers something it should have been handed, add it here.
 - Repo `jeiemgi/cckit` · base branch **`develop`** (`main` is releases-only) · owner **`jeiemgi`** ·
   **no Projects v2 board** (`github.projectsV2: false` in `cckit.config.json`) — GitHub issues are
   the whole board, so every board-writing step is a no-op here.
-- Build/dep tooling: the CLI is bash with **no root dependencies** — there is no build step and no
-  root lockfile (`/pnpm-lock.yaml` is gitignored as a stray artifact). `docs-site/` is the one
-  installable package (Astro/Starlight, pnpm, `docs-site/pnpm-lock.yaml`).
+- Build/dep tooling: the CLI is bash plus Node 22 ES modules under `lib/loop/`, with **no root
+  dependencies** — there is no build step and no root lockfile (`/pnpm-lock.yaml` is gitignored as a
+  stray artifact). `docs-site/` is the one installable package (Astro/Starlight, pnpm,
+  `docs-site/pnpm-lock.yaml`).
 - **Secrets by NAME, never value** — no token value is written anywhere in `bin/` or `scripts/`;
   every GitHub call goes through the forge port (`scripts/lib/forge.sh`, REST over `curl`), whose
   token is read at run time from `GH_TOKEN`, `GITHUB_TOKEN` or a signed-in `gh`, never from a file

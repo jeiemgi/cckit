@@ -311,6 +311,27 @@
           "description": "Distance between one worktree's port block and the next (default 10 — room for up to 10 services). It must NOT be the number of services: with stride == count, two bases congruent mod count hand the SAME port to two different worktrees (bases 3001/3003/3004 with count 3 gave worktree slot k+1's admin port to slot k's api). Widen it when a project declares more devPorts entries than the stride, or when its bases span further than one stride."
         }
       }
+    },
+    "loop": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "The engineering loop (`cckit loop`). Every key is optional; later issues read these fields and do not add schema fields.",
+      "properties": {
+        "traceDir": { "type": "string", "description": "Directory for local session traces. Default: `<git-common-dir>/traces/sessions` (shared by worktrees, never committed)." },
+        "traceRetention": { "type": "integer", "minimum": 1, "default": 14, "description": "Days a local session trace is kept before prune. Default 14." },
+        "scrubber": { "type": "string", "description": "Repo-relative path of the secret scrubber applied before a trace is stored. Default `lib/core/secret-guard.sh`." },
+        "legacyPrefix": { "type": "string", "description": "Prefix used when reading traces written under an older layout. Default `loop`." },
+        "langfusePublicKeyEnv": { "type": "string", "description": "Env var NAME of the Langfuse public key. Default `LANGFUSE_PUBLIC_KEY`. The value is never stored in config." },
+        "langfuseSecretKeyEnv": { "type": "string", "description": "Env var NAME of the Langfuse secret key. Default `LANGFUSE_SECRET_KEY`. The value is never stored in config." },
+        "langfuseBaseUrlEnv": { "type": "string", "description": "Env var NAME of the Langfuse base URL. Default `LANGFUSE_BASE_URL`." },
+        "briefSection": { "type": "string", "description": "Heading of the loop section `cckit brief` writes. Default `Loop`." },
+        "bodySection": { "type": "string", "description": "Heading of the loop section a PR body carries. Default `Loop`." },
+        "judgeModels": { "type": "array", "items": { "type": "string" }, "description": "Models the judges may use. Empty means the judge issue picks from the project's configured models." },
+        "builderModel": { "type": "string", "description": "Model the builder used, recorded on a trace so a judge can pick another. Empty when unset." },
+        "lapSize": { "type": "integer", "minimum": 1, "default": 20, "description": "How many items one lap processes. Default 20." },
+        "deskUrl": { "type": "string", "description": "Base URL of the review desk the loop talks to. Empty when the desk is not deployed." },
+        "deskTokenEnv": { "type": "string", "description": "Env var NAME of the desk token. Default `DESK_TOKEN`. The value is never stored in config." }
+      }
     }
   }
 }
