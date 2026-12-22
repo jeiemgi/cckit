@@ -19,6 +19,12 @@ function requireConfigured(env) {
 
 const redirectUri = (request) => `${new URL(request.url).origin}${CALLBACK_PATH}`;
 
+// Where to go after sign-in: a path on this desk only (`/...`, never `//host` or a full URL), else the list.
+export function safeNext(value) {
+  if (typeof value !== 'string' || value.length > 2000 || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
+  return value;
+}
+
 export async function login(request, env, deps) {
   requireConfigured(env);
   const endpoints = await oidcEndpoints(env, deps);
@@ -38,7 +44,8 @@ export async function login(request, env, deps) {
   target.searchParams.set('code_challenge', challenge);
   target.searchParams.set('code_challenge_method', 'S256');
 
-  const cookie = await seal(env, 'login', { state, nonce, verifier, exp });
+  const next = safeNext(new URL(request.url).searchParams.get('next'));
+  const cookie = await seal(env, 'login', { state, nonce, verifier, exp, next });
   return redirect(target.toString(), {
     cookies: [setCookie(LOGIN_COOKIE, cookie, { path: LOGIN_PATH, maxAge: LOGIN_SECONDS })],
   });
@@ -95,7 +102,7 @@ export async function callback(request, env, deps) {
   if (!ROLES.includes(role) || !id) throw fail(403, copy.noRole);
 
   const session = await newSession(env, { id, role }, deps);
-  return redirect('/', {
+  return redirect(safeNext(pending.next), {
     cookies: [clearLogin, setCookie(SESSION_COOKIE, session, { maxAge: SESSION_SECONDS })],
   });
 }

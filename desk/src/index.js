@@ -11,6 +11,7 @@ import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploa
 import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
+import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
 import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
@@ -257,6 +258,7 @@ async function route(request, env, ctx, deps) {
     });
   }
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
+  if (isOauthApiPath(pathname)) return handleOauthApi(request, env, deps);
   if (pathname === '/mcp') {
     // Loaded on demand: the MCP SDKs are the desk's only dependencies, and nothing else needs them.
     const { handleMcp } = await import('./mcp.js');

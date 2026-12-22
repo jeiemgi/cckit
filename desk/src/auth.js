@@ -1,9 +1,14 @@
 // Who is calling. Two kinds of caller:
-//   agent  - `Authorization: Bearer dsk_<random>`; only the SHA-256 of the token is stored.
+//   agent  - `Authorization: Bearer dsk_<random>`; only the SHA-256 of the token is stored. Or an MCP sign-in
+//            access token, `dsa_<random>` (src/oauth.js): an agent named after the client, with the person
+//            who approved it recorded as `person`.
 //   person - `Authorization: Bearer <OIDC ID token>`, RS256 or ES256, checked against the issuer's JWKS.
 
 import { HttpError } from './http.js';
 import { ROLES } from './roles.js';
+
+// Loaded on demand to keep the module graph acyclic: oauth.js imports sha256Hex from here.
+const oauthAgent = async (env, deps, token) => (await import('./oauth.js')).agentFromAccessToken(env, deps, token);
 
 const SKEW_SECONDS = 60;
 const JWKS_TTL_MS = 10 * 60 * 1000;
@@ -139,7 +144,7 @@ export async function verifyIdToken(token, env, deps) {
   return claims;
 }
 
-// Returns { type: 'agent', id, name } or { type: 'person', id, role }.
+// Returns { type: 'agent', id, name, person? } or { type: 'person', id, role }.
 export async function authenticate(request, env, deps) {
   const match = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
   if (!match) throw new HttpError(401, 'missing bearer token');
@@ -154,6 +159,11 @@ export async function authenticate(request, env, deps) {
       .first();
     if (!row) throw new HttpError(401, 'unknown or revoked agent token');
     return { type: 'agent', id: row.id, name: row.name };
+  }
+  if (token.startsWith('dsa_')) {
+    const agent = await oauthAgent(env, deps, token);
+    if (!agent) throw new HttpError(401, 'unknown, expired or revoked access token');
+    return agent;
   }
 
   const claims = await verifyIdToken(token, env, deps);
