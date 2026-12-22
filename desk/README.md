@@ -51,7 +51,7 @@ The page shows `author`, `model` and `requested_from` in one line under the titl
 
 ## The page
 
-People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
 
 | Route | What it does |
 | --- | --- |
@@ -59,6 +59,8 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, earlier answers; a form when the role may answer the kind |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
 | `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
+| `GET /cards/:id/version?v=<hash>` | 204 while the card is unchanged, else the "This card was edited" notice |
+| `GET /static/live.js` | the live update listeners, no auth, cached for 5 minutes |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
@@ -66,6 +68,17 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
 - Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+
+### Live updates
+
+An open page stays current without a reload. While its tab is visible it asks the desk every 20 seconds, and once more when the tab comes back; a hidden tab asks nothing. The desk answers 204 with no body when nothing changed, so nothing on screen is redrawn.
+
+| Page | What happens on a change |
+| --- | --- |
+| card list (first page) | the list is swapped in place: new cards and edited titles appear, the scroll position stays and "Load more" rows are kept (up to 100) |
+| card | nothing is swapped: a small "This card was edited" notice with a reload link appears. An edit is a change of title, body, options, links or images |
+
+A list holding a focused field or typed text is not replaced. A card page whose session has expired gets no redirect from the background check, so a half-written answer stays on screen.
 
 ### htmx and progressive enhancement
 

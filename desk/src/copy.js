@@ -22,6 +22,8 @@ export default {
   pullToRefresh: 'Pull to refresh',
   releaseToRefresh: 'Release to refresh',
   refreshing: 'Refreshing…',
+  cardEdited: 'This card was edited.',
+  reload: 'Reload',
   closedBy: 'Closed by',
   badView: 'Unknown view.',
   noAccessTitle: 'No access',

@@ -1,5 +1,5 @@
 // Review desk Worker: cards that agents post, answers that people append.
-// `createHandler({htmx, annotate, annotateCore})` takes the text of the script files; src/worker.js passes them in.
+// `createHandler({htmx, annotate, annotateCore, theme, refresh, live})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { authenticate } from './auth.js';
@@ -37,6 +37,7 @@ const STATIC = {
   '/static/annotate-core.js': 'annotateCore',
   '/static/theme.js': 'theme',
   '/static/refresh.js': 'refresh',
+  '/static/live.js': 'live',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';

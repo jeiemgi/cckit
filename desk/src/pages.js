@@ -1,6 +1,6 @@
 // The pages people use: the list of cards, one card with its answer form, sign-out.
-// Server-rendered HTML. The only client code is the vendored htmx file (see vendor/README.md): with it
-// the answer form, the kind filter and "Load more" swap fragments; without it every one still works as a
+// Server-rendered HTML. The client code is the vendored htmx file (see vendor/README.md) and static/*.js: with them
+// the answer form and "Load more" swap fragments and the open page keeps itself current; without it every one still works as a
 // plain link or form. Every value that reaches the page goes through `esc`.
 
 import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
@@ -12,13 +12,15 @@ import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
 import { callback, login } from './signin.js';
 import {
-  SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
+  SESSION_COOKIE, b64url, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
 } from './session.js';
 
 // Room for 50 marks of 1000 characters each, URL-encoded, beside the answer's own note.
 const MAX_FORM_BYTES = 256 * 1024;
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+// An open page asks again this often, and once when its tab comes back (static/live.js).
+const LIVE_TRIGGER = 'every 20s, desk-visible';
 const HTMX_CONFIG = JSON.stringify({
   allowEval: false,
   allowScriptTags: false,
@@ -105,10 +107,12 @@ button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.
 .views a{padding:.5rem 0;margin-bottom:-1px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
 .views a[aria-current]{color:var(--text);border-bottom-color:var(--text)}
 .tabbar{display:none}
+.edited{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:3;width:max-content;max-width:calc(100% - 2rem);margin:0;padding:.6rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;box-shadow:0 4px 16px #0003}
 .pull{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--muted);font-size:.85rem}
 .pull.ready{color:var(--text)}
 @media (max-width:640px){
 .views{display:none}
+.edited{bottom:calc(4.5rem + env(safe-area-inset-bottom))}
 main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;padding:0 .5rem env(safe-area-inset-bottom);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
 .tabbar a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;color:var(--muted);text-decoration:none;font-weight:600;border-top:2px solid transparent;margin-top:-1px}
@@ -173,11 +177,11 @@ async function securityHeaders(contentType) {
   });
 }
 
-async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false } = {}) {
+async function htmlResponse(status, title, inner, { nav = '', cookies = [], annotate = false, back = false, tabs = null, refresh = false, live = false } = {}) {
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+<style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header><main>${back ? `<a class="backlink" href="/">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}</main>${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8');
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -203,6 +207,14 @@ const errorPage = (status, message, cookies = []) => {
   const inner = `<p>${esc(message)}</p><p><a class="btn" href="/">${esc(copy.back)}</a> <a class="btn" href="/login">${esc(copy.signIn)}</a></p>`;
   return htmlResponse(status, title, inner, { cookies });
 };
+
+// What a piece of a page shows, as a short hash: a poll that still matches it is answered 204.
+async function versionOf(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return b64url(digest).slice(0, 22);
+}
+
+const unchanged = () => new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 
 const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -355,16 +367,23 @@ function cardsHtml(cards, more, role, params) {
 async function listPage(request, url, env, session) {
   const params = listParams(url);
   const { cards, more } = await listCards(env, params);
-  if (isFragment(request)) {
-    if (params.before) {
-      // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
-      const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
-      return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
-    }
-    return fragmentResponse(200, cardsHtml(cards, more, session.role, params));
+  if (isFragment(request) && params.before) {
+    // "Load more": plain rows for #rows, and a fresh link (or none) swapped in for the old one.
+    const rows = cards.map((c) => cardRow(c, session.role, { flat: true, view: params.view })).join('');
+    return fragmentResponse(200, `${rows}${moreHtml(more ? cards.at(-1) : null, params, { oob: true })}`);
   }
-  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards" data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">${cardsHtml(cards, more, session.role, params)}</div>`;
-  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true });
+  const listHtml = cardsHtml(cards, more, session.role, params);
+  const version = await versionOf(listHtml);
+  const body = `<i hidden data-version="${version}"></i>${listHtml}`;
+  if (isFragment(request)) {
+    return request.headers.get('x-desk-version') === version ? unchanged() : fragmentResponse(200, body);
+  }
+  // Only the first page keeps itself current. A later one, reached by a plain "Load more" link, stays as it is.
+  const live = params.before
+    ? ''
+    : ` hx-get="${esc(listUrl(params.kind, { view: params.view }))}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
+  const inner = `${viewsHtml(params.view, params.kind)}${filtersHtml(params.kind, params.view)}<div id="cards"${live} data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}">${body}</div>`;
+  return htmlResponse(200, copy.home, inner, { nav: await nav(env, session), tabs: { view: params.view, kind: params.kind }, refresh: true, live: true });
 }
 
 function linksHtml(links) {
@@ -474,6 +493,23 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0 };
 }
 
+// What an edit of a card can change. Answers and status are left out: the person's own answer is not an edit.
+async function cardVersion(env, card) {
+  const images = await listImages(env.DB, card.id);
+  return versionOf(JSON.stringify([
+    card.kind, card.title, card.body_md, card.options_json, card.links_json, images.map((img) => img.id),
+  ]));
+}
+
+// GET /cards/:id/version?v=: 204 while the card is what the page shows, else a notice that replaces the
+// poller (so it asks no more). The card on screen is never swapped: the person reloads when ready.
+async function cardEdited(id, url, env) {
+  const card = await loadCard(env.DB, id);
+  if (url.searchParams.get('v') === (await cardVersion(env, card))) return unchanged();
+  const href = `/cards/${esc(encodeURIComponent(card.id))}`;
+  return fragmentResponse(200, `<p class="edited" role="status">${esc(copy.cardEdited)} <a href="${href}">${esc(copy.reload)}</a></p>`);
+}
+
 async function cardPage(id, env, session, saved) {
   const card = await loadCard(env.DB, id);
   let inner = '';
@@ -483,7 +519,9 @@ async function cardPage(id, env, session, saved) {
   inner += linksHtml(JSON.parse(card.links_json));
   const section = await answersSection(card, env, session, { saved });
   inner += section.html;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null } });
+  const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
+  inner += `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
+  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, back: true, tabs: { view: null, kind: null }, live: true });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -558,7 +596,7 @@ async function logout(request, env, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/version|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -576,9 +614,12 @@ async function route(request, env, ctx, deps) {
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
-  const known = pathname === '/' || card || answer || image || withdraw;
+  const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
+  const known = pathname === '/' || card || answer || image || withdraw || version;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
+    // A card page may hold a half-written answer: a background poll must not send it to sign-in.
+    if (version && isFragment(request)) return unchanged();
     if (isFragment(request)) {
       return new Response(null, { status: 401, headers: { 'hx-redirect': '/login', 'cache-control': 'no-store' } });
     }
@@ -596,6 +637,7 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (version && method === 'GET') return cardEdited(idOf(version), url, env);
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
