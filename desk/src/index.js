@@ -10,6 +10,7 @@ import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
+import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
 
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
@@ -163,8 +164,10 @@ async function readCard(id, env) {
     .bind(id)
     .all();
   const marks = await marksByAnswer(env.DB, id);
+  const prototype = await describePrototype(env, id);
   return json({
     ...serializeCard(card),
+    ...(prototype ? { prototype } : {}),
     images: serializeImages(await listImages(env.DB, id)),
     answers: results.map((a) => serializeAnswer(a, marks.get(a.id))),
   });
@@ -253,6 +256,8 @@ async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
+  // First, so that nothing of the desk answers on the prototype host.
+  if (isProtoRequest(url, env)) return serveProto(request, url, env);
   if (method === 'GET' && Object.hasOwn(STATIC, pathname) && typeof deps[STATIC[pathname]] === 'string') {
     return new Response(deps[STATIC[pathname]], {
       headers: {
@@ -282,6 +287,13 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+
+  const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
+  if (proto) {
+    const [, id, path] = proto;
+    if (path !== undefined && method === 'PUT') return json(await uploadFile(request, id, path, env, who), 201);
+    if (path === undefined && method === 'DELETE') return json(await deletePrototype(id, env, who));
+  }
 
   const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait))?$/.exec(pathname);
   if (m) {

@@ -64,6 +64,8 @@ export default {
   signInExpired: 'The sign-in expired or did not match. Start again.',
   signInFailed: 'The issuer did not return a valid ID token.',
   noRole: 'Your account carries no desk role.',
+  prototypeHeading: 'Prototype',
+  prototypeFullScreen: 'Open full screen',
   imagesHeading: 'Images',
   imageAlt: 'Image {n} of {total}',
   annotateHint: 'Pick Point or Box, then tap or drag on the image. Write what is wrong in the note of each mark.',
