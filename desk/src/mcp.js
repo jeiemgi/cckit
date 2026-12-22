@@ -58,16 +58,19 @@ export function deskTools(call) {
   return [
     {
       name: 'cards_list',
-      description: 'List cards, newest first. Filter by status and kind; limit is 1 to 200 (default 100).',
+      description:
+        'List cards, newest first. Filter by status, kind and conversation_id (the cards of one conversation, to pick up where it left off); limit is 1 to 200 (default 100).',
       shape: {
         status: z.enum(['open', 'answered', 'closed']).optional(),
         kind: z.enum(KINDS).optional(),
+        conversation_id: z.string().max(200).optional(),
         limit: z.number().int().min(1).max(200).optional(),
       },
-      run: async ({ status, kind, limit }) => {
+      run: async ({ status, kind, conversation_id, limit }) => {
         const q = new URLSearchParams();
         if (status) q.set('status', status);
         if (kind) q.set('kind', kind);
+        if (conversation_id) q.set('conversation_id', conversation_id);
         if (limit) q.set('limit', String(limit));
         const qs = q.toString();
         return read(await call('GET', `/api/cards${qs ? `?${qs}` : ''}`));
@@ -82,7 +85,7 @@ export function deskTools(call) {
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title).',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title). Say which conversation it belongs to: conversation_id (at most 200 characters, a stable key you reuse for every card of the same chat or thread, such as its link) and conversation_title (at most 200, its title).',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -97,6 +100,8 @@ export function deskTools(call) {
         model: z.string().max(100).optional(),
         requested_from: z.string().max(500).optional(),
         author: z.string().max(120).optional(),
+        conversation_id: z.string().max(200).optional(),
+        conversation_title: z.string().max(200).optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },

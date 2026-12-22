@@ -2,6 +2,10 @@
 
 export default {
   title: 'Review desk',
+  conversation: 'Conversation',
+  conversationAll: 'all its cards',
+  conversationClear: 'all cards',
+  badConversation: 'The conversation id is too long.',
   signIn: 'Sign in',
   signOut: 'Sign out',
   signedOutTitle: 'Signed out',
