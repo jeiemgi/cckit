@@ -19,7 +19,7 @@ A card is `open`, then `answered` after its first answer, then `closed`. A card 
 
 ## API
 
-Routes are JSON in and out, except the three image routes below (image bytes, or an SVG) and the prototype upload (raw bytes in). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
+Routes are JSON in and out, except the image routes below (image bytes, or an SVG) and the prototype upload (raw bytes in). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
 
 | Route | What it does |
 | --- | --- |
@@ -32,7 +32,8 @@ Routes are JSON in and out, except the three image routes below (image bytes, or
 | `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `note`, `marks` (see Images and marks) |
 | `POST /api/cards/:id/close` | close a card |
 | `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
-| `GET /api/cards/:id/images/:image_id` | the image bytes |
+| `GET /api/cards/:id/images/:image_id` | the image bytes; `?download=1` sends them as a file |
+| `GET /api/cards/:id/answers/:answer_id/images/:n` | an image attached to an answer; `?download=1` as above (see Images on answers) |
 | `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
 | `PUT /api/cards/:id/prototype/<path>` | add or replace one file of the card's prototype (see Prototypes) |
 | `DELETE /api/cards/:id/prototype` | remove the card's prototype |
@@ -57,20 +58,23 @@ The page shows `author`, `model` and `requested_from` in one line under the titl
 
 ## The page
 
-People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. One column, 44 px touch targets, all text in `src/copy.js`. The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Waiting and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
 
 | Route | What it does |
 | --- | --- |
 | `GET /` | open cards the role may answer, newest first, grouped by kind; below them the open cards it may only read. `support` gets 403. Query: `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
-| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card |
+| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card; `?download=1` sends them as a file |
+| `GET /cards/:id/answers/:answer_id/images/:n` | the same for an image attached to an answer |
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
+| `GET /static/attach.js` | the image field's script, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
 | `GET /connections`, `POST /connections/:id/revoke` | the chat apps the person connected, and a button to disconnect each |
 | `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
+| `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
 | `GET /connect` | how to connect an MCP client, no sign-in (see MCP) |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
@@ -102,7 +106,9 @@ To update htmx:
 
 Authorization-code flow with PKCE (S256) and a nonce. `GET /login` reads the issuer's `${OIDC_ISSUER}/.well-known/openid-configuration` (cached 10 minutes), keeps the state, nonce and PKCE verifier in a signed cookie that lives 10 minutes, and redirects. `GET /auth/callback` checks the state, exchanges the code at the token endpoint with `client_secret_post`, verifies the ID token the way the API does, checks the nonce, then sets the session cookie.
 
-The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role and an expiry, signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the id (email, else `sub`), the role, an expiry and the issuer's raw ID token (about 1.3 KB of cookie with an ES256 token), signed with `SESSION_SECRET`. There is no session table, so a role change at the issuer shows up at the next sign-in, and a session cannot be revoked before it expires except by changing `SESSION_SECRET`, which signs everyone out.
+
+`POST /logout` clears the session cookie. When the issuer's discovery document has an `end_session_endpoint` and the session holds an ID token, it then answers `303` to that endpoint with `id_token_hint`, `client_id`, `post_logout_redirect_uri=https://<desk host>/signed-out` and a `state`, so the issuer ends its own session too and the next "Sign in" asks for credentials again (OpenID Connect RP-initiated logout). Without the endpoint, or for a session from before the token was kept, it shows the signed-out page and the issuer session stays alive.
 
 The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
@@ -112,7 +118,9 @@ An agent attaches images to a card; a person marks points and boxes on them and 
 
 **Upload.** `POST /api/cards/:id/images` takes the raw bytes with `Content-Type: image/png`, `image/jpeg` or `image/webp`, from an agent or from a person whose role creates that kind of card (`roles.js`). The desk checks the bytes, not only the header: the signature and the PNG IHDR, JPEG start-of-frame or WebP VP8, VP8L or VP8X header must agree with the type, and they give the width and height. Limits: 5 MB (413), the three types (415, also when the header and the bytes disagree), 20 images per card (409), none on a closed card (409). The object goes to the R2 bucket bound as `IMAGES`, key `cards/<card_id>/<image_id>`; without the binding the route answers 503.
 
-**Serving.** The bytes are served only to a signed-in reader of the card: `GET /cards/:id/images/:image_id` for the page (session cookie) and `GET /api/cards/:id/images/:image_id` (bearer). Headers: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline`. `GET /api/cards/:id` lists a card's `images`.
+**Full size and download.** Each thumbnail on the card page opens the full image in a new tab at its natural size, where the browser's image viewer fits and zooms it; while Point or Box is picked, a tap places a mark instead. Each image also has Open full size and Download links. `?download=1` on any image route answers `Content-Disposition: attachment` with the name `<card-title-slug>-<n>.<ext>`.
+
+**Serving.** The bytes are served only to a signed-in reader of the card: `GET /cards/:id/images/:image_id` for the page (session cookie) and `GET /api/cards/:id/images/:image_id` (bearer). Headers: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline` (`attachment` with `?download=1`). `GET /api/cards/:id` lists a card's `images`.
 
 **Marks.** An answer carries `marks`, a list of `{image_id, kind, x, y, w, h, note}`:
 
@@ -133,6 +141,16 @@ At most 50 marks per answer. The desk numbers them: `n` counts from 1 per image 
 **For builders.** The notice (below) carries `marks` and, per image that has marks, `images: [{image_id, svg_path}]`. `GET <svg_path>` with a bearer token returns an SVG of the image's size with the image embedded and the marks drawn on it (a circle and the number for a point, a rectangle and the number for a box); the notes are in one `<desc>` element, one line per mark. Notes are XML-escaped, and the response carries `Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'` and `nosniff`. An image that expired answers 410, since its marks outlive it.
 
 **Expiry.** The daily cron (after the backup) deletes images, object and row, that are older than 90 days and whose card is not kept: an admin or superadmin sets `keep_as_example` with `PATCH /api/cards/:id`. Marks stay.
+
+## Images on answers
+
+The person who answers can attach up to 5 images (PNG, JPEG, WebP or GIF, 5 MB each) with the file field, or by pasting into the note. Only the page takes them, as `multipart/form-data` on `POST /cards/:id/answer`; `POST /api/cards/:id/answers` stays JSON and ignores images. An answer may be only images.
+
+The type comes from the bytes, not from what the browser declares. Too many (400), too large (413) or another type (415) refuses the whole answer. The objects are written to the `IMAGES` bucket under `answers/<answer_id>/<n>.<ext>` before the answer and its `answer_images` rows are inserted in one batch; if either step fails, the objects are removed and nothing is saved.
+
+Each answer in `GET /api/cards/:id`, the `wait` response and the MCP card reads carries `images: [{n, url, content_type, bytes}]`, and the webhook body carries the same list as `answer_images`. `url` is a path on the desk host that needs the bearer token. MCP-only agents call `get_answer_image`.
+
+Answer images are part of the answer: they are append-only and the 90-day expiry never deletes them.
 
 ## Prototypes
 
@@ -226,7 +244,7 @@ npx wrangler@4 secret put OIDC_CLIENT_SECRET  # the client secret from the issue
 npx wrangler@4 secret put SESSION_SECRET      # 32 random bytes, for example: openssl rand -base64 32
 ```
 
-At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
+At the issuer, register a confidential client with the redirect URI `https://<desk host>/auth/callback` (for example `https://desk.example.com/auth/callback`) and the scopes `openid email`. For sign-out to end the issuer session, also register the post-logout redirect URI `https://<desk host>/signed-out` and allow RP-initiated logout for the client. The `aud` of the ID token must equal `OIDC_AUDIENCE`, so set the audience to the client id or add an audience mapper. Until `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET` are set, `/login` answers 503.
 
 ```bash
 npx wrangler@4 deploy
@@ -262,7 +280,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
 | Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token), or `Bearer dsa_...` from sign-in (see Sign in from a chat app). A person's ID token, a session cookie or no header gets 401 with `WWW-Authenticate: Bearer resource_metadata="<desk>/.well-known/oauth-protected-resource"` |
-| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `get_answer_image` returns an attached image as an MCP image block; `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
 | Instructions | `initialize` returns `instructions` (`src/guide.js`): what the desk is for, when to post a card, which fields to fill, how to wait for the answer. Clients that do not show them to the model can call `how_to_use` |
 
 **Configure an agent.** `GET /connect` (no sign-in) shows the config block for Claude Code, Codex, Grok Build and Cursor with this host's address, and how to save the token. Every block reads the token from `~/.config/cckit/desk-agent-token` or the `DESK_AGENT_TOKEN` variable; none holds it. The blocks are built in `src/guide.js`.
@@ -292,6 +310,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
 | `images_upload({card_id, content_type, data_base64})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card |
 | `upload_prototype({card_id, path, content, encoding})` | `PUT /api/cards/:id/prototype/<path>` | see Prototypes |
+| `get_answer_image({card_id, answer_id, n})` | `GET /api/cards/:id/answers/:answer_id/images/:n` | returns `{content_type, bytes, data_base64}`; also an MCP tool of its own, which returns the image itself (a `code` result would cut it) |
 | `images_marked_svg_path({answer_id, image_id})` | `GET /api/answers/:id/marked/:image_id.svg` | returns `{path}` after checking the route answers; fetch it with the token outside the sandbox |
 
 ```js
@@ -425,7 +444,8 @@ The desk POSTs JSON to the card's `callback_url`:
  "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "conversation_id": null, "conversation_title": null, "choice": "pass", "note": null,
  "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
  "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
- "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}
+ "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}],
+ "answer_images": [{"n": 1, "url": "/api/cards/<card_id>/answers/<answer_id>/images/1", "content_type": "image/png", "bytes": 1234}]}
 ```
 
 Headers: `X-Desk-Timestamp` (Unix seconds) and `X-Desk-Signature: sha256=<hex>`, the HMAC-SHA256 of `"<timestamp>.<body>"` with `NOTICE_SECRET`.

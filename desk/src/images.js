@@ -79,9 +79,9 @@ export function detectImage(bytes) {
 }
 
 // Reads a request body, refusing it as soon as it passes `max` bytes.
-async function readCapped(request, max) {
+export async function readCapped(request, max, tooLarge = 'image is larger than 5 MB') {
   const declared = Number.parseInt(request.headers.get('content-length') || '', 10);
-  if (Number.isFinite(declared) && declared > max) throw new HttpError(413, 'image is larger than 5 MB');
+  if (Number.isFinite(declared) && declared > max) throw new HttpError(413, tooLarge);
   if (!request.body) return new Uint8Array(0);
   const reader = request.body.getReader();
   const chunks = [];
@@ -92,7 +92,7 @@ async function readCapped(request, max) {
     size += value.length;
     if (size > max) {
       await reader.cancel();
-      throw new HttpError(413, 'image is larger than 5 MB');
+      throw new HttpError(413, tooLarge);
     }
     chunks.push(value);
   }
@@ -124,7 +124,7 @@ export async function listImages(db, cardId) {
 
 export const serializeImages = (rows) => rows.map(publicImage);
 
-const bucketOf = (env) => {
+export const bucketOf = (env) => {
   if (!env.IMAGES) throw new HttpError(503, 'image storage is not configured');
   return env.IMAGES;
 };
@@ -161,22 +161,45 @@ export async function uploadImage(request, card, env, who, deps) {
   return publicImage(row);
 }
 
-// GET .../images/:image_id. The caller has already been allowed to read cards.
-export async function serveImage(env, cardId, imageId) {
-  const row = await env.DB.prepare('SELECT * FROM images WHERE id = ? AND card_id = ?').bind(imageId, cardId).first();
-  if (!row) throw new HttpError(404, 'no such image');
-  const object = await bucketOf(env).get(row.r2_key);
-  if (!object) throw new HttpError(404, 'no such image');
+const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+
+// The card title as a file name: ASCII letters and digits joined by dashes.
+export const titleSlug = (title) =>
+  String(title)
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .join('-')
+    .slice(0, 60) || 'card';
+
+// A stored image as a response. `download` is {title, n} to send it as a file, else it shows in the browser.
+export function imageResponse(object, row, download = null) {
   return new Response(object.body, {
     headers: {
       'content-type': row.content_type,
       'content-length': String(row.bytes),
       'cache-control': 'private, no-store',
       'x-content-type-options': 'nosniff',
-      'content-disposition': 'inline',
+      'content-disposition': download
+        ? `attachment; filename="${titleSlug(download.title)}-${download.n}.${EXTENSIONS[row.content_type]}"`
+        : 'inline',
       'content-security-policy': "default-src 'none'; sandbox",
     },
   });
+}
+
+// GET .../images/:image_id. The caller has already been allowed to read cards.
+export async function serveImage(env, cardId, imageId, { download = false } = {}) {
+  const row = await env.DB.prepare('SELECT * FROM images WHERE id = ? AND card_id = ?').bind(imageId, cardId).first();
+  if (!row) throw new HttpError(404, 'no such image');
+  const object = await bucketOf(env).get(row.r2_key);
+  if (!object) throw new HttpError(404, 'no such image');
+  if (!download) return imageResponse(object, row);
+  const { title } = await env.DB.prepare('SELECT title FROM cards WHERE id = ?').bind(cardId).first();
+  const n = (await listImages(env.DB, cardId)).findIndex((image) => image.id === imageId) + 1;
+  return imageResponse(object, row, { title, n });
 }
 
 function base64(bytes) {

@@ -89,7 +89,7 @@ export async function confirmDraft(env, ctx, deps, id, session) {
     .bind(deps.now().toISOString(), id)
     .run();
   if (!claimed.meta || claimed.meta.changes !== 1) throw new HttpError(409, 'this draft was already confirmed or discarded');
-  const answer = await insertAnswer(card, { choice: draft.choice, note: draft.note }, env, ctx, who, deps, { draftedBy: draft.drafted_by });
+  const answer = await insertAnswer(card, { choice: draft.choice, note: draft.note }, env, ctx, who, deps, [], { draftedBy: draft.drafted_by });
   await env.DB.prepare('UPDATE answer_drafts SET answer_id = ? WHERE id = ?').bind(answer.id, id).run();
   return { card, answer };
 }

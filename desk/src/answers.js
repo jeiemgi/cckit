@@ -1,7 +1,9 @@
 // Storing an answer. The JSON route and the page both go through here, so the rules, the
 // append-only insert and the notice are written once.
 
+import { answerImageKey } from './answer-images.js';
 import { HttpError } from './http.js';
+import { bucketOf } from './images.js';
 import { cardImageIds, markStatements, validateMarks } from './marks.js';
 import { deliver, enqueueStatement, noticeTargets } from './notice.js';
 import { canAnswer } from './roles.js';
@@ -21,9 +23,9 @@ export const text = (value, name, { max, required = false } = {}) => {
 
 // `marks` are the answer's rows from answer_marks (see marks.js). marks_json is the column the first
 // schema had; nothing writes it now and it is left out of the answer.
-export const serializeAnswer = (row, marks = []) => {
+export const serializeAnswer = (row, marks = [], images = []) => {
   const { marks_json, ...rest } = row;
-  return { ...rest, marks: marks.map(({ answer_id, ...m }) => m) };
+  return { ...rest, marks: marks.map(({ answer_id, ...m }) => m), images };
 };
 
 export async function loadCard(db, id) {
@@ -45,8 +47,6 @@ export async function loadAnswerableCard(id, env, who) {
 
 const marksGiven = (raw) => raw !== undefined && raw !== null && !(Array.isArray(raw) && raw.length === 0);
 
-// Validates `data` ({choice, note, marks}), appends the answer and its marks in one batch, queues and sends
-// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}.
 // Checks a choice and a note against the card. Used for answers and for drafts of them.
 export function answerFields(card, data) {
   const choice = text(data.choice, 'choice', { max: 200 });
@@ -59,12 +59,17 @@ export function answerFields(card, data) {
   return { choice, note };
 }
 
+// Validates `data` ({choice, note, marks}), appends the answer, its marks and its images, queues and sends
+// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
+// returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
 // `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
-export async function insertAnswer(card, data, env, ctx, who, deps, { draftedBy = null } = {}) {
+export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null } = {}) {
   const id = card.id;
   const { choice, note } = answerFields(card, data);
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
-  if (choice === null && note === null && marks.length === 0) throw new HttpError(400, 'send a choice, a note or marks');
+  if (choice === null && note === null && marks.length === 0 && images.length === 0) {
+    throw new HttpError(400, 'send a choice, a note, marks or images');
+  }
 
   const answerId = crypto.randomUUID();
   const notices = noticeTargets(env, card).map((t) => ({ ...t, id: crypto.randomUUID() }));
@@ -78,7 +83,22 @@ export async function insertAnswer(card, data, env, ctx, who, deps, { draftedBy 
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
   for (const n of notices) batch.push(enqueueStatement(env.DB, { ...n, answerId, cardId: id, now }));
-  await env.DB.batch(batch);
+  const files = images.map((image, i) => ({ ...image, n: i + 1, key: answerImageKey(answerId, i + 1, image.type) }));
+  for (const f of files) {
+    batch.push(
+      env.DB.prepare('INSERT INTO answer_images (answer_id, n, content_type, bytes, created_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(answerId, f.n, f.type, f.bytes.length, now.toISOString()),
+    );
+  }
+  // The objects go first, so a saved answer never names an image that is not there.
+  const bucket = files.length ? bucketOf(env) : null;
+  try {
+    for (const f of files) await bucket.put(f.key, f.bytes, { httpMetadata: { contentType: f.type } });
+    await env.DB.batch(batch);
+  } catch (e) {
+    if (bucket) await bucket.delete(files.map((f) => f.key)).catch(() => {});
+    throw e;
+  }
 
   if (notices.length) {
     const send = Promise.all(notices.map((n) => deliver(n.id, env, deps).catch(() => false)));
