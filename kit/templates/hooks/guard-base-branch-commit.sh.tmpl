@@ -3,7 +3,8 @@
 # One script for both adapters: Claude Code and Codex send the same event fields this reads
 # (`tool_input.command`, `cwd`) and both treat exit 2 + stderr as "block, here is the reason".
 #
-# Enforces the hard project rule: NO direct commits to the base branch (main/develop).
+# Enforces the hard project rule: NO direct commits to the base branch (main, develop, or the
+# project's github.baseBranch).
 # Every change lands through a PR from a <kind>/<issue>-<slug> branch.
 #
 # Reads the tool call JSON on stdin. If the Bash command is a `git commit`
@@ -42,7 +43,23 @@ dir="${dir:-${cwd:-${CLAUDE_PROJECT_DIR:-$PWD}}}"
 dir="${dir%\"}"; dir="${dir#\"}"; dir="${dir%\'}"; dir="${dir#\'}"
 branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null) || exit 0
 
-if [[ "$branch" == "main" || "$branch" == "develop" ]]; then
+# The project's base branch: github.baseBranch (then integrationBranch, flow, as kit-config.sh reads
+# it) from the nearest cckit.config.json or .claude/kit.config.json above <dir>. A project that
+# integrates on master or trunk is guarded too; main and develop stay blocked either way.
+base=""
+d=$(cd "$dir" 2>/dev/null && pwd) || d=""
+while [[ -n "$d" ]]; do
+  for f in "$d/cckit.config.json" "$d/.claude/kit.config.json"; do
+    if [[ -f "$f" ]]; then
+      base=$(jq -r '.github.baseBranch // .github.integrationBranch // .github.flow // empty' "$f" 2>/dev/null)
+      break 2
+    fi
+  done
+  [[ "$d" == "/" ]] && break
+  d=$(dirname "$d")
+done
+
+if [[ "$branch" == "main" || "$branch" == "develop" || ( -n "$base" && "$branch" == "$base" ) ]]; then
   echo "BLOCKED: direct commit to '$branch'. No direct commits to the base branch." >&2
   echo "Start a branch first: /task-start <issue>  (or git checkout -B <kind>/<issue>-<slug> origin/$branch)." >&2
   echo "Then commit there and open a PR. See the branch-naming rule." >&2
