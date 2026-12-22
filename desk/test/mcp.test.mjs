@@ -307,3 +307,26 @@ test('get_answer_image and the card reads give an MCP-only agent the attached im
   const missing = await rpc(token, 'tools/call', { name: 'get_answer_image', arguments: { card_id: card.id, answer_id: answerId, n: 2 } });
   assert.equal(missing.body.result.isError, true);
 });
+
+test('cards_create and edit_card take items, and get and wait return the choices', async () => {
+  const { d, run } = await mcpDesk();
+  const token = await d.agentToken('planner');
+  const made = await run(token, `async () => {
+    const card = await codemode.cards_create({ kind: 'plan_draft', title: 'Owners', items: [{ id: 'a', label: 'A', options: ['x', 'y'] }] });
+    const edited = await codemode.edit_card({ card_id: card.id, items: [{ id: 'b', label: 'B', options: ['x', 'y'] }], items_required: true, note: 'other row' });
+    return { id: card.id, first: card.items[0].id, items: edited.items, required: edited.items_required };
+  }`);
+  assert.equal(made.isError, false, made.text);
+  const { id, first, items, required } = JSON.parse(made.text);
+  assert.deepEqual([first, items, required], ['a', [{ id: 'b', label: 'B', options: ['x', 'y'] }], true]);
+  const extra = await run(token, `async () => codemode.cards_create({ kind: 'kit_change', title: 'T', items: [{ id: 'a', label: 'A', options: ['x', 'y'], hint: 'h' }] })`);
+  assert.match(extra.text, /desk API 400: items\[0\]/);
+
+  await d.call('POST', `/api/cards/${id}/answers`, { token: await d.personToken('admin'), body: { choices: { b: 'y' }, version: 2 } });
+  const out = await run(token, `async () => {
+    const got = await codemode.cards_get({ id: '${id}' });
+    const waited = await codemode.wait_for_answer({ card_id: '${id}' });
+    return [got.answers[0].choices, waited.answers[0].choices];
+  }`);
+  assert.deepEqual(JSON.parse(out.text), [{ b: 'y' }, { b: 'y' }]);
+});

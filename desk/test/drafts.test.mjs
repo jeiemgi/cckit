@@ -170,3 +170,15 @@ test('the MCP tools return the draft link on the desk host', async () => {
   assert.ok(draft.confirm_url.startsWith(`${ORIGIN}/drafts/`), draft.confirm_url);
   assert.equal(await count(d, 'answers'), 0);
 });
+
+test('a draft cannot fill items: a card that requires them is refused, another one still takes a note', async () => {
+  const d = await makeDesk();
+  const items = [{ id: 'a', label: 'A', options: ['x', 'y'] }];
+  const { card: must } = await seedCard(d, { items, items_required: true });
+  const { card: may } = await seedCard(d, { items }, 'other');
+  const { access } = await chatToken(d, 'admin');
+  const refused = await raw(d, 'POST', `/api/cards/${must.id}/drafts`, { token: access, body: { note: 'later' } });
+  assert.equal(refused.status, 409);
+  assert.match(refused.json.error, /answer it on the desk/);
+  assert.equal((await raw(d, 'POST', `/api/cards/${may.id}/drafts`, { token: access, body: { note: 'later' } })).status, 201);
+});

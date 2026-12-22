@@ -320,3 +320,13 @@ test('a failed post is retried by the cron, and a missed update too', async () =
 test('markdown becomes Slack mrkdwn with the text escaped', () => {
   assert.equal(toMrkdwn('# T\n**a** [l](https://x.example/a|b) <x>'), '*T*\n*a* <https://x.example/a%7Cb|l> &lt;x&gt;');
 });
+
+test('a card with items is answered on the desk, not with a Slack button', async () => {
+  const { d, slack } = await slackDesk();
+  await link(d, slack);
+  const { card } = await blockingCard(d, { items: [{ id: 'a', label: 'A', options: ['x', 'y'] }] });
+  const sent = posts(slack).at(-1);
+  assert.deepEqual(sent.body.blocks.flatMap((b) => (b.type === 'actions' ? b.elements : [])).filter((e) => e.action_id.startsWith('answer_')), []);
+  await interact(d, click(card.id, 0));
+  assert.equal((await d.db.prepare('SELECT COUNT(*) AS n FROM answers').first()).n, 0);
+});

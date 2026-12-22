@@ -18,7 +18,9 @@
   const save = (form) => {
     const note = form.querySelector('textarea')?.value ?? '';
     const choice = form.querySelector('input[name=choice]:checked')?.value ?? '';
-    storage((s) => (note || choice ? s.setItem(keyOf(form), JSON.stringify({ note, choice })) : s.removeItem(keyOf(form))));
+    const items = Object.fromEntries([...form.querySelectorAll('input[name^="item."]:checked')].map((r) => [r.name, r.value]));
+    const kept = note || choice || Object.keys(items).length;
+    storage((s) => (kept ? s.setItem(keyOf(form), JSON.stringify({ note, choice, items })) : s.removeItem(keyOf(form))));
   };
 
   // Never over something already in the form.
@@ -28,6 +30,11 @@
       if (!draft) continue;
       const note = form.querySelector('textarea');
       if (note && !note.value) note.value = draft.note;
+      for (const [name, value] of Object.entries(draft.items ?? {})) {
+        const radios = [...form.querySelectorAll('input[type=radio]')].filter((r) => r.name === name);
+        if (radios.some((r) => r.checked)) continue;
+        for (const radio of radios) radio.checked = radio.value === value;
+      }
       if (form.querySelector('input[name=choice]:checked')) continue;
       for (const radio of form.querySelectorAll('input[name=choice]')) radio.checked = radio.value === draft.choice;
     }

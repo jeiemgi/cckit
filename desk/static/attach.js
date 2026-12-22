@@ -75,6 +75,7 @@
     draft = {
       note: form.querySelector('textarea').value,
       choice: form.querySelector('input[name=choice]:checked')?.value,
+      items: [...form.querySelectorAll('input[name^="item."]:checked')].map((r) => [r.name, r.value]),
       files: chosen.get(parts.input) ?? [],
     };
   });
@@ -84,6 +85,9 @@
     if (!draft || !parts) return;
     form.querySelector('textarea').value = draft.note;
     for (const radio of form.querySelectorAll('input[name=choice]')) radio.checked = radio.value === draft.choice;
+    for (const [name, value] of draft.items) {
+      for (const radio of form.querySelectorAll('input[type=radio]')) if (radio.name === name && radio.value === value) radio.checked = true;
+    }
     hold(parts, draft.files);
     draft = null;
   });

@@ -200,6 +200,8 @@ async function sendInvites(env, deps) {
 // Why a card is answered on the desk only, or null when Slack may answer it.
 export async function deskOnlyReason(env, card) {
   if (card.irreversible) return copy.slackOnlyIrreversible;
+  // Slack's buttons answer the card's options only, never its items.
+  if (card.items_json !== '[]') return copy.slackOnlyItems;
   if (card.body_md.length > MAX_SLACK_BODY) return copy.slackOnlyLong;
   const image = await env.DB.prepare('SELECT 1 AS x FROM images WHERE card_id = ? LIMIT 1').bind(card.id).first();
   if (image) return copy.slackOnlyVisual;
@@ -243,7 +245,8 @@ async function cardBlocks(env, card, state) {
       .bind(card.id)
       .first();
     const via = last.answered_via === 'slack' ? copy.slackViaSlack : copy.slackViaDesk;
-    const what = last.choice ?? copy.slackNoteOnly;
+    const chosen = Object.keys(JSON.parse(last.choices_json)).length;
+    const what = last.choice ?? (chosen ? fill(copy.slackItems, { n: chosen }) : copy.slackNoteOnly);
     blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: escapeMrkdwn(fill(copy.slackAnswered, { who: last.answered_by, via, what })) }] });
   }
   if (card.status === 'closed') {

@@ -70,6 +70,7 @@ async function noticePayload(db, row) {
     kind: row.kind,
     title: row.title,
     options: JSON.parse(row.options_json),
+    items: JSON.parse(row.items_json),
     origin: row.origin,
     trace_id: row.trace_id,
     model: row.model,
@@ -78,6 +79,7 @@ async function noticePayload(db, row) {
     conversation_id: row.conversation_id,
     conversation_title: row.conversation_title,
     choice: row.choice,
+    choices: JSON.parse(row.choices_json),
     note: row.note,
     answered_by: row.answered_by,
     answered_at: row.answered_at,
@@ -87,6 +89,25 @@ async function noticePayload(db, row) {
     // The images the person attached to the answer (bearer token).
     answer_images: await answerImages(db, row.card_id, row.answer_id),
   };
+}
+
+// Cut to `max` UTF-16 units without leaving half of a surrogate pair.
+const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, '')}…`);
+
+// `id=choice; …`, whole entries only; what does not fit is counted.
+function choiceList(choices, max) {
+  const entries = Object.entries(choices).map(([id, choice]) => `${id}=${choice}`);
+  let kept = entries.length;
+  const list = () => entries.slice(0, kept).join('; ') + (kept < entries.length ? `; +${entries.length - kept} more` : '');
+  while (kept > 0 && list().length > max) kept -= 1;
+  return list();
+}
+
+// The item choices, then the note. A long note keeps at least 300 characters beside a long list.
+function scoreComment(choices, note) {
+  if (Object.keys(choices).length === 0) return note ? note.slice(0, MAX_SCORE_COMMENT) : '';
+  const list = choiceList(choices, MAX_SCORE_COMMENT - Math.min(note ? note.length + 1 : 0, 300));
+  return clip([list, note].filter(Boolean).join('\n'), MAX_SCORE_COMMENT);
 }
 
 const basicAuth = (user, password) =>
@@ -113,6 +134,8 @@ const REQUESTS = {
   // ANNOTATION score that has no score config, after answering 200.
   async langfuse(row, env) {
     if (!langfuseConfigured(env)) return { error: 'LANGFUSE_BASE_URL or a Langfuse key is not set' };
+    const choices = JSON.parse(row.choices_json);
+    const comment = scoreComment(choices, row.note);
     return {
       url: scoresUrl(env),
       headers: {
@@ -124,9 +147,9 @@ const REQUESTS = {
         traceId: row.trace_id,
         ...(row.observation_id ? { observationId: row.observation_id } : {}),
         name: 'desk_answer',
-        value: row.choice ?? 'note',
+        value: row.choice ?? (Object.keys(choices).length ? 'items' : 'note'),
         dataType: 'CATEGORICAL',
-        ...(row.note ? { comment: row.note.slice(0, MAX_SCORE_COMMENT) } : {}),
+        ...(comment ? { comment } : {}),
         metadata: {
           card_id: row.card_id,
           kind: row.kind,
@@ -143,7 +166,7 @@ export async function deliver(noticeId, env, deps) {
   const row = await db
     .prepare(
       `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
-              a.choice, a.note, a.card_version, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
+              a.choice, a.choices_json, a.note, a.card_version, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json, c.items_json,
               c.origin, c.trace_id, c.observation_id,
               c.model, c.requested_from, c.author, c.conversation_id, c.conversation_title
          FROM notices n
