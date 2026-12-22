@@ -82,11 +82,11 @@ test('only POST is served, and a missing LOADER answers 503', async () => {
   assert.equal((await rpc(token, 'tools/list', {})).status, 503);
 });
 
-test('a valid agent token lists the code, describe_api, get_answer_image, health, how_to_use and wait_for_answer tools', async () => {
+test('a valid agent token lists the code, describe_api, get_answer_image, get_models_scale, health, how_to_use, list_scales and wait_for_answer tools', async () => {
   const { d, rpc } = await mcpDesk();
   const r = await rpc(await d.agentToken(), 'tools/list', {});
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'get_answer_image', 'health', 'how_to_use', 'wait_for_answer']);
+  assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'get_answer_image', 'get_models_scale', 'health', 'how_to_use', 'list_scales', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
   for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'edit_card', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'upload_prototype', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);
@@ -101,7 +101,7 @@ test('describe_api searches the typed client', async () => {
   assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_marked_svg_path']);
   assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
   const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
-  assert.equal(all.length, 12);
+  assert.equal(all.length, 14);
 });
 
 test('code creates, lists, reads and closes cards through the typed client', async () => {
@@ -237,6 +237,23 @@ test('health returns the desk\'s own report, without running code', async () => 
   d.env.IMAGES = undefined;
   assert.equal((await read()).images, 'missing');
   assert.equal(runs.length, 0);
+});
+
+test('get_models_scale returns one column of the active scale; list_scales returns them all', async () => {
+  const { d, rpc } = await mcpDesk();
+  const token = await d.agentToken();
+  const tool = async (name, args) => JSON.parse((await rpc(token, 'tools/call', { name, arguments: args })).body.result.content[0].text);
+  assert.equal((await tool('get_models_scale', { billing: 'usage', client: 'claude-code' })).judge, null);
+  const admin = await d.personToken('admin');
+  const body = { active: 'standard', scales: { standard: { label: 'Standard', usage: { 'claude-code': { judge: 'claude-fable-5-2' } } }, saver: { usage: {}, api: { build: 'claude-sonnet-5-6' } } } };
+  assert.equal((await d.call('PUT', '/api/settings/models', { token: admin, body })).status, 200);
+  const usage = await tool('get_models_scale', { billing: 'usage', client: 'claude-code' });
+  assert.equal(usage.scale, 'standard');
+  assert.equal(usage.judge, 'claude-fable-5-2');
+  assert.equal((await tool('get_models_scale', { billing: 'api', scale: 'saver' })).build, 'claude-sonnet-5-6');
+  const all = await tool('list_scales', {});
+  assert.deepEqual(Object.keys(all.scales).sort(), ['saver', 'standard']);
+  assert.equal(all.active, 'standard');
 });
 
 test('edit_card changes the caller\'s own card, and is refused for another agent', async () => {

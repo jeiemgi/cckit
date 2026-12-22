@@ -54,7 +54,7 @@ test('/static/htmx.min.js is served with its type, a long cache and the bytes th
   assert.equal(res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.equal(sha256(text), sha256(readFileSync(HTMX_PATH)));
   const readme = readFileSync(new URL('../vendor/README.md', import.meta.url), 'utf8');
-  const named = [...readme.matchAll(/`([0-9a-f]{64})`/g)].map((m) => m[1]);
+  const named = [...readme.matchAll(/^\| `htmx\.min\.js`.*`([0-9a-f]{64})`/gm)].map((m) => m[1]);
   assert.deepEqual(named, [sha256(text)]);
   assert.equal(text.length, readFileSync(HTMX_PATH).length, 'the file is ASCII, so text and bytes have one length');
   assert.equal((await send(d, 'POST', '/static/htmx.min.js')).status, 404);
