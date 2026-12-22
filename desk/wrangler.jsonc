@@ -30,7 +30,6 @@
     }
   ],
   // Optional, all set in your deploy copy (see README, Notices):
-  //   NOTICE_ROUTINE_ID (var) + NOTICE_ROUTINE_TOKEN (secret): every answer fires that routine.
   //   LANGFUSE_BASE_URL (var) + LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (secrets): answers on cards with a
   //   trace_id are scored in Langfuse.
   "vars": {
@@ -41,7 +40,7 @@
     "OIDC_ROLE_CLAIM": "desk_role"
   },
   "triggers": {
-    // Every 5 minutes: retry notices (callback, routine, Langfuse) whose first delivery failed. Daily 06:00 UTC: back up D1 to R2, then
+    // Every 5 minutes: retry notices (callback, Langfuse) whose first delivery failed. Daily 06:00 UTC: back up D1 to R2, then
     // delete images older than 90 days.
     "crons": ["*/5 * * * *", "0 6 * * *"]
   }

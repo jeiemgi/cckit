@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api` and `wait_for_answer`. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -73,7 +73,7 @@ export function deskTools(call) {
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id so the answer can be sent back to you, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it.',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it.',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -107,6 +107,23 @@ export function deskTools(call) {
       description: 'The answers on a card, oldest first, each with its marks (image_id, kind, x, y, w, h, note).',
       shape: { card_id: z.string() },
       run: async ({ card_id }) => (await read(await call('GET', `/api/cards/${enc(card_id)}`))).answers,
+    },
+    {
+      name: 'wait_for_answer',
+      description:
+        'Wait for a person to answer a card: returns as soon as it has an answer (newer than `after`, an answer id, when given) or is closed. {answered: false} when timeout_seconds (at most 25, the default) pass or the card closed without one; call again to keep waiting.',
+      shape: { card_id: z.string(), after: z.string().optional(), timeout_seconds: z.number().int().min(0).max(25).optional() },
+      run: async ({ card_id, after, timeout_seconds }) => {
+        const q = new URLSearchParams();
+        if (after) q.set('after', after);
+        if (timeout_seconds !== undefined) q.set('timeout', String(timeout_seconds));
+        const qs = q.toString();
+        const res = await call('GET', `/api/cards/${enc(card_id)}/wait${qs ? `?${qs}` : ''}`);
+        if (res.status === 204) return { answered: false };
+        const card = await read(res);
+        if (!card.answers.length) return { answered: false, status: card.status };
+        return { answered: true, status: card.status, answers: card.answers };
+      },
     },
     {
       name: 'images_upload',
@@ -161,6 +178,11 @@ export async function buildServer(call, executor) {
     }));
   }
   const server = await codeMcpServer({ server: upstream, executor, description: DESCRIPTION });
+  // Also a tool of its own, so waiting needs no code.
+  const wait = tools.find((t) => t.name === 'wait_for_answer');
+  server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
+    content: [{ type: 'text', text: JSON.stringify(await wait.run(args)) }],
+  }));
   server.registerTool(
     'describe_api',
     {

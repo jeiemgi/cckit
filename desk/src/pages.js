@@ -486,7 +486,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
-  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps, new URL(request.url).origin);
+  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps);
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${metaHtml(fresh, { oob: true })}`);

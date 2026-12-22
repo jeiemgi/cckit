@@ -46,9 +46,8 @@ export async function loadAnswerableCard(id, env, who) {
 const marksGiven = (raw) => raw !== undefined && raw !== null && !(Array.isArray(raw) && raw.length === 0);
 
 // Validates `data` ({choice, note, marks}), appends the answer and its marks in one batch, queues and sends
-// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `deskOrigin` is the desk's own
-// https origin, for the card link a notice carries.
-export async function insertAnswer(card, data, env, ctx, who, deps, deskOrigin) {
+// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}.
+export async function insertAnswer(card, data, env, ctx, who, deps) {
   const id = card.id;
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
@@ -71,8 +70,7 @@ export async function insertAnswer(card, data, env, ctx, who, deps, deskOrigin) 
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
-  const cardUrl = `${deskOrigin}/cards/${encodeURIComponent(id)}`;
-  for (const n of notices) batch.push(enqueueStatement(env.DB, { ...n, answerId, cardId: id, cardUrl, now }));
+  for (const n of notices) batch.push(enqueueStatement(env.DB, { ...n, answerId, cardId: id, now }));
   await env.DB.batch(batch);
 
   if (notices.length) {

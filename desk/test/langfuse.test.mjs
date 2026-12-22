@@ -1,15 +1,12 @@
-// What an answer reaches besides a callback_url: the routine that wakes the asking agent and the Langfuse
-// score, both stubbed. And the removed pull request view.
+// The card's origin and trace fields, the Langfuse score an answer becomes (stubbed), and the removed
+// pull request view.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_ROUTINE_TEXT, routineText } from '../src/notice.js';
 import { makeDesk } from './helpers.mjs';
 
-const FIRE = 'https://api.anthropic.com/v1/claude_code/routines/trig_example/fire';
 const SCORES = 'https://langfuse.example.com/api/public/scores';
 const TRACE = '0af7651916cd43dd8448eb211c80319c';
 const OBSERVATION = 'b7ad6b7169203331';
-const ROUTINE = { NOTICE_ROUTINE_ID: 'trig_example', NOTICE_ROUTINE_TOKEN: 'example-routine-token' };
 const LANGFUSE = { LANGFUSE_BASE_URL: 'https://langfuse.example.com/', LANGFUSE_PUBLIC_KEY: 'pk-example', LANGFUSE_SECRET_KEY: 'sk-example' };
 
 async function answered(env, { card = {}, answer = { choice: 'pass' }, callbackFetch } = {}) {
@@ -65,101 +62,9 @@ test('bad origin, trace_id and observation_id are refused', async () => {
   }
 });
 
-test('an answer fires the routine, with or without a callback_url', async () => {
-  const { d, card, answer } = await answered(ROUTINE, { card: { origin: 'session_example' } });
-  assert.equal(d.calls.length, 1);
-  const { url, init } = d.calls[0];
-  assert.equal(url, FIRE);
-  assert.deepEqual(init.headers, {
-    authorization: 'Bearer example-routine-token',
-    'anthropic-version': '2023-06-01',
-    'anthropic-beta': 'experimental-cc-routine-2026-04-01',
-    'content-type': 'application/json',
-  });
-  const payload = JSON.parse(JSON.parse(init.body).text);
-  assert.equal(payload.answer_id, answer.id);
-  assert.equal(payload.origin, 'session_example');
-  assert.equal(payload.title, 'Label this');
-  assert.deepEqual(payload.options, ['pass', 'fail']);
-  assert.equal(payload.card_url, `https://desk.example.com/cards/${card.id}`);
-  assert.ok((await notice(d)).delivered_at);
-
-  const both = await answered(ROUTINE, { card: { callback_url: 'https://agent.example.com/hook' } });
-  assert.deepEqual(both.d.calls.map((c) => c.url).sort(), ['https://agent.example.com/hook', FIRE]);
-});
-
-test('without both routine settings nothing is queued', async () => {
-  for (const env of [{ NOTICE_ROUTINE_ID: 'trig_example' }, { NOTICE_ROUTINE_TOKEN: 't' }]) {
-    const { d } = await answered(env);
-    assert.equal(d.calls.length, 0);
-    assert.equal(await notice(d), null);
-  }
-});
-
-test('a fire is never repeated after a 2xx, and a refusal is final', async () => {
-  for (const status of [200, 201, 302, 400, 401, 404]) {
-    const { d } = await answered(ROUTINE, { callbackFetch: async () => new Response(null, { status }) });
-    for (let i = 0; i < 3; i += 1) await runCron(d, 24 * 60 * 60 * 1000);
-    assert.equal(d.calls.length, 1, `status ${status}`);
-    assert.equal((await notice(d)).next_attempt_at, null);
-  }
-});
-
-test('a fire that got 429 waits Retry-After, then is sent again', async () => {
-  let status = 429;
-  const { d } = await answered(ROUTINE, {
-    callbackFetch: async () => new Response(null, { status, headers: { 'retry-after': '3600' } }),
-  });
-  await runCron(d, 59 * 60 * 1000);
-  assert.equal(d.calls.length, 1);
-  status = 200;
-  await runCron(d, 2 * 60 * 1000);
-  assert.equal(d.calls.length, 2);
-  assert.ok((await notice(d)).delivered_at);
-});
-
-test('a fire is retried on 5xx and on a network error, up to 10 attempts', async () => {
-  for (const callbackFetch of [
-    async () => new Response('no', { status: 503 }),
-    async () => {
-      throw new Error('connection refused');
-    },
-  ]) {
-    const { d } = await answered(ROUTINE, { callbackFetch });
-    for (let i = 0; i < 12; i += 1) await runCron(d, 24 * 60 * 60 * 1000);
-    assert.equal(d.calls.length, 10);
-    assert.equal((await notice(d)).next_attempt_at, null);
-  }
-});
-
-test('a fire in flight is not sent a second time by the cron', async () => {
-  let release;
-  const held = new Promise((resolve) => {
-    release = resolve;
-  });
-  const d = await makeDesk({ callbackFetch: () => held });
-  Object.assign(d.env, ROUTINE);
-  const agent = await d.agentToken();
-  const { body } = await d.call('POST', '/api/cards', { token: agent, body: { kind: 'judge_label', title: 'L' } });
-  await d.call('POST', `/api/cards/${body.id}/answers`, { token: await d.personToken('trainer'), body: { note: 'x' } });
-  while (d.calls.length === 0) await new Promise((r) => setImmediate(r));
-  d.clock.t += 2 * 60 * 1000;
-  await d.handler.scheduled({}, d.env, { waitUntil: () => {} });
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(d.calls.length, 1);
-  release(new Response('ok'));
-  await d.settle();
-  assert.ok((await notice(d)).delivered_at);
-});
-
-test('the routine text stays within the limit', () => {
-  const marks = Array.from({ length: 50 }, (_, n) => ({ n, note: '\u0001'.repeat(1000) }));
-  const text = routineText({ marks, images: [], note: '\u0001'.repeat(16384), choice: 'pass' }, 'https://desk.example.com/cards/c');
-  assert.ok(text.length <= MAX_ROUTINE_TEXT);
-  const data = JSON.parse(text);
-  assert.equal(data.truncated, true);
-  assert.equal(data.choice, 'pass');
-  assert.equal(data.card_url, 'https://desk.example.com/cards/c');
+test('a callback and a score are both sent for one answer', async () => {
+  const { d } = await answered(LANGFUSE, { card: { trace_id: TRACE, callback_url: 'https://agent.example.com/hook' } });
+  assert.deepEqual(d.calls.map((c) => c.url).sort(), ['https://agent.example.com/hook', SCORES]);
 });
 
 test('an answer on a traced card is scored in Langfuse', async () => {

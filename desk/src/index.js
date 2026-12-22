@@ -20,6 +20,9 @@ const MAX_REQUEST_BYTES = 128 * 1024;
 const MAX_OPTIONS = 10;
 const MAX_LINKS = 20;
 const MAX_ORIGIN = 200;
+// The long poll of /api/cards/:id/wait, in seconds: the most a caller may ask for, and how often D1 is read.
+const MAX_WAIT_S = 25;
+const WAIT_STEP_S = 2;
 const TRACE_ID = /^[0-9a-f]{32}$/;
 const OBSERVATION_ID = /^[0-9a-f]{16}$/;
 // Script files the Worker serves from text it is given. htmx is a pinned vendor file; the annotate files
@@ -157,9 +160,39 @@ async function readCard(id, env) {
   });
 }
 
+// GET /api/cards/:id/wait: returns as soon as the card has an answer newer than `after` (any answer without
+// it) or is closed; 204 when `timeout` seconds pass first. For an agent that has no https endpoint.
+async function waitForAnswer(id, url, env, deps) {
+  const after = url.searchParams.get('after') || null;
+  const asked = url.searchParams.get('timeout') ?? String(MAX_WAIT_S);
+  if (!/^\d+$/.test(asked)) throw new HttpError(400, 'timeout must be a whole number of seconds');
+  let left = Math.min(Number(asked), MAX_WAIT_S);
+  await loadCard(env.DB, id);
+  // Answers are append-only, so a later answer always has a higher rowid.
+  let seen = 0;
+  if (after) {
+    const row = await env.DB.prepare('SELECT rowid AS n FROM answers WHERE id = ? AND card_id = ?').bind(after, id).first();
+    if (!row) throw new HttpError(400, 'after is not an answer of this card');
+    seen = row.n;
+  }
+  for (;;) {
+    const state = await env.DB.prepare(
+      `SELECT status, EXISTS (SELECT 1 FROM answers WHERE card_id = ?1 AND rowid > ?2) AS answered
+         FROM cards WHERE id = ?1`,
+    )
+      .bind(id, seen)
+      .first();
+    if (state.answered || state.status === 'closed') return readCard(id, env);
+    if (left <= 0) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    const step = Math.min(WAIT_STEP_S, left);
+    await deps.sleep(step * 1000);
+    left -= step;
+  }
+}
+
 async function appendAnswer(id, request, env, ctx, who, deps) {
   const card = await loadAnswerableCard(id, env, who);
-  const answer = await insertAnswer(card, await readJson(request), env, ctx, who, deps, new URL(request.url).origin);
+  const answer = await insertAnswer(card, await readJson(request), env, ctx, who, deps);
   return json({ answer: serializeAnswer(answer, await answerMarks(env.DB, answer.id)), card_status: 'answered' }, 201);
 }
 
@@ -235,13 +268,14 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
 
-  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images))?$/.exec(pathname);
+  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait))?$/.exec(pathname);
   if (m) {
     const [, id, action] = m;
     if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
     if (!action && method === 'PATCH') return patchCard(id, request, env, who);
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
     if (action === 'close' && method === 'POST') return closeCard(id, env, who, deps);
+    if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, deps);
     if (action === 'images' && method === 'POST') return addImage(id, request, env, who, deps);
   }
   // /api/cards/:id/images/:image_id and /api/answers/:id/marked/:image_id.svg
@@ -276,7 +310,7 @@ async function runDaily(env, deps) {
 }
 
 export function createHandler(overrides = {}) {
-  const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), ...overrides };
+  const deps = { fetch: (...a) => fetch(...a), now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), ...overrides };
   return {
     async fetch(request, env, ctx) {
       return respond(request, env, ctx, deps);

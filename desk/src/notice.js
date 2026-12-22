@@ -4,16 +4,11 @@ import { answerMarks } from './marks.js';
 // goes out; a failed notice is recorded and retried, never rolled back. Each row of `notices` has one
 // target:
 //   callback  the card's callback_url, signed with NOTICE_SECRET
-//   routine   a routine's fire endpoint, which starts a session that tells the asking agent
 //   langfuse  a score on the card's trace
 const MAX_ATTEMPTS = 10;
 const BASE_DELAY_MS = 30 * 1000;
 const MAX_DELAY_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 10 * 1000;
-// How long a routine row stays claimed by the delivery that is sending it.
-const CLAIM_MS = 5 * 60 * 1000;
-const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
-export const MAX_ROUTINE_TEXT = 65536;
 const MAX_SCORE_COMMENT = 1000;
 
 const encoder = new TextEncoder();
@@ -36,41 +31,35 @@ export async function verifySignature(secret, timestamp, body, header) {
   return crypto.subtle.verify('HMAC', await hmacKey(secret, 'verify'), expected, encoder.encode(`${timestamp}.${body}`));
 }
 
-const fireUrl = (env) =>
-  `https://api.anthropic.com/v1/claude_code/routines/${encodeURIComponent(env.NOTICE_ROUTINE_ID)}/fire`;
-const scoresUrl = (env) => `${String(env.LANGFUSE_BASE_URL).replace(/\/+$/, '')}/api/public/scores`;
-const routineConfigured = (env) => Boolean(env.NOTICE_ROUTINE_ID && env.NOTICE_ROUTINE_TOKEN);
+// Trailing slashes are trimmed in a loop: a regex for it backtracks polynomially on a long run of '/'.
+const scoresUrl = (env) => {
+  let base = String(env.LANGFUSE_BASE_URL);
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  return `${base}/api/public/scores`;
+};
 const langfuseConfigured = (env) => Boolean(env.LANGFUSE_BASE_URL && env.LANGFUSE_PUBLIC_KEY && env.LANGFUSE_SECRET_KEY);
 
 // Where an answer on this card goes, as [{target, url}].
 export function noticeTargets(env, card) {
   const targets = [];
   if (card.callback_url) targets.push({ target: 'callback', url: card.callback_url });
-  if (routineConfigured(env)) targets.push({ target: 'routine', url: fireUrl(env) });
   if (card.trace_id && langfuseConfigured(env)) targets.push({ target: 'langfuse', url: scoresUrl(env) });
   return targets;
 }
 
-export function enqueueStatement(db, { id, answerId, cardId, url, target, cardUrl, now }) {
+export function enqueueStatement(db, { id, answerId, cardId, url, target, now }) {
   // First attempt is made inline; the schedule picks it up a minute later if that never finished.
   const due = new Date(now.getTime() + 60 * 1000).toISOString();
   return db
     .prepare(
-      'INSERT INTO notices (id, answer_id, card_id, url, target, card_url, attempts, next_attempt_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+      'INSERT INTO notices (id, answer_id, card_id, url, target, attempts, next_attempt_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
     )
-    .bind(id, answerId, cardId, url, target, cardUrl, due);
+    .bind(id, answerId, cardId, url, target, due);
 }
 
 const backoff = (attempts) => Math.min(BASE_DELAY_MS * 2 ** (attempts - 1), MAX_DELAY_MS);
 
-// Retry-After in milliseconds from now: a number of seconds or an HTTP date. 0 when absent or unreadable.
-function retryAfterMs(header, now) {
-  if (!header) return 0;
-  const ms = /^\d+$/.test(header.trim()) ? Number(header) * 1000 : Date.parse(header) - now.getTime();
-  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS) : 0;
-}
-
-// What a callback receives, and what the routine's text holds.
+// What a callback receives.
 async function noticePayload(db, row) {
   const marks = await answerMarks(db, row.answer_id);
   const imageIds = [...new Set(marks.map((m) => m.image_id))];
@@ -92,26 +81,6 @@ async function noticePayload(db, row) {
   };
 }
 
-// The routine's `text`: the payload and the card link as JSON, at most MAX_ROUTINE_TEXT characters. When it
-// is longer, mark notes are cut, then marks and images are dropped, then the note is halved until it fits.
-export function routineText(payload, cardUrl) {
-  const data = { ...payload, card_url: cardUrl };
-  let out = JSON.stringify(data);
-  if (out.length <= MAX_ROUTINE_TEXT) return out;
-  data.truncated = true;
-  data.marks = data.marks.map((m) => ({ ...m, note: String(m.note ?? '').slice(0, 200) }));
-  out = JSON.stringify(data);
-  if (out.length <= MAX_ROUTINE_TEXT) return out;
-  data.marks = [];
-  data.images = [];
-  out = JSON.stringify(data);
-  while (out.length > MAX_ROUTINE_TEXT && data.note) {
-    data.note = data.note.slice(0, Math.floor(data.note.length / 2));
-    out = JSON.stringify(data);
-  }
-  return out;
-}
-
 const basicAuth = (user, password) =>
   `Basic ${btoa(String.fromCharCode(...encoder.encode(`${user}:${password}`)))}`;
 
@@ -129,20 +98,6 @@ const REQUESTS = {
         'x-desk-signature': await sign(env.NOTICE_SECRET, timestamp, body),
       },
       body,
-    };
-  },
-
-  async routine(row, env, db) {
-    if (!routineConfigured(env)) return { error: 'NOTICE_ROUTINE_ID or NOTICE_ROUTINE_TOKEN is not set' };
-    return {
-      url: fireUrl(env),
-      headers: {
-        authorization: `Bearer ${env.NOTICE_ROUTINE_TOKEN}`,
-        'anthropic-version': '2023-06-01',
-        'anthropic-beta': 'experimental-cc-routine-2026-04-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ text: routineText(await noticePayload(db, row), row.card_url) }),
     };
   },
 
@@ -170,14 +125,11 @@ const REQUESTS = {
   },
 };
 
-// A fire that got an answer other than 429 or 5xx is final: each accepted fire starts a new session.
-const isFinal = (target, status) => target === 'routine' && status !== null && status !== 429 && status < 500;
-
 export async function deliver(noticeId, env, deps) {
   const db = env.DB;
   const row = await db
     .prepare(
-      `SELECT n.id, n.url, n.target, n.card_url, n.attempts, n.next_attempt_at, a.id AS answer_id, a.card_id,
+      `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
               a.choice, a.note, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json,
               c.origin, c.trace_id, c.observation_id
          FROM notices n
@@ -190,19 +142,9 @@ export async function deliver(noticeId, env, deps) {
   if (!row) return false;
 
   const now = deps.now();
-  // The fire endpoint is not idempotent, so only one delivery may send a routine row at a time.
-  if (row.target === 'routine') {
-    const claim = await db
-      .prepare('UPDATE notices SET next_attempt_at = ? WHERE id = ? AND delivered_at IS NULL AND next_attempt_at = ?')
-      .bind(new Date(now.getTime() + CLAIM_MS).toISOString(), row.id, row.next_attempt_at)
-      .run();
-    if (!claim.meta.changes) return false;
-  }
-
   const attempts = row.attempts + 1;
   let status = null;
   let error = null;
-  let wait = 0;
   const request = await REQUESTS[row.target](row, env, db, now);
   if (request.error) {
     error = request.error;
@@ -217,7 +159,6 @@ export async function deliver(noticeId, env, deps) {
       });
       status = res.status;
       if (!res.ok) error = `${row.target} answered ${res.status}`;
-      if (status === 429 && row.target !== 'callback') wait = retryAfterMs(res.headers.get('retry-after'), now);
     } catch (e) {
       error = String(e && e.message ? e.message : e).slice(0, 300);
     }
@@ -230,10 +171,7 @@ export async function deliver(noticeId, env, deps) {
       .run();
     return true;
   }
-  const next =
-    attempts >= MAX_ATTEMPTS || isFinal(row.target, status)
-      ? null
-      : new Date(now.getTime() + Math.max(backoff(attempts), wait)).toISOString();
+  const next = attempts >= MAX_ATTEMPTS ? null : new Date(now.getTime() + backoff(attempts)).toISOString();
   await db
     .prepare('UPDATE notices SET attempts = ?, last_status = ?, last_error = ?, next_attempt_at = ? WHERE id = ?')
     .bind(attempts, status, error, next, row.id)
