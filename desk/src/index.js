@@ -12,6 +12,7 @@ import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploa
 import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
+import { myPending, proposeAnswer } from './drafts.js';
 import { serveInstall } from './install.js';
 import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
@@ -312,6 +313,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, ctx, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+  if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
@@ -325,7 +327,7 @@ async function route(request, env, ctx, deps) {
     if (path === undefined && method === 'DELETE') return json(await deletePrototype(id, env, who));
   }
 
-  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait))?$/.exec(pathname);
+  const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait|drafts))?$/.exec(pathname);
   if (m) {
     const [, id, action] = m;
     if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
@@ -334,6 +336,7 @@ async function route(request, env, ctx, deps) {
     if (action === 'close' && method === 'POST') return closeCard(id, env, ctx, who, deps);
     if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, ctx, deps);
     if (action === 'images' && method === 'POST') return addImage(id, request, env, ctx, who, deps);
+    if (action === 'drafts' && method === 'POST') return proposeAnswer(id, await readJson(request), env, who, deps, url.origin);
   }
   // /api/cards/:id/images/:image_id, /api/cards/:id/answers/:answer_id/images/:n and /api/answers/:id/marked/:image_id.svg
   const parts = pathname.split('/');

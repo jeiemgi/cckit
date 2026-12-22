@@ -63,22 +63,29 @@ function versionRead(raw) {
   return Number(raw);
 }
 
-// Validates `data` ({choice, note, marks, version}), appends the answer, its marks and its images, queues and sends
-// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
-// returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
-export async function insertAnswer(card, data, env, ctx, who, deps, images = []) {
-  const id = card.id;
-  if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
+// Checks a choice and a note against the card. Used for answers and for drafts of them.
+export function answerFields(card, data) {
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
-  const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
-  if (choice === null && note === null && marks.length === 0 && images.length === 0) {
-    throw new HttpError(400, 'send a choice, a note, marks or images');
-  }
   const options = JSON.parse(card.options_json);
   if (choice !== null && options.length > 0 && !options.includes(choice)) {
     throw new HttpError(400, 'choice is not one of the card options');
+  }
+  return { choice, note };
+}
+
+// Validates `data` ({choice, note, marks, version}), appends the answer, its marks and its images, queues and sends
+// the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
+// returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
+// `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
+export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null } = {}) {
+  const id = card.id;
+  if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
+  const { choice, note } = answerFields(card, data);
+  const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
+  if (choice === null && note === null && marks.length === 0 && images.length === 0) {
+    throw new HttpError(400, 'send a choice, a note, marks or images');
   }
 
   const answerId = crypto.randomUUID();
@@ -86,9 +93,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [])
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy),
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];

@@ -40,6 +40,8 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | `PUT /api/cards/:id/prototype/<path>` | add or replace one file of the card's prototype (see Prototypes) |
 | `DELETE /api/cards/:id/prototype` | remove the card's prototype |
 | `POST /api/laps` | start a lap: `name` |
+| `GET /api/me/pending` | MCP sign-in tokens only: the open cards the signed-in person may answer (see Answer from a chat) |
+| `POST /api/cards/:id/drafts` | MCP sign-in tokens only: draft an answer, `choice` and/or `note`; returns `confirm_url` (see Answer from a chat) |
 
 Optional fields of a new card say who asked and where its answer goes. `GET /api/cards/:id` returns them; a bad value is a 400.
 
@@ -108,6 +110,7 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
 | `GET /connections`, `POST /connections/:id/revoke` | Agents (linked from the header): how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
 | `GET /connect` | the same connection steps, no sign-in (see MCP) |
+| `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
 | `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
@@ -276,7 +279,7 @@ Because of the opaque origin:
 Two kinds of caller.
 
 - **Agent**: `Authorization: Bearer dsk_...`. The desk stores only the SHA-256 of the token. An agent creates cards, reads cards, and edits or closes the cards it created. It never answers.
-- **Agent signed in by a person**: `Authorization: Bearer dsa_...`, an access token from MCP sign-in (see Sign in from a chat app). It acts as an agent with the rights above and never answers. Its name is the client's name and the person who approved it, for example `Grok Build (ana@example.com)`.
+- **Agent signed in by a person**: `Authorization: Bearer dsa_...`, an access token from MCP sign-in (see Sign in from a chat app). It acts as an agent with the rights above and never answers. It may also list the person's pending cards and draft answers that the person confirms on the desk (see Answer from a chat). Its name is the client's name and the person who approved it, for example `Grok Build (ana@example.com)`.
 - **Person**: `Authorization: Bearer <OIDC ID token>`. Any OpenID Connect issuer works. The desk checks the RS256 or ES256 signature against the issuer's JWKS, then `iss`, `aud`, `exp` and `nbf` with 60 seconds of skew. The role comes from the claim named by `OIDC_ROLE_CLAIM` (default `desk_role`).
 
 The whole rule set is one table in `src/roles.js`.
@@ -404,6 +407,8 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
+| `my_pending()` | `GET /api/me/pending` | MCP sign-in only; also an MCP tool of its own |
+| `propose_answer({card_id, choice?, note?})` | `POST /api/cards/:id/drafts` | MCP sign-in only; also an MCP tool of its own |
 | `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
 | `images_upload({card_id, content_type, data_base64})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card |
 | `upload_prototype({card_id, path, content, encoding})` | `PUT /api/cards/:id/prototype/<path>` | see Prototypes |
@@ -442,11 +447,23 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 | It exchanges the code | `POST /oauth/token`, `grant_type=authorization_code` with `code_verifier` |
 | It refreshes | `POST /oauth/token`, `grant_type=refresh_token` |
 
-- **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person.
+- **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person. It can list the person's pending cards and draft answers (below).
 - **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
 - **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
 - **Connect and disconnect.** `/connections` (Agents in the header) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once.
 - **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
+
+## Answer from a chat
+
+A person signed in from a chat app (see Sign in from a chat app) can ask the chat what waits for them and answer from there. The chat only drafts; the person confirms on the desk.
+
+1. `my_pending` lists the open cards the person may answer, by the role they had when they approved the app, each with its link.
+2. `propose_answer({card_id, choice?, note?})` stores a draft and returns `confirm_url` (`/drafts/<id>`). No answer exists yet and no notice is sent.
+3. The person opens the link, signed in with their own desk session, and presses Confirm. The answer is stored as theirs, with their current role, and the card shows it as drafted in that app. Discard drops the draft.
+
+- **Why a link and not a code.** Everything the desk returns to the chat reaches the model. A code the model could send back would let it confirm without the person seeing the draft. The confirm form takes the person's session cookie and a CSRF token, which the app never holds.
+- **Rules.** A draft lives 24 hours (410 after), is confirmed or discarded once (409 after), and only by the person it was drafted for (403 for anyone else). A closed card takes no draft. A draft records the card version it was written for; once the card is edited the draft can no longer be confirmed (409), and the page says to answer the current version on the card. A hand-minted `dsk_` token gets 403 on both tools: it has no person.
+- **Needs** migration `0012_answer_drafts.sql`. An app approved before it has no role on file: approve it again to use these tools.
 
 ## Before you call the desk
 

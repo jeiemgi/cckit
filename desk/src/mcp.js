@@ -168,6 +168,20 @@ export function deskTools(call) {
       },
     },
     {
+      name: 'my_pending',
+      description:
+        'The open cards that wait for the person who signed this chat in, newest first (at most 50), each with its url. Only with MCP sign-in; an agent token gets a 403 error.',
+      shape: {},
+      run: async () => read(await call('GET', '/api/me/pending')),
+    },
+    {
+      name: 'propose_answer',
+      description:
+        'Draft an answer for the signed-in person: choice (one of the card options) and/or note. It is NOT saved as an answer: the result has confirm_url, which the person opens on the desk and confirms with their own sign-in within 24 hours. Show them the link; you cannot confirm it. Only with MCP sign-in; an agent token gets a 403 error.',
+      shape: { card_id: z.string(), choice: z.string().max(200).optional(), note: z.string().optional() },
+      run: async ({ card_id, choice, note }) => read(await call('POST', `/api/cards/${enc(card_id)}/drafts`, jsonBody({ choice, note }))),
+    },
+    {
       name: 'get_models_scale',
       description:
         "The model for each role (judge, build, mechanical) under one scale, by default the active one. billing is `usage` (a client's own plan; give client, such as claude-code, codex or grok-build) or `api` (any call billed by an API key). A null role means not set on the desk: keep your own model. Read-only for agents.",
@@ -273,8 +287,8 @@ export async function buildServer(call, executor, origin = ORIGIN) {
     },
     async () => ({ content: [{ type: 'text', text: instructions }] }),
   );
-  // Also tools of their own, so waiting and reading the model scales need no code.
-  for (const name of ['wait_for_answer', 'get_models_scale', 'list_scales']) {
+  // Also tools of their own, so waiting, reading the model scales and answering from a chat need no code.
+  for (const name of ['wait_for_answer', 'get_models_scale', 'list_scales', 'my_pending', 'propose_answer']) {
     const t = tools.find((x) => x.name === name);
     server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
       content: [{ type: 'text', text: JSON.stringify(await t.run(args)) }],
@@ -346,9 +360,11 @@ export async function handleMcp(request, env, ctx, deps, api) {
     throw new HttpError(503, 'code execution is not configured: the LOADER binding is missing');
   }
 
+  // In process, on the desk's own origin, so the links the API returns (a draft's confirm_url) point here.
+  const self = new URL(request.url).origin;
   const call = (method, path, init = {}) =>
-    api(new Request(`${ORIGIN}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
-  const server = await buildServer(call, deps.makeExecutor(env), new URL(request.url).origin);
+    api(new Request(`${self}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
+  const server = await buildServer(call, deps.makeExecutor(env), self);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
