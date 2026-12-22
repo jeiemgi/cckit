@@ -145,6 +145,20 @@ export function deskTools(call) {
       },
     },
     {
+      name: 'my_pending',
+      description:
+        'The open cards that wait for the person who signed this chat in, newest first (at most 50), each with its url. Only with MCP sign-in; an agent token gets a 403 error.',
+      shape: {},
+      run: async () => read(await call('GET', '/api/me/pending')),
+    },
+    {
+      name: 'propose_answer',
+      description:
+        'Draft an answer for the signed-in person: choice (one of the card options) and/or note. It is NOT saved as an answer: the result has confirm_url, which the person opens on the desk and confirms with their own sign-in within 24 hours. Show them the link; you cannot confirm it. Only with MCP sign-in; an agent token gets a 403 error.',
+      shape: { card_id: z.string(), choice: z.string().max(200).optional(), note: z.string().optional() },
+      run: async ({ card_id, choice, note }) => read(await call('POST', `/api/cards/${enc(card_id)}/drafts`, jsonBody({ choice, note }))),
+    },
+    {
       name: 'images_upload',
       description:
         'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. Returns the image with id, width, height, bytes and path.',
@@ -219,11 +233,13 @@ export async function buildServer(call, executor, origin = ORIGIN) {
     },
     async () => ({ content: [{ type: 'text', text: instructions }] }),
   );
-  // Also a tool of its own, so waiting needs no code.
-  const wait = tools.find((t) => t.name === 'wait_for_answer');
-  server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
-    content: [{ type: 'text', text: JSON.stringify(await wait.run(args)) }],
-  }));
+  // Also tools of their own, so waiting and answering from a chat need no code.
+  for (const name of ['wait_for_answer', 'my_pending', 'propose_answer']) {
+    const t = tools.find((x) => x.name === name);
+    server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
+      content: [{ type: 'text', text: JSON.stringify(await t.run(args)) }],
+    }));
+  }
   server.registerTool(
     'health',
     {
@@ -279,9 +295,11 @@ export async function handleMcp(request, env, ctx, deps, api) {
     throw new HttpError(503, 'code execution is not configured: the LOADER binding is missing');
   }
 
+  // In process, on the desk's own origin, so the links the API returns (a draft's confirm_url) point here.
+  const self = new URL(request.url).origin;
   const call = (method, path, init = {}) =>
-    api(new Request(`${ORIGIN}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
-  const server = await buildServer(call, deps.makeExecutor(env), new URL(request.url).origin);
+    api(new Request(`${self}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
+  const server = await buildServer(call, deps.makeExecutor(env), self);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

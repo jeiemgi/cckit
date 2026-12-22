@@ -47,26 +47,33 @@ const marksGiven = (raw) => raw !== undefined && raw !== null && !(Array.isArray
 
 // Validates `data` ({choice, note, marks}), appends the answer and its marks in one batch, queues and sends
 // the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}.
-export async function insertAnswer(card, data, env, ctx, who, deps) {
-  const id = card.id;
+// Checks a choice and a note against the card. Used for answers and for drafts of them.
+export function answerFields(card, data) {
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
-  const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
-  if (choice === null && note === null && marks.length === 0) throw new HttpError(400, 'send a choice, a note or marks');
   const options = JSON.parse(card.options_json);
   if (choice !== null && options.length > 0 && !options.includes(choice)) {
     throw new HttpError(400, 'choice is not one of the card options');
   }
+  return { choice, note };
+}
+
+// `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
+export async function insertAnswer(card, data, env, ctx, who, deps, { draftedBy = null } = {}) {
+  const id = card.id;
+  const { choice, note } = answerFields(card, data);
+  const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
+  if (choice === null && note === null && marks.length === 0) throw new HttpError(400, 'send a choice, a note or marks');
 
   const answerId = crypto.randomUUID();
   const notices = noticeTargets(env, card).map((t) => ({ ...t, id: crypto.randomUUID() }));
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString()),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, drafted_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), draftedBy),
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];

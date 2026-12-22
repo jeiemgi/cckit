@@ -11,6 +11,7 @@ import { renderMarkdown } from './markdown.js';
 import { connectClients, tokenSetup } from './guide.js';
 import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
+import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
 import { callback, login } from './signin.js';
@@ -480,7 +481,8 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
-    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
+    const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
+    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}</span>
 <span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
@@ -627,7 +629,7 @@ async function authorizeDecision(request, url, env, session, deps) {
   if (form.get('decision') !== 'allow') {
     return redirect(redirectWith(checked.redirectUri, { error: 'access_denied', state: checked.state }), { status: 303 });
   }
-  const code = await issueCode(env, deps, checked, session.id);
+  const code = await issueCode(env, deps, checked, session.id, session.role);
   return redirect(redirectWith(checked.redirectUri, { code, state: checked.state, iss: url.origin }), { status: 303 });
 }
 
@@ -669,9 +671,48 @@ async function connectPage(url) {
   return htmlResponse(200, copy.connectTitle, inner);
 }
 
+// A draft a chat app wrote for this person (src/drafts.js): the card, the draft, Confirm and Discard.
+async function draftPage(id, env, deps, session) {
+  const draft = await loadDraft(env, deps, id, session);
+  const card = await loadCard(env.DB, draft.card_id);
+  const cardHref = `/cards/${encodeURIComponent(card.id)}`;
+  let state = '';
+  if (draft.confirmed_at) state = copy.draftConfirmed;
+  else if (draft.discarded_at) state = copy.draftDiscarded;
+  else if (draft.expires_at <= deps.now().toISOString()) state = copy.draftExpired;
+  let inner = `<p>${esc(fill(copy.draftIntro, { client: draft.drafted_by }))}</p>
+<div class="panel"><p class="meta">${esc(card.kind)}</p><p><a href="${esc(cardHref)}"><strong>${esc(card.title)}</strong></a></p></div>
+<div class="answer"><span class="meta">${esc(copy.draftLabel)} · ${esc(when(draft.created_at))}</span><span class="choice">${esc(draft.choice ?? copy.noChoice)}</span>${draft.note ? `<div class="md">${renderMarkdown(draft.note)}</div>` : ''}</div>`;
+  if (state) {
+    inner += `<p class="notice">${esc(state)}</p><p><a class="btn" href="${esc(cardHref)}">${esc(copy.draftOpenCard)}</a></p>`;
+  } else {
+    const token = await csrfToken(env, session, `draft:${draft.id}`);
+    const base = `/drafts/${encodeURIComponent(draft.id)}`;
+    inner += `<p class="meta">${esc(fill(copy.draftExpires, { when: when(draft.expires_at) }))}</p>
+<form method="post" action="${esc(base)}/confirm"><input type="hidden" name="csrf" value="${esc(token)}"><button class="btn" type="submit">${esc(copy.draftConfirm)}</button></form>
+<form method="post" action="${esc(base)}/discard"><input type="hidden" name="csrf" value="${esc(token)}"><button type="submit">${esc(copy.draftDiscard)}</button></form>
+<p><a href="${esc(cardHref)}">${esc(copy.draftOpenCard)}</a></p>`;
+  }
+  return htmlResponse(200, copy.draftTitle, inner, { nav: await nav(env, session), back: true });
+}
+
+async function draftDecision(id, action, request, env, ctx, deps, session) {
+  const form = await readForm(request);
+  // The draft's state first (its owner only): an expired draft has no form, so it answers 410, not 403.
+  await loadDraft(env, deps, id, session, { forUse: true });
+  await checkForm(request, env, session, `draft:${id}`, form);
+  if (action === 'confirm') {
+    const { card } = await confirmDraft(env, ctx, deps, id, session);
+    return redirect(`/cards/${encodeURIComponent(card.id)}?saved=1`, { status: 303 });
+  }
+  await discardDraft(env, deps, id, session);
+  return redirect(`/drafts/${encodeURIComponent(id)}`, { status: 303 });
+}
+
 export const isPagePath = (pathname) =>
   ['/', '/login', '/auth/callback', '/logout', '/connect', '/oauth/authorize', '/connections'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
+  /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
@@ -692,7 +733,8 @@ async function route(request, env, ctx, deps) {
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || card || answer || image || withdraw || revoke;
+  const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || card || answer || image || withdraw || revoke || draft;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -717,6 +759,8 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
   if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
   if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
+  if (draft && !draft[2] && method === 'GET') return draftPage(idOf(draft), env, deps, session);
+  if (draft && draft[2] && method === 'POST') return draftDecision(idOf(draft), draft[2], request, env, ctx, deps, session);
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
