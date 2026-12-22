@@ -48,6 +48,9 @@ export const THEME_TEXT = readFileSync(THEME_PATH, 'utf8');
 export const REFRESH_PATH = new URL('../static/refresh.js', import.meta.url);
 export const REFRESH_TEXT = readFileSync(REFRESH_PATH, 'utf8');
 
+export const COPY_PATH = new URL('../static/copy.js', import.meta.url);
+export const COPY_TEXT = readFileSync(COPY_PATH, 'utf8');
+
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 // An in-memory R2 bucket: the calls the desk makes (put, head, get, delete one or many keys).
@@ -128,7 +131,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, copyScript: COPY_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),
