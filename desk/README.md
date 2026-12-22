@@ -105,8 +105,8 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
 | `GET /connections`, `POST /connections/:id/revoke` | Agents (linked from the header): how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
-| `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
 | `GET /connect` | the same connection steps, no sign-in (see MCP) |
+| `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
 | `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
