@@ -50,13 +50,16 @@ export const REFRESH_TEXT = readFileSync(REFRESH_PATH, 'utf8');
 
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
-// An in-memory R2 bucket: the calls the desk makes (put, get, delete one or many keys).
+// An in-memory R2 bucket: the calls the desk makes (put, head, get, delete one or many keys).
 export function fakeR2() {
   const objects = new Map();
   return {
     objects,
     async put(key, body, opts = {}) {
       objects.set(key, { bytes: new Uint8Array(body), opts });
+    },
+    async head(key) {
+      return objects.has(key) ? { key } : null;
     },
     async get(key) {
       const o = objects.get(key);

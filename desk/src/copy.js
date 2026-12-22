@@ -28,6 +28,7 @@ export default {
   noAccessBody: 'Your role has no access to this desk.',
   back: 'Back to cards',
   askedBy: 'Asked by',
+  askedFrom: 'Where it was asked',
   askedAt: 'Asked',
   kind: 'Kind',
   status: 'Status',

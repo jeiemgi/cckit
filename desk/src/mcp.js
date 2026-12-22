@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api` and `wait_for_answer`. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer` and `health`. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -73,7 +73,7 @@ export function deskTools(call) {
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it.',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (your name, for example the agent and its thread title).',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -85,6 +85,9 @@ export function deskTools(call) {
         origin: z.string().max(200).optional(),
         trace_id: z.string().regex(/^[0-9a-f]{32}$/).optional(),
         observation_id: z.string().regex(/^[0-9a-f]{16}$/).optional(),
+        model: z.string().max(100).optional(),
+        requested_from: z.string().max(500).optional(),
+        author: z.string().max(120).optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },
@@ -183,6 +186,15 @@ export async function buildServer(call, executor) {
   server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
     content: [{ type: 'text', text: JSON.stringify(await wait.run(args)) }],
   }));
+  server.registerTool(
+    'health',
+    {
+      description:
+        'Whether the desk is up: {ok, db, images, notices, version, checked_at}. Check once before using the desk and reuse the result for about 5 minutes; when ok is false, do not call the other tools.',
+      inputSchema: {},
+    },
+    async () => ({ content: [{ type: 'text', text: await (await call('GET', '/api/health')).text() }] }),
+  );
   server.registerTool(
     'describe_api',
     {

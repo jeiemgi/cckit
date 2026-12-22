@@ -32,6 +32,7 @@
   // Optional, all set in your deploy copy (see README, Notices):
   //   LANGFUSE_BASE_URL (var) + LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY (secrets): answers on cards with a
   //   trace_id are scored in Langfuse.
+  // DESK_VERSION (optional var) is what GET /api/health reports as the version (see README).
   "vars": {
     "OIDC_ISSUER": "",
     "OIDC_AUDIENCE": "",

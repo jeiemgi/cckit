@@ -23,8 +23,8 @@ Routes are JSON in and out, except the three image routes below (image bytes, or
 
 | Route | What it does |
 | --- | --- |
-| `GET /api/health` | `{ok: true}`, no auth |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id` (see below) |
+| `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author` (see below) |
 | `GET /api/cards?status=&kind=&limit=` | list, newest first |
 | `GET /api/cards/:id` | one card with its answers, oldest first |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
@@ -36,13 +36,18 @@ Routes are JSON in and out, except the three image routes below (image bytes, or
 | `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
 | `POST /api/laps` | start a lap: `name` |
 
-Three optional fields of a new card say where its answer goes. `GET /api/cards/:id` returns them; a bad value is a 400.
+Optional fields of a new card say who asked and where its answer goes. `GET /api/cards/:id` returns them; a bad value is a 400.
 
 | Field | Rule | What it is for |
 | --- | --- | --- |
 | `origin` | string, at most 200 characters, not read by the desk | the asking agent's session id, sent back in the notice |
 | `trace_id` | 32 lowercase hex characters | the trace the answer is scored on (see Langfuse score) |
 | `observation_id` | 16 lowercase hex characters | one observation of that trace |
+| `model` | string, at most 100 characters | the model id that asked, for example `claude-opus-5-5` |
+| `requested_from` | string, at most 500 characters | where the request was made: an https URL, such as a chat thread link, or plain text |
+| `author` | string, at most 120 characters | the agent or person that created the card, for example `Claude · <thread title>` |
+
+The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too.
 
 ## The page
 
@@ -191,7 +196,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
 | Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token). A person's ID token, a session cookie or no header gets 401 |
-| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer) |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk) |
 
 **Configure an agent.** Point any MCP client that speaks Streamable HTTP at the endpoint with the header, for example in a `.mcp.json`:
 
@@ -213,7 +218,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- | --- |
 | `cards_list({status?, kind?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
-| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?})` | `POST /api/cards` | |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?})` | `POST /api/cards` | |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
 | `wait_for_answer({card_id, after?, timeout_seconds?})` | `GET /api/cards/:id/wait` | also an MCP tool of its own |
@@ -239,6 +244,25 @@ async () => {
 **Requirements.** The Worker needs the `LOADER` Worker Loader binding and the `nodejs_compat` flag, both in `wrangler.jsonc`. Dynamic Workers run on the Workers Paid plan; without `LOADER`, `/mcp` answers 503 and the rest of the desk is unaffected. Install the packages before deploying or testing: `pnpm install --frozen-lockfile` inside `desk/`.
 
 **Packages.** `@cloudflare/codemode` (MIT) builds the typed client and runs the code; `@modelcontextprotocol/sdk` (MIT) serves the protocol; `zod` (MIT) describes the inputs; `@cfworker/json-schema` (MIT) is the validator the SDK needs where `eval` is blocked. Versions are pinned in `package.json`.
+
+## Before you call the desk
+
+Check health once, and reuse the result for about 5 minutes instead of checking before every call. Use `GET /api/health` (no token) or the MCP tool `health`. When the desk is down, continue with work that needs no decision, retry later, and if you are blocked, tell the person through your own channel. If the MCP endpoint itself fails, ask `GET /api/health`.
+
+```json
+{"ok": true, "db": "ok", "images": "ok", "notices": {"failed": 0, "stuck": 0},
+ "version": "2026-11-01", "checked_at": "2026-12-01T12:00:00.000Z"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `ok` | true when `db` is `ok`. The status is 200 then, else 503 |
+| `db` | `ok` or `error` |
+| `images` | `ok`, `missing` (no `IMAGES` binding) or `error` |
+| `notices` | `failed`: undelivered after the last attempt. `stuck`: more than 15 minutes overdue. `null` when they cannot be read |
+| `version` | the `DESK_VERSION` var, else the Worker's compatibility date. Set it at deploy, for example `npx wrangler@4 deploy --var DESK_VERSION:$(git rev-parse --short HEAD)` |
+
+The response carries `Cache-Control: public, max-age=15`.
 
 ## Getting the answer
 
@@ -276,8 +300,9 @@ DESK_URL=https://desk.example.com DESK_TOKEN=dsk_... bash desk-wait.sh <card_id>
 | 2 | wrong arguments or a missing `DESK_URL` or `DESK_TOKEN` |
 | 3 | the card was closed without an answer |
 | 4 | `--max-seconds` passed |
+| 5 | the desk is down: the health check failed |
 
-A network error, a 429 or a 5xx is retried with backoff. A session that runs it as a background command learns of the answer when the command ends.
+It checks health before it waits (5 second limit). A network error, a 429 or a 5xx is retried with backoff; after 3 network errors or 5xx in a row it checks health again. A session that runs it as a background command learns of the answer when the command ends.
 
 ### MCP tool
 
@@ -298,7 +323,7 @@ The desk POSTs JSON to the card's `callback_url`:
 
 ```json
 {"card_id": "...", "answer_id": "...", "kind": "judge_label", "title": "...", "options": ["pass", "fail"],
- "origin": null, "trace_id": null, "choice": "pass", "note": null,
+ "origin": null, "trace_id": null, "model": null, "requested_from": null, "author": null, "choice": "pass", "note": null,
  "answered_by": "someone@example.com", "answered_at": "2026-12-01T12:00:00.000Z",
  "marks": [{"image_id": "...", "n": 1, "kind": "point", "x": 0.4, "y": 0.6, "w": null, "h": null, "note": "smudge"}],
  "images": [{"image_id": "...", "svg_path": "/api/answers/<answer_id>/marked/<image_id>.svg"}]}
