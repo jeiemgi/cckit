@@ -8,6 +8,7 @@ import { StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './an
 import { listVersions } from './cards.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
+import { MANIFEST_PATH, THEME_COLORS, iconPath } from './install.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { connectClients, tokenSetup } from './guide.js';
@@ -54,18 +55,18 @@ const CSS = `
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{color:var(--link)}
-.top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem 1.25rem;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.brand{font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
+.top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:calc(.5rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .5rem max(1.25rem,env(safe-area-inset-left));background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .top form{margin:0}
 .top .actions{display:flex;gap:.5rem;align-items:center}
-.backlink{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 .75rem;color:var(--muted);text-decoration:none;font-size:.92rem;min-height:32px}
+.backlink{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 .75rem;color:var(--muted);text-decoration:none;font-size:.92rem;min-height:44px}
 .backlink:hover{color:var(--text)}
 .status{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .status .notice,.status .error{margin:.25rem 0}
 form.htmx-request button[type=submit]{opacity:.6;cursor:progress}
 .saving{display:none;color:var(--muted);font-size:.9rem}
 form.htmx-request .saving{display:inline}
-main{max-width:46rem;margin:0 auto;padding:1.5rem 1.25rem 4rem}
+main{max-width:46rem;margin:0 auto;padding:1.5rem max(1.25rem,env(safe-area-inset-right)) 4rem max(1.25rem,env(safe-area-inset-left))}
 h1{font-size:1.6rem;line-height:1.25;margin:0 0 .5rem;letter-spacing:-.015em}
 h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:2rem 0 .6rem}
 h3{font-size:1rem;margin:1.25rem 0 .5rem}
@@ -104,7 +105,7 @@ label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 .answer .md{margin-top:.35rem}
 .top .btn,.views .tab{min-height:2.75rem}
 .answer-form .textarea{width:100%;min-height:7rem;font-size:1rem}
-.answer-form button[type=submit]{justify-self:start;margin-top:.5rem}
+.answer-form button[type=submit]{justify-self:start;min-height:44px;margin-top:.5rem}
 .tools button,.withdraw button{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
 .alert{display:block;margin:.5rem 0}
 .tag{font-weight:600}
@@ -127,13 +128,23 @@ main.split{max-width:84rem;display:grid;grid-template-columns:minmax(19rem,25rem
 .detail{max-width:50rem;min-width:0}
 .split .backlink,.at-list .pane .nothing{display:none}
 }
-@media (max-width:899px){.at-card .pane,.at-list .detail{display:none}}
+@media (max-width:899px){.at-card .pane,.at-list .detail{display:none}
+/* An installed app has no browser back button, so the way back stays under the header. */
+.detail .backlink{position:sticky;top:calc(3.8rem + env(safe-area-inset-top));z-index:1;display:flex;background:var(--bg)}
+}
+.offline{position:fixed;left:50%;bottom:calc(1rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;width:max-content;max-width:calc(100% - 2rem);margin:0;padding:.6rem 1rem;background:var(--text);color:var(--bg);border-radius:.6rem;font-weight:600;box-shadow:0 4px 16px #0003}
+.offline[hidden]{display:none}
+/* Room under the last control, so neither the bottom tabs nor the banner covers it. */
+@media (max-width:640px){
+html{scroll-padding-bottom:calc(9rem + env(safe-area-inset-bottom))}
+body:has(.offline:not([hidden])) main{padding-bottom:calc(9.5rem + env(safe-area-inset-bottom))}
+}
 .edited{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:3;width:max-content;max-width:calc(100% - 2rem);margin:0;padding:.6rem 1rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;box-shadow:0 4px 16px #0003}
 .pull{height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;color:var(--muted);font-size:.85rem}
 .pull.ready{color:var(--text)}
 @media (max-width:640px){
 .views{display:none}
-.edited{bottom:calc(4.5rem + env(safe-area-inset-bottom))}
+.edited,.offline{bottom:calc(4.5rem + env(safe-area-inset-bottom))}
 main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;padding:0 .5rem env(safe-area-inset-bottom);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
 .tabbar a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;color:var(--muted);text-decoration:none;font-weight:600;border-top:2px solid transparent;margin-top:-1px}
@@ -141,7 +152,7 @@ main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
 }
 .row .decided{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 0}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
-.filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:36px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
+.filters a{display:inline-flex;align-items:center;padding:0 .85rem;min-height:44px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--text);background:var(--surface);font-size:.9rem}
 .filters a[aria-current]{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border-color:color-mix(in srgb,var(--hue) 45%,transparent);font-weight:600}
 .filters a.all{--hue:var(--text)}
 .shot{margin:1rem 0}
@@ -228,7 +239,8 @@ async function htmlResponse(status, title, inner, { nav = '', cookies = [], anno
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}</body></html>`;
+<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body><header class="top"><a class="brand" href="/">${esc(copy.title)}</a><div class="actions"><button type="button" id="theme-toggle" class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>${nav}</div></header>${mainHtml(title, inner, { back, backTo, pane })}${tabs ? tabbarHtml(tabs.view, tabs.kind) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });

@@ -1,5 +1,5 @@
 // Review desk Worker: cards that agents post, answers that people append.
-// `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui})` takes the text of the script files; src/worker.js passes them in.
+// `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui, attach, offline, icons})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
@@ -12,6 +12,7 @@ import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploa
 import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
+import { serveInstall } from './install.js';
 import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
@@ -42,6 +43,7 @@ const STATIC = {
   '/static/refresh.js': 'refresh',
   '/static/live.js': 'live',
   '/static/attach.js': 'attach',
+  '/static/offline.js': 'offline',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -265,6 +267,10 @@ async function route(request, env, ctx, deps) {
         'x-content-type-options': 'nosniff',
       },
     });
+  }
+  if (method === 'GET') {
+    const install = await serveInstall(pathname, env, deps);
+    if (install) return install;
   }
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
   if (isOauthApiPath(pathname)) return handleOauthApi(request, env, deps);

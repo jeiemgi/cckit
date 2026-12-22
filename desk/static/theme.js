@@ -14,7 +14,13 @@
   const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
   const current = () => root.dataset.theme;
   const picked = () => ['dark', 'light'].includes(stored());
-  root.dataset.theme = picked() ? stored() : systemDark() ? 'dark' : 'light';
+  // The browser's own chrome (status bar, toolbar) takes the same colour as the page.
+  const paint = (theme) => {
+    root.dataset.theme = theme;
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = meta.dataset[theme];
+  };
+  paint(picked() ? stored() : systemDark() ? 'dark' : 'light');
 
   const label = (button) => {
     const next = current() === 'dark' ? 'light' : 'dark';
@@ -28,11 +34,11 @@
     label(button);
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (picked()) return;
-      root.dataset.theme = systemDark() ? 'dark' : 'light';
+      paint(systemDark() ? 'dark' : 'light');
       label(button);
     });
     button.addEventListener('click', () => {
-      root.dataset.theme = current() === 'dark' ? 'light' : 'dark';
+      paint(current() === 'dark' ? 'light' : 'dark');
       try {
         localStorage.setItem(KEY, root.dataset.theme);
       } catch {

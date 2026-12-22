@@ -51,6 +51,7 @@ export default {
   pullToRefresh: 'Pull to refresh',
   releaseToRefresh: 'Release to refresh',
   refreshing: 'Refreshing…',
+  offline: 'No connection. What you typed is kept.',
   cardEdited: 'This card was edited.',
   reload: 'Reload',
   closedBy: 'Closed by',

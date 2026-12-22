@@ -84,7 +84,7 @@ The response is the card with its new `version`, one higher than before. A new c
 
 ## The page
 
-People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`. Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Inbox, Other and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
+People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`. Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates), drafts and the offline banner (`static/offline.js`, see On a phone) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. Below 640 px wide the Inbox, Other and History tabs are a bar fixed to the bottom of the screen, on every signed-in page, clear of the iPhone home indicator (`viewport-fit=cover` and `env(safe-area-inset-bottom)`); the page leaves room under its last element so the bar covers nothing.
 
 | Route | What it does |
 | --- | --- |
@@ -98,6 +98,8 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /static/attach.js` | the image field's script, no auth, cached for 5 minutes |
+| `GET /static/offline.js` | drafts and the offline banner, no auth, cached for 5 minutes |
+| `GET /manifest.webmanifest`, `GET /icons/icon-180.png`, `GET /icons/icon-512.png` | the home screen manifest and icon, no auth |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
 | `GET /connections`, `POST /connections/:id/revoke` | the chat apps the person connected, and a button to disconnect each |
@@ -117,6 +119,18 @@ From 900 px wide the list is on the left and the card beside it, at `/cards/:id`
 ### Styles
 
 Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendored in `static/vendor/daisyui/` and served as `/static/daisyui.css`, about 17 KB gzipped; no Tailwind and no build step (see the README there). Page layout is the desk's own CSS. The light/dark switch sets daisyUI's `light` or `dark` theme; with JavaScript off the pages are light.
+
+### On a phone
+
+The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note and choice, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
+
+| Var | What it sets | Empty |
+| --- | --- | --- |
+| `APP_NAME` | the name in the manifest | `Review desk` |
+| `APP_SHORT_NAME` | the label under the icon | `APP_NAME` |
+| `APP_ICON_URL` | an https URL of a square PNG, 512 px or larger, at most 1 MB; the Worker serves it for every size | the built-in icon |
+
+Sign-in lasts 8 hours; the cookie has a `Max-Age`, so closing the app does not end it. An installed app keeps its own cookies, apart from Safari's.
 
 ### Live updates
 

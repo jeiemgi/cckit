@@ -9,6 +9,9 @@ import theme from '../static/theme.js';
 import refresh from '../static/refresh.js';
 import live from '../static/live.js';
 import attach from '../static/attach.js';
+import offline from '../static/offline.js';
+import icon180 from '../static/icons/icon-180.png';
+import icon512 from '../static/icons/icon-512.png';
 import { DynamicWorkerExecutor } from '@cloudflare/codemode';
 import themesCss from '../static/vendor/daisyui/themes.css';
 import buttonCss from '../static/vendor/daisyui/button.css';
@@ -30,5 +33,7 @@ export default createHandler({
   live,
   daisyui: [themesCss, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss].join('\n'),
   attach,
+  offline,
+  icons: { 180: icon180, 512: icon512 },
   makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),
 });
