@@ -14,7 +14,8 @@ import { connectClients, tokenSetup } from './guide.js';
 import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
-import { KINDS, canAnswer, canRead } from './roles.js';
+import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
+import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
 import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
 import { completeLink, linkTokenUser, slackConfigured } from './slack.js';
 import {
@@ -125,6 +126,8 @@ label.opt input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--violet)
 textarea{width:100%;min-height:7rem;font:inherit;padding:.65rem .8rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.6rem}
 textarea:focus,label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
+select{min-height:44px;font:inherit;max-width:100%}
+.scale td,.scale th{padding:.4rem .6rem;text-align:left}.wide{overflow-x:auto}.tabs{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0}.tabs [aria-current]{font-weight:600;border-color:var(--text)}
 button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
 .top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
 .btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
@@ -256,8 +259,92 @@ const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 
 async function nav(env, session) {
   const token = await csrfToken(env, session, 'logout');
-  return `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
+  return `<a class="btn" href="/settings">${esc(copy.settings)}</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
 <button type="submit">${esc(copy.signOut)}</button></form>`;
+}
+
+// GET /settings: the model scales. Tabs pick a scale; an admin sets the active one, edits a scale,
+// adds or removes one. Everyone else reads.
+async function settingsPage(env, session, notice, wanted) {
+  const doc = await readDocument(env.DB, env);
+  const names = Object.keys(doc.scales);
+  const shown = doc.scales[wanted] ? wanted : doc.active;
+  const scale = doc.scales[shown];
+  const editable = canSetModels(session.role);
+  const cols = [...clients(env).map((c) => ({ billing: 'usage', client: c.id, head: c.id })), { billing: 'api', client: null, head: copy.billing_api }];
+  const cellName = (col, r) => (col.billing === 'api' ? `api.${r}` : `usage.${col.client}.${r}`);
+  const value = (col, r) => (col.billing === 'api' ? scale.api[r] : scale.usage[col.client][r]);
+  const cell = (col, r) => {
+    const v = value(col, r);
+    if (!editable) return esc(v ?? copy.modelUnset);
+    const ids = idsFor(env, col.billing, col.client);
+    const opts = [`<option value="">${esc(copy.modelUnset)}</option>`]
+      .concat(ids.map((id) => `<option value="${esc(id)}"${id === v ? ' selected' : ''}>${esc(id)}</option>`));
+    return `<select name="${esc(cellName(col, r))}" aria-label="${esc(`${col.head}: ${copy[`role_${r}`]}`)}">${opts.join('')}</select>`;
+  };
+  const usageCount = cols.length - 1;
+  const head = `<tr><th></th><th scope="colgroup" colspan="${usageCount}">${esc(copy.billing_usage)}</th><th scope="col">${esc(copy.billing_api_group)}</th></tr>
+<tr><th></th>${cols.map((c) => `<th scope="col">${esc(c.head)}</th>`).join('')}</tr>`;
+  const rows = MODEL_ROLES.map((r) => `<tr><th scope="row">${esc(copy[`role_${r}`])}</th>${cols.map((c) => `<td>${cell(c, r)}</td>`).join('')}</tr>`).join('');
+  const table = `<div class="wide"><table class="scale"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+  const tabs = `<nav class="tabs" aria-label="${esc(copy.scales)}">${names
+    .map((n) => `<a class="btn"${n === shown ? ' aria-current="page"' : ''} href="/settings?scale=${encodeURIComponent(n)}">${esc(doc.scales[n].label)}${n === doc.active ? ` · ${esc(copy.scaleActive)}` : ''}</a>`)
+    .join('')}</nav>`;
+  const meta = doc.updated_at ? `<p class="meta">${esc(copy.modelsUpdated)} ${esc(when(doc.updated_at))} · ${esc(doc.updated_by)}</p>` : '';
+  const notices = { saved: copy.modelsSaved, activated: copy.scaleActivated, created: copy.scaleCreated, removed: copy.scaleRemoved };
+  let inner = `${notices[notice] ? `<p role="status">${esc(notices[notice])}</p>` : ''}<p>${esc(copy.modelsIntro)}</p>${meta}`;
+  if (editable) {
+    const token = await csrfToken(env, session, 'settings');
+    const form = (op, body) => `<form method="post" action="/settings"><input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="op" value="${op}"><input type="hidden" name="scale" value="${esc(shown)}">${body}</form>`;
+    inner += form('activate', `<label>${esc(copy.scaleActiveLabel)} <select name="active">${names.map((n) => `<option value="${esc(n)}"${n === doc.active ? ' selected' : ''}>${esc(doc.scales[n].label)}</option>`).join('')}</select></label> <button type="submit">${esc(copy.scaleUse)}</button>`);
+    inner += tabs;
+    inner += form('save', `<p><label>${esc(copy.scaleLabel)} <input name="label" maxlength="40" value="${esc(scale.label)}"></label></p>${table}<p><button type="submit">${esc(copy.save)}</button></p>`);
+    if (shown !== doc.active) inner += form('remove', `<p><button type="submit">${esc(copy.scaleRemove)}</button></p>`);
+    inner += `<h2>${esc(copy.scaleNew)}</h2>` + form('create', `<p>${esc(copy.scaleNewIntro)}</p><p><label>${esc(copy.scaleName)} <input name="name" required pattern="[a-z0-9][a-z0-9-]{0,31}" maxlength="32"></label> <label>${esc(copy.scaleLabel)} <input name="label" maxlength="40"></label> <button type="submit">${esc(copy.scaleCreate)}</button></p>`);
+  } else {
+    inner += `<p><strong>${esc(copy.scaleActiveLabel)}</strong> ${esc(doc.scales[doc.active].label)}</p>${tabs}${table}`;
+  }
+  return htmlResponse(200, copy.modelsTitle, inner, { nav: await nav(env, session), back: true });
+}
+
+// POST /settings: one form per operation. An empty select is "not set" (null).
+async function saveSettings(request, env, session, deps) {
+  if (!canSetModels(session.role)) throw new HttpError(403, copy.modelsNotYours);
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'settings', form);
+  const doc = await readDocument(env.DB, env);
+  const next = { active: doc.active, scales: { ...doc.scales } };
+  const shown = String(form.get('scale') || '');
+  const op = form.get('op');
+  let notice = 'saved';
+  let goTo = shown;
+  if (op === 'activate') {
+    next.active = String(form.get('active') || '');
+    notice = 'activated';
+  } else if (op === 'save') {
+    if (!next.scales[shown]) throw new HttpError(404, copy.notFoundTitle);
+    const cells = (prefix) => Object.fromEntries(MODEL_ROLES.map((r) => [r, form.get(`${prefix}.${r}`) || null]));
+    next.scales[shown] = {
+      label: String(form.get('label') || shown),
+      usage: Object.fromEntries(clients(env).map((c) => [c.id, cells(`usage.${c.id}`)])),
+      api: cells('api'),
+    };
+  } else if (op === 'create') {
+    const name = String(form.get('name') || '').trim();
+    if (next.scales[name]) throw new HttpError(409, copy.scaleExists);
+    next.scales[name] = { ...structuredClone(doc.scales[shown] ?? emptyScale(env, name)), label: String(form.get('label') || name) };
+    notice = 'created';
+    goTo = name;
+  } else if (op === 'remove') {
+    if (shown === doc.active) throw new HttpError(409, copy.scaleRemoveActive);
+    delete next.scales[shown];
+    notice = 'removed';
+    goTo = doc.active;
+  } else {
+    throw new HttpError(400, copy.errorTitle);
+  }
+  await writeDocument(env.DB, env, parseDocument(next, env), session.id, deps.now().toISOString());
+  return redirect(`/settings?scale=${encodeURIComponent(goTo)}&notice=${notice}`, { status: 303 });
 }
 
 // The two lists: cards waiting for an answer, and the history of answered and closed ones.
@@ -838,7 +925,7 @@ async function connectPage(url) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/slack/link'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/slack/link'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
@@ -862,7 +949,7 @@ async function route(request, env, ctx, deps) {
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
   const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/slack/link' || card || answer || image || withdraw || revoke || attachment;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/slack/link' || card || answer || image || withdraw || revoke || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -883,6 +970,8 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('notice'), url.searchParams.get('scale'));
+  if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
   if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');

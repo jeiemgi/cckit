@@ -62,12 +62,12 @@ test('export has every table with its rows and the schema, and skips internal ta
   assert.equal(doc.format, 'review-desk-backup');
   assert.equal(doc.version, 1);
   assert.equal(doc.created_at, T);
-  assert.deepEqual(Object.keys(doc.tables).sort(), ['agent_tokens', 'answer_images', 'answer_marks', 'answers', 'card_versions', 'cards', 'images', 'laps', 'notices', 'oauth_clients', 'oauth_codes', 'oauth_grants', 'slack_invites', 'slack_link_tokens', 'slack_links', 'slack_messages', 'withdrawn_marks']);
+  assert.deepEqual(Object.keys(doc.tables).sort(), ['agent_tokens', 'answer_images', 'answer_marks', 'answers', 'card_versions', 'cards', 'images', 'laps', 'notices', 'oauth_clients', 'oauth_codes', 'oauth_grants', 'settings', 'settings_history', 'slack_invites', 'slack_link_tokens', 'slack_links', 'slack_messages', 'withdrawn_marks']);
   assert.equal(doc.tables.cards.rows.length, 2);
   assert.equal(doc.tables.laps.rows.length, 1);
   assert.ok(doc.tables.cards.columns.includes('title'));
-  assert.equal(doc.schema.tables.length, 17);
-  assert.deepEqual(doc.schema.triggers.map((s) => /CREATE TRIGGER (\w+)/.exec(s)[1]), ['answers_no_update', 'answers_no_delete', 'answer_marks_no_update', 'answer_marks_no_delete', 'withdrawn_marks_no_update', 'withdrawn_marks_no_delete', 'answers_current_version', 'answer_images_no_update', 'answer_images_no_delete']);
+  assert.equal(doc.schema.tables.length, 19);
+  assert.deepEqual(doc.schema.triggers.map((s) => /CREATE TRIGGER (\w+)/.exec(s)[1]), ['answers_no_update', 'answers_no_delete', 'answer_marks_no_update', 'answer_marks_no_delete', 'withdrawn_marks_no_update', 'withdrawn_marks_no_delete', 'settings_history_no_update', 'settings_history_no_delete', 'answers_current_version', 'answer_images_no_update', 'answer_images_no_delete']);
   assert.ok(doc.schema.indexes.some((s) => s.startsWith('CREATE INDEX cards_status_kind')));
 });
 

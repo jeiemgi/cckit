@@ -254,6 +254,38 @@ The whole rule set is one table in `src/roles.js`.
 
 A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
 
+## Model scales
+
+Which model each role of the loop runs on, set by a person on the desk and read by agents. A
+**scale** has an id (`standard`, `saver`, ...), a label and a table: rows are the roles (`judge`,
+`build` and anything escalated, `mechanical`), columns are how a run is billed.
+
+- **Usage sessions:** one column per client (`claude-code`, `codex`, `grok-build`), billed to that
+  client's own plan. A cell offers only that client's provider's models.
+- **API tokens:** one column for any call billed by an API key; any listed model.
+
+A cell left "not set" is `null`: the run keeps its own model. One scale is **active**; a new scale
+starts as a copy of the one shown, and the active scale cannot be removed. A tool that wraps another
+client (a desktop or web front end over Claude Code or Codex) is not a column: its runs read the
+column of the client underneath.
+
+- **Page:** `/settings` (the **Models** link in the header). An admin or superadmin picks the active
+  scale, edits, adds and removes scales; other roles that may read the desk see it read-only.
+- **API:** `GET /api/settings/models` (any agent token, or a person who may read) returns
+  `{active, scales, clients, model_ids, updated_at, updated_by}`. With
+  `?billing=usage&client=<id>` or `?billing=api` it returns one column of the active scale,
+  `{scale, label, active, billing, client, judge, build, mechanical, updated_at}`; `&scale=<id>`
+  reads another scale. `PUT /api/settings/models` takes `{active, scales}` and only an admin or
+  superadmin person may call it; an agent token gets 403.
+- **MCP:** `get_models_scale({billing, client?, scale?})` returns one column; `list_scales()` the
+  whole document. Both are read-only.
+- **Allowed ids:** a built-in list of Claude model ids; the `MODEL_IDS` var (comma-separated)
+  replaces it. A model's provider is read from its prefix (`claude-` Anthropic, `gpt-`, `o<digit>`
+  and `codex-` OpenAI, `grok-` xAI); an id that matches none is offered in the API column only. The
+  `MODEL_CLIENTS` var (`client:provider`, comma-separated) replaces the client list. Any other value
+  is a 400.
+- **History:** every change is also written to `settings_history`, which refuses updates and deletes.
+
 ## Deploy
 
 Run from `desk/`. `wrangler.jsonc` holds no account id and no routes. Run `pnpm install --frozen-lockfile` first: the MCP endpoint's packages are bundled into the Worker.
