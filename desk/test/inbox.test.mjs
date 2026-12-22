@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DAISYUI_TEXT, makeDesk } from './helpers.mjs';
-import { csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
+import { DAISYUI_TEXT, makeDesk, png } from './helpers.mjs';
+import { ORIGIN, csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
 
 const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
 
@@ -99,4 +99,25 @@ test('daisyUI is served by the desk and the CSP opens styles to the desk only', 
   const { res, text } = await send(d, 'GET', '/', { jar });
   assert.ok(text.includes('<link rel="stylesheet" href="/static/daisyui.css">'));
   assert.match(res.headers.get('content-security-policy'), /; style-src 'self' 'sha256-[^']+';/);
+});
+
+test('a multipart answer with an image keeps it and still moves on to the next card', async () => {
+  const { d, jar, get, cards } = await desk([['Older', {}], ['Newer', {}]]);
+  const form = new FormData();
+  form.set('csrf', csrfIn(await get(`/cards/${cards.Newer.id}`)));
+  form.set('choice', 'pass');
+  form.append('images', new File([png(5, 5)], 'shot.png', { type: 'image/png' }));
+  const res = await d.handler.fetch(
+    new Request(`${ORIGIN}/cards/${cards.Newer.id}/answer`, {
+      method: 'POST',
+      headers: { cookie: `desk_session=${jar.desk_session}`, origin: ORIGIN, 'hx-request': 'true' },
+      body: form,
+    }),
+    d.env,
+    d.ctx,
+  );
+  await d.settle();
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('hx-redirect'), `/cards/${cards.Older.id}?done=1`);
+  assert.equal((await d.db.prepare('SELECT count(*) AS n FROM answer_images').first()).n, 1);
 });
