@@ -26,6 +26,7 @@ const STATIC = {
   '/static/annotate.js': 'annotate',
   '/static/annotate-core.js': 'annotateCore',
   '/static/theme.js': 'theme',
+  '/static/refresh.js': 'refresh',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';

@@ -45,6 +45,8 @@ export const ANNOTATE_TEXT = readFileSync(ANNOTATE_PATH, 'utf8');
 export const ANNOTATE_CORE_TEXT = readFileSync(ANNOTATE_CORE_PATH, 'utf8');
 export const THEME_PATH = new URL('../static/theme.js', import.meta.url);
 export const THEME_TEXT = readFileSync(THEME_PATH, 'utf8');
+export const REFRESH_PATH = new URL('../static/refresh.js', import.meta.url);
+export const REFRESH_TEXT = readFileSync(REFRESH_PATH, 'utf8');
 
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -119,7 +121,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader } = {}) {
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, makeExecutor });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, makeExecutor });
   const env = {
     DB: db,
     IMAGES: fakeR2(),
