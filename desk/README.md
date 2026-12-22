@@ -70,8 +70,8 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | `GET /static/attach.js` | the image field's script, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
-| `GET /connections`, `POST /connections/:id/revoke` | the chat apps the person connected, and a button to disconnect each |
-| `GET /connect` | how to connect an MCP client, no sign-in (see MCP) |
+| `GET /connections`, `POST /connections/:id/revoke` | Agents (linked from the header): how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
+| `GET /connect` | the same connection steps, no sign-in (see MCP) |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
@@ -340,7 +340,7 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 - **What the token can do.** The same as an agent token: create, read, close its own cards. It never answers a card, so a chat app cannot decide for the person.
 - **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
 - **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
-- **Disconnect.** `/connections` lists the apps a person approved; Disconnect stops the access and refresh tokens at once.
+- **Connect and disconnect.** `/connections` (Agents in the header) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once.
 - **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
 
 ## Before you call the desk

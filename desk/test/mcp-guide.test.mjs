@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { makeDesk } from './helpers.mjs';
+import { send, signIn } from './session-helpers.mjs';
 
 const ORIGIN = 'https://desk.example.com';
 const BRIDGE = fileURLToPath(new URL('../scripts/desk-mcp-bridge.mjs', import.meta.url));
@@ -38,7 +39,7 @@ test('initialize sends instructions that name the tools, the fields and this hos
   assert.equal(r.status, 200);
   const text = r.body.result.instructions;
   assert.equal(typeof text, 'string');
-  for (const word of ['health', 'cards_create', 'wait_for_answer', 'requested_from', 'conversation_id', 'conversation_title', 'never answer', `${ORIGIN}/cards/<id>`, `${ORIGIN}/connect`]) {
+  for (const word of ['health', 'cards_create', 'wait_for_answer', 'requested_from', 'conversation_id', 'conversation_title', 'never answer', `${ORIGIN}/cards/<id>`, `${ORIGIN}/connections`]) {
     assert.ok(text.includes(word), word);
   }
 });
@@ -63,6 +64,31 @@ test('/connect is public, shows every client for this host, and holds no token',
   }
   assert.ok(!/dsk_[A-Za-z0-9_-]{8,}/.test(html), 'no token value');
   assert.ok(res.headers.get('content-security-policy').includes("script-src 'self'"));
+});
+
+const SIGN_IN = [
+  `claude mcp add --transport http --scope user review-desk ${ORIGIN}/mcp`,
+  `codex mcp add review-desk --url ${ORIGIN}/mcp\ncodex mcp login review-desk`,
+  `grok mcp add --transport http review-desk ${ORIGIN}/mcp`,
+  'Add custom connector',
+];
+
+test('/connect leads with the sign-in command of each client, token setup folded after it', async () => {
+  const d = await makeDesk();
+  const html = await (await d.handler.fetch(new Request(`${ORIGIN}/connect`), d.env, d.ctx)).text();
+  for (const line of SIGN_IN) assert.ok(html.includes(line), line);
+  assert.ok(html.indexOf('claude mcp add') < html.indexOf('<details>'), 'sign-in before the token');
+  assert.ok(html.indexOf('<details>') < html.indexOf('bearer_token_file'), 'token setup folded');
+});
+
+test('/connections shows the steps when nothing is connected, and the header links to it', async () => {
+  const d = await makeDesk();
+  const jar = await signIn(d, 'superadmin');
+  const page = await send(d, 'GET', '/connections', { jar });
+  assert.equal(page.status, 200);
+  for (const line of SIGN_IN) assert.ok(page.text.includes(line), line);
+  assert.ok(page.text.indexOf('claude mcp add') < page.text.indexOf('None yet.'), 'steps first when empty');
+  assert.ok((await send(d, 'GET', '/', { jar })).text.includes('href="/connections"'));
 });
 
 test('the bridge forwards a message with the token from the file and writes the answer to stdout', async () => {

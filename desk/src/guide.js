@@ -29,9 +29,42 @@ Get the answer: call \`wait_for_answer\` with the card id; it returns within 25 
 
 Rules: agents never answer cards. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
 
-Setting up another client: ${origin}/connect`;
+Setting up another client: ${origin}/connections`;
 
 const json = (value) => JSON.stringify(value, null, 2);
+
+// Sign-in first: one entry per client that supports MCP sign-in (OAuth). `steps` are what the person does,
+// `command` is what they copy. Each was checked against the client's own docs; see the README.
+export const signInClients = (origin) => {
+  const url = `${origin}/mcp`;
+  return [
+    {
+      name: 'Claude Code',
+      command: `claude mcp add --transport http --scope user ${SERVER_NAME} ${url}`,
+      steps: ['Run the command in a terminal.', 'In Claude Code, type /mcp, pick review-desk and choose Authenticate (or run: claude mcp login review-desk).'],
+    },
+    {
+      name: 'Codex',
+      command: `codex mcp add ${SERVER_NAME} --url ${url}\ncodex mcp login ${SERVER_NAME}`,
+      steps: ['Run both lines in a terminal. The second one opens the browser.'],
+    },
+    {
+      name: 'Grok Build',
+      command: `grok mcp add --transport http ${SERVER_NAME} ${url}`,
+      steps: ['Run the command in a terminal.', 'In Grok, type /mcps, select review-desk and press i to sign in.'],
+    },
+    {
+      name: 'Cursor',
+      command: json({ mcpServers: { [SERVER_NAME]: { url } } }),
+      steps: ['Add this to ~/.cursor/mcp.json (or Cursor Settings, MCP, Add new server).', 'In Cursor Settings, MCP, press Connect (or Needs login) beside review-desk.'],
+    },
+    {
+      name: 'Claude (claude.ai and the desktop app)',
+      command: url,
+      steps: ['Settings, Connectors, Add custom connector. Name it review-desk and paste this address.', 'Press Connect.'],
+    },
+  ];
+};
 
 // One entry per client: where the block goes, the block, and what to know about it.
 export const connectClients = (origin) => {
