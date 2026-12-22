@@ -64,6 +64,7 @@ People use HTML pages from the same Worker. One column, 44 px touch targets, all
 | `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
 | `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out |
+| `GET /connect` | how to connect an MCP client, no sign-in (see MCP) |
 
 - The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
 - Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
@@ -253,21 +254,20 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
 | Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token). A person's ID token, a session cookie or no header gets 401 |
-| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk) |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
+| Instructions | `initialize` returns `instructions` (`src/guide.js`): what the desk is for, when to post a card, which fields to fill, how to wait for the answer. Clients that do not show them to the model can call `how_to_use` |
 
-**Configure an agent.** Point any MCP client that speaks Streamable HTTP at the endpoint with the header, for example in a `.mcp.json`:
+**Configure an agent.** `GET /connect` (no sign-in) shows the config block for Claude Code, Codex, Grok Build and Cursor with this host's address, and how to save the token. Every block reads the token from `~/.config/cckit/desk-agent-token` or the `DESK_AGENT_TOKEN` variable; none holds it. The blocks are built in `src/guide.js`.
 
-```json
-{
-  "mcpServers": {
-    "review-desk": {
-      "type": "http",
-      "url": "https://desk.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${DESK_AGENT_TOKEN}" }
-    }
-  }
-}
-```
+| Client | Where the token comes from |
+| --- | --- |
+| Claude Code | `"Authorization": "Bearer ${DESK_AGENT_TOKEN}"` in `.mcp.json` |
+| Codex | `bearer_token_env_var = "DESK_AGENT_TOKEN"` in `~/.codex/config.toml` |
+| Grok Build | `bearer_token_file = "~/.config/cckit/desk-agent-token"` in `~/.grok/config.toml`. Grok also loads `~/.cursor/mcp.json` but does not expand Cursor's `${env:VAR}`, so it sends the text as written and gets 401; its own entry with the same name wins |
+| Cursor | `"Authorization": "Bearer ${env:DESK_AGENT_TOKEN}"` in `~/.cursor/mcp.json` |
+| Any other client | the stdio bridge below |
+
+**Stdio bridge.** `scripts/desk-mcp-bridge.mjs <desk>/mcp` is a stdio MCP server for a client that cannot send a header (Node 18 or newer, no dependencies). It reads the token from the file named by `DESK_TOKEN_FILE`, else `~/.config/cckit/desk-agent-token`, on every request, forwards each message to `/mcp`, and writes the answers, JSON or server-sent events, to stdout. A refused request becomes a JSON-RPC error for that id. The token is never printed.
 
 **The client.** Inside `code` the model has one global, `codemode`, with these calls. Each one becomes the matching API request, sent with the caller's own token, so `roles.js` and the route checks decide what succeeds. A refused call throws an `Error` whose message starts `desk API <status>:`.
 
