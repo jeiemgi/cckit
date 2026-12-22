@@ -191,6 +191,21 @@ async function readTokenForm(request) {
   return new URLSearchParams(text);
 }
 
+// A sign-in that is tried again registers a new client each time, so the person's Agents page filled with
+// copies of one app. The new grant replaces the person's open grants of the same client, and those of another
+// client with the same name that were never used. A used grant of the same app stays: a second machine.
+async function replaceRetries(env, now, grantId, clientId, personId) {
+  await env.DB.prepare(
+    `UPDATE oauth_grants SET revoked_at = ?
+      WHERE person_id = ? AND id <> ? AND revoked_at IS NULL
+        AND (client_id = ?
+             OR (last_used_at IS NULL
+                 AND client_id IN (SELECT id FROM oauth_clients WHERE name = (SELECT name FROM oauth_clients WHERE id = ?))))`,
+  )
+    .bind(now, personId, grantId, clientId, clientId)
+    .run();
+}
+
 async function token(request, env, deps) {
   let form;
   try {
@@ -216,12 +231,14 @@ async function token(request, env, deps) {
     const used = await env.DB.prepare('UPDATE oauth_codes SET used_at = ? WHERE code_sha256 = ? AND used_at IS NULL').bind(now, hash).run();
     if (!used.meta || used.meta.changes !== 1) return oauthError(400, 'invalid_grant', 'the code was already used');
     const t = await newTokens();
+    const grantId = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO oauth_grants (id, client_id, person_id, access_sha256, access_expires_at, refresh_sha256, refresh_expires_at, created_at, person_role)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(crypto.randomUUID(), row.client_id, row.person_id, t.accessHash, iso(deps, ACCESS_SECONDS), t.refreshHash, iso(deps, REFRESH_SECONDS), now, row.person_role)
+      .bind(grantId, row.client_id, row.person_id, t.accessHash, iso(deps, ACCESS_SECONDS), t.refreshHash, iso(deps, REFRESH_SECONDS), now, row.person_role)
       .run();
+    await replaceRetries(env, now, grantId, row.client_id, row.person_id);
     return tokenResponse(t);
   }
 
