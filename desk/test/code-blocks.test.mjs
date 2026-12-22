@@ -21,7 +21,8 @@ async function signIn(d, role) {
 const unescape = (html) =>
   html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(39|x27);/g, "'").replace(/&amp;/g, '&');
 // What the browser's textContent gives for each block: the text the Copy button puts on the clipboard.
-const codeOf = (html) => [...html.matchAll(/<pre><code[^>]*>([\s\S]*?)<\/code><\/pre>/g)].map((m) => unescape(m[1].replace(/<[^>]*>/g, '')));
+// Only the highlighter's spans are removed, so any other tag inside a block fails the comparison.
+const codeOf = (html) => [...html.matchAll(/<pre><code[^>]*>([\s\S]*?)<\/code><\/pre>/g)].map((m) => unescape(m[1].replace(/<span class="[a-z_ .-]*">|<\/span>/g, '')));
 const fence = (lang, code) => `\`\`\`${lang}\n${code}\n\`\`\``;
 
 test('a fence with a language colors its tokens and keeps the text exactly', () => {
