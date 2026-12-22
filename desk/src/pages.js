@@ -9,7 +9,8 @@ import { HttpError, redirect } from './http.js';
 import { listImages, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { markShapes, marksByAnswer } from './marks.js';
-import { KINDS, canAnswer, canRead } from './roles.js';
+import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
+import { BILLINGS, MODEL_ROLES, modelIds, parseScale, readScale, writeScale } from './settings.js';
 import { callback, login } from './signin.js';
 import {
   SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
@@ -95,6 +96,8 @@ label.opt input{width:1.15rem;height:1.15rem;margin:0;accent-color:var(--violet)
 textarea{width:100%;min-height:7rem;font:inherit;padding:.65rem .8rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.6rem}
 textarea:focus,label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 button,.btn{min-height:44px;padding:0 1.1rem;font:inherit;cursor:pointer}
+select{min-height:44px;font:inherit;max-width:100%}
+.scale td,.scale th{padding:.4rem .6rem;text-align:left}
 button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.6rem;background:var(--accent);color:var(--accent-text);font-weight:600}
 .top button[type=submit]{margin:0;background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:400}
 .btn{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:.6rem;text-decoration:none;color:var(--text);background:var(--surface)}
@@ -208,8 +211,45 @@ const when = (iso) => `${String(iso).slice(0, 16).replace('T', ' ')} UTC`;
 
 async function nav(env, session) {
   const token = await csrfToken(env, session, 'logout');
-  return `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
+  return `<a class="btn" href="/settings">${esc(copy.settings)}</a><form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(token)}">
 <button type="submit">${esc(copy.signOut)}</button></form>`;
+}
+
+// GET /settings: the models scale, a form for a person who may set it, a table for everyone else.
+async function settingsPage(env, session, saved) {
+  const scale = await readScale(env.DB);
+  const ids = modelIds(env);
+  const editable = canSetModels(session.role);
+  const cell = (b, r) => {
+    const v = scale[b][r];
+    if (!editable) return esc(v ?? copy.modelUnset);
+    const opts = [`<option value="">${esc(copy.modelUnset)}</option>`]
+      .concat(ids.map((id) => `<option value="${esc(id)}"${id === v ? ' selected' : ''}>${esc(id)}</option>`));
+    return `<select name="${esc(`${b}.${r}`)}" aria-label="${esc(`${copy[`billing_${b}`]}: ${copy[`role_${r}`]}`)}">${opts.join('')}</select>`;
+  };
+  const rows = MODEL_ROLES.map(
+    (r) => `<tr><th scope="row">${esc(copy[`role_${r}`])}</th>${BILLINGS.map((b) => `<td>${cell(b, r)}</td>`).join('')}</tr>`,
+  ).join('');
+  const table = `<table class="scale"><thead><tr><th></th>${BILLINGS.map((b) => `<th scope="col">${esc(copy[`billing_${b}`])}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  const meta = scale.updated_at ? `<p class="meta">${esc(copy.modelsUpdated)} ${esc(when(scale.updated_at))} · ${esc(scale.updated_by)}</p>` : '';
+  let inner = `${saved ? `<p role="status">${esc(copy.modelsSaved)}</p>` : ''}<p>${esc(copy.modelsIntro)}</p>${meta}`;
+  if (editable) {
+    const token = await csrfToken(env, session, 'settings');
+    inner += `<form method="post" action="/settings"><input type="hidden" name="csrf" value="${esc(token)}">${table}<p><button type="submit">${esc(copy.save)}</button></p></form>`;
+  } else {
+    inner += table;
+  }
+  return htmlResponse(200, copy.modelsTitle, inner, { nav: await nav(env, session), back: true });
+}
+
+// POST /settings: an empty select is "not set" (null).
+async function saveSettings(request, env, session, deps) {
+  if (!canSetModels(session.role)) throw new HttpError(403, copy.modelsNotYours);
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'settings', form);
+  const data = Object.fromEntries(BILLINGS.map((b) => [b, Object.fromEntries(MODEL_ROLES.map((r) => [r, form.get(`${b}.${r}`) || null]))]));
+  await writeScale(env.DB, parseScale(data, env), session.id, deps.now().toISOString());
+  return redirect('/settings?saved=1', { status: 303 });
 }
 
 // The two lists: cards waiting for an answer, and the history of answered and closed ones.
@@ -528,7 +568,7 @@ async function logout(request, env, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout', '/settings'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -546,7 +586,7 @@ async function route(request, env, ctx, deps) {
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
-  const known = pathname === '/' || card || answer || image || withdraw;
+  const known = pathname === '/' || pathname === '/settings' || card || answer || image || withdraw;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -566,6 +606,8 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('saved') === '1');
+  if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);

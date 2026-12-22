@@ -9,6 +9,7 @@ import { answerMarks, marksByAnswer } from './marks.js';
 import { HttpError, json } from './http.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
+import { handleModels } from './settings.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
 
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
@@ -267,6 +268,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+  if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
 
   const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait))?$/.exec(pathname);
   if (m) {

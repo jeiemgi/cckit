@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api` and `wait_for_answer`. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer` and `get_models_scale`. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -126,6 +126,13 @@ export function deskTools(call) {
       },
     },
     {
+      name: 'get_models_scale',
+      description:
+        'The models scale: the model id for each role (judge, build, mechanical) in two sections by how a run is billed, `plan` (a Claude plan\'s usage) and `api` (an API key). null means not set on the desk: keep your own default. Read-only for agents.',
+      shape: {},
+      run: async () => read(await call('GET', '/api/settings/models')),
+    },
+    {
       name: 'images_upload',
       description:
         'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. Returns the image with id, width, height, bytes and path.',
@@ -178,11 +185,13 @@ export async function buildServer(call, executor) {
     }));
   }
   const server = await codeMcpServer({ server: upstream, executor, description: DESCRIPTION });
-  // Also a tool of its own, so waiting needs no code.
-  const wait = tools.find((t) => t.name === 'wait_for_answer');
-  server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
-    content: [{ type: 'text', text: JSON.stringify(await wait.run(args)) }],
-  }));
+  // Also tools of their own, so waiting and reading the models scale need no code.
+  for (const name of ['wait_for_answer', 'get_models_scale']) {
+    const t = tools.find((x) => x.name === name);
+    server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
+      content: [{ type: 'text', text: JSON.stringify(await t.run(args)) }],
+    }));
+  }
   server.registerTool(
     'describe_api',
     {

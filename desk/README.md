@@ -138,6 +138,22 @@ The whole rule set is one table in `src/roles.js`.
 
 A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
 
+## Models scale
+
+Which model each role of the loop runs on, set by a person on the desk and read by agents. Two
+sections, by how a run is billed: **Plan usage** (a Claude plan) and **API key**. Roles: `judge`,
+`build`, `mechanical`. A role left "not set" is `null`: the agent keeps its own default.
+
+- **Page:** `/settings` (the **Models** link in the header). An admin or superadmin changes it; other
+  roles that may read the desk see it read-only.
+- **API:** `GET /api/settings/models` (any agent token, or a person who may read) returns
+  `{plan, api, updated_at, updated_by, model_ids}`. `PUT /api/settings/models` takes `{plan, api}`
+  and only an admin or superadmin person may call it; an agent token gets 403.
+- **MCP:** the `get_models_scale` tool returns the same object. It is read-only.
+- **Allowed ids:** a built-in list of Claude model ids; the `MODEL_IDS` var (comma-separated)
+  replaces it. Any other value is a 400.
+- **History:** every change is also written to `settings_history`, which refuses updates and deletes.
+
 ## Deploy
 
 Run from `desk/`. `wrangler.jsonc` holds no account id and no routes. Run `pnpm install --frozen-lockfile` first: the MCP endpoint's packages are bundled into the Worker.
