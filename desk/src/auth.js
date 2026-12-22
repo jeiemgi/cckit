@@ -62,6 +62,8 @@ export async function oidcEndpoints(env, deps) {
     throw new HttpError(502, 'issuer discovery document is not usable');
   }
   const endpoints = { authorization_endpoint: doc.authorization_endpoint, token_endpoint: doc.token_endpoint };
+  // Optional: without it, sign-out ends only the desk's own session.
+  if (https(doc.end_session_endpoint)) endpoints.end_session_endpoint = doc.end_session_endpoint;
   jwksCache.set(key, { keys: endpoints, at: now });
   return endpoints;
 }

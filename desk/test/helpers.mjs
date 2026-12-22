@@ -10,6 +10,7 @@ export const AUDIENCE = 'review-desk';
 export const JWKS_URL = 'https://login.example.com/jwks.json';
 export const TOKEN_URL = 'https://login.example.com/token';
 export const AUTHORIZE_URL = 'https://login.example.com/authorize';
+export const END_SESSION_URL = 'https://login.example.com/logout';
 export const DISCOVERY_URL = 'https://login.example.com/.well-known/openid-configuration';
 export const NOTICE_SECRET = 'example-notice-hmac-key';
 
@@ -120,13 +121,16 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
   const ec = await makeKey('ES256', 'ec-1');
   const clock = { t: Date.UTC(2026, 11, 1, 12, 0, 0) };
   const calls = [];
-  const issuer = { nextIdToken: null, tokenRequests: [], tokenStatus: 200 };
+  const issuer = { nextIdToken: null, tokenRequests: [], tokenStatus: 200, endSession: false };
   const fetchStub = async (url, init) => {
     if (url === JWKS_URL) {
       return new Response(JSON.stringify({ keys: [rsa.jwk, ec.jwk] }), { status: 200 });
     }
     if (url === DISCOVERY_URL) {
-      return new Response(JSON.stringify({ issuer: ISSUER, authorization_endpoint: AUTHORIZE_URL, token_endpoint: TOKEN_URL }));
+      return new Response(JSON.stringify({
+        issuer: ISSUER, authorization_endpoint: AUTHORIZE_URL, token_endpoint: TOKEN_URL,
+        ...(issuer.endSession ? { end_session_endpoint: END_SESSION_URL } : {}),
+      }));
     }
     if (url === TOKEN_URL) {
       issuer.tokenRequests.push(new URLSearchParams(init.body));
