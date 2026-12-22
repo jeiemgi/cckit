@@ -139,6 +139,7 @@ function setup(figure) {
     mark.input.placeholder = d.lPlaceholder;
     mark.removeButton = make('button');
     mark.removeButton.type = 'button';
+    mark.removeButton.className = 'remove';
     mark.item.append(mark.input, mark.removeButton);
     state.marks.push(mark);
     layer.append(mark.el);

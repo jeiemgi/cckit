@@ -125,8 +125,11 @@ button[type=submit]{justify-self:start;margin-top:.5rem;border:0;border-radius:.
 .mark.draft{pointer-events:none;border-style:dashed}
 .notes{list-style:none;margin:.5rem 0;padding:0}
 .notes li{display:flex;gap:.5rem;align-items:center;margin:.25rem 0}
-.notes input{flex:1;min-height:44px;font:inherit;padding:0 .5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.4rem}
+.notes input{flex:1;min-width:0;min-height:44px;font:inherit;padding:0 .5rem;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:.4rem}
 .marklist{margin:.25rem 0;padding-left:1.5rem;font-size:.9rem}
+.marklist li{margin:.25rem 0}.marklist li>span{margin-right:.5rem}
+.withdraw{display:inline}
+button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:.6rem;background:color-mix(in srgb,var(--bad) 8%,transparent);color:var(--bad);font-weight:600;white-space:nowrap}
 `;
 
 let cssHash;
@@ -362,13 +365,17 @@ function imagesHtml(card, images, history, { interactive }) {
   return `<h2>${esc(copy.imagesHeading)}</h2>${figures.join('')}`;
 }
 
-function earlierMarksHtml(marks, images) {
+// `withdraw` carries the form pieces when the reader placed these marks and may take them back.
+function earlierMarksHtml(marks, images, withdraw = null) {
   if (!marks || marks.length === 0) return '';
   const items = marks
     .map((m) => {
       const at = images.findIndex((img) => img.id === m.image_id);
       const label = fill(copy.earlierMark, { image: at < 0 ? '?' : at + 1, n: m.n, kind: copy.markKinds[m.kind] ?? m.kind });
-      return `<li>${esc(label)}${m.note ? `: ${esc(m.note)}` : ''}</li>`;
+      const button = withdraw
+        ? `<form class="withdraw" method="post" action="${withdraw.action}" hx-post="${withdraw.action}" hx-target="#answers" hx-swap="outerHTML" hx-disabled-elt="find button"><input type="hidden" name="csrf" value="${esc(withdraw.token)}"><input type="hidden" name="answer_id" value="${esc(m.answer_id)}"><input type="hidden" name="image_id" value="${esc(m.image_id)}"><input type="hidden" name="n" value="${esc(m.n)}"><button type="submit" class="remove" aria-label="${esc(fill(copy.withdrawMark, { label }))}">✕ ${esc(copy.withdraw)}</button></form>`
+        : '';
+      return `<li><span>${esc(label)}${m.note ? `: ${esc(m.note)}` : ''}</span>${button}</li>`;
     })
     .join('');
   return `<ol class="marklist" aria-label="${esc(copy.earlierMarks)}">${items}</ol>`;
@@ -386,11 +393,14 @@ async function answersSection(card, env, session, { saved = false } = {}) {
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
 
+  const withdrawAction = `/cards/${esc(encodeURIComponent(card.id))}/marks/withdraw`;
+  const withdrawToken = card.status !== 'closed' && answers.some((a) => a.answered_by === session.id) ? await csrfToken(env, session, card.id) : null;
+
   let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   for (const a of answers) {
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}</span>
-<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images)}</div>`;
+<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
 
@@ -464,6 +474,31 @@ async function answerCard(id, request, env, ctx, session, deps) {
   return redirect(`/cards/${encodeURIComponent(id)}?saved=1`, { status: 303 });
 }
 
+// POST /cards/:id/marks/withdraw: the person who placed a mark takes it back. The mark row stays; a
+// withdrawn_marks row hides it everywhere marks are read.
+async function withdrawMark(id, request, env, session, deps) {
+  const form = await readForm(request);
+  await checkForm(request, env, session, id, form);
+  const card = await loadCard(env.DB, id);
+  if (card.status === 'closed') throw new HttpError(409, copy.closedCard);
+  const answerId = form.get('answer_id') ?? '';
+  const imageId = form.get('image_id') ?? '';
+  const n = Number(form.get('n'));
+  if (!Number.isInteger(n)) throw new HttpError(400, copy.badMarks);
+  const answer = await env.DB.prepare('SELECT id, card_id, answered_by FROM answers WHERE id = ?').bind(answerId).first();
+  if (!answer || answer.card_id !== id) throw new HttpError(404, 'no such answer');
+  if (answer.answered_by !== session.id) throw new HttpError(403, copy.notYourMark);
+  const mark = await env.DB.prepare('SELECT 1 FROM answer_marks WHERE answer_id = ? AND image_id = ? AND n = ?').bind(answerId, imageId, n).first();
+  if (!mark) throw new HttpError(404, 'no such mark');
+  await env.DB.prepare(
+    'INSERT OR IGNORE INTO withdrawn_marks (answer_id, image_id, n, withdrawn_by, withdrawn_at) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(answerId, imageId, n, session.id, deps.now().toISOString())
+    .run();
+  if (isFragment(request)) return fragmentResponse(200, (await answersSection(card, env, session)).html);
+  return redirect(`/cards/${encodeURIComponent(id)}`, { status: 303 });
+}
+
 async function logout(request, env, session) {
   if (session) {
     await checkForm(request, env, session, 'logout', await readForm(request));
@@ -473,7 +508,7 @@ async function logout(request, env, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -490,7 +525,8 @@ async function route(request, env, ctx, deps) {
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
-  const known = pathname === '/' || card || answer || image;
+  const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
+  const known = pathname === '/' || card || answer || image || withdraw;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -513,6 +549,7 @@ async function route(request, env, ctx, deps) {
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2));
   if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1');
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
+  if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');
 }
 
