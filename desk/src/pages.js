@@ -4,7 +4,8 @@
 // plain link or form. Every value that reaches the page goes through `esc`.
 
 import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
-import { insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { listVersions } from './cards.js';
 import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
@@ -208,13 +209,15 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
   });
 }
 
+// One column: the way back, the title and the content.
+const columnHtml = (title, inner, { back, backTo }) =>
+  `${back ? `<a class="backlink" href="${esc(backTo)}">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}`;
+
 // A page is one column, or with a `pane` the list beside what is open. On a narrow screen only one of the
 // two shows: the list at /, the card at /cards/:id.
 function mainHtml(title, inner, { back, backTo, pane }) {
-  const column = () =>
-    `${back ? `<a class="backlink" href="${esc(backTo)}">← ${esc(copy.back)}</a>` : ''}<h1>${esc(title)}</h1>${inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>'}${inner}`;
-  if (pane === null) return `<main>${column()}</main>`;
-  const open = back ? column() : inner;
+  if (pane === null) return `<main>${columnHtml(title, inner, { back, backTo })}</main>`;
+  const open = back ? columnHtml(title, inner, { back, backTo }) : inner;
   return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
@@ -597,7 +600,7 @@ function earlierMarksHtml(marks, images, withdraw = null) {
 
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
-async function answersSection(card, env, session, { saved = false } = {}) {
+async function answersSection(card, env, session, { saved = false, note = '' } = {}) {
   const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(card.id)
     .all();
@@ -632,8 +635,8 @@ async function answersSection(card, env, session, { saved = false } = {}) {
       .join('');
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
-<div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note"></textarea></div>
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${radios}
+<div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
   }
@@ -664,12 +667,21 @@ const prototypeHtml = (url) =>
   `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
 <p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
 
-async function cardPage(id, env, session, saved, done) {
-  const card = await loadCard(env.DB, id);
-  let inner = done ? savedNotice : '';
-  const view = inInbox(card, session.role) ? 'open' : card.status === 'open' ? 'other' : 'history';
-  const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
-  inner += provenanceLine(card, 'p', { link: true });
+const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id))}?v=${esc(version)}`;
+
+// The latest edit's note, and a link to each version it and the edits before it replaced.
+function editedHtml(card, versions) {
+  if (card.version <= 1 || versions.length === 0) return '';
+  const items = versions
+    .map((v) => `<li><a href="${versionHref(card, v.version)}">v${esc(v.version)}</a> <span class="meta">${esc(copy.replacedAt)} ${esc(when(v.edited_at))} · ${esc(v.note)}</span></li>`)
+    .reverse()
+    .join('');
+  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)}</p><h2>${esc(copy.earlierVersions)}</h2><ul>${items}</ul>`;
+}
+
+// The card as it is now, with the answer form. `note` refills the form after a refused answer.
+async function currentCard(card, env, session, { saved = false, note = '' } = {}) {
+  let inner = provenanceLine(card, 'p', { link: true });
   if (card.conversation_id) {
     const href = listUrl(null, { conversation: card.conversation_id });
     inner += `<p class="meta">${esc(copy.conversation)}: <a href="${esc(href)}">${esc(card.conversation_title || card.conversation_id)}</a></p>`;
@@ -677,13 +689,64 @@ async function cardPage(id, env, session, saved, done) {
   inner += metaHtml(card);
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
+  inner += editedHtml(card, await listVersions(env.DB, card.id));
   const proto = await prototypeUrl(env, card.id);
   if (proto) inner += prototypeHtml(proto);
-  const section = await answersSection(card, env, session, { saved });
-  inner += section.html;
+  const section = await answersSection(card, env, session, { saved, note });
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
-  inner += `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
-  return htmlResponse(200, card.title, inner, { nav: await nav(env, session), annotate: section.hasImages, attach: section.hasForm, back: true, backTo: listUrl(null, { view }), pane: pane.html, tabs: { view, kind: null }, live: true, frame: proto && new URL(proto).origin });
+  const poller = `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
+  return { inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, frame: proto && new URL(proto).origin };
+}
+
+// An earlier version, read-only: what it said and offered. Images and prototype files are not versioned.
+async function earlierVersion(card, env, asked) {
+  const versions = await listVersions(env.DB, card.id);
+  const old = versions.find((v) => String(v.version) === asked);
+  if (!old) throw new HttpError(404, 'no such version');
+  let inner = `<p class="notice alert alert-info alert-soft">${esc(fill(copy.oldVersion, { v: old.version, current: card.version }))} <a href="/cards/${esc(encodeURIComponent(card.id))}">${esc(copy.currentVersion)}</a></p>`;
+  if (old.body_md) inner += `<div class="panel md">${renderMarkdown(old.body_md)}</div>`;
+  inner += linksHtml(JSON.parse(old.links_json));
+  const options = JSON.parse(old.options_json);
+  if (options.length) inner += `<h2>${esc(copy.optionsHeading)}</h2><ul>${options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>`;
+  const proto = await prototypeUrl(env, card.id);
+  if (proto) inner += prototypeHtml(proto);
+  const images = await listImages(env.DB, card.id);
+  inner += imagesHtml(card, images, [], { interactive: false });
+  return { title: old.title, inner, hasImages: false, frame: proto && new URL(proto).origin };
+}
+
+// The list beside an open card, and where "back" leads from it.
+async function besideCard(env, session, card) {
+  const view = inInbox(card, session.role) ? 'open' : card.status === 'open' ? 'other' : 'history';
+  const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
+  return { view, pane: pane.html, backTo: listUrl(null, { view }) };
+}
+
+async function cardResponse(status, env, session, card, shown) {
+  const { view, pane, backTo } = await besideCard(env, session, card);
+  return htmlResponse(status, shown.title, shown.inner, { nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, backTo, pane, tabs: { view, kind: null }, live: true, frame: shown.frame });
+}
+
+async function cardPage(id, env, session, { saved, version, done }) {
+  const card = await loadCard(env.DB, id);
+  const shown = version === null || version === String(card.version)
+    ? { title: card.title, ...(await currentCard(card, env, session, { saved })) }
+    : await earlierVersion(card, env, version);
+  if (done) shown.inner = savedNotice + shown.inner;
+  return cardResponse(200, env, session, card, shown);
+}
+
+// An answer to a version that is no longer current: nothing was stored. Shows the card as it is now with the
+// typed note still in the form. htmx swaps the whole card column, since the title and body changed too.
+async function staleCardPage(request, id, env, session, { note, hadMarks, hadImages }) {
+  const card = await loadCard(env.DB, id);
+  const shown = await currentCard(card, env, session, { note });
+  const warning = `<p class="error alert alert-error alert-soft" role="alert">${esc(copy.staleCard)}${hadMarks ? ` ${esc(copy.staleMarks)}` : ''}${hadImages ? ` ${esc(copy.staleImages)}` : ''}</p>`;
+  if (isFragment(request)) {
+    const { backTo } = await besideCard(env, session, card);
+    return fragmentResponse(409, columnHtml(card.title, warning + shown.inner, { back: true, backTo }), { 'hx-retarget': '.detail', 'hx-reswap': 'innerHTML show:window:top' });
+  }
+  return cardResponse(409, env, session, card, { ...shown, title: card.title, inner: warning + shown.inner });
 }
 
 // A POST from our own forms: same origin, and a token that belongs to this session and this scope.
@@ -736,7 +799,12 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const decided = inInbox(card, session.role);
   const next = decided ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
-  await insertAnswer(card, { choice: choice || null, note: note || null, marks }, env, ctx, who, deps, images);
+  try {
+    await insertAnswer(card, { choice: choice || null, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
+  } catch (e) {
+    if (!(e instanceof StaleCardError)) throw e;
+    return staleCardPage(request, id, env, session, { note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
+  }
   if (decided) {
     const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';
     if (isFragment(request)) return new Response(null, { status: 204, headers: { 'hx-redirect': location, 'cache-control': 'no-store' } });
@@ -913,7 +981,7 @@ async function route(request, env, ctx, deps) {
   const download = url.searchParams.get('download') === '1';
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2), { download });
   if (attachment && method === 'GET') return serveAnswerImage(env, idOf(attachment), idOf(attachment, 2), idOf(attachment, 3), { download });
-  if (card && method === 'GET') return cardPage(idOf(card), env, session, url.searchParams.get('saved') === '1', url.searchParams.get('done') === '1');
+  if (card && method === 'GET') return cardPage(idOf(card), env, session, { saved: url.searchParams.get('saved') === '1', version: url.searchParams.get('v'), done: url.searchParams.get('done') === '1' });
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');
