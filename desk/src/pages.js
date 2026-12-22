@@ -8,6 +8,7 @@ import copy from './copy.js';
 import { HttpError, redirect } from './http.js';
 import { listImages, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
+import { connectClients, tokenSetup } from './guide.js';
 import { prototypeUrl } from './prototype.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { KINDS, canAnswer, canRead } from './roles.js';
@@ -75,6 +76,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p{margin:.65rem 0}.md ol,.md ul{margin:.65rem 0;padding-left:1.4rem}.md li{margin:.3rem 0}
 .md h3,.md h4,.md h5{margin:1rem 0 .4rem}
+.md pre{overflow-x:auto;padding:.75rem 1rem;background:var(--soft);border:1px solid var(--line);border-radius:.5rem}.md pre code{border:0;padding:0;background:none}
 .md code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border:1px solid var(--line);border-radius:.35rem;padding:.08rem .35rem}
 .links{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .links a{display:block;padding:.55rem .85rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;text-decoration:none;overflow-wrap:anywhere;font-size:.92rem;color:var(--link)}
@@ -597,8 +599,23 @@ async function logout(request, env, session) {
   return htmlResponse(200, copy.signedOutTitle, inner, { cookies: [clearCookie(SESSION_COOKIE)] });
 }
 
+// How to connect an MCP client. Public: it holds no token and no card, only config blocks for this host.
+async function connectPage(url) {
+  const clients = connectClients(url.origin)
+    .map(
+      (c) =>
+        `<h2>${esc(c.name)}</h2><p class="meta">${esc(copy.connectFile)}: <code>${esc(c.file)}</code></p><pre><code>${esc(c.block)}</code></pre><p>${esc(c.note)}</p>`,
+    )
+    .join('');
+  const steps = tokenSetup()
+    .map((s) => `<li>${esc(s)}</li>`)
+    .join('');
+  const inner = `<div class="md"><p>${esc(copy.connectIntro)}</p><h2>${esc(copy.connectToken)}</h2><ol>${steps}</ol>${clients}<h2>${esc(copy.connectAfter)}</h2><p>${esc(copy.connectAfterBody)}</p></div>`;
+  return htmlResponse(200, copy.connectTitle, inner);
+}
+
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
+  ['/', '/login', '/auth/callback', '/logout', '/connect'].includes(pathname) || /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -607,6 +624,7 @@ async function route(request, env, ctx, deps) {
 
   if (pathname === '/login' && method === 'GET') return login(request, env, deps);
   if (pathname === '/auth/callback' && method === 'GET') return callback(request, env, deps);
+  if (pathname === '/connect' && method === 'GET') return connectPage(url);
   if (!sessionConfigured(env)) throw new HttpError(503, copy.notConfigured);
 
   const session = await getSession(request, env, deps);

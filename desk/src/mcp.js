@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`, `wait_for_answer` and `health`. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -14,6 +14,7 @@ import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validatio
 import { z } from 'zod';
 import { authenticate } from './auth.js';
 import { HttpError, json } from './http.js';
+import { agentInstructions } from './guide.js';
 import { KINDS } from './roles.js';
 import { MAX_FILE_BYTES, validPath } from './prototype.js';
 
@@ -194,7 +195,8 @@ Rules: no network (fetch fails), no imports, no TypeScript syntax. Await every c
 {{example}}`;
 
 // Hands out one server per request (stateless) with the code tool and describe_api registered.
-export async function buildServer(call, executor) {
+// `origin` is the desk's own address, for the links in the instructions.
+export async function buildServer(call, executor, origin = ORIGIN) {
   const tools = deskTools(call);
   const upstream = new McpServer({ name: 'review-desk-api', version: '1.0.0' }, { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
   for (const t of tools) {
@@ -203,6 +205,19 @@ export async function buildServer(call, executor) {
     }));
   }
   const server = await codeMcpServer({ server: upstream, executor, description: DESCRIPTION });
+  // codeMcpServer builds its own McpServer and takes no `instructions` option, so they are set on the
+  // underlying Server, which returns them from initialize. test/mcp-guide.test.mjs fails if a package
+  // update moves the field.
+  const instructions = agentInstructions(origin);
+  server.server._instructions = instructions;
+  server.registerTool(
+    'how_to_use',
+    {
+      description: 'How to use the review desk: when to post a card, which fields to fill, how to get the answer. The same text the server sends at initialize, for clients that do not show it.',
+      inputSchema: {},
+    },
+    async () => ({ content: [{ type: 'text', text: instructions }] }),
+  );
   // Also a tool of its own, so waiting needs no code.
   const wait = tools.find((t) => t.name === 'wait_for_answer');
   server.registerTool(wait.name, { description: wait.description, inputSchema: wait.shape }, async (args) => ({
@@ -253,7 +268,7 @@ export async function handleMcp(request, env, ctx, deps, api) {
 
   const call = (method, path, init = {}) =>
     api(new Request(`${ORIGIN}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
-  const server = await buildServer(call, deps.makeExecutor(env));
+  const server = await buildServer(call, deps.makeExecutor(env), new URL(request.url).origin);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
