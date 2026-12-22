@@ -212,7 +212,10 @@ test('the filter and load-more controls are plain links that work without htmx',
   for (const n of [1, 2, 3]) await seedCard(d, { title: `Link ${n}` });
   const jar = await signIn(d, 'admin');
   const { text } = await send(d, 'GET', '/?limit=2', { jar });
-  assert.ok(text.includes('<a class="k-trace_note" href="/?kind=trace_note">'));
+  // Trace notes ask nothing, so only Other offers a filter for them.
+  assert.ok(!text.includes('k-trace_note" href='));
+  const other = await send(d, 'GET', '/?view=other', { jar });
+  assert.ok(other.text.includes('<a class="k-trace_note" href="/?kind=trace_note&amp;view=other">'));
   assert.ok(hrefsOf(text).some((h) => h.startsWith('/?before=')));
 });
 

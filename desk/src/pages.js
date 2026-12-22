@@ -58,7 +58,7 @@ const CSS = `
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text)}
 a{color:var(--link)}
-.top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:calc(.5rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .5rem max(1.25rem,env(safe-area-inset-left));background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:calc(.5rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .5rem max(1.25rem,env(safe-area-inset-left));background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:inline-flex;align-items:center;min-height:44px;font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em}
 .top form{margin:0}
 .top .actions{display:flex;gap:.5rem;align-items:center}
@@ -181,10 +181,14 @@ body:has(.offline:not([hidden])) main{padding-bottom:calc(9.5rem + env(safe-area
 @media (max-width:640px){
 .views{display:none}
 .edited,.offline{bottom:calc(4.5rem + env(safe-area-inset-bottom))}
-main{padding-bottom:calc(5.5rem + env(safe-area-inset-bottom))}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;padding:0 .5rem env(safe-area-inset-bottom);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
-.tabbar a{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;color:var(--muted);text-decoration:none;font-weight:600;border-top:2px solid transparent;margin-top:-1px}
-.tabbar a[aria-current]{color:var(--text);border-top-color:var(--text)}
+:root{--tabbar:56px}
+main{padding-bottom:calc(var(--tabbar) + 1px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:2;display:flex;padding:0 .5rem env(safe-area-inset-bottom);background:var(--bg);border-top:1px solid var(--line)}
+.tabbar a{flex:1;display:flex;align-items:center;justify-content:center;position:relative;height:var(--tabbar);color:var(--muted);text-decoration:none;font-weight:600}
+.tabbar a[aria-current]{color:var(--text)}
+.tabbar a[aria-current]::after{content:"";position:absolute;left:50%;bottom:8px;width:1.75rem;height:3px;transform:translateX(-50%);border-radius:2px;background:currentColor}
+nav.filters{flex-wrap:nowrap;overflow-x:auto;padding:2px 0;scrollbar-width:none}
+nav.filters a{flex:none;padding:0 .7rem;font-size:.8rem}
 }
 .row .decided{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 0}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .5rem}
@@ -519,7 +523,7 @@ function moreHtml(last, params, { oob = false } = {}) {
 function tabLinks(view, kind) {
   const tab = (value, href, label) => `<a class="tab" href="${esc(href)}"${view === value ? ' aria-current="page"' : ''}>${esc(label)}</a>`;
   const labels = { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory };
-  return VIEWS.map((value) => tab(value, listUrl(kind, { view: value }), labels[value])).join('');
+  return VIEWS.map((value) => tab(value, listUrl(value === 'open' && ASKS_NOTHING.includes(kind) ? null : kind, { view: value }), labels[value])).join('');
 }
 
 function viewsHtml(view, kind) {
@@ -537,7 +541,9 @@ function filtersHtml(kind, view = 'open') {
     const href = esc(listUrl(value, { view }));
     return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
   };
-  return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${KINDS.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
+  // The inbox never holds a kind that asks nothing, so it offers no filter for one.
+  const kinds = view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS;
+  return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${kinds.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
 // Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
