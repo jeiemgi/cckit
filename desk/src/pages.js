@@ -17,6 +17,7 @@ import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from '
 import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
 import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
 import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
+import { completeLink, linkTokenUser, slackConfigured } from './slack.js';
 import {
   SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured,
 } from './session.js';
@@ -190,7 +191,10 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
     'content-type': contentType,
     'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer',
+    // same-origin, not no-referrer: with no-referrer Chrome sends `Origin: null` on a plain form POST, and the
+    // same-origin check in checkForm refuses every form that htmx does not send (the MCP sign-in Allow button,
+    // sign-out). Other sites still get no referrer.
+    'referrer-policy': 'same-origin',
     'cache-control': 'no-store',
   });
 }
@@ -861,6 +865,29 @@ async function revokeConnection(id, request, env, session, deps) {
   return redirect('/connections?revoked=1', { status: 303 });
 }
 
+// Linking a Slack user (see README, Slack): the person opens the link the bot sent and confirms.
+async function slackLinkPage(url, env, session, deps) {
+  const token = url.searchParams.get('t') || '';
+  if (!slackConfigured(env)) throw new HttpError(404, 'not found');
+  if (!(await linkTokenUser(env, token, deps))) {
+    return htmlResponse(410, copy.slackLinkTitle, `<p>${esc(copy.slackLinkExpired)}</p>`, { nav: await nav(env, session) });
+  }
+  const csrf = await csrfToken(env, session, 'slack-link');
+  const inner = `<div class="panel md"><p>${esc(fill(copy.slackLinkAsk, { person: session.id }))}</p></div>
+<form method="post" action="/slack/link"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="t" value="${esc(token)}">
+<p><button class="btn" type="submit">${esc(copy.slackLinkConfirm)}</button></p></form>`;
+  return htmlResponse(200, copy.slackLinkTitle, inner, { nav: await nav(env, session) });
+}
+
+async function slackLinkDecision(request, env, session, deps) {
+  if (!slackConfigured(env)) throw new HttpError(404, 'not found');
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'slack-link', form);
+  const done = await completeLink(env, form.get('t'), session, deps);
+  const body = done ? copy.slackLinkDone : copy.slackLinkExpired;
+  return htmlResponse(done ? 200 : 410, copy.slackLinkTitle, `<p>${esc(body)}</p>`, { nav: await nav(env, session) });
+}
+
 // How to connect an MCP client. Public: it holds no token and no card, only config blocks for this host.
 async function connectPage(url) {
   const clients = connectClients(url.origin)
@@ -877,7 +904,7 @@ async function connectPage(url) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/slack/link'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
@@ -901,7 +928,7 @@ async function route(request, env, ctx, deps) {
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
   const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || card || answer || image || withdraw || revoke || attachment;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/slack/link' || card || answer || image || withdraw || revoke || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     if (isFragment(request)) {
@@ -927,6 +954,8 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
   if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1');
+  if (pathname === '/slack/link' && method === 'GET') return slackLinkPage(url, env, session, deps);
+  if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
   if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
   const download = url.searchParams.get('download') === '1';
   if (image && method === 'GET') return serveImage(env, idOf(image), idOf(image, 2), { download });
