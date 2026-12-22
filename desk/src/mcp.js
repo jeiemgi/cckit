@@ -115,6 +115,20 @@ export function deskTools(call) {
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },
     {
+      name: 'edit_card',
+      description:
+        'Change an open, unanswered card this agent created, instead of closing it and posting a new one: the link stays and earlier versions are kept. Give the fields to replace (title, body_md, options, links, with the limits of cards_create) and note, which says what changed (at most 300 characters). An answered card refuses with 409: post a new card.',
+      shape: {
+        card_id: z.string(),
+        title: z.string().optional(),
+        body_md: z.string().optional(),
+        options: z.array(z.string()).optional(),
+        links: z.array(z.string()).optional(),
+        note: z.string().max(300),
+      },
+      run: async ({ card_id, ...changes }) => read(await call('PATCH', `/api/cards/${enc(card_id)}`, jsonBody(changes))),
+    },
+    {
       name: 'cards_close',
       description: 'Close a card this agent created.',
       shape: { id: z.string() },
