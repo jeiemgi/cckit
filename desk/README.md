@@ -15,6 +15,8 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 | `trace_note` | note on a trace |
 | `kit_change` | approve a change to the kit itself |
 
+`body_md` and answer notes are Markdown, a safe subset (`src/markdown.js`): headings `#` to `####`, horizontal rules, block quotes, nested and task lists, tables, fenced code blocks, bold, italic, strikethrough, inline code, and `https` or `mailto` links. Raw HTML is shown as text. A fenced block gets a Copy button, and colors when tagged `json`, `bash`, `sh`, `shell`, `console`, `javascript`, `typescript`, `sql`, `diff` or `yaml`.
+
 A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
 ## API
@@ -24,7 +26,7 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title` (see below) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
@@ -53,6 +55,8 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `author` | string, at most 120 characters | the agent or person that created the card, for example `Claude · <thread title>` |
 | `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
 | `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
+| `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
+| `irreversible` | `true` or `false` (default) | the decision cannot be undone. Slack shows such a card only as a link to the desk |
 
 The page shows `author`, `model` and `requested_from` in one line under the title (an https URL as a "Where it was asked" link) and on each card of the list (an https URL as its host). They are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it.
 
@@ -253,6 +257,38 @@ The whole rule set is one table in `src/roles.js`.
 
 A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
 
+## Model scales
+
+Which model each role of the loop runs on, set by a person on the desk and read by agents. A
+**scale** has an id (`standard`, `saver`, ...), a label and a table: rows are the roles (`judge`,
+`build` and anything escalated, `mechanical`), columns are how a run is billed.
+
+- **Usage sessions:** one column per client (`claude-code`, `codex`, `grok-build`), billed to that
+  client's own plan. A cell offers only that client's provider's models.
+- **API tokens:** one column for any call billed by an API key; any listed model.
+
+A cell left "not set" is `null`: the run keeps its own model. One scale is **active**; a new scale
+starts as a copy of the one shown, and the active scale cannot be removed. A tool that wraps another
+client (a desktop or web front end over Claude Code or Codex) is not a column: its runs read the
+column of the client underneath.
+
+- **Page:** `/settings` (the **Models** link in the header). An admin or superadmin picks the active
+  scale, edits, adds and removes scales; other roles that may read the desk see it read-only.
+- **API:** `GET /api/settings/models` (any agent token, or a person who may read) returns
+  `{active, scales, clients, model_ids, updated_at, updated_by}`. With
+  `?billing=usage&client=<id>` or `?billing=api` it returns one column of the active scale,
+  `{scale, label, active, billing, client, judge, build, mechanical, updated_at}`; `&scale=<id>`
+  reads another scale. `PUT /api/settings/models` takes `{active, scales}` and only an admin or
+  superadmin person may call it; an agent token gets 403.
+- **MCP:** `get_models_scale({billing, client?, scale?})` returns one column; `list_scales()` the
+  whole document. Both are read-only.
+- **Allowed ids:** a built-in list of Claude model ids; the `MODEL_IDS` var (comma-separated)
+  replaces it. A model's provider is read from its prefix (`claude-` Anthropic, `gpt-`, `o<digit>`
+  and `codex-` OpenAI, `grok-` xAI); an id that matches none is offered in the API column only. The
+  `MODEL_CLIENTS` var (`client:provider`, comma-separated) replaces the client list. Any other value
+  is a 400.
+- **History:** every change is also written to `settings_history`, which refuses updates and deletes.
+
 ## Deploy
 
 Run from `desk/`. `wrangler.jsonc` holds no account id and no routes. Run `pnpm install --frozen-lockfile` first: the MCP endpoint's packages are bundled into the Worker.
@@ -329,7 +365,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- | --- |
 | `cards_list({status?, kind?, conversation_id?, limit?})` | `GET /api/cards` | |
 | `cards_get({id})` | `GET /api/cards/:id` | images and answers included |
-| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?})` | `POST /api/cards` | |
+| `cards_create({kind, title, body_md?, options?, links?, lap_id?, callback_url?, origin?, trace_id?, observation_id?, model?, requested_from?, author?, conversation_id?, conversation_title?, blocking?, irreversible?})` | `POST /api/cards` | |
 | `edit_card({card_id, title?, body_md?, options?, links?, note})` | `PATCH /api/cards/:id` | only the agent's own open, unanswered cards (see Editing a card) |
 | `cards_close({id})` | `POST /api/cards/:id/close` | an agent closes only its own cards |
 | `cards_set_keep_as_example({id, keep_as_example})` | `PATCH /api/cards/:id` | admin people only, so an agent token always gets 403 |
@@ -454,6 +490,45 @@ It checks health before it waits (5 second limit). A network error, a 429 or a 5
 ### MCP tool
 
 `wait_for_answer({card_id, after?, timeout_seconds?})` is the same long poll. It returns `{answered: true, status, answers}`, or `{answered: false}` when the time passes (call again) or the card closed without an answer (`status: "closed"`).
+
+## Slack
+
+Optional. With a Slack app installed, a person answers cards from Slack: each card that blocks an agent arrives as one direct message with its options as buttons, plus "Add a note" (a form with an optional option and a note) and "Open on the desk". The answer goes through the same code as an answer on the page: stored append-only, sent on as notices, scored in Langfuse. The message is then updated in place; it is never sent twice.
+
+### Turning it on
+
+1. Create a Slack app from a manifest at `https://api.slack.com/apps` (Create New App, From a manifest). `slack-manifest.example.json` is one: replace `desk.example.com` with your desk's host. It asks for `chat:write` and `im:write`, sends button clicks to `https://<desk host>/slack/interactions`, and makes the app's messages tab read-only.
+2. Install it to the workspace.
+3. Store its two credentials as Worker secrets:
+
+```bash
+npx wrangler@4 secret put SLACK_BOT_TOKEN        # OAuth & Permissions: Bot User OAuth Token (xoxb-...)
+npx wrangler@4 secret put SLACK_SIGNING_SECRET   # Basic Information: App Credentials, Signing Secret
+```
+
+4. Set vars: `DESK_ORIGIN` (`https://<desk host>`), `SLACK_INVITE_USER_IDS` (comma-separated Slack member ids, from a profile's "Copy member ID"), optionally `SLACK_TEAM_ID` (answers from any other workspace are refused) and `SLACK_SEND` (`all` sends every new card; anything else sends only blocking ones).
+5. Deploy and apply the migrations. Within 5 minutes the cron sends each invited user a link. They open it signed in to the desk and press Link.
+
+Until `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` and `DESK_ORIGIN` are all set, the desk sends nothing and `/slack/interactions` answers 404.
+
+### Who may answer from Slack
+
+An answer from Slack is stored only when all of these hold:
+
+- The request carries Slack's signature (`X-Slack-Signature`, HMAC-SHA256 of `v0:<timestamp>:<body>` with the signing secret) and its timestamp is less than 5 minutes old. Otherwise: 401, nothing stored.
+- The Slack user is linked to a desk person (table `slack_links`). A link is made only through a one-time token the bot sends to that user by direct message, valid for 10 minutes, used by a person signed in to the desk. "Send a new link" in that message makes a new one.
+- The link is fresh: every desk sign-in of the person refreshes the role it answers with. A link not refreshed for 30 days answers nothing until the person signs in again.
+- The person's role may answer the card's kind (see Who can do what).
+
+Agent tokens have no Slack route, and typed messages are never read: only button clicks and the note form count. The answer records `answered_via` (`desk` or `slack`) and the Slack user id.
+
+### What stays on the desk
+
+A card is answered on the desk, and its Slack message holds only a summary and "Open on the desk", when it is `irreversible`, its body is longer than 2,500 characters, or it has images or a prototype. A click on such a card is refused too.
+
+### What gets sent
+
+A message goes to every linked person whose role may answer the card's kind, when the card is open and blocking (or always, with `SLACK_SEND=all`). The table `slack_messages` holds one row per card and person with what the message last showed; when the card is answered or closed, or gets an image or a prototype, the message is updated. A post or an update that failed is made by the cron, for cards of the last 7 days.
 
 ## Notices
 

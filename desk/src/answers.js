@@ -7,6 +7,7 @@ import { bucketOf } from './images.js';
 import { cardImageIds, markStatements, validateMarks } from './marks.js';
 import { deliver, enqueueStatement, noticeTargets } from './notice.js';
 import { canAnswer } from './roles.js';
+import { scheduleSync } from './slack.js';
 
 export const MAX_NOTE_BYTES = 16 * 1024;
 const encoder = new TextEncoder();
@@ -92,9 +93,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, drafted_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, draftedBy),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy),
     ...markStatements(env.DB, answerId, marks),
     env.DB.prepare("UPDATE cards SET status = 'answered' WHERE id = ?").bind(id),
   ];
@@ -124,5 +125,6 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(send);
     else await send;
   }
+  scheduleSync(env, ctx, deps, id);
   return env.DB.prepare('SELECT * FROM answers WHERE id = ?').bind(answerId).first();
 }
