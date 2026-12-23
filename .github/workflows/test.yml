@@ -33,6 +33,15 @@ jobs:
       - name: Install desk dependencies (MCP tests)
         working-directory: desk
         run: pnpm install --frozen-lockfile
+      # The desk phone check (desk/test/phone-overflow.test.mjs) renders every desk page at 320 and 390 CSS
+      # pixels in Chromium. Playwright is installed outside the repo (no lockfile change) and found through
+      # NODE_PATH; DESK_PHONE_REQUIRED=1 makes a missing browser fail the check instead of skipping it.
+      - name: Install Chromium for the desk phone check
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-audit --no-fund playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          echo "DESK_PHONE_REQUIRED=1" >> "$GITHUB_ENV"
       - name: Gate (lib/core/check.sh)
         env:
           CCKIT_LEAK_WORDS: ${{ secrets.CCKIT_LEAK_WORDS }}

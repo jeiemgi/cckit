@@ -1,7 +1,8 @@
 // No desk page scrolls sideways at phone width (320 and 390 CSS pixels), cards with long row labels, long
 // options and sections included. 320 also stands for a 390 phone with Safari's text size raised. Runs the real
 // pages in Chromium through the test handler. Skips with a note when Playwright or its browser is not
-// installed (CI runs without them); run it before a deploy where they are:
+// installed, unless DESK_PHONE_REQUIRED=1 (set in CI, .github/workflows/test.yml), where that fails it.
+// Run it locally where they are installed:
 //   node --test test/phone-overflow.test.mjs
 // DESK_PHONE_CARDS=<file.json> adds cards to check, such as a live card copied from GET /api/cards.
 import assert from 'node:assert/strict';
@@ -51,11 +52,15 @@ async function seed(d) {
   await d.call('POST', `/api/cards/${answered}/answers`, { token: await d.personToken('admin'), body: { choices: { a: LONG }, item_notes: { b: `Nota larga ${UNBROKEN}` } } });
 }
 
-test('no desk page scrolls sideways at phone width', { skip: chromium ? false : 'playwright is not installed' }, async (t) => {
+const REQUIRED = process.env.DESK_PHONE_REQUIRED === '1';
+
+test('no desk page scrolls sideways at phone width', { skip: chromium || REQUIRED ? false : 'playwright is not installed' }, async (t) => {
+  assert.ok(chromium, 'DESK_PHONE_REQUIRED=1 but playwright is not installed (see NODE_PATH in the CI job)');
   let browser;
   try {
     browser = await chromium.launch();
   } catch (e) {
+    if (REQUIRED) throw e;
     t.skip(`chromium did not start: ${e.message.split('\n')[0]}`);
     return;
   }

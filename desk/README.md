@@ -173,6 +173,8 @@ Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendo
 
 The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note, choice, item choices and row notes, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
 
+No page scrolls sideways at 320 or 390 CSS pixels: `test/phone-overflow.test.mjs` loads every page in Chromium, with long row labels, long options and sections. CI installs Playwright's Chromium and sets `DESK_PHONE_REQUIRED=1`, so a missing browser fails the gate; locally the test skips without Playwright. `DESK_PHONE_CARDS=<file.json>` adds cards to check, such as a live one copied from `GET /api/cards`.
+
 | Var | What it sets | Empty |
 | --- | --- | --- |
 | `APP_NAME` | the name in the manifest | `Review desk` |
