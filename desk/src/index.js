@@ -8,7 +8,7 @@ import { runBackup } from './backup.js';
 import {
   EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardOptions, cardTitle, editCard, httpsUrl, listVersions,
 } from './cards.js';
-import { expireImages, listImages, markedSvg, serializeImages, serveImage, setImageItem, uploadImage } from './images.js';
+import { expireImages, listImages, markedSvg, serializeImages, deleteImage, replaceImage, serveImage, setImageItem, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
@@ -229,15 +229,21 @@ async function addImage(id, request, env, ctx, who, deps, item) {
   return json(image, 201);
 }
 
-// PATCH /api/cards/:id/images/:image_id: the agent that created the card (or a person who may create
-// it) puts an image in one row's section.
-async function moveImage(id, imageId, request, env, ctx, who, deps) {
+// /api/cards/:id/images/:image_id: the agent that created the card (or a person who may create it)
+// moves an image into one row (PATCH), replaces its bytes (PUT) or deletes it (DELETE).
+async function changeImage(method, id, imageId, request, env, ctx, who, deps) {
   const card = await loadCard(env.DB, id);
   const own = who.type === 'agent' && card.created_by_kind === 'agent' && card.created_by === who.name;
-  if (who.type === 'agent' ? !own : !canCreate(who.role, card.kind)) throw new HttpError(403, 'only the agent that created a card may move its images');
-  const image = await setImageItem(card, imageId, await readJson(request), env);
+  if (who.type === 'agent' ? !own : !canCreate(who.role, card.kind)) throw new HttpError(403, 'only the agent that created a card may change its images');
+  let response;
+  if (method === 'PATCH') response = json(await setImageItem(card, imageId, await readJson(request), env));
+  else if (method === 'PUT') response = json(await replaceImage(request, card, imageId, env, who, deps));
+  else {
+    await deleteImage(card, imageId, env);
+    response = new Response(null, { status: 204 });
+  }
   scheduleSync(env, ctx, deps, id);
-  return json(image);
+  return response;
 }
 
 // PATCH /api/cards/:id is two changes: a person keeping a card as an example, and the creating agent editing it.
@@ -357,8 +363,8 @@ async function route(request, env, ctx, deps) {
   }
   // /api/cards/:id/images/:image_id, /api/cards/:id/answers/:answer_id/images/:n and /api/answers/:id/marked/:image_id.svg
   const parts = pathname.split('/');
-  if (method === 'PATCH' && parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') {
-    return moveImage(parts[3], parts[5], request, env, ctx, who, deps);
+  if (['PATCH', 'PUT', 'DELETE'].includes(method) && parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') {
+    return changeImage(method, parts[3], parts[5], request, env, ctx, who, deps);
   }
   if (method === 'GET' && mayRead(who)) {
     const download = url.searchParams.get('download') === '1';

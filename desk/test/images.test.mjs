@@ -244,3 +244,45 @@ test('the card page shows its images through the signed-in route only', async ()
   assert.ok(page.text.includes(`src="/cards/${card.id}/images/${up.body.id}"`));
   assert.ok(page.text.includes('width="40" height="30"'));
 });
+
+test('the creating agent deletes or replaces an image while the card has no answer', async () => {
+  const d = await makeDesk();
+  const { card, agent } = await seedCard(d, { kind: 'plan_draft', items: [{ id: 'a', label: 'A', options: ['yes', 'no'] }] });
+  const raw = async (method, imageId, { token = agent, bytes, type = 'image/png' } = {}) => {
+    const headers = { authorization: `Bearer ${token}` };
+    if (bytes) headers['content-type'] = type;
+    const res = await d.handler.fetch(
+      new Request(`https://desk.example.com/api/cards/${card.id}/images/${imageId}`, { method, headers, body: bytes }),
+      d.env,
+      d.ctx,
+    );
+    return { status: res.status, body: res.status === 204 ? null : await res.json() };
+  };
+  const first = (await d.upload(card.id, png(4, 4), { token: agent })).body;
+  const second = (await d.upload(card.id, png(5, 5), { token: agent, item: 'a' })).body;
+  const ids = async () => (await d.call('GET', `/api/cards/${card.id}`, { token: agent })).body.images.map((i) => [i.id, i.item_id, i.width]);
+
+  // Replace: a new id in the old place and row, the old bytes gone.
+  assert.equal((await raw('PUT', second.id, { token: await d.agentToken('someone-else'), bytes: png(9, 9) })).status, 403);
+  assert.equal((await raw('PUT', second.id, { bytes: png(9, 9), type: 'image/jpeg' })).status, 415);
+  assert.equal((await raw('PUT', 'missing', { bytes: png(9, 9) })).status, 404);
+  const replaced = await raw('PUT', second.id, { bytes: png(9, 9) });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.body));
+  assert.notEqual(replaced.body.id, second.id);
+  assert.deepEqual(await ids(), [[first.id, null, 4], [replaced.body.id, 'a', 9]]);
+  assert.equal(d.env.IMAGES.objects.has(`cards/${card.id}/${second.id}`), false);
+  assert.equal((await d.get(`/api/cards/${card.id}/images/${second.id}`, { token: agent })).status, 404);
+
+  // Delete frees a place in the card's limit.
+  assert.equal((await raw('DELETE', first.id, { token: await d.agentToken('someone-else') })).status, 403);
+  assert.equal((await raw('DELETE', first.id)).status, 204);
+  assert.deepEqual(await ids(), [[replaced.body.id, 'a', 9]]);
+  assert.equal(d.env.IMAGES.objects.has(`cards/${card.id}/${first.id}`), false);
+  assert.equal((await raw('DELETE', first.id)).status, 404);
+
+  // Once answered, the images an answer may have marked stay as they are.
+  const answered = await d.call('POST', `/api/cards/${card.id}/answers`, { token: await d.personToken('admin'), body: { choice: 'pass', choices: { a: 'yes' } } });
+  assert.equal(answered.status, 201, JSON.stringify(answered.body));
+  assert.equal((await raw('DELETE', replaced.body.id)).status, 409);
+  assert.equal((await raw('PUT', replaced.body.id, { bytes: png(9, 9) })).status, 409);
+});
