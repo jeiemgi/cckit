@@ -169,7 +169,7 @@ label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var
 .sections h3.item-label{margin:0;font-size:1rem;font-weight:650}
 .sections .md{font-size:.95rem}
 .item-note-field summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
-.item-note-field textarea{width:100%;min-height:5rem}
+.item-note-field textarea{width:100%;min-height:5rem;font:inherit}
 .section-save{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .section-save .btn{min-height:44px}
 .picks .item-note{grid-column:1/-1;font-size:.9rem;color:var(--muted)}
