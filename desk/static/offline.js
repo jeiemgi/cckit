@@ -1,5 +1,5 @@
 // For a phone that loses its connection, and for an app the system can close at any moment: a half-written
-// answer (note and choice) is kept in localStorage until the desk stores it, and a banner says when there
+// answer (note, choice, item choices and item notes) is kept in localStorage until the desk stores it, and a banner says when there
 // is no connection. Attached images and marks on images are not kept. Without this script nothing changes.
 
 (() => {
@@ -16,11 +16,12 @@
   };
 
   const save = (form) => {
-    const note = form.querySelector('textarea')?.value ?? '';
+    const note = form.querySelector('textarea[name=note]')?.value ?? '';
     const choice = form.querySelector('input[name=choice]:checked')?.value ?? '';
     const items = Object.fromEntries([...form.querySelectorAll('input[name^="item."]:checked')].map((r) => [r.name, r.value]));
-    const kept = note || choice || Object.keys(items).length;
-    storage((s) => (kept ? s.setItem(keyOf(form), JSON.stringify({ note, choice, items })) : s.removeItem(keyOf(form))));
+    const notes = Object.fromEntries([...form.querySelectorAll('textarea[name^="item_note."]')].filter((t) => t.value).map((t) => [t.name, t.value]));
+    const kept = note || choice || Object.keys(items).length || Object.keys(notes).length;
+    storage((s) => (kept ? s.setItem(keyOf(form), JSON.stringify({ note, choice, items, notes })) : s.removeItem(keyOf(form))));
   };
 
   // Never over something already in the form.
@@ -28,8 +29,14 @@
     for (const form of document.querySelectorAll(FORM)) {
       const draft = storage((s) => JSON.parse(s.getItem(keyOf(form))));
       if (!draft) continue;
-      const note = form.querySelector('textarea');
+      const note = form.querySelector('textarea[name=note]');
       if (note && !note.value) note.value = draft.note;
+      for (const [name, value] of Object.entries(draft.notes ?? {})) {
+        const field = [...form.querySelectorAll('textarea')].find((t) => t.name === name);
+        if (!field || field.value) continue;
+        field.value = value;
+        field.closest('details')?.setAttribute('open', '');
+      }
       for (const [name, value] of Object.entries(draft.items ?? {})) {
         const radios = [...form.querySelectorAll('input[type=radio]')].filter((r) => r.name === name);
         if (radios.some((r) => r.checked)) continue;

@@ -4,7 +4,7 @@
 // plain link or form. Every value that reaches the page goes through `esc`.
 
 import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
-import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
+import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard, loadCard, loadProgress, saveProgress } from './answers.js';
 import { listVersions } from './cards.js';
 import { ago, exactTime, originOf } from './card-header.js';
 import { HttpError, redirect } from './http.js';
@@ -145,12 +145,12 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .row[class*=k-]{border-left:3px solid var(--hue)}
 .row .meta{font-weight:400;margin-top:.15rem}
 .empty{color:var(--muted)}
-form.answer-form{display:grid;gap:.5rem}
+form.answer-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;min-width:0}
 label.opt{display:flex;align-items:center;gap:.75rem;min-height:48px;padding:.6rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
 label.opt:hover{border-color:var(--muted)}
 label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var(--violet);background:color-mix(in srgb,var(--violet) 10%,var(--surface))}
 .items{margin:0;padding:0;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
-.items>li{display:grid;gap:.4rem;padding:.6rem .9rem}
+.items>li{display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem;padding:.6rem .9rem;min-width:0}
 .items>li+li{border-top:1px solid var(--line)}
 .item-label{overflow-wrap:anywhere;font-size:.92rem}
 .segments{display:flex;flex-wrap:wrap;gap:.3rem}
@@ -165,8 +165,16 @@ label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var
 .row .picks{display:block;font-weight:400;font-size:.85rem}
 .row .picks>span{display:flex;justify-content:space-between;gap:.75rem;overflow-wrap:anywhere}
 .row .picks b{text-align:right;max-width:50%}
-@media (min-width:600px){.items:not(.picks)>li{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:.75rem}.items:not(.picks) .segments{justify-content:flex-end}}
-.field{display:grid;gap:.35rem;margin-top:.5rem}
+.sections>li{gap:.6rem;padding:1rem .9rem}
+.sections h3.item-label{margin:0;font-size:1rem;font-weight:650}
+.sections .md{font-size:.95rem}
+.item-note-field summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
+.item-note-field textarea{width:100%;min-height:5rem;font:inherit}
+.section-save{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.section-save .btn{min-height:44px}
+.picks .item-note{grid-column:1/-1;font-size:.9rem;color:var(--muted)}
+@media (min-width:600px){.items:not(.picks):not(.sections)>li{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:.75rem}.items:not(.picks):not(.sections) .segments{justify-content:flex-end}.items:not(.picks):not(.sections) .item-note-field,.items:not(.picks):not(.sections) .section-save{grid-column:1/-1}}
+.field{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;margin-top:.5rem;min-width:0}
 .field label{font-size:.9rem;color:var(--muted)}
 label.opt:focus-within{outline:2px solid var(--violet);outline-offset:1px}
 select{min-height:44px;font:inherit;max-width:100%}
@@ -590,12 +598,13 @@ const provenanceLine = (card, tag) => {
 // The rows of an answered card, each with what was chosen. `choices` is {item_id: option}.
 const chosenOf = (choices, item) => (Object.hasOwn(choices, item.id) ? choices[item.id] : null);
 
-function picksHtml(items, choices) {
+function picksHtml(items, choices, notes = {}) {
   if (items.length === 0) return '';
   const rows = items
     .map((item) => {
       const chosen = chosenOf(choices, item);
-      return `<li><span class="item-label">${esc(item.label)}</span>${chosen === null ? `<span class="meta">${esc(copy.itemEmpty)}</span>` : `<span class="choice">${esc(chosen)}</span>`}</li>`;
+      const note = Object.hasOwn(notes, item.id) ? `<div class="md item-note">${renderMarkdown(notes[item.id])}</div>` : '';
+      return `<li><span class="item-label">${esc(item.label)}</span>${chosen === null ? `<span class="meta">${esc(copy.itemEmpty)}</span>` : `<span class="choice">${esc(chosen)}</span>`}${note}</li>`;
     })
     .join('');
   return `<ul class="items picks">${rows}</ul>`;
@@ -608,25 +617,46 @@ function rowPicksHtml(items, choices) {
   return `<span class="picks">${rows}</span>`;
 }
 
-// One segmented control (a radio group) per item. With `required` the browser asks for every row too.
-function itemsFieldHtml(items, required) {
+// One segmented control (a radio group) per item, a note for it, and, on a card with sections or several
+// rows, a button that saves what the form holds without sending it. `required` only adds the hint: the
+// browser never blocks the send, and the desk names any row left empty (a note lets it through). `progress` is what the person saved before (see loadProgress).
+const sectioned = (items) => items.some((i) => i.body_md);
+
+function savedLine(progress, items) {
+  if (!progress) return '';
+  const decided = items.filter((i) => Object.hasOwn(progress.choices, i.id)).length;
+  return `${esc(fill(copy.sectionsDecided, { n: decided, total: items.length }))} · ${esc(copy.keptAt)} ${esc(when(progress.updated_at))}`;
+}
+
+function itemsFieldHtml(items, required, { cardId = '', progress = null } = {}) {
   if (items.length === 0) return '';
+  const sections = sectioned(items);
+  const save = `/cards/${esc(encodeURIComponent(cardId))}/progress`;
   const rows = items
     .map((item) => {
       const id = `item-${esc(item.id)}`;
+      const chosen = progress?.choices[item.id] ?? null;
+      const note = progress?.item_notes[item.id] ?? '';
       const segments = item.options
-        .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${required ? ' required' : ''}><span>${esc(o)}</span></label>`)
+        .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
         .join('');
-      return `<li><span class="item-label" id="${id}">${esc(item.label)}</span><div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div></li>`;
+      const label = sections ? `<h3 class="item-label" id="${id}">${esc(item.label)}</h3>` : `<span class="item-label" id="${id}">${esc(item.label)}</span>`;
+      const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
+      const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
+      const keep = items.length > 1 || sections
+        ? `<div class="section-save"><button type="submit" class="btn btn-sm" formaction="${save}" formnovalidate name="section" value="${esc(item.id)}" hx-post="${save}" hx-target="#kept-${esc(item.id)}" hx-swap="innerHTML" hx-disabled-elt="this">${esc(copy.keepSection)}</button><span class="meta kept" id="kept-${esc(item.id)}" aria-live="polite">${chosen !== null || note ? esc(copy.kept) : ''}</span></div>`
+        : '';
+      return `<li id="section-${esc(item.id)}">${label}${body}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}${keep}</li>`;
     })
     .join('');
-  return `${required ? `<p class="meta">${esc(copy.itemsRequired)}</p>` : ''}<ul class="items">${rows}</ul>`;
+  const intro = [required ? esc(copy.itemsRequired) : '', items.length > 1 || sections ? esc(fill(copy.sectionsHint, { submit: copy.submit })) : ''].filter(Boolean).join(' ');
+  return `${intro ? `<p class="meta">${intro}</p>` : ''}<p class="meta" id="progress-line">${savedLine(progress, items)}</p><ul class="items${sections ? ' sections' : ''}">${rows}</ul>`;
 }
 
 // The items of a card nobody can answer from this view: what each row offers.
 function itemsListHtml(items) {
   if (items.length === 0) return '';
-  const rows = items.map((item) => `<li>${esc(item.label)}: ${item.options.map(esc).join(' · ')}</li>`).join('');
+  const rows = items.map((item) => `<li>${esc(item.label)}: ${item.options.map(esc).join(' · ')}${item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : ''}</li>`).join('');
   return `<h2>${esc(copy.itemsHeading)}</h2><ul>${rows}</ul>`;
 }
 
@@ -909,7 +939,8 @@ function earlierMarksHtml(marks, images, withdraw = null) {
 
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
-async function answersSection(card, env, session, { saved = false, note = '' } = {}) {
+async function answersSection(card, env, session, { saved = false, note: typed = '' } = {}) {
+  let note = typed;
   const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(card.id)
     .all();
@@ -929,7 +960,7 @@ async function answersSection(card, env, session, { saved = false, note = '' } =
   for (const a of answers) {
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}</span>
-${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
+${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   inner += imagesHtml(card, images, history, { interactive });
   // Without a form, the rows of an unanswered card are still readable.
@@ -943,12 +974,14 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   } else {
     const token = await csrfToken(env, session, card.id);
     const action = `/cards/${esc(encodeURIComponent(card.id))}/answer`;
+    const progress = await loadProgress(env.DB, card, session.id);
     const radios = options
-      .map((o) => `<label class="opt"><input type="radio" class="radio radio-primary" name="choice" value="${esc(o)}"> <span>${esc(o)}</span></label>`)
+      .map((o) => `<label class="opt"><input type="radio" class="radio radio-primary" name="choice" value="${esc(o)}"${progress?.choice === o ? ' checked' : ''}> <span>${esc(o)}</span></label>`)
       .join('');
+    if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1)}${radios}
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress })}${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
@@ -1100,6 +1133,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const choice = field('choice');
   const note = field('note').trim();
   const choices = Object.fromEntries([...form.keys()].filter((k) => k.startsWith('item.')).map((k) => [k.slice('item.'.length), field(k)]));
+  const item_notes = itemNotesOf(form, field);
   // The annotate script fills the hidden `marks` field with JSON; without the script it stays empty.
   let marks = null;
   const rawMarks = field('marks').trim();
@@ -1115,9 +1149,9 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const next = decided ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
-    await insertAnswer(card, { choice: choice || null, choices, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
+    await insertAnswer(card, { choice: choice || null, choices, item_notes, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
   } catch (e) {
-    if (e instanceof MissingItemsError) throw new HttpError(400, copy.itemsMissing);
+    if (e instanceof MissingItemsError) throw new HttpError(400, fill(copy.itemsMissing, { rows: e.labels.join(' · ') }));
     if (!(e instanceof StaleCardError)) throw e;
     return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }
@@ -1131,6 +1165,39 @@ async function answerCard(id, request, env, ctx, session, deps) {
     return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${headerHtml(fresh, env, deps.now(), { oob: true })}`);
   }
   return redirect(`/cards/${encodeURIComponent(id)}?saved=1`, { status: 303 });
+}
+
+// {item_id: note} from the form's item_note.<id> fields.
+const itemNotesOf = (form, field) =>
+  Object.fromEntries([...new Set(form.keys())].filter((k) => k.startsWith('item_note.')).map((k) => [k.slice('item_note.'.length), field(k)]));
+
+// POST /cards/:id/progress: keeps what the form holds (choices, notes per item, the note) for this person,
+// without sending an answer. htmx gets the section's "saved" line and the progress line; a plain form
+// post goes back to the section on the card.
+async function keepProgress(id, request, env, session, deps) {
+  const form = await readAnswerForm(request);
+  const field = (name) => {
+    const value = form.get(name);
+    return typeof value === 'string' ? value : '';
+  };
+  await checkForm(request, env, session, id, form);
+  const who = { type: 'person', id: session.id, role: session.role };
+  const card = await loadAnswerableCard(id, env, who);
+  const choices = Object.fromEntries([...form.keys()].filter((k) => k.startsWith('item.')).map((k) => [k.slice('item.'.length), field(k)]).filter(([, v]) => v));
+  let kept;
+  try {
+    kept = await saveProgress(card, { choice: field('choice') || null, choices, item_notes: itemNotesOf(form, field), note: field('note').trim() || null, version: field('version') }, env, who, deps.now());
+  } catch (e) {
+    if (e instanceof StaleCardError) throw new HttpError(409, copy.staleCard);
+    throw e;
+  }
+  const section = field('section');
+  if (isFragment(request)) {
+    const items = JSON.parse(card.items_json);
+    return fragmentResponse(200, `${esc(copy.kept)}<p class="meta" id="progress-line" hx-swap-oob="true">${savedLine(kept, items)}</p>`);
+  }
+  const anchor = /^[a-z0-9_-]{1,64}$/.test(section) ? `#section-${section}` : '';
+  return redirect(`/cards/${encodeURIComponent(id)}?kept=1${anchor}`, { status: 303 });
 }
 
 // POST /cards/:id/marks/withdraw: the person who placed a mark takes it back. The mark row stays; a
@@ -1322,7 +1389,7 @@ export const isPagePath = (pathname) =>
   ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
-  /^\/cards\/[^/]+(\/answer|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
+  /^\/cards\/[^/]+(\/answer|\/progress|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -1340,13 +1407,14 @@ async function route(request, env, ctx, deps) {
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
+  const progress = /^\/cards\/([^/]+)\/progress$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
   const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
   const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || image || withdraw || version || revoke || draft || attachment;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -1386,6 +1454,7 @@ async function route(request, env, ctx, deps) {
   if (attachment && method === 'GET') return serveAnswerImage(env, idOf(attachment), idOf(attachment, 2), idOf(attachment, 3), { download });
   if (card && method === 'GET') return cardPage(idOf(card), env, session, { now: deps.now(), saved: url.searchParams.get('saved') === '1', version: url.searchParams.get('v'), done: url.searchParams.get('done') === '1' });
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
+  if (progress && method === 'POST') return keepProgress(idOf(progress), request, env, session, deps);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');
 }
