@@ -6,9 +6,9 @@ import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import {
-  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardLinks, cardOptions, cardTitle, editCard, httpsUrl, listVersions,
+  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardOptions, cardTitle, editCard, httpsUrl, listVersions,
 } from './cards.js';
-import { expireImages, listImages, markedSvg, serializeImages, serveImage, uploadImage } from './images.js';
+import { expireImages, listImages, markedSvg, serializeImages, serveImage, setImageItem, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
@@ -99,6 +99,7 @@ async function createCard(request, env, ctx, who, deps) {
   const options = cardOptions(data.options);
   const linkList = cardLinks(data.links);
   const items = cardItems(data.items);
+  cardShape(body, items);
   const itemsRequired = cardItemsRequired(data.items_required, items);
   const callback = httpsUrl(data.callback_url, 'callback_url');
   const origin = text(data.origin, 'origin', { max: MAX_ORIGIN });
@@ -218,14 +219,25 @@ async function appendAnswer(id, request, env, ctx, who, deps) {
   return json({ answer: serializeAnswer(answer, await answerMarks(env.DB, answer.id)), card_status: 'answered' }, 201);
 }
 
-async function addImage(id, request, env, ctx, who, deps) {
+async function addImage(id, request, env, ctx, who, deps, item) {
   const card = await loadCard(env.DB, id);
   if (who.type === 'person' && !canCreate(who.role, card.kind)) {
     throw new HttpError(403, `role ${who.role} may not add images to ${card.kind} cards`);
   }
-  const image = await uploadImage(request, card, env, who, deps);
+  const image = await uploadImage(request, card, env, who, deps, item);
   scheduleSync(env, ctx, deps, id);
   return json(image, 201);
+}
+
+// PATCH /api/cards/:id/images/:image_id: the agent that created the card (or a person who may create
+// it) puts an image in one row's section.
+async function moveImage(id, imageId, request, env, ctx, who, deps) {
+  const card = await loadCard(env.DB, id);
+  const own = who.type === 'agent' && card.created_by_kind === 'agent' && card.created_by === who.name;
+  if (who.type === 'agent' ? !own : !canCreate(who.role, card.kind)) throw new HttpError(403, 'only the agent that created a card may move its images');
+  const image = await setImageItem(card, imageId, await readJson(request), env);
+  scheduleSync(env, ctx, deps, id);
+  return json(image);
 }
 
 // PATCH /api/cards/:id is two changes: a person keeping a card as an example, and the creating agent editing it.
@@ -340,11 +352,14 @@ async function route(request, env, ctx, deps) {
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
     if (action === 'close' && method === 'POST') return closeCard(id, env, ctx, who, deps);
     if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, ctx, deps);
-    if (action === 'images' && method === 'POST') return addImage(id, request, env, ctx, who, deps);
+    if (action === 'images' && method === 'POST') return addImage(id, request, env, ctx, who, deps, url.searchParams.get('item'));
     if (action === 'drafts' && method === 'POST') return proposeAnswer(id, await readJson(request), env, who, deps, url.origin);
   }
   // /api/cards/:id/images/:image_id, /api/cards/:id/answers/:answer_id/images/:n and /api/answers/:id/marked/:image_id.svg
   const parts = pathname.split('/');
+  if (method === 'PATCH' && parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') {
+    return moveImage(parts[3], parts[5], request, env, ctx, who, deps);
+  }
   if (method === 'GET' && mayRead(who)) {
     const download = url.searchParams.get('download') === '1';
     if (parts.length === 6 && parts[2] === 'cards' && parts[4] === 'images') return serveImage(env, parts[3], parts[5], { download });

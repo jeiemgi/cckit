@@ -209,15 +209,24 @@ export function deskTools(call) {
     {
       name: 'images_upload',
       description:
-        'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. Returns the image with id, width, height, bytes and path.',
-      shape: { card_id: z.string(), content_type: z.enum(IMAGE_TYPES), data_base64: z.string() },
-      run: async ({ card_id, content_type, data_base64 }) => {
+        'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. item_id puts the image in that row of the card (shown between the row text and its options); leave it out for an image about the whole card. Returns the image with id, item_id, width, height, bytes and path.',
+      shape: { card_id: z.string(), content_type: z.enum(IMAGE_TYPES), data_base64: z.string(), item_id: z.string().optional() },
+      run: async ({ card_id, content_type, data_base64, item_id }) => {
         if (data_base64.length > MAX_BASE64_CHARS) throw new Error('image is larger than 5 MB');
         const bytes = fromBase64(data_base64, 'data_base64');
+        const query = item_id ? `?item=${enc(item_id)}` : '';
         return read(
-          await call('POST', `/api/cards/${enc(card_id)}/images`, { body: bytes, headers: { 'content-type': content_type } }),
+          await call('POST', `/api/cards/${enc(card_id)}/images${query}`, { body: bytes, headers: { 'content-type': content_type } }),
         );
       },
+    },
+    {
+      name: 'images_move',
+      description:
+        'Put an image already on a card this agent created into one row (item_id), or back on the whole card (item_id null). Works on an answered card too, until it is closed. Returns the image.',
+      shape: { card_id: z.string(), image_id: z.string(), item_id: z.string().nullable() },
+      run: async ({ card_id, image_id, item_id }) =>
+        read(await call('PATCH', `/api/cards/${enc(card_id)}/images/${enc(image_id)}`, jsonBody({ item_id }))),
     },
     {
       name: 'upload_prototype',

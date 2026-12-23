@@ -104,7 +104,7 @@ test('answering an inbox card moves on; a later answer returns the answers secti
   assert.equal(sent.status, 200);
   assert.ok(!sent.text.includes('<html') && !sent.text.includes('<body'));
   assert.ok(sent.text.startsWith('<section id="answers">'));
-  assert.ok(sent.text.includes('Your answer was saved.'));
+  assert.ok(sent.text.includes('Your answer was sent to the agent.'));
   assert.ok(sent.text.includes('fine &lt;b&gt;') && sent.text.includes('<span class="choice">pass</span>'));
   assert.ok(sent.text.includes('id="card-meta" hx-swap-oob="true"') && sent.text.includes('>answered</span>'));
   assert.equal(sent.res.headers.get('vary'), 'HX-Request');

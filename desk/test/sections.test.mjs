@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import es from '../src/copy.es.js';
-import { makeDesk } from './helpers.mjs';
+import { makeDesk, png } from './helpers.mjs';
 import { csrfIn, send, signIn } from './session-helpers.mjs';
 
 const SECTIONS = [
@@ -84,17 +84,29 @@ test('saving a section keeps choices and notes for this person only, and the ans
   // A required card still saves with rows left empty.
   const kept = await send(d, 'POST', `/cards/${id}/progress`, { jar, hx: true, form: { csrf, version: '1', section: 'prep', 'item.prep': 'Later', 'item_note.prep': 'after january', note: 'overall' } });
   assert.equal(kept.status, 200, kept.text);
-  assert.ok(kept.text.startsWith(es.kept));
+  // htmx swaps the section for what was saved, with an Edit button, and updates the progress line.
+  assert.ok(kept.text.startsWith('<div class="section-controls saved" id="controls-prep">'), kept.text);
+  assert.ok(kept.text.includes(`hx-get="/cards/${id}/section?item=prep"`));
+  assert.ok(kept.text.includes(`>${es.editSection}</a>`));
+  assert.ok(kept.text.includes('<span class="choice">Later</span>'));
+  assert.ok(kept.text.includes('<input type="hidden" name="item.prep" value="Later">'));
   assert.ok(kept.text.includes('1 de 2 decididas'));
   // Nothing reached the agent.
   assert.equal((await read()).answers.length, 0);
   assert.equal(d.calls.length, 0);
 
   const again = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.ok(again.includes('name="item.prep" value="Later" checked>'));
-  assert.ok(again.includes('<details class="item-note-field" open><summary>Nota</summary><textarea class="textarea" name="item_note.prep"'));
-  assert.ok(again.includes('>after january</textarea>'));
+  // A saved section comes back saved; Edit opens it with what was kept.
+  assert.ok(again.includes('<div class="section-controls saved" id="controls-prep">'));
+  assert.ok(again.includes('<input type="hidden" name="item_note.prep" value="after january">'));
   assert.ok(again.includes('>overall</textarea>'));
+  const edit = await send(d, 'GET', `/cards/${id}/section?item=prep`, { jar, hx: true });
+  assert.equal(edit.status, 200, edit.text);
+  assert.ok(edit.text.includes('name="item.prep" value="Later" checked>'));
+  assert.ok(edit.text.includes('<details class="item-note-field" open><summary>Nota</summary><textarea class="textarea" name="item_note.prep"'));
+  assert.ok(edit.text.includes('>after january</textarea>'));
+  const plainEdit = (await send(d, 'GET', `/cards/${id}?edit=prep`, { jar })).text;
+  assert.ok(plainEdit.includes('name="item.prep" value="Later" checked>'));
 
   // Another person sees none of it.
   const other = await signIn(d, 'superadmin');
@@ -128,4 +140,49 @@ test('the answered card shows each row with its note', async () => {
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
   assert.match(page, /<span class="choice">No<\/span><div class="md item-note"><p>too much <strong>work<\/strong><\/p><\/div>/);
+});
+
+test('a long card body with several rows and no row text is refused, on create and on edit', async () => {
+  const { d, agent, id, create } = await desk();
+  const rows = SECTIONS.map(({ body_md, ...row }) => row);
+  const long = 'Context. '.repeat(200);
+  const refused = await create({ body_md: long, items: rows });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /put each decision's text in its item's body_md/);
+  // Short context, one row, or rows with their own text all pass.
+  for (const extra of [{ body_md: 'Short context', items: rows }, { body_md: long, items: rows.slice(0, 1) }, { body_md: long, items: SECTIONS }]) {
+    assert.equal((await create(extra)).status, 201);
+  }
+  const edit = (body) => d.call('PATCH', `/api/cards/${id}`, { token: agent, body: { note: 'move texts', ...body } });
+  assert.equal((await edit({ body_md: long, items: rows })).status, 400);
+  assert.equal((await edit({ title: 'Renamed' })).status, 200, 'an edit that leaves body and rows alone is not checked');
+});
+
+test('an image may belong to one row: it shows in that section, and the agent can move it', async () => {
+  const { d, agent, id } = await desk({}, { DESK_LANG: 'es' });
+  const whole = await d.upload(id, png(4, 4), { token: agent });
+  const inRow = await d.upload(id, png(5, 5), { token: agent, item: 'store' });
+  assert.equal(inRow.status, 201, JSON.stringify(inRow.body));
+  assert.deepEqual([whole.body.item_id, inRow.body.item_id], [null, 'store']);
+  assert.equal((await d.upload(id, png(5, 5), { token: agent, item: 'nope' })).status, 400);
+
+  const jar = await signIn(d, 'admin');
+  const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  const section = (rowId) => page.slice(page.indexOf(`<li id="section-${rowId}">`), page.indexOf('</li>', page.indexOf(`<li id="section-${rowId}">`)));
+  assert.ok(section('store').includes(inRow.body.id), 'the row image sits in its section');
+  assert.equal(section('prep').includes(inRow.body.id), false);
+  assert.ok(section('store').indexOf(inRow.body.id) < section('store').indexOf('class="section-controls'), 'between the text and the options');
+  assert.equal(page.slice(0, page.indexOf('<ul class="items sections">')).includes(inRow.body.id), false);
+  assert.ok(page.slice(0, page.indexOf('<ul class="items sections">')).includes(whole.body.id), 'a card image stays above the rows');
+
+  const move = (image, body, token = agent) => d.call('PATCH', `/api/cards/${id}/images/${image}`, { token, body });
+  const moved = await move(whole.body.id, { item_id: 'prep' });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal(moved.body.item_id, 'prep');
+  assert.equal((await d.call('GET', `/api/cards/${id}`, { token: agent })).body.images.find((i) => i.id === whole.body.id).item_id, 'prep');
+  assert.equal((await move(whole.body.id, { item_id: null })).body.item_id, null);
+  assert.equal((await move(whole.body.id, { item_id: 'nope' })).status, 400);
+  assert.equal((await move(whole.body.id, {})).status, 400);
+  assert.equal((await move('missing', { item_id: 'prep' })).status, 404);
+  assert.equal((await move(whole.body.id, { item_id: 'prep' }, await d.agentToken('someone-else'))).status, 403);
 });
