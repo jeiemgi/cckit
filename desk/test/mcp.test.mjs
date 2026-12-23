@@ -98,10 +98,10 @@ test('describe_api searches the typed client', async () => {
   const token = await d.agentToken();
   const r = await rpc(token, 'tools/call', { name: 'describe_api', arguments: { query: 'IMAGES_' } });
   const found = JSON.parse(r.body.result.content[0].text);
-  assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_move', 'codemode.images_marked_svg_path']);
+  assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_move', 'codemode.images_replace', 'codemode.images_delete', 'codemode.images_marked_svg_path']);
   assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
   const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
-  assert.equal(all.length, 17);
+  assert.equal(all.length, 19);
 });
 
 test('code creates, lists, reads and closes cards through the typed client', async () => {

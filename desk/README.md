@@ -35,6 +35,8 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | `POST /api/cards/:id/close` | close a card |
 | `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`; `?item=<item id>` puts it in that row's section. Returns the image with `id`, `item_id`, `width`, `height`, `bytes` and `path` |
 | `PATCH /api/cards/:id/images/:image_id` | `{"item_id": "<item id>"}` moves an image into a row's section, `null` back to the whole card. The creating agent, or a person whose role creates that kind of card; refused on a closed card |
+| `PUT /api/cards/:id/images/:image_id` | Raw bytes with `Content-Type` (same checks as an upload) replace the image: the new one gets a new id and keeps the old one's place and row, and the old bytes are deleted. Same callers as `PATCH`; 409 once the card has an answer |
+| `DELETE /api/cards/:id/images/:image_id` | Deletes the image and its bytes (204), freeing a place in the 20 a card holds. Same callers and the same 409 as `PUT` |
 | `GET /api/cards/:id/images/:image_id` | the image bytes; `?download=1` sends them as a file |
 | `GET /api/cards/:id/answers/:answer_id/images/:n` | an image attached to an answer; `?download=1` as above (see Images on answers) |
 | `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
@@ -459,6 +461,8 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
 | `images_upload({card_id, content_type, data_base64, item_id?})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card; `item_id` puts it in that row |
 | `images_move({card_id, image_id, item_id})` | `PATCH /api/cards/:id/images/:image_id` | `item_id` null puts it back on the whole card |
+| `images_replace({card_id, image_id, content_type, data_base64})` | `PUT /api/cards/:id/images/:image_id` | new id, same place and row; only before an answer |
+| `images_delete({card_id, image_id})` | `DELETE /api/cards/:id/images/:image_id` | only before an answer |
 | `upload_prototype({card_id, path, content, encoding})` | `PUT /api/cards/:id/prototype/<path>` | see Prototypes |
 | `get_answer_image({card_id, answer_id, n})` | `GET /api/cards/:id/answers/:answer_id/images/:n` | returns `{content_type, bytes, data_base64}`; also an MCP tool of its own, which returns the image itself (a `code` result would cut it) |
 | `images_marked_svg_path({answer_id, image_id})` | `GET /api/answers/:id/marked/:image_id.svg` | returns `{path}` after checking the route answers; fetch it with the token outside the sandbox |

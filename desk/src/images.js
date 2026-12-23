@@ -140,17 +140,23 @@ export function imageItem(card, value) {
   return value;
 }
 
-// POST /api/cards/:id/images[?item=<item id>]. The caller has already been allowed to create on this card.
-export async function uploadImage(request, card, env, who, deps, item = null) {
-  const itemId = imageItem(card, item);
-  const bucket = bucketOf(env);
-  if (card.status === 'closed') throw new HttpError(409, 'card is closed');
+// The request body as one image: its type header, size, and bytes that match the header.
+async function readImageBody(request) {
   const declared = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   if (!TYPES.includes(declared)) throw new HttpError(415, 'content-type must be image/png, image/jpeg or image/webp');
   const bytes = await readCapped(request, MAX_IMAGE_BYTES);
   if (bytes.length === 0) throw new HttpError(400, 'empty body');
   const found = detectImage(bytes);
   if (!found || found.type !== declared) throw new HttpError(415, 'the bytes are not the image type the header names');
+  return { bytes, found };
+}
+
+// POST /api/cards/:id/images[?item=<item id>]. The caller has already been allowed to create on this card.
+export async function uploadImage(request, card, env, who, deps, item = null) {
+  const itemId = imageItem(card, item);
+  const bucket = bucketOf(env);
+  if (card.status === 'closed') throw new HttpError(409, 'card is closed');
+  const { bytes, found } = await readImageBody(request);
   const { count } = await env.DB.prepare('SELECT count(*) AS count FROM images WHERE card_id = ?').bind(card.id).first();
   if (count >= MAX_IMAGES_PER_CARD) throw new HttpError(409, `a card holds at most ${MAX_IMAGES_PER_CARD} images`);
 
@@ -212,6 +218,48 @@ export function imageResponse(object, row, download = null) {
       'content-security-policy': "default-src 'none'; sandbox",
     },
   });
+}
+
+// Deleting and replacing change what the person reads, so both stop once the card has an answer:
+// an answer's marks point at the image they were drawn on.
+async function openImageRow(card, imageId, env) {
+  if (card.status !== 'open') throw new HttpError(409, 'the card has an answer or is closed: post a new card');
+  const row = await env.DB.prepare('SELECT * FROM images WHERE id = ? AND card_id = ?').bind(imageId, card.id).first();
+  if (!row) throw new HttpError(404, 'no such image');
+  return row;
+}
+
+// DELETE /api/cards/:id/images/:image_id. The caller has already been allowed to change the card's images.
+export async function deleteImage(card, imageId, env) {
+  const row = await openImageRow(card, imageId, env);
+  await env.DB.prepare('DELETE FROM images WHERE id = ?').bind(row.id).run();
+  await bucketOf(env).delete(row.r2_key).catch(() => {});
+}
+
+// PUT /api/cards/:id/images/:image_id with new bytes: the new image takes the old one's place (its
+// position and its row) under a new id, so no browser shows the old picture from its cache.
+export async function replaceImage(request, card, imageId, env, who, deps) {
+  const row = await openImageRow(card, imageId, env);
+  const bucket = bucketOf(env);
+  const { bytes, found } = await readImageBody(request);
+  const id = crypto.randomUUID();
+  const key = `cards/${card.id}/${id}`;
+  await bucket.put(key, bytes, { httpMetadata: { contentType: found.type } });
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO images (id, card_id, r2_key, content_type, bytes, width, height, created_at, created_by, item_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(id, card.id, key, found.type, bytes.length, found.width, found.height, row.created_at,
+        who.type === 'agent' ? who.name : who.id, row.item_id ?? null),
+      env.DB.prepare('DELETE FROM images WHERE id = ?').bind(row.id),
+    ]);
+  } catch (e) {
+    await bucket.delete(key).catch(() => {});
+    throw e;
+  }
+  await bucket.delete(row.r2_key).catch(() => {});
+  return publicImage(await env.DB.prepare('SELECT * FROM images WHERE id = ?').bind(id).first());
 }
 
 // GET .../images/:image_id. The caller has already been allowed to read cards.

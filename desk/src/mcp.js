@@ -229,6 +229,28 @@ export function deskTools(call) {
         read(await call('PATCH', `/api/cards/${enc(card_id)}/images/${enc(image_id)}`, jsonBody({ item_id }))),
     },
     {
+      name: 'images_replace',
+      description:
+        'Replace an image on a card this agent created with new bytes (base64, same limits as images_upload). The new image keeps the old one\'s place and row under a new id. Only while the card has no answer. Returns the new image.',
+      shape: { card_id: z.string(), image_id: z.string(), content_type: z.enum(IMAGE_TYPES), data_base64: z.string() },
+      run: async ({ card_id, image_id, content_type, data_base64 }) => {
+        if (data_base64.length > MAX_BASE64_CHARS) throw new Error('image is larger than 5 MB');
+        const bytes = fromBase64(data_base64, 'data_base64');
+        return read(
+          await call('PUT', `/api/cards/${enc(card_id)}/images/${enc(image_id)}`, { body: bytes, headers: { 'content-type': content_type } }),
+        );
+      },
+    },
+    {
+      name: 'images_delete',
+      description: 'Delete an image from a card this agent created, only while the card has no answer. Frees its place in the 20 a card holds.',
+      shape: { card_id: z.string(), image_id: z.string() },
+      run: async ({ card_id, image_id }) => {
+        await read(await call('DELETE', `/api/cards/${enc(card_id)}/images/${enc(image_id)}`));
+        return { deleted: image_id };
+      },
+    },
+    {
       name: 'upload_prototype',
       description:
         'Add or replace one file of a card\'s interactive prototype (static HTML, CSS, JS; no server code). Only on a card this agent created and that is not closed. path is relative, like index.html or js/app.js; the card shows the prototype once index.html exists. content is text (encoding utf8) or base64. At most 1 MB a file, 60 files and 5 MB a card. The page runs sandboxed: no cookies, localStorage or requests to other hosts, so include every library as a file.',
