@@ -58,14 +58,16 @@ function page(stored = {}) {
   const localStorage = {
     getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k),
   };
-  const note = { value: '' };
+  const note = { value: '', name: 'note' };
   const radios = ['pass', 'fail'].map((value) => ({ value, checked: false }));
+  const details = { open: false, setAttribute: () => { details.open = true; } };
+  const itemNote = { value: '', name: 'item_note.issue-1', closest: () => details };
   const form = {
     getAttribute: () => '/cards/1/answer',
     matches: () => true,
     closest: () => form,
-    querySelector: (sel) => (sel === 'textarea' ? note : radios.find((r) => r.checked) ?? null),
-    querySelectorAll: () => radios,
+    querySelector: (sel) => (sel === 'textarea[name=note]' ? note : radios.find((r) => r.checked) ?? null),
+    querySelectorAll: (sel) => (sel.startsWith('textarea') ? [note, itemNote] .filter((t) => sel === 'textarea' || t.name.startsWith('item_note.')) : radios),
   };
   const banner = { hidden: true };
   const on = (type, fn) => (handlers[type] ??= []).push(fn);
@@ -74,17 +76,20 @@ function page(stored = {}) {
   const navigator = { onLine: true };
   vm.runInNewContext(OFFLINE_TEXT, { window, document, navigator, Object });
   const fire = (type, e = {}) => (handlers[type] ?? []).forEach((fn) => fn(e));
-  return { data, note, radios, form, banner, navigator, fire };
+  return { data, note, itemNote, details, radios, form, banner, navigator, fire };
 }
 
 test('a half-written answer survives a reload and goes once the desk stored it', () => {
   const first = page();
   first.note.value = 'half a thought';
+  first.itemNote.value = 'only for this row';
   first.radios[1].checked = true;
   first.fire('input', { target: first.form });
   const again = page(Object.fromEntries(first.data));
   again.fire('DOMContentLoaded');
   assert.equal(again.note.value, 'half a thought');
+  assert.equal(again.itemNote.value, 'only for this row');
+  assert.equal(again.details.open, true);
   assert.equal(again.radios[1].checked, true);
   const answer = (status) => again.fire('htmx:beforeOnLoad', { detail: { requestConfig: { elt: again.form }, xhr: { status } } });
   for (const refused of [401, 409]) answer(refused);

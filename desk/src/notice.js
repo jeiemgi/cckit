@@ -80,6 +80,7 @@ async function noticePayload(db, row) {
     conversation_title: row.conversation_title,
     choice: row.choice,
     choices: JSON.parse(row.choices_json),
+    item_notes: JSON.parse(row.item_notes_json ?? '{}'),
     note: row.note,
     answered_by: row.answered_by,
     answered_at: row.answered_at,
@@ -103,8 +104,10 @@ function choiceList(choices, max) {
   return list();
 }
 
-// The item choices, then the note. A long note keeps at least 300 characters beside a long list.
-function scoreComment(choices, note) {
+// The item choices, then the notes per item and the note. A long note keeps at least 300 characters beside a long list.
+function scoreComment(choices, itemNotesByItem, rawNote) {
+  const perItem = Object.entries(itemNotesByItem).map(([id, text]) => `${id}: ${text}`);
+  const note = [...perItem, rawNote].filter(Boolean).join('\n') || null;
   if (Object.keys(choices).length === 0) return note ? note.slice(0, MAX_SCORE_COMMENT) : '';
   const list = choiceList(choices, MAX_SCORE_COMMENT - Math.min(note ? note.length + 1 : 0, 300));
   return clip([list, note].filter(Boolean).join('\n'), MAX_SCORE_COMMENT);
@@ -135,7 +138,7 @@ const REQUESTS = {
   async langfuse(row, env) {
     if (!langfuseConfigured(env)) return { error: 'LANGFUSE_BASE_URL or a Langfuse key is not set' };
     const choices = JSON.parse(row.choices_json);
-    const comment = scoreComment(choices, row.note);
+    const comment = scoreComment(choices, JSON.parse(row.item_notes_json ?? '{}'), row.note);
     return {
       url: scoresUrl(env),
       headers: {
@@ -166,7 +169,7 @@ export async function deliver(noticeId, env, deps) {
   const row = await db
     .prepare(
       `SELECT n.id, n.url, n.target, n.attempts, a.id AS answer_id, a.card_id,
-              a.choice, a.choices_json, a.note, a.card_version, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json, c.items_json,
+              a.choice, a.choices_json, a.item_notes_json, a.note, a.card_version, a.answered_by, a.created_at AS answered_at, c.kind, c.title, c.options_json, c.items_json,
               c.origin, c.trace_id, c.observation_id,
               c.model, c.requested_from, c.author, c.conversation_id, c.conversation_title
          FROM notices n
