@@ -1,0 +1,36 @@
+# ask-routes.tsv — what a person says → the verb the agent runs (#765).
+#
+# The person speaks. The agent runs the verb. Nobody is asked to name a skill or a command.
+# `lib/core/ask-routes-test.sh` checks that every verb exists in verbs.tsv, and that every
+# phrase appears in AGENTS.md and on the What-to-ask page of that language.
+#
+# phrase	lang	verb
+where are we?	en	status
+cómo vamos	es	status
+¿dónde estamos?	es	status
+track this as an issue	en	new
+registra esto como issue	es	new
+what should we build next?	en	plan
+¿qué construimos después?	es	plan
+show me the plan as a page	en	page
+muéstrame el plan como página	es	page
+pick up the next issue	en	next
+toma el siguiente issue	es	next
+start issue	en	start
+empieza el issue	es	start
+open the PR	en	pr
+abre el PR	es	pr
+run this plan while I'm away	en	autopilot
+corre este plan mientras no estoy	es	autopilot
+merge it once the checks pass	en	merge
+haz merge cuando pasen los checks	es	merge
+close the issue	en	close
+cierra el issue	es	close
+what can be cleaned up?	en	gc
+¿qué se puede limpiar?	es	gc
+clean it up	en	cleanup
+límpialo	es	cleanup
+set cckit up on this machine	en	doctor
+configura cckit en esta máquina	es	doctor
+add an integration	en	add
+agrega una integración	es	add

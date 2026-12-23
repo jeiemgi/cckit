@@ -6,6 +6,8 @@ per-agent adapters are described in [the Adapters page](docs-site/src/content/do
 
 ## Ground rules
 
+- **The person speaks.** They ask in their own words. You run the `cckit` verb that answers.
+  Do not ask them to name a skill or a command. The map is `lib/core/ask-routes.tsv`.
 - **Read state before acting.** `cckit status --board --json` returns the board as one JSON object. Decide from data.
 - **One issue = one branch = one worktree = one PR.** `cckit start <issue>` creates the isolated
   worktree; do all work there; `cckit pr <issue>` opens the PR. Never commit to the base branch.
@@ -25,6 +27,27 @@ per-agent adapters are described in [the Adapters page](docs-site/src/content/do
   evidence, commands, paths and numbers are untouchable; `O13` unverifiable claim and `O14` undecided
   decision are fixed at the gap, not reworded. `cckit brief <issue>` emits this instruction in its
   `## Durable prose` section, so a delegated agent gets it without being told twice.
+
+## What you ask
+
+The person says the left-hand phrase, or any wording of the same request. You run the verb.
+
+| Ask | Run |
+| --- | --- |
+| where are we? · cómo vamos · ¿dónde estamos? | `cckit status --json` |
+| track this as an issue · registra esto como issue | `cckit new` |
+| what should we build next? · ¿qué construimos después? | `cckit plan --next` |
+| show me the plan as a page · muéstrame el plan como página | `cckit page` |
+| pick up the next issue · toma el siguiente issue | `cckit next --json` |
+| start issue · empieza el issue | `cckit start <issue>` |
+| open the PR · abre el PR | `cckit pr <issue> "<summary>"` |
+| run this plan while I'm away · corre este plan mientras no estoy | `cckit autopilot` |
+| merge it once the checks pass · haz merge cuando pasen los checks | `cckit merge` |
+| close the issue · cierra el issue | `cckit close <issue>` |
+| what can be cleaned up? · ¿qué se puede limpiar? | `cckit gc` |
+| clean it up · límpialo | `cckit cleanup` |
+| set cckit up on this machine · configura cckit en esta máquina | `cckit doctor` |
+| add an integration · agrega una integración | `cckit add` |
 
 ## Which skill does what
 
@@ -71,6 +94,7 @@ Read the file for the task at hand; none of these loads by itself.
 
 | Task | Read |
 | --- | --- |
+| What a person asks, and the verb that answers | `lib/core/ask-routes.tsv` · `lib/verbs/PROMPTS.md` § Loop questions |
 | Run or change a verb: flags, behaviour, lifecycle ops, orchestration and night mode | `lib/verbs/PROMPTS.md` § Core verbs |
 | The model endpoint and agent profiles | `lib/verbs/PROMPTS.md` § Model endpoint |
 | Edit the docs site: tracks, areas, page frontmatter, redirects | `docs-site/PROMPTS.md` § Editing the docs site |

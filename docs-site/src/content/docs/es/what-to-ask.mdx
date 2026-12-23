@@ -1,60 +1,60 @@
 ---
-sourceHash: 25b9aadaadba
+sourceHash: fc47e724e57b
 title: Qué pedirle a tu agente
-description: Di lo que quieres con tus palabras; cckit lo manda al skill que lo hace. Los skills, agrupados por paso del ciclo.
+description: Di lo que quieres con tus palabras. El agente corre el verb de cckit que responde.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-**No necesitas saber nombres de skills.** Di lo que quieres, como sea; el agente elige el skill.
-Esta página dice a qué responde cada uno, para que sepas qué pedir.
+**No necesitas nombres de comandos.** Di lo que quieres, como sea. El agente corre el verb.
+Esta página dice qué pedir, y qué corre el agente.
 
 ## Plan
 
-| Pide | Skill |
+| Pide | El agente corre |
 | --- | --- |
-| "¿dónde estamos?" — trabajo sin terminar, PRs esperando, limpieza | `kit-status` |
-| "registra esto como issue" | `kit-task-new` |
-| "¿qué construimos después?" | `kit-plan-next` |
-| "muéstrame el plan como página" — un plan, una decisión, una ronda de preguntas | `kit-page` |
+| "¿dónde estamos?" · "cómo vamos" — trabajo sin terminar, PRs esperando, limpieza | `cckit status --json` |
+| "registra esto como issue" | `cckit new` |
+| "¿qué construimos después?" | `cckit plan --next` |
+| "muéstrame el plan como página" — un plan, una decisión, una ronda de preguntas | `cckit page` |
 
 ## Build
 
-| Pide | Skill |
+| Pide | El agente corre |
 | --- | --- |
-| "toma el siguiente issue" — o toda la wave desbloqueada en paralelo | `kit-next` |
-| "empieza el issue …" — en su propia carpeta y rama | `kit-task-start` |
-| "abre el PR" | `kit-task-pr` |
-| "lleva este issue del código al merge" | `kit-ship` |
-| "corre este plan mientras no estoy" | `kit-autopilot` |
+| "toma el siguiente issue" — o toda la wave desbloqueada en paralelo | `cckit next --json` |
+| "empieza el issue …" — en su propia carpeta y rama | `cckit start` |
+| "abre el PR" | `cckit pr` |
+| "lleva este issue del código al merge" | `cckit start`, luego `cckit pr`, luego `cckit merge` cuando el gate esté verde |
+| "corre este plan mientras no estoy" | `cckit autopilot` |
 
 ## Ship
 
-| Pide | Skill |
+| Pide | El agente corre |
 | --- | --- |
-| "haz merge cuando pasen los checks" | `kit-task-pr-merge` |
-| "cierra el issue" | `kit-task-close` |
-| "¿qué se puede limpiar?" | `kit-gc` |
-| "límpialo" | `kit-cleanup` |
+| "haz merge cuando pasen los checks" | `cckit merge` |
+| "cierra el issue" | `cckit close` |
+| "¿qué se puede limpiar?" | `cckit gc` |
+| "límpialo" | `cckit cleanup` |
 
 ## Bench
 
-| Pide | Skill |
+| Pide | El agente corre |
 | --- | --- |
-| "audita el proyecto en busca de problemas de seguridad" | `kit-security-sweep` |
-| "déjame hacer clic en la UI y dejar notas" | `kit-annotate` |
+| "audita el proyecto en busca de problemas de seguridad" | el skill de barrido de seguridad, hasta que ese trabajo tenga verb |
+| "déjame hacer clic en la UI y dejar notas" | el skill de anotación, hasta que ese trabajo tenga verb |
 
 ## Configuración
 
-| Pide | Skill |
+| Pide | El agente corre |
 | --- | --- |
-| "configura cckit en esta máquina" | `kit-onboard` |
-| "agrega una integración" | `kit-add` |
-| "agrega o cambia un skill" | `kit-customize` |
+| "configura cckit en esta máquina" | `cckit doctor` |
+| "agrega una integración" | `cckit add` |
+| "agrega o cambia un skill" | el skill de personalización, hasta que ese trabajo tenga verb |
 
 <Aside type="note" title="Trace, Judge y Label">
-Estos pasos todavía no tienen skill. Llegan con [#724](https://github.com/jeiemgi/cckit/issues/724),
+Estos pasos todavía no tienen verb. Llegan con [#724](https://github.com/jeiemgi/cckit/issues/724),
 [#726](https://github.com/jeiemgi/cckit/issues/726) y [#727](https://github.com/jeiemgi/cckit/issues/727).
 </Aside>
 
-Cada skill y quién lo hizo: [Skills](/es/skills/).
+Cada verb, por la pregunta que responde: [referencia del CLI](/es/cli-reference/).
