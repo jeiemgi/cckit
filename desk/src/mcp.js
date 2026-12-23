@@ -53,7 +53,7 @@ const fromBase64 = (value, name) => {
 // returns the Response.
 export function deskTools(call) {
   // Loose, so an unknown key reaches the desk API and is refused there with a message.
-  const items = z.array(z.looseObject({ id: z.string(), label: z.string(), options: z.array(z.string()) })).optional();
+  const items = z.array(z.looseObject({ id: z.string(), label: z.string(), options: z.array(z.string()), body_md: z.string().optional() })).optional();
   const read = async (res) => {
     let data = null;
     try {
@@ -89,14 +89,14 @@ export function deskTools(call) {
     },
     {
       name: 'cards_get',
-      description: 'One card with its items, images and answers (oldest first, with their item choices as {item_id: option}, marks and attached images).',
+      description: 'One card with its items, images and answers (oldest first, with their item choices as {item_id: option}, item notes as {item_id: note}, marks and attached images).',
       shape: { id: z.string() },
       run: async ({ id }) => read(await call('GET', `/api/cards/${enc(id)}`)),
     },
     {
       name: 'cards_create',
       description:
-        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, items to ask one choice per row (at most 50 of {id, label, options}: id a unique slug of a-z, 0-9, _ or -, at most 64; label plain text, at most 200; 2 to 8 options of at most 60; the answer has choices {item_id: option}), items_required: true when every row must be chosen, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (only your agent or app name, such as Codex; the conversation title goes in conversation_title). Say which conversation it belongs to: conversation_id (at most 200 characters, a stable key you reuse for every card of the same chat or thread, such as its link) and conversation_title (at most 200, its title). blocking: true when you cannot go on until the person answers (waiting on the card sets it too); irreversible: true when the decision cannot be undone, so it is answered on the desk and never from Slack.',
+        'Create a card: a question for a person. title up to 200 characters, body_md up to 64 KiB, options up to 10 strings, items to ask one choice per row (at most 50 of {id, label, options, body_md?}: id a unique slug of a-z, 0-9, _ or -, at most 64; label plain text, at most 200; 2 to 8 options of at most 60; body_md (Markdown text for that row, at most 8 KiB, turns the card into sections); the answer has choices {item_id: option} and item_notes {item_id: note}), items_required: true when every row must be chosen, links up to 20 https URLs, callback_url an https URL that gets the signed notice, origin (at most 200 characters) your session id, sent back in the notice, trace_id (32 lowercase hex) the trace the answer is scored on, observation_id (16 lowercase hex) one observation of it. Say who is asking: model (your model id), requested_from (an https link to where the request was made, or plain text), author (only your agent or app name, such as Codex; the conversation title goes in conversation_title). Say which conversation it belongs to: conversation_id (at most 200 characters, a stable key you reuse for every card of the same chat or thread, such as its link) and conversation_title (at most 200, its title). blocking: true when you cannot go on until the person answers (waiting on the card sets it too); irreversible: true when the decision cannot be undone, so it is answered on the desk and never from Slack.',
       shape: {
         kind: z.enum(KINDS),
         title: z.string(),
@@ -152,14 +152,14 @@ export function deskTools(call) {
     },
     {
       name: 'answers_list',
-      description: 'The answers on a card, oldest first, each with its item choices ({item_id: option}) and marks (image_id, kind, x, y, w, h, note).',
+      description: 'The answers on a card, oldest first, each with its item choices ({item_id: option}), item notes ({item_id: note}) and marks (image_id, kind, x, y, w, h, note).',
       shape: { card_id: z.string() },
       run: async ({ card_id }) => (await read(await call('GET', `/api/cards/${enc(card_id)}`))).answers,
     },
     {
       name: 'wait_for_answer',
       description:
-        'Wait for a person to answer a card: returns as soon as it has an answer (newer than `after`, an answer id, when given) or is closed; each answer has choice, choices ({item_id: option}) and note. {answered: false} when timeout_seconds (at most 25, the default) pass or the card closed without one; call again to keep waiting.',
+        'Wait for a person to answer a card: returns as soon as it has an answer (newer than `after`, an answer id, when given) or is closed; each answer has choice, choices ({item_id: option}), item_notes ({item_id: note}) and note. {answered: false} when timeout_seconds (at most 25, the default) pass or the card closed without one; call again to keep waiting.',
       shape: { card_id: z.string(), after: z.string().optional(), timeout_seconds: z.number().int().min(0).max(25).optional() },
       run: async ({ card_id, after, timeout_seconds }) => {
         const q = new URLSearchParams();

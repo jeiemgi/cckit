@@ -91,7 +91,7 @@ test('saving a section keeps choices and notes for this person only, and the ans
   assert.equal(d.calls.length, 0);
 
   const again = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.ok(again.includes('name="item.prep" value="Later" checked required>'));
+  assert.ok(again.includes('name="item.prep" value="Later" checked>'));
   assert.ok(again.includes('<details class="item-note-field" open><summary>Nota</summary><textarea class="textarea" name="item_note.prep"'));
   assert.ok(again.includes('>after january</textarea>'));
   assert.ok(again.includes('>overall</textarea>'));

@@ -114,12 +114,14 @@ test('rows may be left empty; unknown ids and options are refused', async () => 
   assert.deepEqual((await read()).answers[0].choices, { 'issue-102': 'codex' });
 });
 
-test('items_required refuses an answer with an empty row and saves nothing', async () => {
+test('items_required refuses an empty row without a note, and takes it with one', async () => {
   const { d, answer } = await desk({ items_required: true });
-  const res = await answer({ choices: { 'issue-101': 'claude' }, note: 'later' });
+  const res = await answer({ choices: { 'issue-101': 'claude' } });
   assert.equal(res.status, 400);
   assert.match(res.body.error, /issue-102/);
   assert.equal((await d.db.prepare('SELECT COUNT(*) AS n FROM answers').first()).n, 0);
+  assert.equal((await answer({ choices: { 'issue-101': 'claude' }, note: 'later' })).status, 201);
+  assert.equal((await answer({ choices: { 'issue-101': 'claude' }, item_notes: { 'issue-102': 'ask me tomorrow' } })).status, 201);
   assert.equal((await answer({ choices: { 'issue-101': 'claude', 'issue-102': 'grok' } })).status, 201);
 });
 
@@ -179,15 +181,18 @@ test('the page renders a radio group per row and stores what the form sends', as
   assert.equal(history.includes('No answers yet'), false);
 });
 
-test('required rows are marked required, and the server refuses a gap in the page language', async () => {
+test('required rows never block the browser; the desk names the rows left empty, in the page language', async () => {
   const { d, id } = await desk({ items_required: true }, { DESK_LANG: 'es' });
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.ok(page.includes('name="item.issue-101" value="claude" required>'));
+  assert.ok(page.includes('name="item.issue-101" value="claude">'));
+  assert.equal(page.includes(' required>'), false);
   assert.ok(page.includes(es.itemsRequired));
-  const res = await send(d, 'POST', `/cards/${id}/answer`, { jar, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude' } });
+  const res = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude' } });
   assert.equal(res.status, 400);
-  assert.ok(res.text.includes(es.itemsMissing));
+  assert.ok(res.text.includes('Falta elegir en: #102 Add the export button.'));
+  const noted = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude', 'item_note.issue-102': 'después' } });
+  assert.ok([200, 204].includes(noted.status), noted.text);
 });
 
 test('a label or an option holding HTML or markdown is shown as text', async () => {

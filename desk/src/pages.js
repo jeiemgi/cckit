@@ -618,8 +618,8 @@ function rowPicksHtml(items, choices) {
 }
 
 // One segmented control (a radio group) per item, a note for it, and, on a card with sections or several
-// rows, a button that saves what the form holds without sending it. With `required` the browser asks for
-// every row too. `progress` is what the person saved before (see loadProgress).
+// rows, a button that saves what the form holds without sending it. `required` only adds the hint: the
+// browser never blocks the send, and the desk names any row left empty (a note lets it through). `progress` is what the person saved before (see loadProgress).
 const sectioned = (items) => items.some((i) => i.body_md);
 
 function savedLine(progress, items) {
@@ -638,7 +638,7 @@ function itemsFieldHtml(items, required, { cardId = '', progress = null } = {}) 
       const chosen = progress?.choices[item.id] ?? null;
       const note = progress?.item_notes[item.id] ?? '';
       const segments = item.options
-        .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}${required ? ' required' : ''}><span>${esc(o)}</span></label>`)
+        .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
         .join('');
       const label = sections ? `<h3 class="item-label" id="${id}">${esc(item.label)}</h3>` : `<span class="item-label" id="${id}">${esc(item.label)}</span>`;
       const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
@@ -1151,7 +1151,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   try {
     await insertAnswer(card, { choice: choice || null, choices, item_notes, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
   } catch (e) {
-    if (e instanceof MissingItemsError) throw new HttpError(400, copy.itemsMissing);
+    if (e instanceof MissingItemsError) throw new HttpError(400, fill(copy.itemsMissing, { rows: e.labels.join(' · ') }));
     if (!(e instanceof StaleCardError)) throw e;
     return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }

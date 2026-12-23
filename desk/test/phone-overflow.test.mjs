@@ -19,14 +19,14 @@ try {
   chromium = null;
 }
 
-const LONG = 'Crear issue (Claude lo construye y lo revisa)';
+const LONG = 'Crear issue (el agente A lo construye y lo revisa)';
 const row = (id, over = {}) => ({
   id,
-  label: `Issue: prompt de Grok con plantilla de PR, body-check y etiqueta built ${id}`,
-  options: [LONG, 'Crear issue (Grok lo construye)', 'No'],
+  label: `Issue: prompt del agente B con plantilla de PR, revisión del cuerpo y etiqueta ${id}`,
+  options: [LONG, 'Crear issue (el agente B lo construye)', 'No'],
   ...over,
 });
-const UNBROKEN = 'https://desk.tedos.example/una-ruta-muy-larga-sin-espacios-que-no-se-puede-cortar-en-ningun-lado';
+const UNBROKEN = 'https://desk.example.com/una-ruta-muy-larga-sin-espacios-que-no-se-puede-cortar-en-ningun-lado';
 
 async function seed(d) {
   const agent = await d.agentToken('planner');

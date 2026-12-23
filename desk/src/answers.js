@@ -64,9 +64,11 @@ function versionRead(raw) {
 }
 
 // A card with items_required was answered with rows left empty.
+// A note (on the card or on a row) lets the person send anyway: they say why a row is left open.
 export class MissingItemsError extends HttpError {
-  constructor(missing) {
-    super(400, `choices: every item needs one (missing: ${missing.join(', ')})`);
+  constructor(missing, labels = missing) {
+    super(400, `choices: every item needs one, or send a note (missing: ${missing.join(', ')})`);
+    this.labels = labels;
   }
 }
 
@@ -82,7 +84,8 @@ function itemChoices(card, given, required = card.items_required) {
     if (!i.options.includes(chosen[i.id])) throw new HttpError(400, `choices.${i.id} is not one of that item's options`);
   }
   if (required && picked.length < items.length) {
-    throw new MissingItemsError(items.filter((i) => !Object.hasOwn(chosen, i.id)).map((i) => i.id));
+    const missing = items.filter((i) => !Object.hasOwn(chosen, i.id));
+    throw new MissingItemsError(missing.map((i) => i.id), missing.map((i) => i.label));
   }
   return Object.fromEntries(picked.map((i) => [i.id, chosen[i.id]]));
 }
@@ -119,7 +122,9 @@ export function answerFields(card, data) {
   if (choice !== null && options.length > 0 && !options.includes(choice)) {
     throw new HttpError(400, 'choice is not one of the card options');
   }
-  return { choice, note, choices: itemChoices(card, data.choices), itemNotes: itemNotes(card, data.item_notes) };
+  const notesByItem = itemNotes(card, data.item_notes);
+  const explained = note !== null || Object.keys(notesByItem).length > 0;
+  return { choice, note, choices: itemChoices(card, data.choices, card.items_required && !explained), itemNotes: notesByItem };
 }
 
 // Validates `data` ({choice, choices, item_notes, note, marks, version}), appends the answer, its marks and its images, queues and sends

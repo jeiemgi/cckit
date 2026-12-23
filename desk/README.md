@@ -71,17 +71,20 @@ A card with `items` asks a decision for each row, such as an owner for each of 1
 
 | Field | Rule |
 | --- | --- |
-| `items` | at most 50 objects with exactly `id`, `label`, `options` |
+| `items` | at most 50 objects with `id`, `label`, `options` and optionally `body_md` |
 | `id` | 1 to 64 characters of `a-z`, `0-9`, `_` or `-`; unique in the card |
 | `label` | one line of plain text, at most 200 characters; Markdown and HTML show as typed |
 | `options` | 2 to 8 different strings of one line, at most 60 characters each |
+| `body_md` | optional: the row's own text in Markdown, at most 8 KiB, 64 KiB for all rows. A card with it shows each row as a section: heading, text, choice, note |
 | `items_required` | `true`: every row needs a choice. Default `false`. Needs `items` |
 
 Anything else is a 400 that names the field. `GET /api/cards` and `GET /api/cards/:id` return `items` and `items_required` (`[]` and `false` without them).
 
-**The answer** carries `choices`, `{item_id: option}`, with only the rows that were chosen (`{}` when none). It is in `answers[]` of `GET /api/cards/:id` and of the wait route, in the callback body and in the Langfuse score. An unknown id, an option the row does not have, or an empty row on an `items_required` card is a 400 and nothing is saved.
+**The answer** carries `choices`, `{item_id: option}`, with only the rows that were chosen (`{}` when none), and `item_notes`, `{item_id: note}`, with the rows the person wrote a note on (trimmed, at most 4 KiB each; blank ones are dropped). Both are in `answers[]` of `GET /api/cards/:id` and of the wait route, and in the callback body; the Langfuse comment lists the choices, then one `item_id: note` line per row note, then the note. An unknown id, an option the row does not have, or an empty row on an `items_required` card is a 400 and nothing is saved. A row note alone is an answer.
 
-On the page each row is a group of radio buttons, so it works without JavaScript. A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A card with items is not answered from Slack, and a chat draft carries no `choices` (see Answer from a chat).
+**Long cards, section by section.** Each row on the page has a note field and, when the card has sections or more than one row, a "Save this section" button. It keeps what the whole form holds (choices, row notes, note) for that person on the desk (`answer_progress`) without sending anything: no answer, no notice, nothing for the agent. The card page fills the form from it on any device and says how many rows are decided; `items_required` is not checked until the answer is sent. Sending the answer stores it as usual and clears the saved progress. Put the context in `body_md` and each decision with its own text in the row's `body_md`, so the person reads, decides and notes one section at a time.
+
+On the page each row is a group of radio buttons, so it works without JavaScript (the section save is a plain form post too). A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A card with items is not answered from Slack, and a chat draft carries no `choices` (see Answer from a chat).
 
 ## Editing a card
 
@@ -168,7 +171,7 @@ Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendo
 
 ### On a phone
 
-The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note, choice and item choices, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
+The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note, choice, item choices and row notes, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
 
 | Var | What it sets | Empty |
 | --- | --- | --- |
