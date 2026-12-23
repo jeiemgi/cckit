@@ -114,6 +114,7 @@ const publicImage = (row) => ({
   height: row.height,
   created_at: row.created_at,
   created_by: row.created_by,
+  item_id: row.item_id ?? null,
   path: `/api/cards/${row.card_id}/images/${row.id}`,
 });
 
@@ -129,8 +130,19 @@ export const bucketOf = (env) => {
   return env.IMAGES;
 };
 
-// POST /api/cards/:id/images. The caller has already been allowed to create on this card.
-export async function uploadImage(request, card, env, who, deps) {
+// The row (item) an image belongs to: null for the whole card, else the id of one of the card's items.
+export function imageItem(card, value) {
+  if (value === null || value === undefined || value === '') return null;
+  const ids = JSON.parse(card.items_json || '[]').map((i) => i.id);
+  if (typeof value !== 'string' || !ids.includes(value)) {
+    throw new HttpError(400, `item must be the id of one of this card's items (${ids.join(', ') || 'it has none'}), or empty for the whole card`);
+  }
+  return value;
+}
+
+// POST /api/cards/:id/images[?item=<item id>]. The caller has already been allowed to create on this card.
+export async function uploadImage(request, card, env, who, deps, item = null) {
+  const itemId = imageItem(card, item);
   const bucket = bucketOf(env);
   if (card.status === 'closed') throw new HttpError(409, 'card is closed');
   const declared = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -147,11 +159,11 @@ export async function uploadImage(request, card, env, who, deps) {
   await bucket.put(key, bytes, { httpMetadata: { contentType: found.type } });
   try {
     await env.DB.prepare(
-      `INSERT INTO images (id, card_id, r2_key, content_type, bytes, width, height, created_at, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO images (id, card_id, r2_key, content_type, bytes, width, height, created_at, created_by, item_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(id, card.id, key, found.type, bytes.length, found.width, found.height, deps.now().toISOString(),
-        who.type === 'agent' ? who.name : who.id)
+        who.type === 'agent' ? who.name : who.id, itemId)
       .run();
   } catch (e) {
     await bucket.delete(key).catch(() => {});
@@ -159,6 +171,18 @@ export async function uploadImage(request, card, env, who, deps) {
   }
   const row = await env.DB.prepare('SELECT * FROM images WHERE id = ?').bind(id).first();
   return publicImage(row);
+}
+
+// PATCH /api/cards/:id/images/:image_id {item_id}: moves an image already on the card into one row's
+// section, or back to the whole card with null. The caller has already been allowed to change this card.
+export async function setImageItem(card, imageId, data, env) {
+  if (card.status === 'closed') throw new HttpError(409, 'card is closed');
+  if (!data || typeof data !== 'object' || !Object.hasOwn(data, 'item_id')) throw new HttpError(400, 'send item_id: an item id, or null for the whole card');
+  const row = await env.DB.prepare('SELECT * FROM images WHERE id = ? AND card_id = ?').bind(imageId, card.id).first();
+  if (!row) throw new HttpError(404, 'no such image');
+  const itemId = imageItem(card, data.item_id);
+  await env.DB.prepare('UPDATE images SET item_id = ? WHERE id = ?').bind(itemId, imageId).run();
+  return publicImage({ ...row, item_id: itemId });
 }
 
 const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };

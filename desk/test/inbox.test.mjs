@@ -47,7 +47,7 @@ test('after an answer comes the next card of the inbox, then "Nothing to decide"
   assert.equal(first.status, 303);
   assert.equal(first.res.headers.get('location'), `/cards/${cards.Oldest.id}?done=1`);
   const next = await get(`/cards/${cards.Oldest.id}?done=1`);
-  assert.ok(next.includes('Your answer was saved.'));
+  assert.ok(next.includes('Your answer was sent to the agent.'));
 
   // The last one of the list wraps to the top.
   const second = await answer(cards.Oldest, { hx: true });
@@ -57,7 +57,7 @@ test('after an answer comes the next card of the inbox, then "Nothing to decide"
 
   const empty = await get('/?done=1');
   assert.ok(empty.includes('<p class="empty nothing">Nothing to decide</p>'));
-  assert.ok(empty.includes('Your answer was saved.'));
+  assert.ok(empty.includes('Your answer was sent to the agent.'));
 });
 
 test('a card page shows the list beside the card, and only the list keeps itself current', async () => {

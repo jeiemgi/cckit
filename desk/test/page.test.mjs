@@ -274,9 +274,9 @@ test('answering stores the answer append-only, sends the notice and redirects wi
   assert.match(first.init.headers['x-desk-signature'], /^sha256=[0-9a-f]{64}$/);
 
   const saved = await page(d, 'GET', `/cards/${card.id}?saved=1`, { jar });
-  assert.ok(saved.text.includes('Your answer was saved.'));
+  assert.ok(saved.text.includes('Your answer was sent to the agent.'));
   assert.ok(saved.text.includes('second thought'));
-  assert.ok(!(await page(d, 'GET', `/cards/${card.id}`, { jar })).text.includes('Your answer was saved.'));
+  assert.ok(!(await page(d, 'GET', `/cards/${card.id}`, { jar })).text.includes('Your answer was sent to the agent.'));
 });
 
 test('an answer needs a choice or a note, and the choice must be an option', async () => {
@@ -338,7 +338,7 @@ test('a closed card shows no form and takes no answer', async () => {
   const csrf = csrfIn((await page(d, 'GET', `/cards/${card.id}`, { jar })).text);
   await d.call('POST', `/api/cards/${card.id}/close`, { token: await d.personToken('admin') });
   const view = await page(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(view.text.includes('This card is closed') && !view.text.includes('Save answer'));
+  assert.ok(view.text.includes('This card is closed') && !view.text.includes('Send answer'));
   assert.equal((await page(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { csrf, choice: 'pass' } })).status, 409);
 });
 

@@ -192,11 +192,12 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
   }
 
   // POST raw bytes to /api/cards/:id/images.
-  async function upload(cardId, bytes, { token, type = 'image/png' } = {}) {
+  async function upload(cardId, bytes, { token, type = 'image/png', item = null } = {}) {
     const headers = { 'content-type': type };
     if (token) headers.authorization = `Bearer ${token}`;
+    const query = item === null ? '' : `?item=${encodeURIComponent(item)}`;
     const res = await handler.fetch(
-      new Request(`https://desk.example.com/api/cards/${cardId}/images`, { method: 'POST', headers, body: bytes }),
+      new Request(`https://desk.example.com/api/cards/${cardId}/images${query}`, { method: 'POST', headers, body: bytes }),
       env,
       ctx,
     );

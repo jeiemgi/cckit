@@ -44,6 +44,19 @@ export function cardBody(value) {
   return body;
 }
 
+// A long card with several rows is answered section by section: each row's text goes in that row's
+// body_md, beside its choice. Refused: two or more rows, none with its own text, and a card body longer
+// than this, which means the rows' texts sit together above every choice.
+export const MAX_SHARED_BODY_CHARS = 1500;
+
+export function cardShape(body, items) {
+  if (items.length < 2 || items.some((i) => i.body_md) || body.length <= MAX_SHARED_BODY_CHARS) return;
+  throw new HttpError(
+    400,
+    `this card has ${items.length} items and a body_md of ${body.length} characters, with no item body_md: put each decision's text in its item's body_md (shown right above its options) and keep body_md for the context they share (at most ${MAX_SHARED_BODY_CHARS} characters when no item has a body_md)`,
+  );
+}
+
 export function cardOptions(value) {
   const options = value ?? [];
   if (!Array.isArray(options) || options.length > MAX_OPTIONS) {
@@ -134,6 +147,7 @@ export async function editCard(db, card, data, who, now) {
     items_json: given('items') ? JSON.stringify(cardItems(data.items)) : card.items_json,
   };
   const items = JSON.parse(next.items_json);
+  if (given('body_md') || given('items')) cardShape(next.body_md, items);
   // A card left without items has no rows to require.
   next.items_required = given('items_required') ? cardItemsRequired(data.items_required, items) : items.length ? card.items_required : 0;
   if (Object.entries(next).every(([k, v]) => v === card[k])) {

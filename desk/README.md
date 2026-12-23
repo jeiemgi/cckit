@@ -33,7 +33,8 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | `PATCH /api/cards/:id` | the creating agent edits the card (see Editing a card). Or `{"keep_as_example": true}`: keep the card's images past 90 days, admin and superadmin people only |
 | `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `choices` (`{item_id: option}`, see Items), `note`, `marks` (see Images and marks), `version` (the card version that was read, see Editing a card) |
 | `POST /api/cards/:id/close` | close a card |
-| `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`. Returns the image with `id`, `width`, `height`, `bytes` and `path` |
+| `POST /api/cards/:id/images` | attach an image: the raw bytes as the body, the type as `Content-Type`; `?item=<item id>` puts it in that row's section. Returns the image with `id`, `item_id`, `width`, `height`, `bytes` and `path` |
+| `PATCH /api/cards/:id/images/:image_id` | `{"item_id": "<item id>"}` moves an image into a row's section, `null` back to the whole card. The creating agent, or a person whose role creates that kind of card; refused on a closed card |
 | `GET /api/cards/:id/images/:image_id` | the image bytes; `?download=1` sends them as a file |
 | `GET /api/cards/:id/answers/:answer_id/images/:n` | an image attached to an answer; `?download=1` as above (see Images on answers) |
 | `GET /api/answers/:id/marked/:image_id.svg` | the image with that answer's marks drawn on top, for builders |
@@ -75,14 +76,16 @@ A card with `items` asks a decision for each row, such as an owner for each of 1
 | `id` | 1 to 64 characters of `a-z`, `0-9`, `_` or `-`; unique in the card |
 | `label` | one line of plain text, at most 200 characters; Markdown and HTML show as typed |
 | `options` | 2 to 8 different strings of one line, at most 60 characters each |
-| `body_md` | optional: the row's own text in Markdown, at most 8 KiB, 64 KiB for all rows. A card with it shows each row as a section: heading, text, choice, note |
+| `body_md` | optional: the row's own text in Markdown, at most 8 KiB, 64 KiB for all rows. A card with it shows each row as a section: heading, text, images, choice, note |
 | `items_required` | `true`: every row needs a choice, unless the answer carries a note (on the card or on a row) saying why a row is left open. Default `false`. Needs `items` |
 
 Anything else is a 400 that names the field. `GET /api/cards` and `GET /api/cards/:id` return `items` and `items_required` (`[]` and `false` without them).
 
 **The answer** carries `choices`, `{item_id: option}`, with only the rows that were chosen (`{}` when none), and `item_notes`, `{item_id: note}`, with the rows the person wrote a note on (trimmed, at most 4 KiB each; blank ones are dropped). Both are in `answers[]` of `GET /api/cards/:id` and of the wait route, and in the callback body; the Langfuse comment lists the choices, then one `item_id: note` line per row note, then the note. An unknown id, an option the row does not have, or an empty row on an `items_required` card with no note is a 400 that names the rows, and nothing is saved. The page never blocks the send in the browser. A row note alone is an answer.
 
-**Long cards, section by section.** Each row on the page has a note field and, when the card has sections or more than one row, a "Save this section" button. It keeps what the whole form holds (choices, row notes, note) for that person on the desk (`answer_progress`) without sending anything: no answer, no notice, nothing for the agent. The card page fills the form from it on any device and says how many rows are decided; `items_required` is not checked until the answer is sent. Sending the answer stores it as usual and clears the saved progress. Put the context in `body_md` and each decision with its own text in the row's `body_md`, so the person reads, decides and notes one section at a time.
+**Long cards, section by section.** Every row is a section: its heading, its text (`body_md`), its images (uploaded with `?item=`, or moved with `PATCH /api/cards/:id/images/:image_id`), its options and a note field, then "Save and continue". That button keeps what the whole form holds (choices, row notes, note) for that person on the desk (`answer_progress`) without sending anything: no answer, no notice, nothing for the agent. The saved section then shows what was picked and noted, with an "Edit" button at its top right that reopens it, and the page scrolls to the next section; the last one says "Save" and scrolls to the send button. The progress line counts the decided rows and says when everything is saved and only "Send answer" is left. Saved progress fills the form on any device; `items_required` is not checked until the answer is sent. Sending stores the answer as usual and clears the saved progress.
+
+**Shape of a long card.** Put the shared context in the card `body_md` and each decision's text in its row's `body_md`. A create or an edit is refused (400) when the card has two or more rows, none has its own `body_md`, and the card `body_md` is longer than 1,500 characters: the texts would sit together above every choice. An edit is checked only when it gives `body_md` or `items`. Saved progress is keyed by row id and option, so an edit that moves the texts into the rows keeps what the person already saved, as long as the row ids and options stay the same.
 
 On the page each row is a group of radio buttons, so it works without JavaScript (the section save is a plain form post too). A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A card with items is not answered from Slack, and a chat draft carries no `choices` (see Answer from a chat).
 
@@ -454,7 +457,8 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | `my_pending()` | `GET /api/me/pending` | MCP sign-in only; also an MCP tool of its own |
 | `propose_answer({card_id, choice?, note?})` | `POST /api/cards/:id/drafts` | MCP sign-in only; also an MCP tool of its own |
 | `answers_list({card_id})` | `GET /api/cards/:id` | the card's answers with their marks |
-| `images_upload({card_id, content_type, data_base64})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card |
+| `images_upload({card_id, content_type, data_base64, item_id?})` | `POST /api/cards/:id/images` | same checks as the API: 5 MB, three types, 20 per card; `item_id` puts it in that row |
+| `images_move({card_id, image_id, item_id})` | `PATCH /api/cards/:id/images/:image_id` | `item_id` null puts it back on the whole card |
 | `upload_prototype({card_id, path, content, encoding})` | `PUT /api/cards/:id/prototype/<path>` | see Prototypes |
 | `get_answer_image({card_id, answer_id, n})` | `GET /api/cards/:id/answers/:answer_id/images/:n` | returns `{content_type, bytes, data_base64}`; also an MCP tool of its own, which returns the image itself (a `code` result would cut it) |
 | `images_marked_svg_path({answer_id, image_id})` | `GET /api/answers/:id/marked/:image_id.svg` | returns `{path}` after checking the route answers; fetch it with the token outside the sandbox |
