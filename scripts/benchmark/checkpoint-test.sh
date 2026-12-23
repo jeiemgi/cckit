@@ -31,7 +31,7 @@ JSON
   printf '%s\n' '{"id":"a1","q":"DB password?","expect":"NONE"}' > "$d/benchmarks/abstain.jsonl"
 }
 
-# A run as `cckit bench run --json` prints it: <pass> right answers out of <total>.
+# A run as `cckit loop bench run --json` prints it: <pass> right answers out of <total>.
 mk_run() {
   jq -n --argjson pass "$1" --argjson total "$2" '
     { kind: "retrieval-run", dry: false, total: $total, pass: $pass, fail: ($total - $pass),
@@ -239,7 +239,7 @@ has "release: override on a lower score is printed" "$out" "OVERRIDDEN by --skip
 out="$(rel "$P/benchmarks" 1.3.0 --skip-bench-check)"
 case "$out" in *OVERRIDDEN*) rc=1 ;; *) rc=0 ;; esac; t "release: a passing check prints no override" "$rc" "0"
 has "release: a redirected runs dir is printed" "$out" "benchmark runs read from KIT_RELEASE_BENCH_DIR=$P/benchmarks"
-# BENCH_DIR belongs to `cckit bench`; the release reads this repo's own runs whatever it is set to.
+# BENCH_DIR belongs to `cckit loop bench`; the release reads this repo's own runs whatever it is set to.
 # $P has no 9.9.9 run, so a release that honoured BENCH_DIR would be refused for 9.9.9 from $P.
 own_v="$(basename "$(ls "$ROOT"/benchmarks/runs/*.json | sed -n 1p)" .json)"
 out="$(BENCH_DIR="$FIX/nowhere" bash "$PUBLISH" "$own_v" 2>&1)"
@@ -292,8 +292,8 @@ t "a refused --verbs leaves the file unchanged" "$(cat "$P6/benchmarks/runs/4.0.
 
 # ---- 9. the verb reaches the script -----------------------------------------
 out="$(cd "$P" && bash "$ROOT/bin/cckit" bench checkpoints 2>&1)"
-has "cckit bench checkpoints lists" "$out" "1.2.0  #1"
-( cd "$P" && bash "$ROOT/bin/cckit" bench check 9.9.9 >/dev/null 2>&1 ); t "cckit bench check exits 1 on a missing run" "$?" "1"
+has "cckit loop bench checkpoints lists" "$out" "1.2.0  #1"
+( cd "$P" && bash "$ROOT/bin/cckit" bench check 9.9.9 >/dev/null 2>&1 ); t "cckit loop bench check exits 1 on a missing run" "$?" "1"
 
 # ---- 10. this repo's own record ---------------------------------------------
 unset BENCH_DIR

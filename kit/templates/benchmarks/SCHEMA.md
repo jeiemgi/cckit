@@ -57,6 +57,7 @@ is stripped) and about basename equality, but strict about *which* document is n
 ## Running
 
 ```bash
+# preferred: cckit loop bench run --dry   (`cckit bench` is the old name and still works)
 # offline shape check (no model) — run in CI / the no-mistakes gate
 scripts/benchmark/run.sh --dry
 scripts/benchmark/run-quality.sh --dry

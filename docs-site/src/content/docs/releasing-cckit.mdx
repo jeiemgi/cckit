@@ -73,7 +73,7 @@ what it showed, run again. A version can hold several.
 
    ```bash
    cckit release --next                 # the version the commits imply
-   cckit bench checkpoint X.Y.Z         # run the benchmark and append it to benchmarks/runs/X.Y.Z.json
+   cckit loop bench checkpoint X.Y.Z         # run the benchmark and append it to benchmarks/runs/X.Y.Z.json
    ```
 
    The command also rewrites `docs-site/src/content/docs/benchmark-results.md`. Commit both files.
@@ -82,13 +82,13 @@ what it showed, run again. A version can hold several.
    idle machine, and attach the file:
 
    ```bash
-   cckit bench verbs --json > verbs.json
-   cckit bench checkpoint X.Y.Z --verbs verbs.json
+   cckit loop bench verbs --json > verbs.json
+   cckit loop bench checkpoint X.Y.Z --verbs verbs.json
    ```
 
 2. **Fix what the checkpoint shows as missed, then record another.** Repeat until the score holds.
 
-3. **Check the verdict** before the `develop` → `main` promotion: `cckit bench check X.Y.Z` (paused with step 1: the promotion goes ahead without it).
+3. **Check the verdict** before the `develop` → `main` promotion: `cckit loop bench check X.Y.Z` (paused with step 1: the promotion goes ahead without it).
 
 </Steps>
 
@@ -112,7 +112,7 @@ The output names how many questions were compared, how many are new and how many
 anyway; the output then carries the reason and the line
 `! benchmark check OVERRIDDEN by --skip-bench-check`.
 
-The release reads the runs in cckit's own `benchmarks/runs/`. `BENCH_DIR`, which `cckit bench` reads,
+The release reads the runs in cckit's own `benchmarks/runs/`. `BENCH_DIR`, which `cckit loop bench` reads,
 does not move the release check. `KIT_RELEASE_BENCH_DIR=<dir>` does, and the release then prints
 `! benchmark runs read from KIT_RELEASE_BENCH_DIR=<dir>`.
 

@@ -12,7 +12,7 @@
 #       --verb      measure this verb and not the default list; repeatable
 #       --json      print one JSON object: { kind: "verb-timings", date, commit, runs,
 #                   verbs: [ { verb, runs, min_ms, median_ms, gh_calls, exit } ] }
-#                   (`cckit bench checkpoint <X.Y.Z> --verbs <that file>` attaches it to a checkpoint)
+#                   (`cckit loop bench checkpoint <X.Y.Z> --verbs <that file>` attaches it to a checkpoint)
 #
 # The default list is the verbs that change no branch, worktree, tracked file, issue, PR or board:
 #   status · sync · next · plan · gc · effort plan · claims · task list

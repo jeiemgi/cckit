@@ -1,7 +1,8 @@
 # lib/ — library code, by layer
 
-Three layers (decisions 45 and 55): `lib/core` for the gate, checks and helpers with no forge or
-verb knowledge, `lib/forge` for the GitHub adapters, `lib/verbs` for verb implementations. Each
+Four layers: `lib/core` for the gate, checks and helpers with no forge or
+verb knowledge, `lib/forge` for the GitHub adapters, `lib/verbs` for verb implementations, `lib/loop`
+for the engineering loop (`cckit loop`, Node 22 ES modules, no dependencies). Each
 test sits beside the file it tests. `scripts/` keeps two forwarding stubs, `check.sh` and `web-install.sh` (#737, `scripts/PROMPTS.md`).
 
 | Rule | Check |

@@ -29,12 +29,14 @@ tone.
 
 ## Running it
 
+`cckit bench` is the old name of `cckit loop bench` and still works.
+
 ```bash
-cckit bench run          # retrieval + adversarial + abstain (objective)
-cckit bench quality      # the judged quality tier (0..1 mean)
-cckit bench quality --answers out/   # also keep each answer (out/<id>.txt) and the judge's reply (out/<id>.judge.txt)
-cckit bench report       # writes benchmarks/RESULTS.md a non-expert can read
-cckit bench run --dry    # offline shape check — validates every record, calls no model
+cckit loop bench run          # retrieval + adversarial + abstain (objective)
+cckit loop bench quality      # the judged quality tier (0..1 mean)
+cckit loop bench quality --answers out/   # also keep each answer (out/<id>.txt) and the judge's reply (out/<id>.judge.txt)
+cckit loop bench report       # writes benchmarks/RESULTS.md a non-expert can read
+cckit loop bench run --dry    # offline shape check — validates every record, calls no model
 ```
 
 `--dry` never touches a model: it validates that every record is well-formed and counts them. That
@@ -42,7 +44,7 @@ makes it safe for CI and the per-round no-mistakes gate. A live run scores again
 model backend and exits non-zero on any retrieval failure, so autopilot and CI notice a regression.
 
 <Aside type="tip" title="RESULTS.md">
-`cckit bench report` produces `RESULTS.md`: what was tested, what passed, and one headline score. It
+`cckit loop bench report` produces `RESULTS.md`: what was tested, what passed, and one headline score. It
 is written for someone who has never seen the harness.
 </Aside>
 
@@ -53,12 +55,12 @@ while a release is being built, as a loop of run, fix what the run showed, run a
 can hold several checkpoints.
 
 ```bash
-cckit bench checkpoint X.Y.Z               # run the benchmark, record it as the next checkpoint of X.Y.Z
-cckit bench checkpoint X.Y.Z --passes 3    # ask every question 3 times; the score sums all answers
-cckit bench checkpoint X.Y.Z --from run.json --model <name>   # record a run already made
-cckit bench checkpoints                    # every recorded checkpoint, oldest first
-cckit bench check X.Y.Z                    # the release verdict
-cckit bench checkpoint X.Y.Z --verbs verbs.json   # also attach verb timings (see below)
+cckit loop bench checkpoint X.Y.Z               # run the benchmark, record it as the next checkpoint of X.Y.Z
+cckit loop bench checkpoint X.Y.Z --passes 3    # ask every question 3 times; the score sums all answers
+cckit loop bench checkpoint X.Y.Z --from run.json --model <name>   # record a run already made
+cckit loop bench checkpoints                    # every recorded checkpoint, oldest first
+cckit loop bench check X.Y.Z                    # the release verdict
+cckit loop bench checkpoint X.Y.Z --verbs verbs.json   # also attach verb timings (see below)
 ```
 
 | Piece | What it is |
@@ -66,11 +68,11 @@ cckit bench checkpoint X.Y.Z --verbs verbs.json   # also attach verb timings (se
 | File | `benchmarks/runs/<X.Y.Z>.json`, one per version: `{ "schema": 1, "version": "X.Y.Z", "checkpoints": [ … ] }`. A new checkpoint is appended with the next `n`. |
 | Checkpoint | `n`, `date`, `ref`, `commit`, `model`, `passes`, `questions`, `total` (answers asked), `pass` (answers right), `score_pct`, `tiers` (`total` and `pass` per tier), `note`, and `results`: one row per question with the question text, the expected document, the answer, and `passed` of `asked`. With `--verbs`, also `verbs`: one row per measured verb. |
 | `--passes N` | One pass over a small set varies between runs. With N passes every question is asked N times and `total` is questions × N, so one changed answer moves the score by less. A question counts as passed only when every pass got it right. |
-| `--from <run.json>` | The JSON `cckit bench run --json` printed. Repeat the flag to record several passes. A `--dry` run is refused: it has no scores. So is a run with an empty answer, live or `--from`: `cckit bench run` stores an empty answer only when the model backend failed, and it would count as a pass in the abstain tier. Both exit 2 and write nothing. |
-| `cckit bench check` | Exit 0 when the version's last checkpoint scores at least as high as the checkpoint recorded before it, in the same version or the last one of the previous version, or when the two share no question. Exit 1 when the version has no checkpoint or scores lower. Exit 2 on a usage error, or when a file in `benchmarks/runs/` named `X.Y.Z.json` is not a checkpoint file; the file is named on stderr, and `checkpoints`, `page` and `checkpoint` exit 2 on it too. The comparison is described below. |
-| Results page | `resultsPage` in `benchmarks/benchmark.config.json` names a markdown file. `cckit bench checkpoint` rewrites it from the run files, and `cckit bench page --check` exits 1 when it differs from them. |
+| `--from <run.json>` | The JSON `cckit loop bench run --json` printed. Repeat the flag to record several passes. A `--dry` run is refused: it has no scores. So is a run with an empty answer, live or `--from`: `cckit loop bench run` stores an empty answer only when the model backend failed, and it would count as a pass in the abstain tier. Both exit 2 and write nothing. |
+| `cckit loop bench check` | Exit 0 when the version's last checkpoint scores at least as high as the checkpoint recorded before it, in the same version or the last one of the previous version, or when the two share no question. Exit 1 when the version has no checkpoint or scores lower. Exit 2 on a usage error, or when a file in `benchmarks/runs/` named `X.Y.Z.json` is not a checkpoint file; the file is named on stderr, and `checkpoints`, `page` and `checkpoint` exit 2 on it too. The comparison is described below. |
+| Results page | `resultsPage` in `benchmarks/benchmark.config.json` names a markdown file. `cckit loop bench checkpoint` rewrites it from the run files, and `cckit loop bench page --check` exits 1 when it differs from them. |
 
-`cckit release` runs `cckit bench check` first: see [Releasing](/releasing-cckit/#the-benchmark-check).
+`cckit release` runs `cckit loop bench check` first: see [Releasing](/releasing-cckit/#the-benchmark-check).
 cckit's own checkpoints are on the [Benchmark results](/benchmark-results/) page.
 
 ### What the check compares
@@ -97,8 +99,8 @@ and passes; the second line is still printed.
 A checkpoint can carry the wall time and the GitHub call count of cckit's read-only verbs.
 
 ```bash
-cckit bench verbs --json > verbs.json              # measure the checkout in the current directory
-cckit bench checkpoint X.Y.Z --verbs verbs.json    # record the benchmark and attach the measurement
+cckit loop bench verbs --json > verbs.json              # measure the checkout in the current directory
+cckit loop bench checkpoint X.Y.Z --verbs verbs.json    # record the benchmark and attach the measurement
 ```
 
 | Piece | What it is |

@@ -10,6 +10,7 @@ benchmarks
 bin
 # desk: the review desk, a deployable Worker app (same class as docs-site)
 desk
+docs
 docs-site
 kit
 lib

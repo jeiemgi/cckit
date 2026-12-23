@@ -73,7 +73,7 @@ it drifts.
 | --- | --- | --- | --- | --- |
 | `cckit page` | How do I review a plan or a decision as a page? | Open this plan as a review page and record my answer. | git + forge | `kit-page` |
 | `cckit debug` | What is the browser doing on this page? | Debug this page in the browser and tell me what fails. | git | — |
-| `cckit bench` | How well are this project's docs found and used? | Run the docs benchmark and report the score. | git + forge | — |
+| `cckit loop` | How do I run the engineering loop? | Run the loop step I name. | git | — |
 | `cckit digest` | What does this file or page say, in short? | Summarize this file with the local model. | git | `kit-digest` |
 
 ### How do I set up, update or ship cckit?
@@ -101,7 +101,7 @@ it drifts.
 | `cckit agent` | Which plumbing does an agent call: helpers, receipts, session mail, TOON, rendering? | Find the cckit helper that already does this before writing one. | git + forge | — |
 | `cckit scan` | What stack is this repo, and what kit state does it have? | Scan this repo's stack and kit state. | git | — |
 
-Old names that still work: `cckit effort` runs `cckit plan`.
+Old names that still work: `cckit effort` runs `cckit plan` · `cckit bench` runs `cckit loop bench`.
 
 {/* verbs:end */}
 
@@ -414,9 +414,9 @@ A test greps the shipped `scripts/lib` and `bin` for any vendor model id and req
 | `cckit agent render` | stdin markdown → rich output (glow on a TTY, verbatim when piped). |
 | `cckit agent encode-context` | stdin JSON → compact TOON (token-saving for subagents). |
 | `cckit digest <path\|url>` | Summarize a file or URL with the local model. |
-| `cckit bench [run\|report\|…]` | [Documentation benchmark](/benchmark/): score how well this project finds + uses its own canonical docs. |
-| `cckit bench checkpoint <X.Y.Z> [--passes N] [--from <run.json>] [--model <name>] [--note <text>] [--verbs <timings.json>]` | Record a benchmark run as a checkpoint of release `<X.Y.Z>` in `benchmarks/runs/<X.Y.Z>.json`. `cckit bench checkpoints [--json]` lists every checkpoint, `cckit bench check <X.Y.Z>` gives the release verdict (exit 0 · 1 · 2), `cckit bench page [--out <file>] [--check]` prints or verifies the [results page](/benchmark-results/). See [Checkpoints per release](/benchmark/#checkpoints-per-release). |
-| `cckit bench verbs [--runs N] [--checkout <dir>] [--verb "<verb>"] [--json]` | Wall time (fastest and median, in milliseconds) and GitHub request count (`gh_calls`: API requests over `curl`, plus any `gh` run) of nine read-only verbs, each run N times (default 3). `cckit bench checkpoint <X.Y.Z> --verbs <file>` attaches the `--json` output to a checkpoint. See [Verb timings](/benchmark/#verb-timings). |
+| `cckit loop bench [run\|report\|…]` | [Documentation benchmark](/benchmark/): score how well this project finds + uses its own canonical docs. |
+| `cckit loop bench checkpoint <X.Y.Z> [--passes N] [--from <run.json>] [--model <name>] [--note <text>] [--verbs <timings.json>]` | Record a benchmark run as a checkpoint of release `<X.Y.Z>` in `benchmarks/runs/<X.Y.Z>.json`. `cckit loop bench checkpoints [--json]` lists every checkpoint, `cckit loop bench check <X.Y.Z>` gives the release verdict (exit 0 · 1 · 2), `cckit loop bench page [--out <file>] [--check]` prints or verifies the [results page](/benchmark-results/). See [Checkpoints per release](/benchmark/#checkpoints-per-release). |
+| `cckit loop bench verbs [--runs N] [--checkout <dir>] [--verb "<verb>"] [--json]` | Wall time (fastest and median, in milliseconds) and GitHub request count (`gh_calls`: API requests over `curl`, plus any `gh` run) of nine read-only verbs, each run N times (default 3). `cckit loop bench checkpoint <X.Y.Z> --verbs <file>` attaches the `--json` output to a checkpoint. See [Verb timings](/benchmark/#verb-timings). |
 | `cckit version` | The installed cckit version. |
 | `cckit commands [--json]` | List every verb, default and old name (the command catalog), read from `lib/core/verbs.tsv`. `--json` returns one object per name: `name`, `kind` (`verb`, `default` or `alias`), `target`, `group`, `needs` (`git` or `forge`), `skill`, `question`, `prompt`, `usage` (an array of lines). `--json` keeps the older shape, an array of names. |
 | `cckit agent lib [--all] [--reasons]` | List every `scripts/lib` helper: its public functions, its one-line purpose, and its declared error behaviour. The companion to `commands` — that lists the verbs, this lists the library they are built from. |

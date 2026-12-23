@@ -40,6 +40,7 @@ edit by hand.
 | `bin/` | the `cckit` dispatcher | `bin/PROMPTS.md` |
 | `lib/core/` | the gate, checks and helpers with no forge or verb knowledge, and their tests | `lib/PROMPTS.md` |
 | `lib/forge/` | the GitHub adapters: the only code that calls `gh` or the API | `lib/PROMPTS.md` |
+| `lib/loop/` | the engineering loop (`cckit loop`), Node 22 ES modules with no dependencies | `lib/PROMPTS.md` |
 | `lib/verbs/` | verb implementations and their tests | `lib/PROMPTS.md` |
 | `scripts/` | forwarding stubs at the old paths installed projects call, and the benchmark harness | `scripts/PROMPTS.md` |
 | `kit/` | everything `cckit init` installs into a project | `kit/PROMPTS.md` |

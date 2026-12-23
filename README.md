@@ -210,9 +210,10 @@ leak, forge and force-push fences, the secret guard, then every `*-test.sh`. CI 
 cckit/
   bin/cckit        # the CLI dispatcher
   lib/core/        # shared libraries and the gate's checks (check.sh, fences, lints)
+  lib/loop/        # the engineering loop: `cckit loop` (Node 22, no dependencies)
   lib/verbs/       # one implementation per verb (start, pr, merge, orchestrate, …)
   lib/forge/       # the forge port: GitHub over REST, or none
-  scripts/         # the gate (check.sh), the web installer and the benchmark harness
+  scripts/         # the gate (check.sh), the web installer and the benchmark harness (`cckit loop bench`)
   kit/             # what cckit installs: templates, skills, commands, recipes, integrations
   ontology/        # one JSON file per term the CLI, skills and rules share
   desk/            # the review desk (Cloudflare Worker + D1)

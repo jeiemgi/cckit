@@ -122,7 +122,7 @@ BENCH_DIR="$FIX/p/benchmarks" bash "$HERE/checkpoint.sh" record 1.0.0 --from "$F
   --date 2026-01-02 --commit abc1234 --ref develop --model test-model >/dev/null 2>&1
 t "checkpoint record --verbs takes the script's output" "$?" "0"
 t "the checkpoint holds both verbs" "$(jq -c '[.checkpoints[0].verbs[] | [.verb, .gh_calls]]' "$FIX/p/benchmarks/runs/1.0.0.json")" '[["alpha",2],["beta",0]]'
-has "cckit bench verbs reaches the script" "$(bash "$ROOT/bin/cckit" bench verbs --help 2>&1)" "verb-timings.sh [--runs <N>]"
+has "cckit loop bench verbs reaches the script" "$(bash "$ROOT/bin/cckit" bench verbs --help 2>&1)" "verb-timings.sh [--runs <N>]"
 
 [ "$fail" -eq 0 ] && echo "ALL OK" || echo "SOME FAILED"
 exit "$fail"
