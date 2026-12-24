@@ -186,3 +186,47 @@ test('an image may belong to one row: it shows in that section, and the agent ca
   assert.equal((await move('missing', { item_id: 'prep' })).status, 404);
   assert.equal((await move(whole.body.id, { item_id: 'prep' }, await d.agentToken('someone-else'))).status, 403);
 });
+
+test('a note beside each image: on the page, kept with a section, sent with the answer, read by the agent', async () => {
+  const { d, agent, id, read, answer } = await desk({ items_required: true, callback_url: 'https://agent.example.com/hook', trace_id: TRACE }, { DESK_LANG: 'es', ...LANGFUSE });
+  const whole = (await d.upload(id, png(4, 4), { token: agent })).body;
+  const inRow = (await d.upload(id, png(5, 5), { token: agent, item: 'store' })).body;
+  const jar = await signIn(d, 'admin');
+  const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  // Every image has its own note field right under it, tied to the answer form even above it.
+  for (const img of [whole, inRow]) {
+    const at = page.indexOf(`data-image-id="${img.id}"`);
+    const figure = page.slice(at, page.indexOf('</figure>', at));
+    assert.ok(figure.includes(`<details class="image-note-field"><summary>${es.addImageNote}</summary><textarea class="textarea" form="answer-form" name="image_note.${img.id}"`), figure);
+  }
+  assert.ok(page.includes('<form class="answer-form" id="answer-form"'));
+  const csrf = csrfIn(page);
+
+  // Saved with a section, back on the page open and filled.
+  const kept = await send(d, 'POST', `/cards/${id}/progress`, { jar, hx: true, form: { csrf, version: '1', section: 'store', [`image_note.${inRow.id}`]: 'the date is wrong' } });
+  assert.equal(kept.status, 200, kept.text);
+  const again = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  assert.ok(again.includes(`<details class="image-note-field" open><summary>${es.imageNote}</summary>`));
+  assert.ok(again.includes('>the date is wrong</textarea>'));
+  assert.equal((await read()).answers.length, 0);
+
+  // A note on an image explains a row left empty, like any note.
+  const sent = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.prep': 'Later', [`image_note.${inRow.id}`]: 'the date is wrong', [`image_note.${whole.id}`]: '  ' } });
+  assert.ok([200, 204].includes(sent.status), sent.text);
+  await d.settle();
+  const [stored] = (await read()).answers;
+  assert.deepEqual(stored.image_notes, { [inRow.id]: 'the date is wrong' });
+  assert.deepEqual((await d.call('GET', `/api/cards/${id}/wait`, { token: agent })).body.answers[0].image_notes, { [inRow.id]: 'the date is wrong' });
+  const hook = (part) => JSON.parse(d.calls.find((c) => c.url.includes(part)).init.body);
+  assert.deepEqual(hook('agent.example.com').image_notes, { [inRow.id]: 'the date is wrong' });
+  assert.ok(hook('/api/public/scores').comment.includes(`image ${inRow.id.slice(0, 8)}: the date is wrong`));
+  // The answered card shows the note by the image's number.
+  const answered = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  assert.ok(answered.includes(`${es.imageNoteFor.replace('{n}', '2')}</span><div class="md item-note"><p>the date is wrong</p>`), answered.slice(answered.indexOf('class="answer"'), answered.indexOf('class="answer"') + 800));
+
+  // The JSON route checks image notes like item notes.
+  for (const image_notes of ['x', { nope: 'x' }, { [whole.id]: 5 }, { [whole.id]: 'n'.repeat(4 * 1024 + 1) }]) {
+    assert.equal((await answer({ image_notes, item_notes: { prep: 'x' } })).status, 400, JSON.stringify(image_notes).slice(0, 40));
+  }
+  assert.equal((await answer({ image_notes: { [whole.id]: 'blurry' } })).status, 201);
+});
