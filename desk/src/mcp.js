@@ -159,7 +159,7 @@ export function deskTools(call) {
     {
       name: 'wait_for_answer',
       description:
-        'Wait for a person to answer a card: returns as soon as it has an answer (newer than `after`, an answer id, when given) or is closed; each answer has choice, choices ({item_id: option}), item_notes ({item_id: note}) and note. {answered: false} when timeout_seconds (at most 25, the default) pass or the card closed without one; call again to keep waiting.',
+        'Wait for a person to answer a card: returns as soon as it has an answer (newer than `after`, an answer id, when given) or is closed; each answer has choice, choices ({item_id: option}), item_notes ({item_id: note}), image_notes ({image_id: note}) and note. {answered: false} when timeout_seconds (at most 25, the default) pass or the card closed without one; call again to keep waiting.',
       shape: { card_id: z.string(), after: z.string().optional(), timeout_seconds: z.number().int().min(0).max(25).optional() },
       run: async ({ card_id, after, timeout_seconds }) => {
         const q = new URLSearchParams();

@@ -85,7 +85,7 @@ test('the answer form posts with htmx and still posts without it', async () => {
   const card = await seedCard(d);
   const jar = await signIn(d, 'trainer');
   const { text } = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(text.includes(`<form class="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom"`));
+  assert.ok(text.includes(`<form class="answer-form" id="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom"`));
   assert.ok(text.includes('<section id="answers">'));
 });
 

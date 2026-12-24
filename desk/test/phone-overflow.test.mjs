@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { makeDesk } from './helpers.mjs';
+import { makeDesk, png } from './helpers.mjs';
 import { ORIGIN, signIn } from './session-helpers.mjs';
 
 // require, not import: a globally installed Playwright is found through NODE_PATH, which import ignores.
@@ -41,11 +41,14 @@ async function seed(d) {
     options: ['Aplicar', 'Tengo notas'],
     items: [row('a'), row('b'), row('c', { options: ['Sí, cuando estén los 3 arreglos', 'Sí, ya', 'Todavía no'] }), row('d', { options: ['x'.repeat(60), 'y'.repeat(60)] })],
   });
-  await make({
+  const sections = await make({
     body_md: 'Intro',
     items: [row('s1', { body_md: `**1. Preparación** se marca sola. ${UNBROKEN}` }), row('s2', { body_md: '- uno\n- dos' })],
     items_required: true,
   });
+  // Wide captures, one on the card and one in a row, each with its note field.
+  await d.upload(sections, png(2880, 1800), { token: agent });
+  await d.upload(sections, png(2880, 1800), { token: agent, item: 's1' });
   const extra = process.env.DESK_PHONE_CARDS ? JSON.parse(readFileSync(process.env.DESK_PHONE_CARDS, 'utf8')) : [];
   for (const card of [extra].flat()) await make(card);
   const answered = await make({ items: [row('a'), row('b')] });

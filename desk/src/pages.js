@@ -170,6 +170,9 @@ label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var
 .sections .md{font-size:.95rem}
 .item-note-field summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
 .item-note-field textarea{width:100%;min-height:5rem;font:inherit}
+.image-note-field{margin:.25rem 0 .75rem}
+.image-note-field summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
+.image-note-field textarea{width:100%;min-height:4rem;font:inherit}
 .section-save{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .sections>li{position:relative}
 .sections h3.item-label{padding-right:5.5rem}
@@ -925,7 +928,7 @@ function attachHtml() {
 
 // Every image of the card. Earlier answers' marks are drawn faded in an SVG laid over the image, which needs no
 // script. When `interactive`, the annotate script adds the tools on top.
-function figureHtml(card, img, n, total, history, interactive) {
+function figureHtml(card, img, n, total, history, interactive, notes = null) {
   const earlier = history.filter((m) => m.image_id === img.id);
   const overlay = earlier.length
     ? `<svg class="overlay" viewBox="0 0 ${img.width} ${img.height}" aria-hidden="true" focusable="false">${markShapes(earlier, img.width, img.height, { opacity: 0.45, color: '#7a7a7a' })}</svg>`
@@ -935,23 +938,40 @@ function figureHtml(card, img, n, total, history, interactive) {
     : '';
   const src = `/cards/${esc(encodeURIComponent(card.id))}/images/${esc(encodeURIComponent(img.id))}`;
   const alt = esc(fill(copy.imageAlt, { n, total }));
-  return `<figure class="shot"${attrs}><div class="stage"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}"></a>${overlay}<div class="layer"></div></div><p class="imglinks">${imageLinks(src)}</p></figure>`;
+  return `<figure class="shot"${attrs}><div class="stage"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" width="${img.width}" height="${img.height}" alt="${alt}"></a>${overlay}<div class="layer"></div></div><p class="imglinks">${imageLinks(src)}</p>${notes ? imageNoteField(img, n, notes) : ''}</figure>`;
+}
+
+// A note on this one image, right under it. It belongs to the answer form by its id, so it also works for the
+// card's images drawn above the form; it is saved with each section and sent with the answer.
+function imageNoteField(img, n, notes) {
+  const note = notes[img.id] ?? '';
+  return `<details class="image-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.imageNote : copy.addImageNote)}</summary><textarea class="textarea" form="answer-form" name="image_note.${esc(img.id)}" aria-label="${esc(fill(copy.imageNoteFor, { n }))}">${esc(note)}</textarea></details>`;
+}
+
+// What an earlier answer noted beside each image, by the image's number.
+function imageNotesHtml(images, notes) {
+  const rows = images
+    .map((img, i) => [img, i + 1])
+    .filter(([img]) => Object.hasOwn(notes, img.id))
+    .map(([img, n]) => `<li><span class="item-label">${esc(fill(copy.imageNoteFor, { n }))}</span><div class="md item-note">${renderMarkdown(notes[img.id])}</div></li>`)
+    .join('');
+  return rows ? `<ul class="items picks image-notes">${rows}</ul>` : '';
 }
 
 // Images of the card that belong to no row (or to a row the card no longer has), numbered with all the
 // card's images. A row's own images are drawn inside its section (see itemsFieldHtml).
-function imagesHtml(card, images, history, { interactive, rowIds = new Set() }) {
+function imagesHtml(card, images, history, { interactive, rowIds = new Set(), notes = null }) {
   const loose = images.map((img, i) => [img, i + 1]).filter(([img]) => !img.item_id || !rowIds.has(img.item_id));
   if (loose.length === 0) return '';
-  return `<h2>${esc(copy.imagesHeading)}</h2>${loose.map(([img, n]) => figureHtml(card, img, n, images.length, history, interactive)).join('')}`;
+  return `<h2>${esc(copy.imagesHeading)}</h2>${loose.map(([img, n]) => figureHtml(card, img, n, images.length, history, interactive, notes)).join('')}`;
 }
 
 // What itemsFieldHtml draws under a row's text: that row's images.
-function rowFigures(card, images, history, interactive) {
+function rowFigures(card, images, history, interactive, notes = null) {
   return (item) => images
     .map((img, i) => [img, i + 1])
     .filter(([img]) => img.item_id === item.id)
-    .map(([img, n]) => figureHtml(card, img, n, images.length, history, interactive))
+    .map(([img, n]) => figureHtml(card, img, n, images.length, history, interactive, notes))
     .join('');
 }
 
@@ -985,6 +1005,8 @@ async function answersSection(card, env, session, { saved = false, note: typed =
   const attached = await answerImagesByAnswer(env.DB, card.id);
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
+  const progress = interactive ? await loadProgress(env.DB, card, session.id) : null;
+  const imageNotes = interactive ? progress?.image_notes ?? {} : null;
 
   const withdrawAction = `/cards/${esc(encodeURIComponent(card.id))}/marks/withdraw`;
   const withdrawToken = card.status !== 'closed' && answers.some((a) => a.answered_by === session.id) ? await csrfToken(env, session, card.id) : null;
@@ -994,10 +1016,10 @@ async function answersSection(card, env, session, { saved = false, note: typed =
   for (const a of answers) {
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
     inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}</span>
-${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
+${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   const rowIds = new Set(items.map((i) => i.id));
-  inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set() });
+  inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
   // Without a form, the rows of an unanswered card are still readable.
   if (!interactive && answers.length === 0) inner += itemsListHtml(items);
 
@@ -1009,14 +1031,13 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   } else {
     const token = await csrfToken(env, session, card.id);
     const action = `/cards/${esc(encodeURIComponent(card.id))}/answer`;
-    const progress = await loadProgress(env.DB, card, session.id);
     const radios = options
       .map((o) => `<label class="opt"><input type="radio" class="radio radio-primary" name="choice" value="${esc(o)}"${progress?.choice === o ? ' checked' : ''}> <span>${esc(o)}</span></label>`)
       .join('');
     if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
-<form class="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, editing, figuresOf: rowFigures(card, images, history, true) })}<div id="send"></div>${radios}
+<form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, editing, figuresOf: rowFigures(card, images, history, true, imageNotes) })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 ${items.length ? `<p class="meta" id="progress-line">${savedLine(progress, items)}</p>` : ''}<div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
@@ -1184,7 +1205,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const next = decided ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
-    await insertAnswer(card, { choice: choice || null, choices, item_notes, note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
+    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
   } catch (e) {
     if (e instanceof MissingItemsError) throw new HttpError(400, fill(copy.itemsMissing, { rows: e.labels.join(' · ') }));
     if (!(e instanceof StaleCardError)) throw e;
@@ -1205,6 +1226,10 @@ async function answerCard(id, request, env, ctx, session, deps) {
 // {item_id: note} from the form's item_note.<id> fields.
 const itemNotesOf = (form, field) =>
   Object.fromEntries([...new Set(form.keys())].filter((k) => k.startsWith('item_note.')).map((k) => [k.slice('item_note.'.length), field(k)]));
+
+// {image_id: note} from the form's image_note.<id> fields.
+const imageNotesOf = (form, field) =>
+  Object.fromEntries([...new Set(form.keys())].filter((k) => k.startsWith('image_note.')).map((k) => [k.slice('image_note.'.length), field(k)]));
 
 // GET /cards/:id/section?item=: a saved section's controls again, editable, filled from the saved progress.
 async function editSection(id, url, env, session) {
@@ -1232,7 +1257,7 @@ async function keepProgress(id, request, env, session, deps) {
   const choices = Object.fromEntries([...form.keys()].filter((k) => k.startsWith('item.')).map((k) => [k.slice('item.'.length), field(k)]).filter(([, v]) => v));
   let kept;
   try {
-    kept = await saveProgress(card, { choice: field('choice') || null, choices, item_notes: itemNotesOf(form, field), note: field('note').trim() || null, version: field('version') }, env, who, deps.now());
+    kept = await saveProgress(card, { choice: field('choice') || null, choices, item_notes: itemNotesOf(form, field), image_notes: imageNotesOf(form, field), note: field('note').trim() || null, version: field('version') }, env, who, deps.now());
   } catch (e) {
     if (e instanceof StaleCardError) throw new HttpError(409, copy.staleCard);
     throw e;

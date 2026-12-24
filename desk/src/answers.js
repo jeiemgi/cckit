@@ -25,8 +25,15 @@ export const text = (value, name, { max, required = false } = {}) => {
 // `marks` are the answer's rows from answer_marks (see marks.js). marks_json is the column the first
 // schema had; nothing writes it now and it is left out of the answer.
 export const serializeAnswer = (row, marks = [], images = []) => {
-  const { marks_json, choices_json, item_notes_json, ...rest } = row;
-  return { ...rest, choices: JSON.parse(choices_json), item_notes: JSON.parse(item_notes_json ?? '{}'), marks: marks.map(({ answer_id, ...m }) => m), images };
+  const { marks_json, choices_json, item_notes_json, image_notes_json, ...rest } = row;
+  return {
+    ...rest,
+    choices: JSON.parse(choices_json),
+    item_notes: JSON.parse(item_notes_json ?? '{}'),
+    image_notes: JSON.parse(image_notes_json ?? '{}'),
+    marks: marks.map(({ answer_id, ...m }) => m),
+    images,
+  };
 };
 
 export async function loadCard(db, id) {
@@ -113,8 +120,32 @@ export function itemNotes(card, given) {
   return Object.fromEntries(kept);
 }
 
+// {image_id: note} for the card's images the person wrote a note beside. `imageIds` are the card's images in
+// their order; blank notes are dropped.
+export function imageNotes(imageIds, given) {
+  const notes = given ?? {};
+  if (typeof notes !== 'object' || Array.isArray(notes)) throw new HttpError(400, 'image_notes must be an object of image id to note');
+  const ids = new Set(imageIds);
+  if (Object.keys(notes).some((id) => !ids.has(id))) throw new HttpError(400, 'image_notes names an image the card does not have');
+  const kept = [];
+  for (const id of imageIds) {
+    if (!Object.hasOwn(notes, id)) continue;
+    const value = notes[id];
+    if (value === null || value === '') continue;
+    if (typeof value !== 'string') throw new HttpError(400, `image_notes.${id} must be a string`);
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    if (encoder.encode(trimmed).length > MAX_ITEM_NOTE_BYTES) throw new HttpError(400, `image_notes.${id} is longer than 4 KiB`);
+    kept.push([id, trimmed]);
+  }
+  return Object.fromEntries(kept);
+}
+
+const imageIdsOf = async (db, cardId) =>
+  (await db.prepare('SELECT id FROM images WHERE card_id = ? ORDER BY created_at, rowid').bind(cardId).all()).results.map((r) => r.id);
+
 // Checks a choice, the item choices and a note against the card. Used for answers and for drafts of them.
-export function answerFields(card, data) {
+export function answerFields(card, data, { otherNotes = false } = {}) {
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
@@ -123,7 +154,7 @@ export function answerFields(card, data) {
     throw new HttpError(400, 'choice is not one of the card options');
   }
   const notesByItem = itemNotes(card, data.item_notes);
-  const explained = note !== null || Object.keys(notesByItem).length > 0;
+  const explained = note !== null || Object.keys(notesByItem).length > 0 || otherNotes;
   return { choice, note, choices: itemChoices(card, data.choices, card.items_required && !explained), itemNotes: notesByItem };
 }
 
@@ -134,11 +165,13 @@ export function answerFields(card, data) {
 export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null } = {}) {
   const id = card.id;
   if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
-  const { choice, note, choices, itemNotes: notesByItem } = answerFields(card, data);
+  const notesByImage = imageNotes(data.image_notes ? await imageIdsOf(env.DB, id) : [], data.image_notes);
+  const { choice, note, choices, itemNotes: notesByItem } = answerFields(card, data, { otherNotes: Object.keys(notesByImage).length > 0 });
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
-  const empty = choice === null && note === null && Object.keys(choices).length === 0 && Object.keys(notesByItem).length === 0;
+  const empty = choice === null && note === null && Object.keys(choices).length === 0 && Object.keys(notesByItem).length === 0
+    && Object.keys(notesByImage).length === 0;
   if (empty && marks.length === 0 && images.length === 0) {
-    throw new HttpError(400, 'send a choice, item choices, item notes, a note, marks or images');
+    throw new HttpError(400, 'send a choice, item choices, item notes, image notes, a note, marks or images');
   }
 
   const answerId = crypto.randomUUID();
@@ -146,9 +179,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by, choices_json, item_notes_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy, JSON.stringify(choices), JSON.stringify(notesByItem)),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by, choices_json, item_notes_json, image_notes_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy, JSON.stringify(choices), JSON.stringify(notesByItem), JSON.stringify(notesByImage)),
     // The answer replaces what this person had saved section by section.
     env.DB.prepare('DELETE FROM answer_progress WHERE card_id = ? AND person_id = ?').bind(id, who.id),
     ...markStatements(env.DB, answerId, marks),
@@ -195,12 +228,13 @@ export async function saveProgress(card, data, env, who, now) {
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
   const choices = itemChoices(card, data.choices, false);
   const notes = itemNotes(card, data.item_notes);
+  const byImage = imageNotes(data.image_notes ? await imageIdsOf(env.DB, card.id) : [], data.image_notes);
   await env.DB.prepare(
-    `INSERT INTO answer_progress (card_id, person_id, choice, choices_json, item_notes_json, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO answer_progress (card_id, person_id, choice, choices_json, item_notes_json, image_notes_json, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (card_id, person_id) DO UPDATE SET choice = excluded.choice, choices_json = excluded.choices_json,
-       item_notes_json = excluded.item_notes_json, note = excluded.note, updated_at = excluded.updated_at`,
-  ).bind(card.id, who.id, choice, JSON.stringify(choices), JSON.stringify(notes), note, now.toISOString()).run();
-  return { choice, choices, item_notes: notes, note, updated_at: now.toISOString() };
+       item_notes_json = excluded.item_notes_json, image_notes_json = excluded.image_notes_json, note = excluded.note, updated_at = excluded.updated_at`,
+  ).bind(card.id, who.id, choice, JSON.stringify(choices), JSON.stringify(notes), JSON.stringify(byImage), note, now.toISOString()).run();
+  return { choice, choices, item_notes: notes, image_notes: byImage, note, updated_at: now.toISOString() };
 }
 
 // The person's saved progress on a card, or null. A choice the card no longer offers (it was edited) is dropped.
@@ -210,6 +244,8 @@ export async function loadProgress(db, card, personId) {
   const items = new Map(JSON.parse(card.items_json).map((i) => [i.id, i]));
   const choices = Object.fromEntries(Object.entries(JSON.parse(row.choices_json)).filter(([id, o]) => items.get(id)?.options.includes(o)));
   const notes = Object.fromEntries(Object.entries(JSON.parse(row.item_notes_json)).filter(([id]) => items.has(id)));
+  const images = new Set(await imageIdsOf(db, card.id));
+  const byImage = Object.fromEntries(Object.entries(JSON.parse(row.image_notes_json ?? '{}')).filter(([id]) => images.has(id)));
   const options = JSON.parse(card.options_json);
-  return { choice: options.includes(row.choice) ? row.choice : null, choices, item_notes: notes, note: row.note, updated_at: row.updated_at };
+  return { choice: options.includes(row.choice) ? row.choice : null, choices, item_notes: notes, image_notes: byImage, note: row.note, updated_at: row.updated_at };
 }
