@@ -12,6 +12,9 @@
 #     stdout: "<worktree-path>|<branch>|<issue-number>"   (one line, machine-readable)
 #     stderr: human progress
 #     returns: 0 on success (created or reused), 1 on failure
+#   wt_start --detach <ref>
+#     A detached, bootstrapped worktree at <ref>, with no branch, no claim and no board change
+#     (#700). stdout: "<worktree-path>|-|<ref>"
 #
 # Requires: gh, jq, git, scripts/lib/gh-project.sh (board update). bash 3.2 compatible.
 # errors: strict — rc 1 on failure; a half-made worktree is never reported as ready
@@ -633,16 +636,79 @@ EOF
   printf 'pid %s on %s, worktree %s' "$c_pid" "$c_host" "$c_wt"
 }
 
+# _wt_detach_slug <ref> — a filesystem-safe name for the inspection worktree of <ref>.
+_wt_detach_slug() {
+  local slug
+  slug="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' \
+    | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g' | cut -c1-40)"
+  [[ -n "$slug" ]] || slug="ref"
+  printf '%s' "$slug"
+}
+
+# _wt_resolve_commit <root> <ref> — the commit id <ref> names, or rc 1. Tries the local refs
+# first; on a miss, fetches origin once and tries again so `origin/<branch>` works on a fresh clone.
+_wt_resolve_commit() {
+  local root="$1" ref="$2" sha
+  sha="$(git -C "$root" rev-parse --verify --quiet "${ref}^{commit}" 2>/dev/null)" && {
+    printf '%s' "$sha"; return 0
+  }
+  git -C "$root" fetch origin --quiet 2>/dev/null || true
+  sha="$(git -C "$root" rev-parse --verify --quiet "${ref}^{commit}" 2>/dev/null)" || return 1
+  printf '%s' "$sha"
+}
+
+# wt_start_detach <ref> — a detached worktree at <ref> for reading or verifying (#700). No branch
+# is created, no session claim is written, the board is not touched. Bootstrapped like an issue
+# worktree. Re-running on the same ref reuses the folder and moves HEAD to the ref's current commit
+# when that commit changed. rc 1 when the ref cannot be resolved or the worktree cannot be added.
+wt_start_detach() {
+  local ref="$1" root sha slug wt cur
+  [[ -n "$ref" ]] || { echo "wt_start: --detach needs a ref (usage: start --detach <ref>)" >&2; return 1; }
+
+  root="$(git worktree list --porcelain | awk '/^worktree / && !hit {print $2; hit=1}')"
+  [[ -n "$root" ]] || { echo "wt_start: not in a git repo" >&2; return 1; }
+
+  sha="$(_wt_resolve_commit "$root" "$ref")" \
+    || { echo "wt_start: ref '$ref' not found" >&2; return 1; }
+  slug="$(_wt_detach_slug "$ref")"
+  wt="$root/.claude/worktrees/detach+${slug}"
+
+  if grep -q "/detach+${slug}$" <<<"$(git -C "$root" worktree list --porcelain)"; then
+    echo "[detach] reusing worktree $wt" >&2
+    cur="$(git -C "$wt" rev-parse HEAD 2>/dev/null || true)"
+    if [[ "$cur" != "$sha" ]]; then
+      git -C "$wt" checkout --detach "$sha" >/dev/null 2>&1 \
+        || { echo "[detach] could not move $wt to $ref ($sha)" >&2; return 1; }
+    fi
+  else
+    git -C "$root" worktree add --detach "$wt" "$sha" >/dev/null 2>&1 \
+      || { echo "[detach] worktree add failed for $ref" >&2; return 1; }
+    echo "[detach] created worktree $wt at $ref" >&2
+  fi
+
+  # Same bootstrap as an issue worktree. The port key is the slug: there is no issue number.
+  wt_bootstrap "$root" "$wt" "detach-${slug}" || true
+  command -v zoxide >/dev/null && zoxide add "$wt" >/dev/null 2>&1 || true
+
+  echo "$wt|-|$ref"
+}
+
 wt_start() {
   local num="" slug_override="" root meta title kind slug branch wt reused cand
-  local force="${KIT_FORCE:-0}" _arg _claim _claimed="" _crc
+  local force="${KIT_FORCE:-0}" detach=0 _arg _claim _claimed="" _crc
   for _arg in "$@"; do
     case "$_arg" in
       --force) force=1 ;;
-      -*) echo "wt_start: unknown flag '$_arg' (usage: start [--force] <issue> [slug])" >&2; return 1 ;;
+      --detach) detach=1 ;;
+      -*) echo "wt_start: unknown flag '$_arg' (usage: start [--force] <issue> [slug] | start --detach <ref>)" >&2; return 1 ;;
       *) if [[ -z "$num" ]]; then num="$_arg"; elif [[ -z "$slug_override" ]]; then slug_override="$_arg"; fi ;;
     esac
   done
+  if [[ "$detach" = 1 ]]; then
+    [[ -z "$slug_override" ]] || { echo "wt_start: --detach takes one ref, not a slug" >&2; return 1; }
+    wt_start_detach "$num"
+    return $?
+  fi
   [[ -n "$num" ]] || { echo "wt_start: issue number required" >&2; return 1; }
   # An E<n> / E<n>.<step> token resolves to its issue number before anything else runs.
   case "$num" in

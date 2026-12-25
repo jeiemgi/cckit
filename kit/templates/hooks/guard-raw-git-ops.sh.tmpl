@@ -11,6 +11,7 @@
 #   gh issue close                       -> cckit close <issue> "<summary>"
 #   git checkout -b / switch -c / worktree add, on the base branch
 #                                        -> cckit start <issue>
+#   git worktree add --detach            -> cckit start --detach <ref>
 #
 # Only the agent's OWN command is inspected. The gh/git calls the verbs make internally run in a
 # child process, which this hook never sees, so the verbs cannot trip it.
@@ -78,7 +79,12 @@ _grg_hint() {  # <key> [segment] — the segment's flags pick the matching verb 
       if grep -qE -- '(--merge|-m)([[:space:]]|$)' <<<"$seg"; then echo 'cckit merge [<pr>] --merge   (a merge commit)'
       elif grep -qE -- '(--rebase|-r)([[:space:]]|$)' <<<"$seg"; then echo 'cckit merge [<pr>] --rebase'
       else echo 'cckit merge [<pr>] [--merge|--rebase]'; fi ;;
-    branch)       echo 'cckit start <issue>' ;;
+    branch)
+      if grep -qE -- '(^|[[:space:]])--detach([[:space:]]|$)' <<<"$seg"; then
+        echo 'cckit start --detach <ref>'
+      else
+        echo 'cckit start <issue>   (inspect a ref: cckit start --detach <ref>)'
+      fi ;;
   esac
 }
 

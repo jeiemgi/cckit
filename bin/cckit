@@ -165,8 +165,9 @@ RETIRED
     esac
     ;;
   start)
-    # Isolated worktree + branch for an issue (wt_start drives off cckit.config.json: repo + base
-    # branch). Config must be loaded so KIT_REPO / KIT_BASE_BRANCH are set before wt_start runs.
+    # Isolated worktree + branch for an issue, or `start --detach <ref>` for a read-only inspection
+    # tree (wt_start drives off cckit.config.json: repo + base branch). Config must be loaded so
+    # KIT_REPO / KIT_BASE_BRANCH are set before wt_start runs.
     # shellcheck source=/dev/null
     source "$LIB/core/kit-config.sh" && load_kit_config
     # shellcheck source=/dev/null

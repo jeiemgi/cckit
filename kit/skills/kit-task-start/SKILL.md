@@ -44,6 +44,7 @@ here (kit-engine-boundary #1/#2 — same single-implementation principle as the 
 
 ```bash
 cckit start <N>            # or: cckit start <N> <slug-override>
+cckit start --detach <ref> # detached worktree at <ref>, no branch, no board change
 # cckit not on PATH? "${CLAUDE_PLUGIN_ROOT}/bin/cckit" start <N>
 ```
 

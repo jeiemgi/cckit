@@ -13,6 +13,7 @@ cckit develops itself with its own lifecycle:
 
 ```bash
 cckit start <issue>          # isolated worktree + branch
+cckit start --detach <ref>   # detached worktree at <ref>, no branch
 # … make your change, commit early …
 cckit pr <issue> "<summary>" # open the PR
 ```

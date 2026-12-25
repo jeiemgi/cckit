@@ -447,6 +447,31 @@ t   "the detached commit is still reachable from its worktree" "$(git -C ../det-
 git worktree add -q --detach ../det-landed4 HEAD~1 >/dev/null 2>&1
 PATH="$stub:$PATH" KIT_GC_REPO="o/r" kit_gc_prune --yes --only '^sub/50[a-z]-' >/dev/null 2>&1
 [ -d ../det-landed4 ] && echo "ok: --only leaves detached worktrees alone" || { echo "FAIL: --only removed a detached worktree"; fail=1; }
+
+# ── #700: a clean `cckit start --detach` tree is LANDED even when HEAD is not on base ──────────
+# The inspection folder lives at .claude/worktrees/detach+*; HEAD is the tip of a side branch, so
+# the old "ancestor of base or main" rule would keep it as ORPHAN. gc removes it because the
+# branch still names the commit.
+git checkout -q -b feat/side
+echo "side" > side.txt; git add side.txt; git commit -q -m side
+git checkout -q "$init_branch"
+mkdir -p .claude/worktrees
+git worktree add -q --detach .claude/worktrees/detach+feat-side feat/side >/dev/null 2>&1
+analysis="$(PATH="$stub:$PATH" KIT_GC_REPO="o/r" kit_gc_analyze 2>/dev/null)"
+has "clean start --detach tree on a side branch is LANDED" \
+    "$(printf '%s\n' "$analysis" | grep -F 'detach+feat-side [detached@')" "start --detach inspection tree"
+PATH="$stub:$PATH" KIT_GC_REPO="o/r" kit_gc_prune --yes >/dev/null 2>&1
+[ -d .claude/worktrees/detach+feat-side ] && { echo "FAIL: prune --yes left the start --detach tree"; fail=1; } || echo "ok: prune --yes removed the start --detach tree"
+# A commit made on the inspection tree is on no ref: ORPHAN, kept.
+git worktree add -q --detach .claude/worktrees/detach+scratch HEAD >/dev/null 2>&1
+echo "scratch-commit" > .claude/worktrees/detach+scratch/scratch.txt
+git -C .claude/worktrees/detach+scratch add scratch.txt
+git -C .claude/worktrees/detach+scratch commit -qm "detached scratch"
+analysis="$(PATH="$stub:$PATH" KIT_GC_REPO="o/r" kit_gc_analyze 2>/dev/null)"
+has "a start --detach tree with its own commit is ORPHAN" \
+    "$(printf '%s\n' "$analysis" | grep -F 'detach+scratch [detached@')" "-> ORPHAN"
+PATH="$stub:$PATH" KIT_GC_REPO="o/r" kit_gc_prune --yes >/dev/null 2>&1
+[ -d .claude/worktrees/detach+scratch ] && echo "ok: prune --yes kept the start --detach tree with a commit" || { echo "FAIL: prune --yes destroyed a start --detach commit"; fail=1; }
 unset KIT_BASE_BRANCH
 
 # ── #330: a FAILED gh read is "could not determine" — never "no PR", never deletable ────────────
