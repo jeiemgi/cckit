@@ -4,7 +4,7 @@ The desk is where a person makes decisions agents ask for. It is a Cloudflare Wo
 
 The desk is not a ticket tracker (GitHub Issues stays the tracker), not a trace store (a card links to a trace, it does not hold one), and not a dashboard. It holds questions waiting for a person and the answers they gave. It has a JSON API for agents and a server-rendered page for people. Agents can also use it through an MCP server in Code Mode (see MCP).
 
-Plain ES modules, no build step. The only dependencies are the MCP packages (see MCP), installed with pnpm inside `desk/`. Tests run on Node 22.5 or newer (`node:sqlite`). CI (`.github/workflows/test.yml`) sets up Node 22 and installs `desk/` before the gate, so the MCP tests run there too.
+Plain ES modules, no build step. The only dependencies are the MCP packages (see MCP), installed with pnpm inside `desk/`. Tests run on Node 22.5 or newer (`node:sqlite`). CI (`.github/workflows/test.yml`) sets up Node 22 and installs `desk/` before the gate, so the desk tests run there. Locally, without `desk/node_modules`, `desk-test.sh` skips with a one-line notice so a fresh worktree's gate can pass.
 
 ## Cards
 
@@ -722,6 +722,6 @@ The script refuses a file whose `format` is not `review-desk-backup` or whose `v
 bash desk-test.sh
 ```
 
-The MCP tests need `pnpm install --frozen-lockfile` inside `desk/` first; without `desk/node_modules` the script says so, skips them and runs the rest.
+The tests need `pnpm install --frozen-lockfile` inside `desk/` first. Without `desk/node_modules` the script skips with a one-line notice and exits 0, unless `CI` is set, in which case it fails. CI installs `desk/` before the gate.
 
 The tests run the API and the pages (sign-in against a fake issuer, CSRF, escaping, roles) against a real SQLite database through a D1-shaped adapter (`test/d1-sqlite.mjs`) and an in-memory R2 bucket (`fakeR2` in `test/helpers.mjs`). The script skips with a note when Node is missing or has no `node:sqlite`.

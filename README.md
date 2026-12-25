@@ -204,7 +204,8 @@ copy drifts from its template. → [Rules cckit ships](https://cckit.dev/rules/)
 
 The gate is `bash scripts/check.sh`: syntax and `shellcheck` over every script, JSON validity, the
 leak, forge and force-push fences, the secret guard, installed hooks against their templates, then
-every `*-test.sh`. CI runs the same script.
+every `*-test.sh`. CI runs the same script. A fresh worktree has no `desk/node_modules`; locally
+`desk/desk-test.sh` then skips with a one-line notice, and in CI the same missing install fails.
 
 ## Project layout
 
