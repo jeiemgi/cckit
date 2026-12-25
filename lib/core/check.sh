@@ -91,6 +91,11 @@ bash lib/core/agent-template-lint.sh || fail=1
 note "==> instruction-file budget"
 bash lib/core/instruction-budget-lint.sh || fail=1
 
+# 5d. Installed hooks vs kit templates (#702). An unmarked difference fails; a local change
+# passes when the hook carries `# cckit-hook-local: <reason>`. No kit install skips.
+note "==> hook drift"
+bash lib/core/hook-drift-lint.sh || fail=1
+
 # 6. Codified review findings. Mechanical defect classes caught in past reviews, encoded as rules
 # in lib/core/review-rules.conf so the same bug cannot land twice. Per-file ratchet: today's hits are
 # grandfathered in the baseline, only new or grown hits fail. Rules needing intent stay with review.

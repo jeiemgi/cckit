@@ -5,6 +5,7 @@ lib/core/agent-skills-lint.sh
 lib/core/agent-template-lint.sh
 lib/core/check.sh
 lib/core/feature-map.sh
+lib/core/hook-drift-lint.sh
 lib/core/instruction-budget-lint.sh
 lib/core/knowledge-lint.sh
 lib/core/layout-fence.sh

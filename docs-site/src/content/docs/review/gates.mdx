@@ -197,3 +197,8 @@ not evaluated.
 `review-lint` exits 0 when there is no rule table; `skill-frontmatter-lint` exits 0 when there is no
 `skills/` or `.claude/skills/` directory; `instruction-budget-lint` exits 0 when there is no
 `CLAUDE.md` and no `.claude/rules/`. Shipping them to every project is safe.
+
+`cckit init` also copies `scripts/hook-drift-lint.sh`. That check is not a ratchet: it fails when
+an installed hook differs from its template and the file has no `# cckit-hook-local:` marker.
+Where no kit is installed, it skips and exits 0.
+[Hooks](/hooks/#when-an-installed-hook-differs-from-its-template) is the detail.

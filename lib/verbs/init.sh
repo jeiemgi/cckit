@@ -940,7 +940,7 @@ if [[ $DRY_RUN -eq 1 ]]; then
   echo "    .codex/hooks/ (repo-hygiene.sh, kit_version_check.sh, kit-mail-check.sh, guard-base-branch-commit.sh, guard-raw-git-ops.sh$([[ "$PREPUSH_ENABLED" == "true" ]] && echo ", prepush_gate.sh")$([[ "$LOCAL_ON" == "true" ]] && echo ", kit-local-status.sh"))"
   echo "    .codex/hooks.json                         (merged: cckit's registrations are added, yours are kept; trust them in Codex with /hooks)"
   fi
-  echo "    scripts/ (kit-config.sh, gh-project.sh, kit-version-check.sh, setup-labels.sh, setup-milestones.sh, capture-project-ids.sh, task-sync.sh, knowledge-lint.sh, review-lint.sh + review-rules.conf, skill-frontmatter-lint.sh, instruction-budget-lint.sh)"
+  echo "    scripts/ (kit-config.sh, gh-project.sh, kit-version-check.sh, setup-labels.sh, setup-milestones.sh, capture-project-ids.sh, task-sync.sh, knowledge-lint.sh, review-lint.sh + review-rules.conf, skill-frontmatter-lint.sh, instruction-budget-lint.sh, hook-drift-lint.sh)"
   echo "    knowledge/INDEX.md                        (knowledge-base manifest)"
   if adapter_has "$ADAPTERS" claude; then
   echo "    .claude/lib/kit-sigil.sh                  (claude-kit attribution sigil helper, sourced by task-* footers)"
@@ -1202,7 +1202,7 @@ safe_copy "$KIT_ROOT/lib/core/kinds.sh"          "$TARGET/scripts/lib/kinds.sh"
 safe_copy "$KIT_ROOT/lib/core/kit-cli.sh"        "$TARGET/scripts/lib/kit-cli.sh"
 safe_copy "$KIT_ROOT/lib/verbs/kit-version-check.sh"  "$TARGET/scripts/kit-version-check.sh" exec
 for sc in setup-labels.sh setup-milestones.sh capture-project-ids.sh task-sync.sh knowledge-lint.sh \
-          review-lint.sh skill-frontmatter-lint.sh instruction-budget-lint.sh; do
+          review-lint.sh skill-frontmatter-lint.sh instruction-budget-lint.sh hook-drift-lint.sh; do
   _src="$KIT_ROOT/lib/verbs/$sc"; [[ -f "$_src" ]] || _src="$KIT_ROOT/lib/core/$sc"   # #602: lints in core, the rest in verbs
   safe_copy "$_src" "$TARGET/scripts/$sc" exec
 done
@@ -1229,7 +1229,7 @@ for _lint in review-lint skill-frontmatter-lint instruction-budget-lint; do
   [[ -e "$TARGET/$_baseline" ]] && continue
   ( cd "$TARGET" && KIT_LINT_WALK=1 bash "scripts/$_lint.sh" --update ) >/dev/null 2>&1 || true
 done
-echo "  + scripts/ (libs + setup + task-sync + version-check + knowledge-lint + review-lint + skill-frontmatter-lint + instruction-budget-lint)"
+echo "  + scripts/ (libs + setup + task-sync + version-check + knowledge-lint + review-lint + skill-frontmatter-lint + instruction-budget-lint + hook-drift-lint)"
 
 # ---- benchmark harness (generic machinery; kit-owned) + example dataset ----
 # The harness measures how well THIS project's own canonical docs can be found + used by a cold

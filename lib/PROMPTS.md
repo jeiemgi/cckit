@@ -12,4 +12,5 @@ test sits beside the file it tests. `scripts/` keeps two forwarding stubs, `chec
 | Only `lib/forge` may call `gh` or name the GitHub API | `lib/core/forge-fence.sh` |
 | Every lib helper declares an `# errors:` header; the entry points are listed in `lib/core/errors-header.exempt` | `lib/core/errors-header-test.sh` |
 | Every script parses and passes shellcheck at error severity | `lib/core/check.sh` steps 1 and 1b |
+| An installed hook that differs from its template fails unless it carries `# cckit-hook-local: <reason>` | `lib/core/hook-drift-lint.sh` |
 | A file `cckit init` copies into a project's flat `scripts/` finds its siblings in both layouts, through `kit_lib_path` (`lib/core/kit-cli.sh`, copied as `scripts/lib/kit-cli.sh`) | `lib/verbs/init-upgrade-test.sh`, `lib/forge/gh-project-test.sh` |
