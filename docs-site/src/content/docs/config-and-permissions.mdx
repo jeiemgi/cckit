@@ -20,7 +20,7 @@ cckit runs in the directory you invoke it from. It finds the config for that pro
 | 1 | `$KIT_CONFIG` | An explicit path in the environment. Always wins. |
 | 2 | `cckit.config.json` | The project config at (or above) the repo root. |
 | 3 | `.claude/kit.config.json` | The config a kit-scaffolded project keeps under `.claude/`. |
-| 4 | cckit's own config | The fallback when you run outside any project. Read-only verbs may use it. A verb that writes to the forge (`new`, `pr`, `merge`, `close`, `hotfix`, `start`, `task share`, `task finish`, `agent receipt`, `watch --merge`, `plan sprint open`, `plan sprint close`, `page answer`) refuses instead: the working folder is missing, or it belongs to a different repository, and the refusal names both repositories when both are known. |
+| 4 | cckit's own config | The fallback when you run outside any project. Read-only verbs may use it. A verb that writes to the forge (`new`, `pr`, `merge`, `close`, `hotfix`, `start`, `task share`, `task finish`, `agent receipt`, `watch --merge`, `plan sprint open`, `plan sprint close`, `page answer`) refuses instead: the working folder is missing, or none of its remotes names the config repository, and the refusal names both repositories when both are known. Repository names compare without case. |
 
 No org, repo, or path is hardcoded — every value comes from this file. A repo with no config is invited to run `cckit init`.
 

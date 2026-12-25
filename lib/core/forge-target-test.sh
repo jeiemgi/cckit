@@ -115,6 +115,57 @@ has "new from the right checkout: files the issue" "$(cat "$GH_LOG")" "POST repo
 no  "new from the right checkout: does not write to another repository" "$(cat "$GH_LOG")" "repos/${OTHER_REPO}/"
 no  "new from the right checkout: does not write to cckit's own repository" "$(cat "$GH_LOG")" "repos/jeiemgi/cckit/"
 
+# Fork clone: origin is the contributor, upstream is the project the config names.
+FORK_REPO="contrib/app"
+mkdir -p "$tmp/fork"
+git -C "$tmp/fork" init -q
+git -C "$tmp/fork" config user.email t@t
+git -C "$tmp/fork" config user.name t
+git -C "$tmp/fork" remote add origin "https://github.com/${FORK_REPO}.git"
+git -C "$tmp/fork" remote add upstream "https://github.com/${PROJ_REPO}.git"
+cp "$tmp/proj/cckit.config.json" "$tmp/fork/cckit.config.json"
+git -C "$tmp/fork" commit -q --allow-empty -m init
+
+fresh
+( cd "$tmp/fork" && "$CCKIT" new "Fork checkout issue" </dev/null ) >"$tmp/out" 2>"$tmp/err"; rc=$?
+t  "new from a fork checkout: rc 0" "$rc" "0"
+has "new from a fork checkout: files the issue on the project repo" "$(cat "$GH_LOG")" "POST repos/${PROJ_REPO}/issues"
+no  "new from a fork checkout: does not refuse another repository" "$(cat "$tmp/err")" "working folder belongs to"
+no  "new from a fork checkout: does not write to the fork" "$(cat "$GH_LOG")" "repos/${FORK_REPO}/"
+
+# Only remotes that name other repositories: refused and named.
+ELSE_REPO="else/repo"
+mkdir -p "$tmp/foreign"
+git -C "$tmp/foreign" init -q
+git -C "$tmp/foreign" config user.email t@t
+git -C "$tmp/foreign" config user.name t
+git -C "$tmp/foreign" remote add origin "https://github.com/${OTHER_REPO}.git"
+git -C "$tmp/foreign" remote add backup "https://github.com/${ELSE_REPO}.git"
+cp "$tmp/proj/cckit.config.json" "$tmp/foreign/cckit.config.json"
+git -C "$tmp/foreign" commit -q --allow-empty -m init
+
+fresh
+( cd "$tmp/foreign" && "$CCKIT" new "Foreign remotes issue" </dev/null ) >"$tmp/out" 2>"$tmp/err"; rc=$?
+t  "new from a clone whose remotes are other repositories: rc non-zero" "$([ "$rc" -ne 0 ] && echo nonzero)" "nonzero"
+has "new from a clone whose remotes are other repositories: names the folder repo" "$(cat "$tmp/err")" "$OTHER_REPO"
+has "new from a clone whose remotes are other repositories: names the config repo" "$(cat "$tmp/err")" "$PROJ_REPO"
+t  "new from a clone whose remotes are other repositories: writes nothing" "$(writes)" "0"
+
+# Case-only difference: GitHub owner and repo names are case-insensitive.
+mkdir -p "$tmp/cased"
+git -C "$tmp/cased" init -q
+git -C "$tmp/cased" config user.email t@t
+git -C "$tmp/cased" config user.name t
+git -C "$tmp/cased" remote add origin "https://github.com/Acme/App.git"
+cp "$tmp/proj/cckit.config.json" "$tmp/cased/cckit.config.json"
+git -C "$tmp/cased" commit -q --allow-empty -m init
+
+fresh
+( cd "$tmp/cased" && "$CCKIT" new "Case-only checkout issue" </dev/null ) >"$tmp/out" 2>"$tmp/err"; rc=$?
+t  "new from a case-only repository name: rc 0" "$rc" "0"
+has "new from a case-only repository name: files the issue" "$(cat "$GH_LOG")" "POST repos/${PROJ_REPO}/issues"
+no  "new from a case-only repository name: does not refuse another repository" "$(cat "$tmp/err")" "working folder belongs to"
+
 # ── table: the same three cases for every forge-writing verb ─────────────────────────────────────
 while IFS= read -r verb; do
   [ -n "$verb" ] || continue
