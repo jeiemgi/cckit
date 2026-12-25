@@ -83,6 +83,52 @@ if [ -n "${KS_TEST_INNER:-}" ]; then
     has "row carries the title"            "$row" "open threads"
     eq  "an empty PR set yields no rows"    "$(printf '[]' | status_prs_classify 1)" ""
 
+    # ── #763 fork Vercel authorization is waiting, not a failed check ─────────────────────────
+    # Git Fork Protection posts StatusContext Vercel FAILURE "Authorization required to deploy."
+    # until a team member authorizes the deploy. On a fork PR that is waiting; every other
+    # failure, and the same text on an internal PR, stays FAIL.
+    gql_pr() {
+      # $1 number  $2 isCrossRepository  $3 extra context JSON objects (comma-prefixed or empty)
+      printf '{"data":{"repository":{"pullRequests":{"nodes":[{
+        "number":%s,"title":"fixture","isDraft":false,"mergeable":"MERGEABLE",
+        "isCrossRepository":%s,
+        "reviews":{"nodes":[]},"reviewThreads":{"nodes":[]},
+        "commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[
+          {"__typename":"StatusContext","context":"Vercel","state":"FAILURE",
+           "createdAt":"2026-12-22T00:00:00Z",
+           "description":"Authorization required to deploy."}%s
+        ]}}}}]}
+      }]}}}}' "$1" "$2" "$3"
+    }
+    checks_of() { printf '%s' "$1" | status_prs_shape | jq -r '.[0].checks'; }
+
+    fork_auth="$(gql_pr 685 true "")"
+    eq "a fork PR whose only red context is Vercel authorization collapses to AUTH" \
+       "$(checks_of "$fork_auth")" "AUTH"
+    eq "that AUTH collapse classifies as wait" \
+       "$(printf '%s' "$fork_auth" | status_prs_shape | status_prs_classify 1 | awk -F'\t' '{print $1}')" "wait"
+    has "the wait reason is waiting for authorization" \
+        "$(printf '%s' "$fork_auth" | status_prs_shape | status_prs_classify 1)" "waiting for authorization"
+
+    fork_auth_plus_fail="$(gql_pr 686 true ',
+          {"__typename":"CheckRun","name":"test","conclusion":"FAILURE",
+           "startedAt":"2026-12-22T00:01:00Z"}')"
+    eq "a fork PR with Vercel authorization plus another failure stays FAIL" \
+       "$(checks_of "$fork_auth_plus_fail")" "FAIL"
+    eq "that mixed failure still classifies as checks" \
+       "$(printf '%s' "$fork_auth_plus_fail" | status_prs_shape | status_prs_classify 1 | awk -F'\t' '{print $1}')" "checks"
+
+    internal_auth="$(gql_pr 804 false "")"
+    eq "an internal PR with the same Vercel text stays FAIL" \
+       "$(checks_of "$internal_auth")" "FAIL"
+    eq "that internal PR still classifies as checks" \
+       "$(printf '%s' "$internal_auth" | status_prs_shape | status_prs_classify 1 | awk -F'\t' '{print $1}')" "checks"
+
+    auth_row='[{"number":15,"title":"fork auth","draft":false,"mergeable":"MERGEABLE","checks":"AUTH","approvals":1,"ai_review":true,"unresolved":0}]'
+    eq "AUTH reads wait" "$(verdict 15 "$auth_row" 1)" "wait"
+    has "AUTH detail is waiting for authorization" \
+        "$(printf '%s' "$auth_row" | status_prs_classify 1)" "waiting for authorization"
+
     # ── status_ai_expected ────────────────────────────────────────────────────────────────────
     tmp="$(mktemp -d)"
     mkdir -p "$tmp/none"
@@ -260,7 +306,8 @@ if [ -n "${KS_TEST_INNER:-}" ]; then
        "$(printf '%s' "$js" | jq -r '.instruction_budget')" "null"
     stub="$tmp/nogh"; mkdir -p "$stub"
     for c in git jq; do p_="$(command -v $c)"; [ -n "$p_" ] && ln -sf "$p_" "$stub/$c"; done
-    js2="$(cd "$clean" && PATH="$stub" KIT_BASE_BRANCH=trunk KIT_REPO="o/r" status_buckets_json "$clean" 2>/dev/null)"; jrc=$?
+    # After the forge port, hiding `gh` is not enough: GH_TOKEN / GITHUB_TOKEN still select GitHub.
+    js2="$(cd "$clean" && PATH="$stub" GH_TOKEN= GITHUB_TOKEN= KIT_BASE_BRANCH=trunk KIT_REPO="o/r" status_buckets_json "$clean" 2>/dev/null)"; jrc=$?
     eq "no gh: prs_read is false"  "$(printf '%s' "$js2" | jq -r '.prs_read')" "false"
     eq "no gh: deps.gh is false"   "$(printf '%s' "$js2" | jq -r '.deps.gh')" "false"
     eq "no gh: the rc is non-zero" "$([ "$jrc" -ne 0 ] && echo yes || echo no)" "yes"

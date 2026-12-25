@@ -255,6 +255,7 @@ How two of the verdicts are computed:
 
 - **"Unpushed" means on no remote at all**, not "ahead of its own upstream". An effort sub whose commits were merged into a pushed effort branch has no upstream of its own, yet its work is safely on the remote — reporting it as undone would send you to re-push work that is already there.
 - **A superseded check run never counts.** Re-running a check, or retitling a PR and re-firing a title gate, leaves the old run in GitHub's rollup. Counting every context there reports a PR as failing a check that has since passed, so only the latest run per check name is read.
+- **A fork PR waiting on Vercel authorization is `wait`, not `checks`.** When the head is in another repository and the only failing context is the Vercel status `Authorization required to deploy.`, the row reads `wait` with the detail `waiting for authorization`. Any other failing check on that fork PR, and the same Vercel text on an internal PR, still reads `checks`.
 
 In Claude Code the same report is `/kit-status`, and it answers the question in whatever wording it arrives in — "where are we", "what's the status", "how are we doing", "catch me up", "what needs my attention", or the same question in the project's own language. It deliberately does **not** fire on a question with a specific subject ("what's the status of PR 41"), which wants a direct answer rather than the whole picture.
 

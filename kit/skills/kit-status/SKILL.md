@@ -98,7 +98,7 @@ acted on until the earlier ones clear:
 | `conflict` | Merge state is `CONFLICTING`. Rebase onto the base; nothing else about the PR can be judged until then. |
 | `checks` | A required check is failing. A review would be premature. |
 | `draft` | Still a draft — the author has not asked for anything yet. |
-| `wait` | Checks are still running. Nothing to do but wait. |
+| `wait` | Checks are still running, or a fork PR whose only failing context is Vercel's `Authorization required to deploy.` (`waiting for authorization`). Nothing to do but wait. |
 | `threads` | Unresolved review threads. The reviewer already spoke, so this outranks a missing approval. |
 | `ai-review` | No AI-reviewer pass yet. Only reported when the repo evidently uses one (a reviewer config, or an AI review on another open PR) — never in a repo that has none. |
 | `review` | Green, no human approval yet. This is the one that needs the owner. |
@@ -107,6 +107,12 @@ acted on until the earlier ones clear:
 **A superseded check run never counts.** Re-running a check — or retitling a PR, which re-fires a
 title gate — leaves the old run in GitHub's rollup. Counting every context there reports a PR as
 failing a check that has since passed, so the fetcher keeps only the latest run per check name.
+
+**A fork PR waiting on Vercel authorization is `wait`, not `checks`.** Git Fork Protection holds
+the deploy until a team member authorizes it, and Vercel records that as `Authorization required
+to deploy.` On a pull request whose head is in another repository, that status alone is waiting.
+Any other failing check on the same fork PR, and the same Vercel text on an internal PR, still
+reads `checks`.
 
 ## Rules
 
