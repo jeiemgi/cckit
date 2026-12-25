@@ -84,6 +84,27 @@ A registration that is already in `.claude/settings.json` is left in the block a
 in; the file is rewritten only when a registration had to be added, and the summary then lists it
 as modified. The whole path is in [Update a project](/getting-started/).
 
+## When an installed hook differs from its template
+
+`cckit init` copies `scripts/hook-drift-lint.sh` into the project. Add that script to the
+[gate command](/review/gate-command/). The check compares each installed hook under
+`.claude/hooks/` and `.codex/hooks/` with the template of the same name in the installed kit.
+
+| Installed hook | Gate result |
+| --- | --- |
+| Byte-identical to the template | passes |
+| Differs, and the file has no marker | fails, and names `cckit init --upgrade --dry-run` |
+| Differs, and the file carries a marker with a reason | passes |
+
+A deliberate local change is a comment line in the hook:
+
+```bash
+# cckit-hook-local: keep the project commit trailer
+```
+
+The reason after the colon is required. A hook with no matching template is the project's own
+and is not compared. cckit's own gate (`bash lib/core/check.sh`) runs the same check.
+
 ## Codex
 
 `cckit init --adapter codex` (or `both`) renders the same hook templates into `.codex/hooks/` and
@@ -125,6 +146,7 @@ these hooks. Whether `codex-cli 0.154.0` honours a blocking `PreToolUse` hook, a
 | ------- | ------- |
 | Scaffold the hooks | `cckit init` |
 | Check setup is healthy | `cckit doctor` |
+| Fail the gate when a hook drifted | `scripts/hook-drift-lint.sh` |
 | Check the repo health a hook reports | `cckit gc` |
 | Act on the update notice | `cckit update` |
 

@@ -202,7 +202,8 @@ pass every commit and PR body goes through. `lib/core/self-install-test.sh` fail
 copy drifts from its template. → [Rules cckit ships](https://cckit.dev/rules/)
 
 The gate is `bash scripts/check.sh`: syntax and `shellcheck` over every script, JSON validity, the
-leak, forge and force-push fences, the secret guard, then every `*-test.sh`. CI runs the same script.
+leak, forge and force-push fences, the secret guard, installed hooks against their templates, then
+every `*-test.sh`. CI runs the same script.
 
 ## Project layout
 

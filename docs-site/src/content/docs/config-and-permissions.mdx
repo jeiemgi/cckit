@@ -138,7 +138,9 @@ cckit asks before it changes anything in a repo it has not worked in before.
 The three lint scripts `cckit init` scaffolds are described in
 [Turn repeated review findings into checks](/review/gates/). This section is the detail behind
 them, plus the one lint that runs only in cckit's own repository, where `lib/core/check.sh` runs all
-four.
+four. `cckit init` also copies `scripts/hook-drift-lint.sh`, which compares installed hooks with
+their templates ([Hooks](/hooks/#when-an-installed-hook-differs-from-its-template)); `lib/core/check.sh`
+runs that check too.
 
 ### Baselines are seeded once
 

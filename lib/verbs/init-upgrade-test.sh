@@ -76,6 +76,9 @@ IB_BASELINE="$(bash scripts/instruction-budget-lint.sh --baseline-path 2>/dev/nu
 t "instruction-budget baseline seeded"   "$([ -f "$IB_BASELINE" ] && echo yes || echo no)" "yes"
 t "seeded baseline does not grandfather the short ticket-model.md" "$(grep -c '^\.claude/rules/ticket-model\.md [0-9]*$' "$IB_BASELINE")" "0"
 t "scaffolded project passes the instruction-budget lint" "$(bash scripts/instruction-budget-lint.sh >/dev/null 2>&1; echo $?)" "0"
+# #702: the hook-drift check ships with the scaffold; a fresh project's hooks match the templates.
+t "scaffold copied hook-drift-lint.sh" "$([ -x scripts/hook-drift-lint.sh ] && echo yes || echo no)" "yes"
+t "scaffolded project passes the hook-drift lint" "$(CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" bash scripts/hook-drift-lint.sh >/dev/null 2>&1; echo $?)" "0"
 IB_MARKER="# LOCAL-BASELINE-MARKER-#357 (a second init run must not rewrite the baseline)"
 printf '%s\n' "$IB_MARKER" >> "$IB_BASELINE"
 
