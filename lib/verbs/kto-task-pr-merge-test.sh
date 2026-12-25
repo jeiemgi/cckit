@@ -251,5 +251,30 @@ t "its local branch is deleted"                             "$(git branch --list
 t "no worktree is reported as kept"                         "$(grep -c 'Kept worktree' "$tmp/out43")" "0"
 git worktree remove --force "$kwt" 2>/dev/null; git branch -q -D fix/42-x 2>/dev/null
 
+# ── #698: merge from the worktree, then the last line cds the caller to the hub ───────────────
+# `cckit merge` runs in a subprocess, so its own `cd` cannot move the caller. Command substitution
+# is that subprocess: after it returns, this shell is still in the worktree folder, which removal
+# deleted. The last stdout line is `cd '<hub>'`; running it puts the next command in the hub.
+git checkout -q develop
+git pull -q origin develop 2>/dev/null
+hub="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+mwt="$tmp/work/.claude/worktrees/fix+50-x"
+git worktree add -q -b fix/50-x "$mwt" develop
+git -C "$mwt" commit -q --allow-empty -m "the fix"
+git -C "$mwt" push -q origin fix/50-x
+: > "$GH_LOG"; GH_HEAD="fix/50-x"
+cd "$mwt" || exit 1
+out698="$(kto_task_pr_merge 50)"; rc=$?
+last698="$(printf '%s\n' "$out698" | tail -n 1)"
+t "merge from the worktree exits 0"                         "$rc" "0"
+t "the worktree folder is gone"                             "$([ -d "$mwt" ] && echo present || echo gone)" "gone"
+t "the last stdout line is cd to the hub"                   "$last698" "cd '$hub'"
+# Same shell: run the printed cd, then any command. It must land in the hub and succeed.
+eval "$last698"
+t "after that cd, this shell is in the hub"                 "$(pwd -P)" "$(cd "$hub" && pwd -P)"
+t "a command in this shell runs in the hub"                 "$(git rev-parse --show-toplevel)" "$(cd "$hub" && pwd -P)"
+t "and the hub is on the base branch"                       "$(git rev-parse --abbrev-ref HEAD)" "develop"
+t "git status in this shell succeeds"                       "$(git status --porcelain --untracked-files=no >/dev/null && echo ok || echo fail)" "ok"
+
 [ "$fail" -eq 0 ] && echo "kto-task-pr-merge: all passed" || echo "kto-task-pr-merge: FAILURES"
 exit "$fail"

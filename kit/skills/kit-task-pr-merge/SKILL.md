@@ -51,4 +51,5 @@ kit_sync_warn "$KIT_TOUCHED" "$(kit_sync_manifest_file "$MAIN_WT")"
 - If the merge hits conflicts, the op aborts it cleanly and tells you to resolve with `git merge origin/<base>` from the branch's worktree
 - If merge fails for a non-conflict reason (failing checks), the op reports verbatim and does not retry
 - The op always ends on the base branch with a clean pull on success, and always cleans up the merged branch + worktree
+- On success the last stdout line is `cd '<hub>'` (the primary checkout). Run it: `cckit merge` cannot move the caller's shell, and the worktree it ran in may already be gone
 - Never delete a branch that still has an open PR or unpushed commits not on the base branch's remote

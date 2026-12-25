@@ -22,7 +22,7 @@
 #   kto_compose_issue_body <user-body> <plan> <blocked>   echo an issue body
 #   kto_closing_issue_numbers <pr-num>                echo the issue #s a merged PR closes
 #   kto_task_pr   <num> <summary> [commit-msg] [--base <branch>] [--title <subject>] [--body-file <path>]   commit+push+open PR (board → In Review)
-#   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base
+#   kto_task_pr_merge [pr-num] [--squash|--merge|--rebase]   merge (squash default) + close issues + GC + update the PR base; last line is cd to the hub
 #   kto_task_new  <title> <kind> <prio> [ms] [plan] [blocked] <body>   lint the title and the body's effort relations (KIT_FORCE=1 skips the latter), create issue + board fields (ms may be empty)
 #   kto_task_close <num> <summary> [pr-num] [--reason R] [--duplicate-of N] [--superseded-by N] [--carried-by N]   close + reason + board → Done; open subs close with it as not planned (#650, #663)
 # errors: mixed — git/gh ops propagate; board + label side effects are best-effort
@@ -657,12 +657,23 @@ _kto_local_merge() {
   _kto_merge_cleanup "$head" "$base" "$base"
 }
 
+# Last stdout line of a successful merge: a `cd` the caller can run. `cckit merge` is a
+# subprocess, so the `cd` inside cleanup cannot move the shell that invoked it (#698).
+_kto_print_cd_hub() {
+  local hub="$1"
+  printf "cd '%s'\n" "${hub//\'/\'\\\'\'}"
+}
+
 # _kto_merge_cleanup <head> <pr-base> <base> — remove the merged branch's worktree and branches,
 # then bring the PR's base up to date where it lives. Shared by the forge and the git-only merge.
 # A worktree holding files git does not track (ignored files aside) is kept, with its local branch,
 # and named with those files (#653): `git worktree remove --force` would delete them.
+# Worktree removal is last among the steps that delete a folder (#698). `git branch -D` follows it
+# because git refuses to delete a branch still checked out in that worktree. The last stdout line
+# is `cd '<hub>'`.
 _kto_merge_cleanup() {
   local head="$1" pr_base="$2" base="$3" wt base_wt common main_wt stray="" stray_n=0 cleaned="merged branch + worktree cleaned"
+  local remove_wt=0 base_msg=""
   _kto_protected() { case "$1" in "$base"|"$pr_base"|main|master|develop|HEAD) return 0 ;; esac; return 1; }
   # Clean up FROM the main checkout (#371): run from the PR's own worktree, removing it deletes our
   # cwd. Main checkout = parent of the shared git dir; fall back to the first `worktree list` entry.
@@ -684,23 +695,18 @@ _kto_merge_cleanup() {
       [[ "$stray_n" -le 20 ]] || echo "    … and $((stray_n - 20)) more (git -C $wt ls-files --others --exclude-standard)"
       echo "  Move out what you need, then: git worktree remove --force $wt && git branch -D $head"
     else
-      git -C "$main_wt" worktree remove "$wt" --force && echo "✓ Removed worktree $wt"
+      remove_wt=1
     fi
   fi
-  # -D, not -d: a squash merge leaves the branch "not fully merged" by ancestry.
+  # Remote branch first: the worktree can still be present. Local branch waits until after remove.
   if _kto_protected "$head"; then
     echo "  ($head is protected — no branch cleanup)"
+  elif cckit_in_cloud; then
+    # The cloud proxy rejects branch deletion (#396): keep it and say so.
+    echo "  (remote branch $head kept — branch deletion is unavailable here; delete it on GitHub)"
   else
-    # A branch checked out in a kept worktree cannot be deleted; the notice above names the command.
-    [[ -n "$stray" ]] || { git -C "$main_wt" branch -D "$head" 2>/dev/null && echo "✓ Deleted local branch $head"; }
-    if cckit_in_cloud; then
-      # The cloud proxy rejects branch deletion (#396): keep it and say so.
-      echo "  (remote branch $head kept — branch deletion is unavailable here; delete it on GitHub)"
-    else
     git -C "$main_wt" push origin --delete "$head" 2>/dev/null && echo "✓ Deleted remote branch $head" || echo "  (remote branch already gone)"
-    fi
   fi
-  git -C "$main_wt" worktree prune
 
   # Bring the PR's base up to date where it lives. The repo base: the main checkout switches to it and
   # pulls. An effort/<N> base is checked out in its own worktree (git allows one checkout per branch),
@@ -708,14 +714,26 @@ _kto_merge_cleanup() {
   if [[ "$pr_base" == "$base" ]]; then
     git -C "$main_wt" checkout "$pr_base" 2>/dev/null || true
     git -C "$main_wt" pull --ff-only origin "$pr_base" 2>/dev/null || true
-    echo "✓ On $pr_base in $main_wt, up to date — $cleaned"
+    base_msg="✓ On $pr_base in $main_wt, up to date — $cleaned"
   elif [[ -n "$base_wt" ]]; then
     git -C "$base_wt" pull --ff-only origin "$pr_base" 2>/dev/null || true
-    echo "✓ $pr_base updated in $base_wt — continue there ($cleaned)"
+    base_msg="✓ $pr_base updated in $base_wt — continue there ($cleaned)"
   else
     git -C "$main_wt" fetch origin "$pr_base:$pr_base" 2>/dev/null || git -C "$main_wt" fetch origin "$pr_base" 2>/dev/null || true
-    echo "✓ $pr_base fetched (no worktree has it checked out) — $cleaned"
+    base_msg="✓ $pr_base fetched (no worktree has it checked out) — $cleaned"
   fi
+
+  if [[ "$remove_wt" -eq 1 ]]; then
+    git -C "$main_wt" worktree remove "$wt" --force && echo "✓ Removed worktree $wt"
+  fi
+  # -D, not -d: a squash merge leaves the branch "not fully merged" by ancestry.
+  # A branch checked out in a kept worktree cannot be deleted; the notice above names the command.
+  if ! _kto_protected "$head" && [[ -z "$stray" ]]; then
+    git -C "$main_wt" branch -D "$head" 2>/dev/null && echo "✓ Deleted local branch $head"
+  fi
+  git -C "$main_wt" worktree prune
+  echo "$base_msg"
+  _kto_print_cd_hub "$main_wt"
 }
 
 # _kto_existing_labels <repo> <comma-labels> — the subset of <comma-labels> the repo has, comma-joined

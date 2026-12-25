@@ -23,7 +23,7 @@ run every verb ([`AGENTS.md`](AGENTS.md) is the contract).
 
 | | |
 | --- | --- |
-| **One issue, one PR** | `cckit start <issue>` cuts a worktree and branch from a fresh base; `cckit pr` opens the PR; `cckit merge` lands it, closes the issue and removes the worktree. |
+| **One issue, one PR** | `cckit start <issue>` cuts a worktree and branch from a fresh base; `cckit pr` opens the PR; `cckit merge` lands it, closes the issue and removes the worktree. The last line is `cd` to the primary checkout: run it, because merge cannot move the caller's shell. |
 | **Parallel agents** | `cckit plan --wave` lists the issues whose blockers are closed; `cckit orchestrate` runs one agent per issue, each in its own worktree; `cckit watch --merge` gates and merges what is green. |
 | **Sessions that resume** | `cckit handoff "<note>"` saves a resume-here note, and bare `cckit` prints it next session. `cckit agent msg send` mails another live session on the machine. |
 | **Agent-readable output** | Every verb takes `--json`; list reads come back as TOON, which costs fewer tokens than the same rows as JSON. |
@@ -68,7 +68,7 @@ cckit new --blocked-by "#93" "Resolve slugs"    # order it after another one
 cckit start <issue>                             # worktree + <kind>/<N>-<slug> branch from the base
 cckit start --detach <ref>                      # detached worktree at <ref>, no branch; cckit gc removes it
 cckit pr <issue> "what changed"                 # commit, push, open the PR
-cckit merge                                     # squash-merge, close the issue, remove the worktree
+cckit merge                                     # squash-merge, close the issue, remove the worktree; last line is cd to the hub
 cckit gc                                        # what can be pruned (report only); cckit gc --yes or cckit cleanup --yes acts on it
 ```
 
