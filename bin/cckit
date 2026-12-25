@@ -117,6 +117,7 @@ esac
 
 # A forge-writing verb acts only on the repository the caller's project belongs to (#703).
 # Help already exited above, so `cckit new --help` still works from a missing or foreign folder.
+# `start --detach` is not a write (#812): kit_forge_writes returns false and this check is skipped.
 # shellcheck source=/dev/null
 source "$LIB/core/forge-target.sh"
 if kit_forge_writes "$cmd" "$@"; then
