@@ -11,7 +11,8 @@
 #     KIT_FORCE=1 starts anyway and takes the claim over.
 #     stdout: "<worktree-path>|<branch>|<issue-number>"   (one line, machine-readable)
 #     stderr: human progress
-#     returns: 0 on success (created or reused), 1 on failure
+#     returns: 0 on success (created or reused), 1 on failure before the worktree exists.
+#     A board or GraphQL step after the worktree exists prints one notice and still returns 0 (#813).
 #   wt_start --detach <ref>
 #     A detached, bootstrapped worktree at <ref>, with no branch, no claim and no board change
 #     (#700). stdout: "<worktree-path>|-|<ref>"
@@ -693,6 +694,56 @@ wt_start_detach() {
   echo "$wt|-|$ref"
 }
 
+# _wt_board_in_progress <root> <num> — mark the issue In Progress. Always rc 0.
+# Runs only after the worktree exists. A skipped or failed board step prints one notice
+# on stderr and never changes wt_start's exit code (#813).
+_wt_board_in_progress() {
+  local root="$1" num="$2" item="" content_id="" _prev_status=""
+  [[ "${KIT_PROJECTS_V2:-true}" != "false" ]] || return 0
+
+  if command -v cckit_board_skipped >/dev/null 2>&1 && cckit_board_skipped; then
+    return 0
+  fi
+
+  if ! source "$root/scripts/lib/gh-project.sh" 2>/dev/null \
+     && ! source "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." 2>/dev/null && pwd)/forge/gh-project.sh" 2>/dev/null; then
+    echo "[#$num] board step skipped (board helpers unavailable)" >&2
+    return 0
+  fi
+
+  [[ -n "${STATUS_FIELD_ID:-}" ]] || load_project_ids >/dev/null || true
+
+  # Board precheck (#124, #384): warn only. The live claim is the refusal, checked at the top.
+  if command -v project_issue_status >/dev/null 2>&1; then
+    _prev_status="$(project_issue_status "$num" 2>/dev/null || true)"
+    if [[ "$_prev_status" == "In Progress" || "$_prev_status" == "In Review" ]]; then
+      echo "[#$num] ⚠ already $_prev_status on the board — another session may own this issue; continuing." >&2
+    fi
+  fi
+
+  item="$(project_find_item_by_issue "$num" 2>/dev/null || true)"
+  if [[ -z "$item" ]]; then
+    content_id="$(forge_rest graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){id}}}' \
+      -F o="${WT_START_REPO%/*}" -F r="${WT_START_REPO#*/}" -F n="$num" --jq '.data.repository.issue.id' 2>/dev/null || true)"
+    if [[ -n "$content_id" ]]; then
+      item="$(project_add_item "$content_id" "$WT_START_REPO" "$num" Issue 2>/dev/null || true)"
+    fi
+  fi
+
+  if [[ -n "$item" && -n "${STATUS_FIELD_ID:-}" && -n "${STATUS_OPT_IN_PROGRESS:-}" ]] \
+     && project_set_single_select "$item" "$STATUS_FIELD_ID" "$STATUS_OPT_IN_PROGRESS" >/dev/null 2>&1; then
+    echo "[#$num] board → In Progress" >&2
+    return 0
+  fi
+
+  if command -v cckit_graphql_off >/dev/null 2>&1 && cckit_graphql_off; then
+    command -v cckit_board_graphql_notice >/dev/null 2>&1 && cckit_board_graphql_notice
+  else
+    echo "[#$num] board step skipped (could not mark In Progress)" >&2
+  fi
+  return 0
+}
+
 wt_start() {
   local num="" slug_override="" root meta title kind slug branch wt reused cand
   local force="${KIT_FORCE:-0}" detach=0 _arg _claim _claimed="" _crc
@@ -815,33 +866,10 @@ wt_start() {
 
   # Mark the issue In Progress on the board. The board's built-in automations own the other
   # transitions server-side (Item added→Todo, PR linked→In Review, closed/merged→Done) — but GitHub
-  # has no "branch started" trigger, so the kit owns In Progress. Cheap now: an O(1) issue.projectItems
-  # lookup on the org board, not a full-board scan. Best-effort — a board hiccup never fails the start.
-  if cckit_gh_rest; then
-    command -v cckit_board_skipped >/dev/null 2>&1 && cckit_board_skipped
-  elif source "$root/scripts/lib/gh-project.sh" 2>/dev/null \
-       || source "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." 2>/dev/null && pwd)/forge/gh-project.sh" 2>/dev/null; then
-    [[ -n "${STATUS_FIELD_ID:-}" ]] || load_project_ids >/dev/null 2>&1 || true
-    # Board precheck (#124, #384): an issue ALREADY In Progress or In Review may belong to someone
-    # the local claims registry cannot see (a teammate's machine). Warn only — wt_start writes In
-    # Progress itself and nothing resets it when a session dies, so refusing on board Status would
-    # lock out every restart after a crash. The refusal is the live claim, checked at the top.
-    if command -v project_issue_status >/dev/null 2>&1; then
-      local _prev_status; _prev_status="$(project_issue_status "$num" 2>/dev/null || true)"
-      [[ "$_prev_status" == "In Progress" || "$_prev_status" == "In Review" ]] \
-        && echo "[#$num] ⚠ already $_prev_status on the board — another session may own this issue; continuing." >&2
-    fi
-    item="$(project_find_item_by_issue "$num" 2>/dev/null)"
-    if [[ -z "$item" ]]; then
-      local content_id
-      content_id="$(forge_rest graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){id}}}' \
-        -F o="${WT_START_REPO%/*}" -F r="${WT_START_REPO#*/}" -F n="$num" --jq '.data.repository.issue.id' 2>/dev/null)"
-      [[ -n "$content_id" ]] && item="$(project_add_item "$content_id" 2>/dev/null)"
-    fi
-    [[ -n "$item" && -n "${STATUS_FIELD_ID:-}" && -n "${STATUS_OPT_IN_PROGRESS:-}" ]] \
-      && project_set_single_select "$item" "$STATUS_FIELD_ID" "$STATUS_OPT_IN_PROGRESS" >/dev/null 2>&1 \
-      && echo "[#$num] board → In Progress" >&2 || true
-  fi
+  # has no "branch started" trigger, so the kit owns In Progress. Best-effort: a board or GraphQL
+  # failure after the worktree exists prints one notice and never fails the start (#813).
+  _wt_board_in_progress "$root" "$num" || true
 
   echo "$wt|$branch|$num"
+  return 0
 }

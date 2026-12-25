@@ -96,10 +96,12 @@ kto_base_branch() {
 
 # True (rc 0) iff board updates should run. Off when KIT_PROJECTS_V2 is explicitly "false" — keeps
 # the op portable to a project with no Projects v2 board (the plugin's KIT_PROJECTS_V2 toggle).
-# In rest mode (#396) the board is GraphQL-only: skipped with one notice, never a failure.
+# When the board cannot run (no forge, or GraphQL unavailable and REST cannot name the board)
+# cckit_board_skipped prints one notice and this returns 1. That 1 means "do not write the
+# board"; callers use it in `if`, so a skipped board never fails the verb (#813).
 kto_board_enabled() {
   [[ "${KIT_PROJECTS_V2:-true}" != "false" ]] || return 1
-  cckit_board_skipped && return 1
+  if cckit_board_skipped; then return 1; fi
   return 0
 }
 
