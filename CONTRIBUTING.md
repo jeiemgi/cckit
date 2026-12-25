@@ -32,6 +32,10 @@ cckit pr <issue> "<summary>" # open the PR
 - Run the local gate before opening a PR: `bash lib/core/check.sh` (shell syntax, valid manifests,
   the leak fence, the forge fence, the commitlint rules, the skill-listing and instruction-file budgets,
   installed hooks against their templates). A green gate is the bar.
+- A fresh worktree has no `desk/node_modules`. Locally, `desk/desk-test.sh` then skips with a
+  one-line notice. In CI (`CI` is set) the same missing install fails the gate. CI installs `desk/`
+  before the gate (`.github/workflows/test.yml`). To run the desk Node tests locally:
+  `pnpm install --frozen-lockfile` in `desk/`.
 - **The leak fence.** cckit is public and is developed next to private repositories, so gate step 3
   fails on any tracked line that contains a private word: a product or client name, a person's name,
   a private path. The built-in word is always on; your own patterns live in `.cckit/leak-words`
