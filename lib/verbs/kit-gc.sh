@@ -283,6 +283,8 @@ _kit_gc_classify() {
 #           can reach is already there and no file differs, so removing it loses nothing. The shape
 #           an agent tool leaves behind when the `claude/*` branch it made the worktree for is gone,
 #           and a temp worktree a review built at a base commit.
+#           Also LANDED: a clean `cckit start --detach` tree (`.claude/worktrees/detach+*`, #700)
+#           whose HEAD is still named by some ref — the inspection copy, not the only handle.
 #   ORPHAN  anything else: uncommitted changes, a status that cannot be read, or a HEAD that is on
 #           neither ref. A commit made on a detached HEAD is on no branch, so the worktree is the
 #           only handle on it — never deleted, surfaced by path.
@@ -294,6 +296,15 @@ _kit_gc_detached_verdict() {
   if [ -n "$dirt" ]; then
     echo "ORPHAN (detached, uncommitted changes — surface, never auto-delete)"; return 0
   fi
+  # start --detach inspection trees (#700): clean, and HEAD still reachable from a ref, so the
+  # folder is a copy. A commit made on that detached HEAD is on no ref and falls through to ORPHAN.
+  case "$wtpath" in
+    */.claude/worktrees/detach+*)
+      if git -C "$wtpath" for-each-ref --contains "$sha" --format='%(refname)' 2>/dev/null | grep -q .; then
+        echo "LANDED (detached; start --detach inspection tree)"; return 0
+      fi
+      ;;
+  esac
   for ref in "$(_kit_gc_base_ref)" origin/main main; do
     [ -n "$ref" ] || continue
     git rev-parse --verify --quiet "${ref}^{commit}" >/dev/null 2>&1 || continue

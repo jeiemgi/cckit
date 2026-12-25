@@ -25,7 +25,7 @@
 # Rows are listed in the order `cckit help` prints them: each group, then its verbs.
 
 git	group	-	-	-	-	-	How do I take one change from a branch to merged?	-	-
-start	verb	-	git	forge	kit-task-start	no	How do I start work on an issue without touching my main checkout?	Start the issue I pick in its own worktree.	cckit start [--force] <issue|E<n>|E<n>.<step>> [slug]
+start	verb	-	git	forge	kit-task-start	no	How do I start work on an issue without touching my main checkout?	Start the issue I pick in its own worktree.	cckit start [--force] <issue|E<n>|E<n>.<step>> [slug]\ncckit start --detach <ref>
 pr	verb	-	git	forge	kit-task-pr	no	How do I open the pull request for this issue?	Commit this work and open its pull request.	cckit pr <issue> "<summary>" ["<commit-msg>"] [--base <branch>]
 merge	verb	-	git	forge	kit-task-pr-merge	no	Can this pull request land, and what does landing clean up?	Merge this branch's pull request once its gate is green, and clean up the branch.	cckit merge [<pr>] [--squash|--merge|--rebase]
 close	verb	-	git	forge	kit-task-close	no	How do I close an issue that no pull request closed?	Close the issue I name, with a one-line summary of why.	cckit close <issue> ["<summary>"] [--reason completed|not-planned|duplicate] [--duplicate-of N] [--superseded-by N] [--carried-by N]

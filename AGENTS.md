@@ -9,6 +9,7 @@ per-agent adapters are described in [the Adapters page](docs-site/src/content/do
 - **Read state before acting.** `cckit status --board --json` returns the board as one JSON object. Decide from data.
 - **One issue = one branch = one worktree = one PR.** `cckit start <issue>` creates the isolated
   worktree; do all work there; `cckit pr <issue>` opens the PR. Never commit to the base branch.
+  To read or verify a ref with no issue and no branch, run `cckit start --detach <ref>`.
   A goal too big for one PR is several issues under a parent issue or a label; efforts were retired
   (#678, RIP Efforts). Full spec: `.claude/rules/ticket-model.md`.
 - **Structured output, TOON-first.** Append `--json` to any verb for machine-readable output. List

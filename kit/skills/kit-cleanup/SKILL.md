@@ -51,7 +51,7 @@ veto per-bucket — if they want the orphans looked at first, do that before del
 | **ORPHAN** | fails both LANDED checks: commits whose content is not on the base branch's remote, no merged PR | **keeps** — offer to recover into a PR (step 4) |
 | **UNKNOWN** | a `gh` read failed (the PR list, or the branch's issue state), so the verdict could not be determined | **keeps** — rerun the plan when GitHub answers; do not treat the row as an orphan |
 | **ZOMBIE** | worktree dir gone, admin metadata lingers | **recovers** any staged delta to a commit on its branch, **then prunes** the metadata. A **detached** zombie is compared to its own HEAD's tree: no staged delta → pruned; a staged delta has no branch to land on, so the entry is **locked and kept** and the output prints the `git commit-tree` line that recovers it |
-| **detached worktree** | HEAD detached, directory present. LANDED: clean, HEAD an ancestor of the base branch or `main`. ORPHAN: anything else | LANDED: **removes** the worktree (listed under SAFE worktrees). ORPHAN: **keeps**, listed by path under ORPHAN |
+| **detached worktree** | HEAD detached, directory present. LANDED: clean, HEAD an ancestor of the base branch or `main`, or a clean `cckit start --detach` tree whose HEAD is still named by a ref. ORPHAN: anything else | LANDED: **removes** the worktree (listed under SAFE worktrees). ORPHAN: **keeps**, listed by path under ORPHAN |
 | **stashes** | any stash entry | **keeps** — irreversible; drop only after showing each diff |
 
 ### 3. Execute

@@ -41,6 +41,13 @@ git -C "$kit" checkout -q develop
 out="$(jq -n --arg c 'gh issue create -t x' --arg d "$kit" '{tool_input:{command:$c},cwd:$d}' | bash "$HOOK" 2>&1)"
 case "$out" in *"cckit new ["*) echo "ok: the block names the verb to run" ;; *) echo "FAIL: no verb hint in: $out"; fail=1 ;; esac
 
+# #700: a detached worktree add is the inspection path; the refusal names `cckit start --detach`.
+t "blocks git worktree add --detach on the base branch" "$(run "$kit" 'git worktree add --detach ../look HEAD')" 2
+out="$(jq -n --arg c 'git worktree add --detach ../look HEAD' --arg d "$kit" '{tool_input:{command:$c},cwd:$d}' | bash "$HOOK" 2>&1)"
+case "$out" in *"cckit start --detach"*) echo "ok: the detach refusal names cckit start --detach" ;; *) echo "FAIL: detach hint missing in: $out"; fail=1 ;; esac
+out="$(jq -n --arg c 'git checkout -b feat/1-x' --arg d "$kit" '{tool_input:{command:$c},cwd:$d}' | bash "$HOOK" 2>&1)"
+case "$out" in *"cckit start --detach"*) echo "ok: a branch-cut refusal also names cckit start --detach" ;; *) echo "FAIL: branch hint missing detach form in: $out"; fail=1 ;; esac
+
 # #376/#377: the hint names the verb flag matching the raw command's flag
 hint() { jq -n --arg c "$1" --arg d "$kit" '{tool_input:{command:$c},cwd:$d}' | bash "$HOOK" 2>&1 | sed -n 's/^Run instead:  //p'; }
 case "$(hint 'gh pr merge 5 --merge')" in "cckit merge [<pr>] --merge"*) echo "ok: gh pr merge --merge -> cckit merge --merge" ;; *) echo "FAIL: merge hint: $(hint 'gh pr merge 5 --merge')"; fail=1 ;; esac

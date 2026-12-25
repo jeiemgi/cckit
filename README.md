@@ -66,6 +66,7 @@ Then the everyday loop:
 cckit new --kind feat "Slug handles"            # file an issue
 cckit new --blocked-by "#93" "Resolve slugs"    # order it after another one
 cckit start <issue>                             # worktree + <kind>/<N>-<slug> branch from the base
+cckit start --detach <ref>                      # detached worktree at <ref>, no branch; cckit gc removes it
 cckit pr <issue> "what changed"                 # commit, push, open the PR
 cckit merge                                     # squash-merge, close the issue, remove the worktree
 cckit gc                                        # what can be pruned (report only); cckit gc --yes or cckit cleanup --yes acts on it
