@@ -100,7 +100,8 @@ install consent does not cover them.
 
 cckit resolves its config by walking up from where you invoke it (nearest wins: `$KIT_CONFIG`, then
 `cckit.config.json`, then `.claude/kit.config.json`, then its own fallback) — no org, repo, or path is
-hardcoded. Everything it writes about *you* — install consent, identity, your privacy denylist — lands in
+hardcoded. A verb that writes to the forge does not use that last fallback: it refuses when the
+working folder is missing or belongs to a different repository, and names both. Everything it writes about *you* — install consent, identity, your privacy denylist — lands in
 `.cckit/`, which is gitignored, so it never leaves your machine. Two things are **not** negotiable:
 the secret and privacy guard always runs before anything is committed, and consent never bypasses it.
 
