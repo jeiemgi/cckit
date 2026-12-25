@@ -289,7 +289,7 @@ RETIRED
     source "$LIB/core/kit-config.sh" && load_kit_config
     # shellcheck source=/dev/null
     source "$LIB/forge/gh-project.sh"; source "$LIB/verbs/kit-task-ops.sh"
-    case "${1:-}" in -h|--help) echo 'cckit merge [<pr>] [--squash|--merge|--rebase]   merge (squash by default; rebases on conflict), close linked issues, GC branch + worktree, update the PR base'; exit 0 ;; esac
+    case "${1:-}" in -h|--help) echo 'cckit merge [<pr>] [--squash|--merge|--rebase]   merge (squash by default; rebases on conflict), close linked issues, GC branch + worktree, update the PR base; last line is cd to the hub'; exit 0 ;; esac
     kto_task_pr_merge "$@"
     ;;
   cleanup)
