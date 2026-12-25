@@ -332,19 +332,25 @@ RETIRED
     source "$LIB/verbs/kit-gc.sh"
     case " $* " in
       *" --prune "*|*" prune "*)
-        # Remove worktrees + local branches whose PR merged (SAFE) or whose work is already on base
-        # with no PR of their own (LANDED, #388). Dry-run unless --yes.
+        # Remove worktrees + local branches whose PR merged (SAFE), whose PR closed without merge
+        # (CLOSED, #701), or whose work is already on base with no PR of their own (LANDED, #388).
+        # Dry-run unless --yes. Remotes of CLOSED rows go with `cckit gc --yes` / `cckit cleanup --yes`.
         kit_gc_prune "$@"
+        ;;
+      *" --yes "*|*" -y "*)
+        # Confirm path (#701): same sweep as `cckit cleanup --yes`, including remotes of CLOSED rows.
+        kit_gc_cleanup "$@"
         ;;
       *)
         if cckit_is_json; then
           out="$(kit_gc_analyze 2>/dev/null || true)"
           safe="$(printf '%s\n' "$out" | grep -c '> SAFE ' || true)"
+          closed="$(printf '%s\n' "$out" | grep -c '> CLOSED ' || true)"
           landed="$(printf '%s\n' "$out" | grep -c '> LANDED ' || true)"
           protected="$(printf '%s\n' "$out" | grep -c 'PROTECTED:' || true)"
           orphan="$(printf '%s\n' "$out" | grep -c 'ORPHAN' || true)"
           unknown="$(printf '%s\n' "$out" | grep -c '> UNKNOWN ' || true)"
-          cckit_json verb gc safe "$safe" landed "$landed" protected "$protected" orphan "$orphan" unknown "$unknown"
+          cckit_json verb gc safe "$safe" closed "$closed" landed "$landed" protected "$protected" orphan "$orphan" unknown "$unknown"
         else
           kit_gc_analyze "$@"
         fi

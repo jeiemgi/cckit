@@ -48,7 +48,7 @@ copy; `bash lib/core/terms-check.sh` names a drift between the two). A term is a
 | close an issue whose PR merged | `kit-task-close` | Task |
 | take one issue from code to merged | `kit-ship` | Task |
 | see which branches and worktrees can go | `kit-gc` | Worktree |
-| delete the merged branches and worktrees | `kit-cleanup` | Worktree |
+| delete the merged or closed-unmerged branches and worktrees | `kit-cleanup` | Worktree |
 | audit the project for security findings | `kit-security-sweep` | Check |
 | give visual feedback on a running UI and triage it | `kit-annotate` | Check |
 | set cckit up on a new machine | `kit-onboard` | none |

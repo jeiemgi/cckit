@@ -43,7 +43,7 @@ installed and flags any that are missing (drift from a manual crontab edit or ma
 | ---------------- | ------------ | ------ | --------------------------------------------------- |
 | `briefing`       | Mon–Fri 8am  | low    | Morning briefing — open issues, board state         |
 | `board-sweep`    | Mon–Fri 8:30 | low    | Orphan issues, stale In-Progress, merged-not-closed |
-| `gc`             | Mon 9am      | low    | Repo GC dry-run — merged branches/worktrees report  |
+| `gc`             | Mon 9am      | low    | Repo GC dry-run — merged and closed-unmerged branches/worktrees report  |
 | `knowledge-lint` | Tue 9am      | low    | knowledge/ frontmatter + INDEX + live refs          |
 | `kit-wire-check` | Mon 10am     | low    | Kit wiring drift (statusline shim, hooks, crons)    |
 | `security-sweep` | Wed 9am      | medium | Dep CVE scan (npm audit / pip-audit / cargo audit)  |

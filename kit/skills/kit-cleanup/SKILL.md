@@ -45,6 +45,7 @@ veto per-bucket — if they want the orphans looked at first, do that before del
 | Bucket | Rule | `--yes` does |
 | --- | --- | --- |
 | **SAFE** | PR `MERGED`, issue closed/absent, unprotected | **deletes** the worktree, the local branch, and the remote ref *if* the branch was level with it |
+| **CLOSED** | own PR closed without merge, issue closed/absent | **deletes** exactly like SAFE — worktree, local branch, level remote ref — under the same guards. A branch with unpushed commits is listed and kept |
 | **LANDED** | **no PR of its own**, work already on base — by content (every file it changed since its merge base matches `origin/<base>`) or by lineage (`sub/<N>…`, `effort/<N>…`, or a `[#N]` commit subject names an issue closed with a merged PR). Effort subs after `effort close`, `effort/<N>` branches whose remote is gone, Claude Code Agent-tool `worktree-agent-<hash>` isolation worktrees | **deletes** exactly like SAFE — worktree, local branch, level remote ref — under the same guards: a dirty worktree or a branch ahead of its remote is skipped with a warning. The plan prints the block with each row's reason, before ORPHAN |
 | **PROTECTED** | associated issue **still OPEN** | **keeps** — close the issue first |
 | **ORPHAN** | fails both LANDED checks: commits whose content is not on the base branch's remote, no merged PR | **keeps** — offer to recover into a PR (step 4) |

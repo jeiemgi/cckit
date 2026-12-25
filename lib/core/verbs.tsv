@@ -48,8 +48,8 @@ watch	verb	-	work	forge	-	no	Which open pull requests can merge now, and what is
 brief	verb	-	work	forge	-	no	What does an agent need to know before it works an issue?	Write the delegation brief for the issue I pick.	cckit brief <issue> [--skills a,b] [--verbs 'x,effort start']
 
 clean	group	-	-	-	-	-	What can be cleaned up?	-	-
-gc	verb	-	clean	forge	kit-gc	no	Which branches and worktrees can go?	Show me which branches and worktrees can be deleted, and why.	cckit gc [--prune [--yes]]
-cleanup	verb	-	clean	forge	kit-cleanup	no	How do I delete the merged branches and worktrees in one pass?	Clean up the merged branches and worktrees; show me the plan before deleting.	cckit cleanup [--yes]
+gc	verb	-	clean	forge	kit-gc	no	Which branches and worktrees can go?	Show me which branches and worktrees can be deleted, and why.	cckit gc [--yes] [--prune [--yes]]
+cleanup	verb	-	clean	forge	kit-cleanup	no	How do I delete the merged or closed-unmerged branches and worktrees in one pass?	Clean up the merged or closed-unmerged branches and worktrees; show me the plan before deleting.	cckit cleanup [--yes]
 
 review	group	-	-	-	-	-	How do I check and review the work?	-	-
 page	verb	-	review	forge	kit-page	yes	How do I review a plan or a decision as a page?	Open this plan as a review page and record my answer.	cckit page <mode|open|poll|reply|end|answer>
