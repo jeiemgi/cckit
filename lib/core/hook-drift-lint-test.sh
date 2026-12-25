@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # hook-drift-lint-test.sh — installed hooks vs kit templates (#702).
 # An unchanged hook passes; an edited hook without a marker fails; the same edit with a marker
-# passes. Also: a marker with no reason fails, a project-owned hook is ignored, and a missing
-# hooks directory is a no-op.
+# passes. Also: a marker with no reason fails, a project-owned hook is ignored, a missing
+# hooks directory is a no-op, no kit install skips, and --kit-root without templates fails.
 set -uo pipefail
 
 LINT="$(cd "$(dirname "$0")" && pwd)/hook-drift-lint.sh"
@@ -79,6 +79,36 @@ capture
 if [ "$run_rc" -ne 0 ] && has ".codex/hooks/guard-raw-git-ops.sh differs"; then
   pass "a drifted Codex hook fails"
 else fail "a drifted Codex hook fails (rc=$run_rc out=$run_out)"; fi
+
+# --- no kit install: skip, exit 0. Temp HOME and PATH so no real install is found --------------
+# The Codex drift from the previous case is still on disk; restore a matching hook so the skip
+# path is reached only because the kit is missing, not because there is nothing to compare.
+rm -f "$proj/.codex/hooks/guard-raw-git-ops.sh"
+cp "$kit/kit/templates/hooks/guard-base-branch-commit.sh.tmpl" \
+   "$proj/.claude/hooks/guard-base-branch-commit.sh"
+nokit_home="$work/nokit-home"
+nokit_bin="$work/nokit-bin"
+mkdir -p "$nokit_home" "$nokit_bin"
+for _cmd in bash grep sed cmp dirname readlink head basename cat; do
+  _src="$(command -v "$_cmd" 2>/dev/null || true)"
+  [ -n "$_src" ] && ln -s "$_src" "$nokit_bin/$_cmd"
+done
+run_nokit() {
+  ( cd "$proj" && env -u CLAUDE_PLUGIN_ROOT -u KIT_ROOT HOME="$nokit_home" PATH="$nokit_bin" \
+      bash scripts/hook-drift-lint.sh "$@" 2>&1 )
+}
+run_out="$(run_nokit)"; run_rc=$?
+if [ "$run_rc" -eq 0 ] && has "hook-drift-lint: skipped — kit templates not found (install cckit or pass --kit-root to compare)"; then
+  pass "no kit install skips and exits 0"
+else fail "no kit install skips and exits 0 (rc=$run_rc out=$run_out)"; fi
+
+# --- --kit-root given but without templates stays a failure -----------------------------------
+empty_kit="$work/empty-kit"
+mkdir -p "$empty_kit"
+run_out="$(run_nokit --kit-root "$empty_kit")"; run_rc=$?
+if [ "$run_rc" -ne 0 ] && has "kit templates not found"; then
+  pass "--kit-root without templates fails"
+else fail "--kit-root without templates fails (rc=$run_rc out=$run_out)"; fi
 
 # --- the cckit repo's own installed hook matches its template ---------------------------------
 repo="$(cd "$(dirname "$0")/../.." && pwd)"

@@ -103,7 +103,11 @@ A deliberate local change is a comment line in the hook:
 ```
 
 The reason after the colon is required. A hook with no matching template is the project's own
-and is not compared. cckit's own gate (`bash lib/core/check.sh`) runs the same check.
+and is not compared. Where no kit is installed, the check prints
+`hook-drift-lint: skipped — kit templates not found (install cckit or pass --kit-root to compare)`
+and exits 0, so a CI run that has the script but not cckit stays green. `--kit-root DIR` still
+fails when `DIR` has no templates, because the caller asked for that comparison. cckit's own
+gate (`bash lib/core/check.sh`) runs the same check.
 
 ## Codex
 

@@ -11,7 +11,9 @@
 #   # cckit-hook-local: <reason>
 # An unmarked difference fails and names `cckit init --upgrade --dry-run`, which prints the merge.
 # A hook with no matching template is the project's own and is not compared. A missing hook is
-# not this check's job.
+# not this check's job. When no kit root resolves, the check skips and exits 0, so a CI run that
+# has the script but not cckit stays green. `--kit-root` without templates still fails: the caller
+# asked for that comparison.
 #
 #   scripts/hook-drift-lint.sh                 the gate
 #   scripts/hook-drift-lint.sh --kit-root DIR  templates from DIR (tests, or a non-PATH install)
@@ -98,8 +100,12 @@ if [ -z "$HOOKS" ]; then
 fi
 
 KIT="$(_resolve_kit_root)" || {
-  echo "x hook-drift-lint: kit templates not found — install cckit, or pass --kit-root"
-  exit 1
+  if [ -n "$KIT_ROOT_ARG" ]; then
+    echo "x hook-drift-lint: kit templates not found — install cckit, or pass --kit-root"
+    exit 1
+  fi
+  echo "hook-drift-lint: skipped — kit templates not found (install cckit or pass --kit-root to compare)"
+  exit 0
 }
 TPL_DIR="$KIT/kit/templates/hooks"
 

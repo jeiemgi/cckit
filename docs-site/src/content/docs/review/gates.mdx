@@ -200,4 +200,5 @@ not evaluated.
 
 `cckit init` also copies `scripts/hook-drift-lint.sh`. That check is not a ratchet: it fails when
 an installed hook differs from its template and the file has no `# cckit-hook-local:` marker.
+Where no kit is installed, it skips and exits 0.
 [Hooks](/hooks/#when-an-installed-hook-differs-from-its-template) is the detail.
