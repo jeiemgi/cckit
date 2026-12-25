@@ -33,6 +33,18 @@ if [ -n "${KTO_TEST_INNER:-}" ]; then
   if ( unset KIT_PROJECTS_V2; CCKIT_FORGE=none kto_board_enabled 2>/dev/null ); then eq "board off with no forge" "on" "off"; else eq "board off with no forge" "off" "off"; fi
   ( KIT_PROJECTS_V2=false; if kto_board_enabled; then exit 0; else exit 1; fi ) \
     && eq "board off" "on" "off" || eq "board off" "off" "off"
+  # GraphQL unavailable and REST cannot name the board: skip with one notice, never a crash (#813).
+  board_err="$(mktemp)"
+  if ( unset KIT_PROJECTS_V2 KIT_OWNER KIT_PROJECT_NUMBER; CCKIT_FORGE=github CCKIT_GRAPHQL=0 kto_board_enabled 2>"$board_err" ); then
+    eq "board skipped when GraphQL is unavailable" "on" "off"
+  else
+    eq "board skipped when GraphQL is unavailable" "off" "off"
+  fi
+  case "$(cat "$board_err")" in
+    *"board step skipped (GraphQL unavailable"*) eq "GraphQL-unavailable skip prints one notice" "yes" "yes" ;;
+    *) eq "GraphQL-unavailable skip prints one notice" "no" "yes" ;;
+  esac
+  rm -f "$board_err"
 
   # kto_labels_kind
   eq "kind from labels"  "$(kto_labels_kind 'kind:feat,priority:p2')" "feat"
