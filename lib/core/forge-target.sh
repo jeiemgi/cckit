@@ -120,11 +120,15 @@ EOF
 # Verbs whose job is a forge write: issues, pull requests, merges, closes, comments, labels, board,
 # milestones. `task` writes only on share/finish; `agent` writes only on receipt; `watch` writes
 # only with --merge; `plan` writes only on sprint open/close; `page` writes only on answer.
+# `start --detach` opens a read-only worktree and writes nothing to GitHub (#812).
 kit_forge_writes() {
   local verb="${1:-}"
   shift || true
   case "$verb" in
-    new|pr|merge|close|hotfix|start) return 0 ;;
+    new|pr|merge|close|hotfix) return 0 ;;
+    start)
+      case " $* " in *" --detach "*) return 1 ;; esac
+      return 0 ;;
     task)
       case "${1:-}" in share|finish) return 0 ;; esac
       return 1 ;;

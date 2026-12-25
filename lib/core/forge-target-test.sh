@@ -203,5 +203,46 @@ done <<EOF
 $(kit_forge_write_verbs)
 EOF
 
+# ── #812: start --detach is not a forge write; start <issue> is ────────────────────────────────
+t "start --detach <ref> is not a write" \
+  "$(kit_forge_writes start --detach HEAD && echo write || echo read)" "read"
+t "start --force --detach <ref> is not a write" \
+  "$(kit_forge_writes start --force --detach HEAD && echo write || echo read)" "read"
+t "start 12 is a write" \
+  "$(kit_forge_writes start 12 && echo write || echo read)" "write"
+t "start --force 12 is a write" \
+  "$(kit_forge_writes start --force 12 && echo write || echo read)" "write"
+
+# A git folder with a commit and no kit config: start --detach may open a worktree here.
+mkdir -p "$tmp/inspect"
+git -C "$tmp/inspect" init -q
+git -C "$tmp/inspect" config user.email t@t
+git -C "$tmp/inspect" config user.name t
+git -C "$tmp/inspect" remote add origin "https://github.com/${OTHER_REPO}.git"
+echo inspect > "$tmp/inspect/file.txt"
+git -C "$tmp/inspect" add file.txt
+git -C "$tmp/inspect" commit -q -m init
+
+fresh
+( cd "$tmp/inspect" && KIT_WT_INSTALL=0 "$CCKIT" start --detach HEAD </dev/null ) >"$tmp/out" 2>"$tmp/err"; rc=$?
+t  "start --detach from a folder with no project config: rc 0" "$rc" "0"
+no "start --detach from a folder with no project config: does not refuse a write" "$(cat "$tmp/err")" "refusing to write"
+no "start --detach from a folder with no project config: does not refuse another repository" "$(cat "$tmp/err")" "working folder belongs to"
+t  "start --detach from a folder with no project config: writes nothing" "$(writes)" "0"
+has "start --detach from a folder with no project config: prints the machine line" "$(tail -1 "$tmp/out")" "|-|HEAD"
+
+fresh
+( cd "$tmp/inspect" && KIT_CONFIG="$tmp/proj/cckit.config.json" KIT_WT_INSTALL=0 "$CCKIT" start --detach HEAD </dev/null ) >"$tmp/out" 2>"$tmp/err"; rc=$?
+t  "start --detach from another repository: rc 0" "$rc" "0"
+no "start --detach from another repository: does not refuse another repository" "$(cat "$tmp/err")" "working folder belongs to"
+t  "start --detach from another repository: writes nothing" "$(writes)" "0"
+
+fresh
+( cd "$tmp/inspect" && KIT_CONFIG="$tmp/proj/cckit.config.json" "$CCKIT" start 12 </dev/null ) >"$tmp/out" 2>"$tmp/err"; rc=$?
+t  "start 12 from another repository: rc non-zero" "$([ "$rc" -ne 0 ] && echo nonzero)" "nonzero"
+has "start 12 from another repository: names the folder repo" "$(cat "$tmp/err")" "$OTHER_REPO"
+has "start 12 from another repository: names the config repo" "$(cat "$tmp/err")" "$PROJ_REPO"
+t  "start 12 from another repository: writes nothing" "$(writes)" "0"
+
 [ "$fail" -eq 0 ] && echo "ALL OK (forge-target)" || echo "forge-target: FAILURES"
 exit "$fail"
