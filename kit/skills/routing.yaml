@@ -65,7 +65,7 @@
 - task: "see which branches and worktrees can go"
   skill: kit-gc
   term: Worktree
-- task: "delete the merged branches and worktrees"
+- task: "delete the merged or closed-unmerged branches and worktrees"
   skill: kit-cleanup
   term: Worktree
 

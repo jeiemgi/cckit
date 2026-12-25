@@ -139,7 +139,7 @@ One branch = one issue = one PR = **deleted on merge**. A branch is a short-live
 - **Never work directly on the base branch (`main`/`develop`).** The `guard-base-branch-commit.sh` hook blocks commits there; start every change with `/kit-task-start <issue>` (it branches from a *fresh* base).
 - **Delete on merge.** `/kit-task-pr-merge` removes the worktree and deletes the local + remote branch automatically. Never leave a merged branch or its worktree lingering.
 - **One worktree per branch; remove it when its PR merges.** Parallel agents must use worktrees (never share a checkout).
-- **Sweep on demand.** `/kit-task-gc` prunes merged branches + worktrees, surfaces orphan/unpushed commits and stale stashes, and flags issues whose PR merged but stayed open. Dry-run + confirm.
+- **Sweep on demand.** `/kit-task-gc` prunes merged branches + worktrees and branches whose PR closed without merge, surfaces orphan/unpushed commits and stale stashes, and flags issues whose PR merged but stayed open. Dry-run + confirm.
 - The **SessionStart hygiene hook** (`.claude/hooks/repo-hygiene.sh`) surfaces all of the above at the start of every session so it never accumulates silently.
 
 ## Leverage GitHub automations (the enforced layer)

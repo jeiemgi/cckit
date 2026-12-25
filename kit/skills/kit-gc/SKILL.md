@@ -1,7 +1,7 @@
 ---
 name: kit-gc
 terms: Worktree
-description: Garbage-collect the repo — prune worktrees whose PR already merged, delete merged local + remote branches, surface orphan/unpushed commits and stale stashes, and flag issues whose PR merged but stayed open. Dry-run by default; destructive steps require explicit confirmation.
+description: Garbage-collect the repo — prune worktrees whose PR merged or closed unmerged, delete those local + remote branches, surface orphan/unpushed commits and stale stashes, and flag issues whose PR merged but stayed open. Dry-run by default; destructive steps require explicit confirmation.
 when_to_use: When the repo has accumulated stale branches, orphan worktrees, or stashes (the SessionStart hygiene hook flags this), or on demand to tidy before/after a chapter of work. Replaces the manual cleanup sweep.
 ---
 
@@ -9,8 +9,9 @@ when_to_use: When the repo has accumulated stale branches, orphan worktrees, or 
 
 Plugin-direct skill — helpers resolve from `${CLAUDE_PLUGIN_ROOT}`.
 
-Cleans what accumulates: merged-but-undeleted branches (local + remote), orphan
-worktrees, stale stashes, orphan unpushed commits, and stale-open issues.
+Cleans what accumulates: merged-but-undeleted branches (local + remote), branches
+whose PR closed without merge, orphan worktrees, stale stashes, orphan unpushed
+commits, and stale-open issues.
 
 > This skill is the **read-only classifier**. To act on its verdicts in one guided pass, use
 > **`/kit-cleanup`** (`cckit cleanup`) — it consumes this same `kit_gc_analyze` output, so the two
@@ -52,7 +53,7 @@ branch's remote** (orphan work is surfaced, never auto-deleted).
 #   lib/verbs/kit-gc.sh :: kit_gc_analyze   (also what `kit gc` + the kit-ui cockpit run)
 source "${CLAUDE_PLUGIN_ROOT}/lib/core/kit-config.sh" && load_kit_config
 KIT_GC_REPO="$KIT_REPO" source "${CLAUDE_PLUGIN_ROOT}/lib/verbs/kit-gc.sh"
-kit_gc_analyze       # worktrees / branches / stashes, each tagged PROTECTED/SAFE/ACTIVE/LANDED/ORPHAN/UNKNOWN
+kit_gc_analyze       # worktrees / branches / stashes, each tagged PROTECTED/SAFE/ACTIVE/CLOSED/LANDED/ORPHAN/UNKNOWN
 ```
 
 Classify every branch/worktree (issue-open protection wins over everything except an explicit force):
@@ -62,6 +63,7 @@ Classify every branch/worktree (issue-open protection wins over everything excep
 | **Protected (open issue)** | `wt_protected_reason` non-empty — associated issue **#N still OPEN** | **keep** — never prune, even with no PR / merged PR |
 | **Protected (open light task)** | branch `light/<id>-<slug>` whose task is not `done`/`dropped` on the base branch — **light task <id> still OPEN** | **keep** — the task source answers, no issue is read |
 | **Safe to delete** | PR `MERGED`, level with its remote (no unpushed commits), **and** issue closed/absent | prune |
+| **Closed unmerged** | own PR `CLOSED` (not merged), issue closed/absent | prune the worktree, local branch and remote branch when the branch is level with its remote; **keep** when the branch holds unpushed commits |
 | **Active** | open PR, or the base branch, or a worktree branch with an open PR | keep |
 | **Landed** | **no PR of its own**, but its work is already on base — either check suffices: (a) *content*: every file it changed since its merge base has the same content on `origin/<base>`; (b) *lineage*: its name (`sub/<N>…`, `effort/<N>…`) or a `[#N]` / `(#N)` in a commit subject names an issue that is **closed with a merged PR** — found in the 200-PR index by head `<kind>/<N>-…`, or, when that PR has scrolled out of the window, through the issue's own `closedByPullRequestsReferences`; a sub-issue with no closing PR (subs close through `effort close`) is resolved once through its **parent**'s closing PR (sub-issues API). One lookup per issue per run, cached | prune, under the same dirty-worktree / unpushed guards as SAFE |
 | **Detached worktree** | a worktree whose HEAD is detached has no branch, so no branch rule applies. It gets its own row in `# worktrees`, labelled `[detached@<sha12>]`: **LANDED** when the tree is clean **and** HEAD is an ancestor of the base branch or of `main`; **ORPHAN** otherwise (uncommitted changes, or a HEAD on neither ref — a commit made on a detached HEAD is on no branch) | LANDED: prune (`git worktree remove`, no `--force`). ORPHAN: **surface, never auto-delete** |
@@ -81,7 +83,8 @@ section used to document is what the base-branch guard exists to prevent, and it
 recover-before-prune checks. `/kit-cleanup` prints the same plan, then acts on it:
 
 ```bash
-cckit cleanup --yes      # deletes the SAFE + LANDED rows (worktree, local branch, level remote ref, LANDED detached worktree), prunes listed ZOMBIE metadata
+cckit gc --yes           # same sweep as cleanup --yes: SAFE + CLOSED + LANDED rows (worktree, local branch, level remote ref)
+cckit cleanup --yes      # deletes the SAFE + CLOSED + LANDED rows (worktree, local branch, level remote ref, LANDED detached worktree), prunes listed ZOMBIE metadata
 # Stale-open issues (PR already merged)
 cckit close <n> "Delivered via PR #<pr>."   # board Done + close; raw gh issue close is blocked (#364)
 # Stashes — the one step that stays by hand, only after showing each diff and getting an explicit OK

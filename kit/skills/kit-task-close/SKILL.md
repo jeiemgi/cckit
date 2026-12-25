@@ -45,6 +45,10 @@ M is `--carried-by M`, else the `--superseded-by` / `--duplicate-of` issue. The 
 `✓ Closed sub #M with its parent` per sub. A sub already closed is not written to. The step is `gh_rest_close_open_subs`
 (`lib/forge/gh-rest.sh`).
 
+When the issue's pull request was closed without merge and a worktree, local branch
+or remote branch remains, close lists those leftovers and prints `cckit gc --yes`.
+It deletes nothing; the owner confirms through gc.
+
 If a plan file is linked and all its deliverable PRs are merged, flip its status badge on a
 worktree branch + PR (a repo change — never the main checkout; no archive folder, completed plans
 stay visible):

@@ -888,5 +888,85 @@ kto_task_close() {
   done <<EOF_SUBS
 $closed_subs
 EOF_SUBS
+  kto_close_offer_gc "$num" "$repo" || true
+  return 0
+}
+
+# kto_close_offer_gc <issue> [repo] — after close, if this issue's PR was closed without merge and a
+# worktree, local branch or remote branch remains, print those leftovers and the confirm command
+# (`cckit gc --yes`). Deletes nothing: the owner confirms through gc (#701). rc 0 always.
+kto_close_offer_gc() {
+  local num="$1" repo="${2:-}" b pr_index leftover=0 wtpath ref verdict
+  local names="" remotes=""
+  command -v git >/dev/null 2>&1 || return 0
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  if ! command -v _kit_gc_classify >/dev/null 2>&1; then
+    # shellcheck source=/dev/null
+    . "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/kit-gc.sh"
+  fi
+  command -v _kit_gc_pr_index >/dev/null 2>&1 || return 0
+  if ! command -v wt_issue_number >/dev/null 2>&1; then
+    # shellcheck source=/dev/null
+    [ -f "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/worktree-issue.sh" ] \
+      && . "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/worktree-issue.sh"
+  fi
+  command -v wt_issue_number >/dev/null 2>&1 || return 0
+  repo="${repo:-${KIT_GC_REPO:-${KIT_REPO:-}}}"
+  KIT_GC_REPO="${KIT_GC_REPO:-$repo}"
+
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    [ "$(wt_issue_number "$b" 2>/dev/null || true)" = "$num" ] || continue
+    names="$names$b
+"
+  done <<EOF_BR
+$(git branch --format='%(refname:short)' 2>/dev/null)
+EOF_BR
+  while IFS= read -r ref; do
+    case "$ref" in origin/*) b="${ref#origin/}" ;; *) continue ;; esac
+    [ "$(wt_issue_number "$b" 2>/dev/null || true)" = "$num" ] || continue
+    remotes="$remotes$b
+"
+  done <<EOF_RM
+$(git branch -r --format='%(refname:short)' 2>/dev/null)
+EOF_RM
+  [ -n "$names$remotes" ] || return 0
+
+  pr_index="$(_kit_gc_pr_index "$repo" 2>/dev/null || true)"
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    verdict="$(_kit_gc_classify "$b" "$pr_index" "$repo" 2>/dev/null || true)"
+    case "$verdict" in CLOSED*) ;; *) continue ;; esac
+    leftover=1
+    echo "  leftover local branch $b (PR closed unmerged)"
+    git show-ref --verify --quiet "refs/remotes/origin/$b" 2>/dev/null \
+      && echo "  leftover remote branch origin/$b"
+    if _kit_gc_has_unpushed "$b" || _kit_gc_closed_only_copy "$b"; then
+      echo "  kept $b — unpushed commits; recover before pruning"
+    fi
+  done <<EOF_NM
+$names
+EOF_NM
+  while IFS= read -r wtpath ref; do
+    [ -n "$wtpath" ] || continue
+    b="${ref#refs/heads/}"
+    [ "$(wt_issue_number "$b" 2>/dev/null || true)" = "$num" ] || continue
+    verdict="$(_kit_gc_classify "$b" "$pr_index" "$repo" 2>/dev/null || true)"
+    case "$verdict" in CLOSED*) leftover=1; echo "  leftover worktree $wtpath [$b]" ;; esac
+  done <<EOF_WT
+$(git worktree list --porcelain 2>/dev/null | awk '/^worktree /{w=$2} /^branch /{print w" "$2}')
+EOF_WT
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    git show-ref --verify --quiet "refs/heads/$b" 2>/dev/null && continue
+    case "$(_kit_gc_pr_for "$pr_index" "$b")" in
+      *CLOSED*) leftover=1; echo "  leftover remote branch origin/$b (PR closed unmerged)" ;;
+    esac
+  done <<EOF_RO
+$remotes
+EOF_RO
+  [ "$leftover" -eq 1 ] || return 0
+  echo "PR closed without merge left a worktree or branch for #$num."
+  echo "Remove them with: cckit gc --yes"
   return 0
 }

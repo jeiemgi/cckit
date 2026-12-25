@@ -304,14 +304,17 @@ status_ai_expected() {
 # current repo. `unknown` (#330) counts the branches gc could not classify because a gh read failed:
 # without it a GitHub outage reads as "0 orphan / 0 protected", i.e. as a clean repo.
 # The local three come from kit_gc_analyze (the ONE classifier, so status and gc can never disagree);
-# `remote_stale` counts remote branches whose PR is merged and which are therefore deletable — the
-# half `gc --prune` does not touch and a plain `git branch` view never shows.
+# `safe` counts SAFE and CLOSED rows (merged, or PR closed unmerged). `remote_stale` counts remote
+# branches whose PR is merged or closed unmerged — the half `gc --prune` does not touch and a plain
+# `git branch` view never shows.
 # best-effort: an unavailable classifier yields zeros, never a broken bucket.
 status_cleanup_counts() {
-  local out safe=0 orphan=0 prot=0 rstale=0 unknown=0 r b st
+  local out safe=0 closed=0 orphan=0 prot=0 rstale=0 unknown=0 r b st
   if command -v kit_gc_analyze >/dev/null 2>&1; then
     out="$(kit_gc_analyze 2>/dev/null || true)"
     safe="$(printf '%s\n'   "$out" | grep -c -- '> SAFE '      || true)"
+    closed="$(printf '%s\n' "$out" | grep -c -- '> CLOSED '    || true)"
+    safe=$(( ${safe:-0} + ${closed:-0} ))
     orphan="$(printf '%s\n' "$out" | grep -c -- '> ORPHAN'     || true)"
     prot="$(printf '%s\n'   "$out" | grep -c -- '> PROTECTED:' || true)"
     unknown="$(printf '%s\n' "$out" | grep -c -- '> UNKNOWN '  || true)"
@@ -334,7 +337,7 @@ status_cleanup_counts() {
       b="${r#origin/}"
       case "$b" in "$base"|main|master|develop) continue ;; esac
       st="$(printf '%s\n' "$idx" | awk -F'\t' -v want="$b" '$1==want && !hit {print $2; hit=1}')"
-      case "$st" in *MERGED*) rstale=$((rstale + 1)) ;; *) : ;; esac
+      case "$st" in *MERGED*|*CLOSED*) rstale=$((rstale + 1)) ;; *) : ;; esac
     done <<EOT
 $(git branch -r --format='%(refname:short)' 2>/dev/null | grep -v HEAD || true)
 EOT
@@ -572,8 +575,8 @@ EOF
   prot="${counts%%	*}"; counts="${counts#*	}"
   rstale="${counts%%	*}"; unknown="${counts##*	}"
   if [ "${safe:-0}" -gt 0 ] || [ "${rstale:-0}" -gt 0 ]; then
-    printf -- '- **%s** local branch(es) SAFE to delete — merged PR, issue closed\n' "${safe:-0}"
-    printf -- '- **%s** remote branch(es) whose PR merged\n' "${rstale:-0}"
+    printf -- '- **%s** local branch(es) SAFE to delete — merged PR or PR closed unmerged, issue closed\n' "${safe:-0}"
+    printf -- '- **%s** remote branch(es) whose PR merged or closed unmerged\n' "${rstale:-0}"
     printf -- '- kept: %s orphan (commits not on the base remote), %s protected (issue still open)\n' \
       "${orphan:-0}" "${prot:-0}"
     echo ""

@@ -12,13 +12,14 @@
 # to run anywhere, anytime (it writes nothing), so the cockpit can flip its `gc` verb to runnable.
 #
 #   kit_gc_analyze            print the classification table (read-only). rc 0 always.
-#   kit_gc_has_prunable       rc 0 if anything is SAFE or LANDED to delete (for a UI badge / nudge).
-#   kit_gc_prune [--yes] [--only <regex>]   delete the SAFE + LANDED rows (dry-run without --yes).
-#   kit_gc_cleanup [--yes]    the guided sweep: plan every bucket, then act on SAFE + LANDED + ZOMBIE.
+#   kit_gc_has_prunable       rc 0 if anything is SAFE, CLOSED or LANDED to delete (for a UI badge / nudge).
+#   kit_gc_prune [--yes] [--only <regex>]   delete the SAFE + CLOSED + LANDED rows (dry-run without --yes).
+#   kit_gc_cleanup [--yes]    the guided sweep: plan every bucket, then act on SAFE + CLOSED + LANDED + ZOMBIE.
 #
-# Verdicts: PROTECTED (issue open) · SAFE (own PR merged) · ACTIVE (own PR open / base) · LANDED (no
-# PR of its own, work already on base — #388: effort subs, agent isolation worktrees) · ORPHAN ·
-# UNKNOWN (a gh read FAILED, so the verdict could not be determined — #330; never deletable).
+# Verdicts: PROTECTED (issue open) · SAFE (own PR merged) · ACTIVE (own PR open / base) · CLOSED
+# (own PR closed without merge, issue closed/absent — #701) · LANDED (no PR of its own, work already
+# on base — #388: effort subs, agent isolation worktrees) · ORPHAN · UNKNOWN (a gh read FAILED, so
+# the verdict could not be determined — #330; never deletable).
 # A DETACHED worktree has no branch to classify, so it gets its own row (#390): LANDED when it is
 # clean and its HEAD is already on the base branch or `main`, ORPHAN otherwise.
 #
@@ -229,8 +230,8 @@ EOF
 # approved and the delete that follows can never disagree (Family 1, the failure mode #219 was about).
 # Order: base branch > PROTECTED (issue open, or light task open) > UNKNOWN (issue or light-task
 # state read failed) > SAFE (own PR
-# merged) > ACTIVE (own PR open) > a CLOSED-unmerged PR verbatim > UNKNOWN (PR list read failed) >
-# LANDED (no PR, work on base) > ORPHAN.
+# merged) > ACTIVE (own PR open) > CLOSED (own PR closed unmerged, #701) > UNKNOWN (PR list read
+# failed) > LANDED (no PR, work on base) > ORPHAN.
 #
 # The two UNKNOWN rungs are #330. A failed issue-state read sits ABOVE SAFE and LANDED because the
 # issue may be open: with gh failing, an open issue's branch with no commits beyond base used to
@@ -262,6 +263,8 @@ _kit_gc_classify() {
     echo "SAFE (${pr}, issue closed/absent — verify level with remote before delete)"
   elif grep -q 'OPEN' <<<"$pr"; then
     echo "ACTIVE (${pr})"
+  elif grep -q 'CLOSED' <<<"$pr"; then
+    echo "CLOSED (${pr} closed unmerged, issue closed/absent)"
   elif [ -n "$pr" ]; then
     echo "$pr"
   elif _kit_gc_pr_index_unknown "$pr_index"; then
@@ -319,8 +322,8 @@ _kit_gc_detached_rows() {
 }
 
 # kit_gc_analyze — read-only classification of worktrees, branches, and stashes. Writes NOTHING.
-# Each row is tagged PROTECTED / SAFE / ACTIVE / LANDED / ORPHAN / UNKNOWN so a human or UI can
-# decide what to prune.
+# Each row is tagged PROTECTED / SAFE / ACTIVE / CLOSED / LANDED / ORPHAN / UNKNOWN so a human or UI
+# can decide what to prune.
 kit_gc_analyze() {
   _kit_gc_require_deps || return 1
   _kit_gc_cache_reset
@@ -329,17 +332,18 @@ kit_gc_analyze() {
   forge_available || forge_note_none gc "issue and pull request states cannot be read; every issue branch is UNKNOWN and kept, never deleted"
   # `wtpath`, not `path`: under zsh `path` is tied to PATH (special array), so a bare `path` local
   # here would clobber the command search path on assignment. A namespaced name is inert.
-  local repo="$KIT_GC_REPO" b ref wtpath reason
+  local repo="$KIT_GC_REPO" b ref wtpath
   git fetch origin --prune --quiet 2>/dev/null || true
+  # All PRs in ONE call, indexed locally by head branch (#124). Fetched before the worktree rows so
+  # a worktree and its branch print the same verdict.
+  local pr_index; pr_index="$(_kit_gc_pr_index "$repo")"
 
   echo "# worktrees"
   git worktree list --porcelain 2>/dev/null \
     | awk '/^worktree /{w=$2} /^branch /{print w" "$2}' \
     | while read -r wtpath ref; do
         b="${ref#refs/heads/}"
-        reason="$(wt_protected_reason "$b" "$repo" 2>/dev/null || true)"
-        if [ -n "$reason" ]; then echo "  $wtpath [$b] -> PROTECTED: $reason"
-        else echo "  $wtpath [$b] -> prunable if PR merged"; fi
+        echo "  $wtpath [$b] -> $(_kit_gc_classify "$b" "$pr_index" "$repo")"
       done
   # Detached worktrees: no `branch` line, so the loop above never sees them (#390).
   local dsha dverdict
@@ -351,9 +355,7 @@ $(_kit_gc_detached_rows)
 EOF
 
   echo "# branches"
-  # All PRs in ONE call, indexed locally by head branch (#124). while-read (NOT `for b in $(...)`) so
-  # branch iteration survives a NUL-polluted IFS.
-  local pr_index; pr_index="$(_kit_gc_pr_index "$repo")"
+  # while-read (NOT `for b in $(...)`) so branch iteration survives a NUL-polluted IFS.
   git branch --format='%(refname:short)' 2>/dev/null | while IFS= read -r b; do
     [ -n "$b" ] || continue
     echo "  $b -> $(_kit_gc_classify "$b" "$pr_index" "$repo")"
@@ -381,9 +383,10 @@ EOF
 }
 
 # kit_gc_has_prunable — rc 0 if at least one row is deletable: a branch that is SAFE (its own PR
-# merged) or LANDED (no PR of its own, work already on base), or a LANDED detached worktree.
+# merged), CLOSED (own PR closed unmerged, #701) or LANDED (no PR of its own, work already on base),
+# or a LANDED detached worktree.
 kit_gc_has_prunable() {
-  grep -qE '> (SAFE|LANDED) ' <<<"$(kit_gc_analyze 2>/dev/null)"
+  grep -qE '> (SAFE|CLOSED|LANDED) ' <<<"$(kit_gc_analyze 2>/dev/null)"
 }
 
 # _kit_gc_zombies — echo "<name>\t<branch>\t<staged:yes|no>" for each ZOMBIE worktree: its working
@@ -521,19 +524,34 @@ _kit_gc_only_match() {
   grep -qE -- "$1" <<<"$2"
 }
 
+# _kit_gc_closed_only_copy <branch> — rc 0 when <branch> has no remote ref and still holds commits
+# the base branch does not. Deleting it would drop the only copy of abandoned work that was never
+# pushed, so a CLOSED row in that state is kept (#701). A missing remote on a MERGED PR is not this
+# case: those commits reached base at merge.
+_kit_gc_closed_only_copy() {
+  local b="$1" base_ref
+  git show-ref --verify --quiet "refs/remotes/origin/$b" 2>/dev/null && return 1
+  base_ref="$(_kit_gc_base_ref)"; [ -n "$base_ref" ] || return 0
+  git merge-base --is-ancestor "$b" "$base_ref" 2>/dev/null && return 1
+  return 0
+}
+
 # _kit_gc_prune_why <verdict> — echo the reason a prune row prints, or nothing when the verdict is
-# not a deletable one. SAFE (own PR merged) and LANDED (no PR, work on base — #388) are the only two;
-# UNKNOWN (#330, a failed gh read) falls through with every other kept verdict.
+# not a deletable one. SAFE (own PR merged), CLOSED (own PR closed unmerged, #701) and LANDED (no PR,
+# work on base — #388) are the deletable three; UNKNOWN (#330, a failed gh read) falls through with
+# every other kept verdict.
 _kit_gc_prune_why() {
   case "$1" in
     SAFE*)   echo "PR MERGED" ;;
+    CLOSED*) echo "PR closed unmerged" ;;
     LANDED*) echo "$1" ;;
     *)       : ;;
   esac
 }
 
 # kit_gc_prune [--yes] [--only <regex>] - remove worktrees + local branches whose PR is MERGED (the
-# SAFE rows) or whose work is already on base with no PR of their own (the LANDED rows, #388).
+# SAFE rows), whose PR was closed without merge (the CLOSED rows, #701), or whose work is already on
+# base with no PR of their own (the LANDED rows, #388).
 # A detached worktree rated LANDED (#390) goes the same way; one rated ORPHAN never does.
 # DRY-RUN by default (lists what it WOULD remove); --yes performs the deletions. Never touches a
 # PROTECTED/ACTIVE/ORPHAN branch, and never a DIRTY worktree (recover-before-prune): a worktree with
@@ -575,6 +593,18 @@ kit_gc_prune() {
         if [ -n "$(git -C "$wtpath" status --porcelain 2>/dev/null)" ]; then
           echo "  SKIP dirty worktree $wtpath [$b] - commit/recover before pruning" >&2; continue
         fi
+        if _kit_gc_has_unpushed "$b"; then
+          echo "  SKIP worktree $wtpath [$b] — ahead of origin/$b (unpushed commits); recover before pruning" >&2
+          continue
+        fi
+        case "$verdict" in
+          CLOSED*)
+            if _kit_gc_closed_only_copy "$b"; then
+              echo "  SKIP worktree $wtpath [$b] — no remote and commits not on base (unpushed work); recover before pruning" >&2
+              continue
+            fi
+            ;;
+        esac
         if [ "$yes" -eq 1 ]; then
           git worktree remove --force "$wtpath" 2>/dev/null && echo "  removed worktree $wtpath [$b] ($why)"
         else
@@ -626,6 +656,14 @@ EOF
     if _kit_gc_has_unpushed "$b"; then
       echo "  SKIP $b — ahead of origin/$b (unpushed commits); recover before pruning" >&2; continue
     fi
+    case "$verdict" in
+      CLOSED*)
+        if _kit_gc_closed_only_copy "$b"; then
+          echo "  SKIP $b — no remote and commits not on base (unpushed work); recover before pruning" >&2
+          continue
+        fi
+        ;;
+    esac
     if [ "$yes" -eq 1 ]; then
       git branch -D "$b" >/dev/null 2>&1 && echo "  deleted local branch $b ($why)"
     else
@@ -654,13 +692,14 @@ _kit_gc_names() {
 # omits is a deletion the user did not get to veto, so the plan must name EVERYTHING --yes can touch:
 # worktrees as well as branches.
 #
-# What --yes deletes: SAFE and LANDED worktrees and local branches (via kit_gc_prune, which also runs
-# the recover-before-prune zombie pass) — SAFE = its own PR merged, LANDED = no PR of its own but its
-# work is already on base (#388: effort subs, agent isolation worktrees) — and the REMOTE ref of such
-# a branch when it is exactly level with it. What it NEVER deletes: an ORPHAN branch (local commits
-# not on the base remote), a PROTECTED branch (its issue is still open), or a stash. Those three are
-# irreversible or hold the only copy of work, so they are surfaced BY NAME for a human and left
-# exactly where they are.
+# What --yes deletes: SAFE, CLOSED and LANDED worktrees and local branches (via kit_gc_prune, which
+# also runs the recover-before-prune zombie pass) — SAFE = its own PR merged, CLOSED = its own PR
+# closed without merge (#701), LANDED = no PR of its own but its work is already on base (#388:
+# effort subs, agent isolation worktrees) — and the REMOTE ref of such a branch when it is exactly
+# level with it. What it NEVER deletes: an ORPHAN branch (local commits not on the base remote), a
+# PROTECTED branch (its issue is still open), a CLOSED branch with unpushed commits, or a stash.
+# Those are irreversible or hold the only copy of work, so they are surfaced BY NAME for a human
+# and left exactly where they are.
 #
 # NOTE: the underlying kit_gc_analyze refreshes remote-tracking refs (`git fetch --prune`) so the
 # classification is not made against a stale view of the remote. That is the only write a plan-only
@@ -669,13 +708,14 @@ kit_gc_cleanup() {
   _kit_gc_require_deps || return 1
   local repo="$KIT_GC_REPO" yes=0 a out b n_safe n_orphan n_prot n_stash n_wt rc=0 n_rfail=0
   local zname zbranch zstaged
-  local safe_list landed_list orphan_list prot_list stash_list wt_list zomb_list level_ok n_zomb n_landed
+  local safe_list closed_list landed_list orphan_list prot_list stash_list wt_list zomb_list level_ok n_zomb n_landed n_closed
   local unknown_list n_unknown
   local det_rows det_wt det_orphan wtpath dsha dverdict n_zkept
   for a in "$@"; do case "$a" in --yes|-y) yes=1 ;; esac; done
 
   out="$(kit_gc_analyze)" || return 1
   safe_list="$(_kit_gc_names "$out" branches ' -> SAFE ')"
+  closed_list="$(_kit_gc_names "$out" branches ' -> CLOSED ')"
   # LANDED rows keep their reason (`name (reason)`) so the plan says WHY each one may go (#388).
   landed_list="$(printf '%s\n' "$out" | awk '
     /^# /              { in_s = ($0 == "# branches"); next }
@@ -685,16 +725,19 @@ kit_gc_cleanup() {
   unknown_list="$(_kit_gc_names "$out" branches ' -> UNKNOWN ')"
   stash_list="$(printf '%s\n' "$out" | awk '/^# /{in_s=($0=="# stashes"); next} in_s && NF' | sed 's/^  //')"
 
-  # Worktrees kit_gc_prune would remove: the ones whose branch is itself SAFE or LANDED (the same
-  # verdicts prune acts on). Derived from those lists so the two cannot diverge.
+  # Worktrees kit_gc_prune would remove: the ones whose branch is itself SAFE, CLOSED or LANDED
+  # (the same verdicts prune acts on). Derived from those lists so the two cannot diverge.
   wt_list="$(git worktree list --porcelain 2>/dev/null \
     | awk '/^worktree /{w=$2} /^branch /{print w" "$2}' \
     | while read -r wtpath ref; do
         b="${ref#refs/heads/}"
         grep -qxF "$b" <<<"$safe_list" \
+          || grep -qxF "$b" <<<"$closed_list" \
           || grep -qxF "$b" <<<"$(printf '%s\n' "$landed_list" | sed 's/ (.*//')" || continue
         if [ -n "$(git -C "$wtpath" status --porcelain 2>/dev/null)" ]; then
           echo "$wtpath [$b] (DIRTY — will be skipped, not destroyed)"
+        elif _kit_gc_has_unpushed "$b" || { grep -qxF "$b" <<<"$closed_list" && _kit_gc_closed_only_copy "$b"; }; then
+          echo "$wtpath [$b] (UNPUSHED — will be skipped, not destroyed)"
         else
           echo "$wtpath [$b]"
         fi
@@ -732,6 +775,7 @@ ZEOF
 )"
 
   n_safe="$(printf '%s' "$safe_list"   | grep -c . || true)"
+  n_closed="$(printf '%s' "$closed_list" | grep -c . || true)"
   n_landed="$(printf '%s' "$landed_list" | grep -c . || true)"
   n_orphan="$(printf '%s' "$orphan_list" | grep -c . || true)"
   n_prot="$(printf '%s' "$prot_list"   | grep -c . || true)"
@@ -744,7 +788,9 @@ ZEOF
   echo "# cleanup plan"
   printf '  SAFE branches     %3s  merged PR, issue closed/absent\n' "$n_safe"
   printf '%s\n' "$safe_list" | grep . | sed 's/^/      /' || true
-  printf '  SAFE worktrees    %3s  removed with their branch (SAFE or LANDED)\n' "$n_wt"
+  printf '  CLOSED branches   %3s  PR closed unmerged, issue closed/absent\n' "$n_closed"
+  printf '%s\n' "$closed_list" | grep . | sed 's/^/      /' || true
+  printf '  SAFE worktrees    %3s  removed with their branch (SAFE, CLOSED or LANDED)\n' "$n_wt"
   printf '%s\n' "$wt_list" | grep . | sed 's/^/      /' || true
   printf '  ZOMBIE worktrees  %3s  staged work recovered to its branch, then metadata pruned\n' "$n_zomb"
   printf '%s\n' "$zomb_list" | grep . | sed 's/^/      /' || true
@@ -760,15 +806,16 @@ ZEOF
   printf '%s\n' "$stash_list" | grep . | sed 's/^/      /' || true
 
   if [ "$yes" -ne 1 ]; then
-    echo "cleanup: PLAN ONLY — nothing deleted. Pass --yes to delete the SAFE and LANDED rows and prune the ZOMBIE rows."
+    echo "cleanup: PLAN ONLY — nothing deleted. Pass --yes to delete the SAFE, CLOSED and LANDED rows and prune the ZOMBIE rows."
     return 0
   fi
-  [ "$n_safe" -eq 0 ] && [ "$n_landed" -eq 0 ] && [ "$n_wt" -eq 0 ] && [ "$n_zomb" -eq 0 ] \
-    && { echo "cleanup: nothing SAFE or LANDED to delete."; return 0; }
+  [ "$n_safe" -eq 0 ] && [ "$n_closed" -eq 0 ] && [ "$n_landed" -eq 0 ] && [ "$n_wt" -eq 0 ] && [ "$n_zomb" -eq 0 ] \
+    && { echo "cleanup: nothing SAFE, CLOSED or LANDED to delete."; return 0; }
 
-  # Which SAFE / LANDED branches may have their REMOTE deleted — decided BEFORE the local prune,
-  # because once the local ref is gone there is nothing left to compare. Requires exact equality in
-  # BOTH directions: local ⊆ remote alone would let a remote-ahead branch lose remote-only history.
+  # Which SAFE / CLOSED / LANDED branches may have their REMOTE deleted — decided BEFORE the local
+  # prune, because once the local ref is gone there is nothing left to compare. Requires exact
+  # equality in BOTH directions: local ⊆ remote alone would let a remote-ahead branch lose
+  # remote-only history.
   level_ok=""
   while IFS= read -r b; do
     [ -n "$b" ] || continue
@@ -779,6 +826,7 @@ ZEOF
 "
   done <<EOF
 $safe_list
+$closed_list
 $(printf '%s\n' "$landed_list" | sed 's/ (.*//')
 EOF
 
@@ -799,6 +847,6 @@ EOF
 $level_ok
 EOF
   printf '  remote deletes failed %3s\n' "$n_rfail"
-  echo "cleanup: done — $n_safe safe + $n_landed landed deleted / $((n_zomb - n_zkept)) zombie pruned / $n_orphan orphan / $n_prot protected / $n_unknown unknown / $n_stash stash left untouched."
+  echo "cleanup: done — $n_safe safe + $n_closed closed + $n_landed landed deleted / $((n_zomb - n_zkept)) zombie pruned / $n_orphan orphan / $n_prot protected / $n_unknown unknown / $n_stash stash left untouched."
   return "$rc"
 }

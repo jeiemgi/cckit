@@ -51,11 +51,11 @@ stashes=$(git stash list 2>/dev/null | wc -l | tr -d ' ')
 
 # 6. Local branches whose upstream is gone (merged + remote-deleted → safe to prune)
 gone=$(git branch -vv 2>/dev/null | grep ': gone]' | wc -l | tr -d ' ')
-[[ "${gone:-0}" -gt 0 ]] && WARN+=("• $gone local branch(es) with a deleted remote — run /task-gc to prune merged branches + worktrees.")
+[[ "${gone:-0}" -gt 0 ]] && WARN+=("• $gone local branch(es) with a deleted remote — run /task-gc to prune merged or closed-unmerged branches + worktrees.")
 
 # 7. Extra worktrees
 wt=$(git worktree list 2>/dev/null | wc -l | tr -d ' ')
-[[ "${wt:-0}" -gt 2 ]] && WARN+=("• $wt worktrees active — /task-gc removes ones whose PR already merged.")
+[[ "${wt:-0}" -gt 2 ]] && WARN+=("• $wt worktrees active — /task-gc removes ones whose PR merged or closed without merge.")
 
 if [[ ${#WARN[@]} -gt 0 ]]; then
   # claude-kit terminal identity — the locked ⡶ seed-head leader, once, only when

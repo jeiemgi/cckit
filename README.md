@@ -68,7 +68,7 @@ cckit new --blocked-by "#93" "Resolve slugs"    # order it after another one
 cckit start <issue>                             # worktree + <kind>/<N>-<slug> branch from the base
 cckit pr <issue> "what changed"                 # commit, push, open the PR
 cckit merge                                     # squash-merge, close the issue, remove the worktree
-cckit gc                                        # what can be pruned (report only); cckit cleanup acts on it
+cckit gc                                        # what can be pruned (report only); cckit gc --yes or cckit cleanup --yes acts on it
 ```
 
 `cckit help` lists every verb grouped by the question it answers; `cckit <verb> --help` gives one

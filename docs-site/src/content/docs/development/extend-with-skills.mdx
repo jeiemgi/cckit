@@ -77,7 +77,7 @@ Type `/` in Claude Code: the list shows entries that start with `kit-`.
 
 Every skill maps to a job in the lifecycle: `kit-next` picks up the next unblocked issue, `kit-ship`
 goes from one request to merged, `kit-task-new` files an issue, `kit-gc` prunes
-merged branches, `kit-security-sweep` audits for injection/auth/CORS issues. Skills marked
+merged and closed-unmerged branches, `kit-security-sweep` audits for injection/auth/CORS issues. Skills marked
 *conversational* also fire from plain description — asking to "contribute this upstream" starts
 `kit-contribute` without you typing the slash command.
 
