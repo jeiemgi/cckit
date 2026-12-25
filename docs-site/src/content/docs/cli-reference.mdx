@@ -11,7 +11,7 @@ see everything cckit can do in one place. It lists every cckit verb, with one li
 To learn when and why to use a verb, start from its area: each area page on the
 [home page](/) names its verbs and links here for the flags.
 
-cckit is a thin bash dispatcher over a git-mechanics bundle. Every verb reads from `cckit.config.json` — no org or repo is hardcoded. Append `--json` to any verb for machine-readable output an agent can parse.
+cckit is a thin bash dispatcher over a git-mechanics bundle. Every verb reads from `cckit.config.json` — no org or repo is hardcoded. A verb that writes to the forge refuses when the working folder is missing or none of its remotes names that config's repository, and names both. Repository names compare without case. Append `--json` to any verb for machine-readable output an agent can parse.
 
 <Aside type="tip" title="How to read this page">
 The tables are grouped by job: setup, the daily lifecycle, planning a wave, running flows in parallel, and housekeeping. Copy any command straight from the table. `cckit <verb> --help` (or `cckit help <verb>`) prints one verb's usage, the question it answers, a prompt to paste and what it needs. The dispatcher answers it from the verb table before the verb runs, so it works for every verb and changes nothing; a verb with more to say adds its own text under **Details**.
@@ -214,7 +214,7 @@ A name removed in #737 (`cckit sync`, `cckit receipt`, …) prints
 
 ## The daily lifecycle
 
-One issue becomes one branch, one worktree, one PR. These verbs walk that path.
+One issue becomes one branch, one worktree, one PR. These verbs walk that path. `start`, `pr`, `merge`, `close`, `hotfix` and `new` write to the forge only for the repository in the project config, and only when any remote of the working folder names that repository.
 
 | Verb | Purpose |
 | --- | --- |

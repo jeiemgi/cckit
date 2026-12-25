@@ -24,17 +24,22 @@ LIB="$ROOT/lib"
 # Resolve the PROJECT config from the directory cckit was invoked in (walk upward for
 # cckit.config.json, or .claude/kit.config.json), so board/lifecycle verbs act on the project you
 # ran cckit in — NOT cckit's own install dir. Running inside the cckit repo resolves to its own
-# cckit.config.json naturally (self-hosting); outside any project we fall back to cckit's config.
-# An explicit KIT_CONFIG in the environment always wins. The walk lives in the ONE shared resolver
-# (config-path.sh, #69) that every kit entrypoint uses.
+# cckit.config.json naturally (self-hosting); outside any project we fall back to cckit's config
+# for read-only verbs. A forge-writing verb refuses that fallback (#703): kit_forge_target_check
+# below, after the verb is known. An explicit KIT_CONFIG in the environment always wins. The walk
+# lives in the ONE shared resolver (config-path.sh, #69) that every kit entrypoint uses.
 # shellcheck source=/dev/null
 source "$LIB/core/config-path.sh"
 _KIT_CONFIG_GIVEN="${KIT_CONFIG:+1}"   # 1 = the caller named a config; init keeps only that one (#487)
+KIT_CONFIG_FALLBACK=0
 if [ -z "${KIT_CONFIG:-}" ]; then
-  KIT_CONFIG="$(kit_config_find "$PWD" || true)"
-  [ -n "$KIT_CONFIG" ] || KIT_CONFIG="$ROOT/cckit.config.json"
+  KIT_CONFIG="$(kit_config_find "$PWD" 2>/dev/null || true)"
+  if [ -z "$KIT_CONFIG" ]; then
+    KIT_CONFIG="$ROOT/cckit.config.json"
+    KIT_CONFIG_FALLBACK=1
+  fi
 fi
-export KIT_CONFIG
+export KIT_CONFIG KIT_CONFIG_FALLBACK
 # No `cd "$ROOT"`: cckit's own files are referenced via absolute $ROOT/$LIB/$BIN paths, while
 # project verbs (sync/start/pr/close/gc/scan/status/plan/…) must run in the invoking directory.
 # Verbs that act on cckit itself (release, contribute) cd into $ROOT locally below.
@@ -109,6 +114,14 @@ case "$_first_arg" in
         exit 0
       fi ;;
 esac
+
+# A forge-writing verb acts only on the repository the caller's project belongs to (#703).
+# Help already exited above, so `cckit new --help` still works from a missing or foreign folder.
+# shellcheck source=/dev/null
+source "$LIB/core/forge-target.sh"
+if kit_forge_writes "$cmd" "$@"; then
+  kit_forge_target_check "$cmd" || exit 1
+fi
 
 case "$cmd" in
   version)
