@@ -144,7 +144,9 @@ EOF
 # is unit-tested against fixtures.
 #
 # Each object: {number, title, draft, mergeable, checks, approvals, ai_review, unresolved}
-#   checks     PASS | FAIL | PENDING | NONE   (already collapsed by status_prs_fetch)
+#   checks     PASS | FAIL | PENDING | AUTH | NONE   (already collapsed by status_prs_fetch)
+#              AUTH (#763): a fork PR whose only failing context is Vercel's
+#              "Authorization required to deploy." — waiting, not a failed check.
 #   approvals  count of APPROVED reviews from non-bot authors
 #   ai_review  true when an AI reviewer has reviewed this PR at all
 #   unresolved count of unresolved review threads
@@ -162,6 +164,7 @@ status_prs_classify() {
     (if   ($p.mergeable // "") == "CONFLICTING" then "conflict"
      elif ($p.checks // "NONE") == "FAIL"       then "checks"
      elif ($p.draft // false)                    then "draft"
+     elif ($p.checks // "NONE") == "AUTH"        then "wait"
      elif ($p.checks // "NONE") == "PENDING"     then "wait"
      elif ($p.mergeable // "") == "UNKNOWN"      then "wait"
      elif (($p.unresolved // 0) > 0)             then "threads"
@@ -171,7 +174,9 @@ status_prs_classify() {
     (if   $v == "conflict"  then "merge state is CONFLICTING — merge the base into the branch"
      elif $v == "checks"    then "a required check is failing"
      elif $v == "draft"     then "still a draft"
-     elif $v == "wait"      then (if ($p.mergeable // "") == "UNKNOWN" and ($p.checks // "NONE") != "PENDING"
+     elif $v == "wait"      then (if ($p.checks // "NONE") == "AUTH"
+                                  then "waiting for authorization"
+                                  elif ($p.mergeable // "") == "UNKNOWN" and ($p.checks // "NONE") != "PENDING"
                                   then "GitHub is still computing mergeability — re-check before merging"
                                   else "checks still running" end)
      elif $v == "threads"   then "\($p.unresolved) unresolved review thread(s)"
@@ -182,6 +187,59 @@ status_prs_classify() {
     # silently splits the cell — the title is attacker-adjacent text, not a controlled string.
     [$v, ($p.number|tostring), ($p.title // "" | .[0:58] | gsub("\\|"; "\\|")), $d] | @tsv
   ' 2>/dev/null || true
+}
+
+# status_prs_shape — stdin is the GraphQL payload status_prs_fetch reads; stdout is the shaped
+# JSON array status_prs_classify expects. PURE (jq only), so the rollup collapse — including the
+# fork Vercel authorization case (#763) — is unit-tested against fixtures rather than the network.
+status_prs_shape() {
+  command -v jq >/dev/null 2>&1 || { echo '[]'; return 1; }
+  jq -c '
+    def is_bot: test("(?i)(coderabbit|copilot|\\[bot\\]|-bot$|dependabot|renovate|sonar|codex)");
+    def failing: . == "FAILURE" or . == "TIMED_OUT" or . == "CANCELLED" or . == "ERROR" or . == "ACTION_REQUIRED";
+    def pending: . == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED" or . == "EXPECTED" or . == "";
+    # Latest run per check name only. A re-run (or a PR retitle re-firing a title gate) leaves the
+    # superseded run in the rollup; counting every context then reports a PR as failing on a check
+    # that has since passed. Group by name, keep the newest timestamp, read the verdict of that one.
+    def rollup:
+      [ (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [])[]
+        | { name: (.name // .context // ""),
+            at:   (.startedAt // .createdAt // ""),
+            verdict: (.conclusion // .state // ""),
+            description: (.description // ""),
+            kind: (.__typename // "") } ]
+      | group_by(.name)
+      | map(sort_by(.at) | last);
+    # Fork Protection holds a Vercel deploy until a team member authorizes it. That status is
+    # FAILURE with this description; it is not a check the contributor can fix. Match the
+    # StatusContext name and the exact description GitHub records.
+    def vercel_auth_fail:
+      .kind == "StatusContext"
+      and .name == "Vercel"
+      and .description == "Authorization required to deploy."
+      and (.verdict | failing);
+    [ (.data.repository.pullRequests.nodes // [])[]
+      | { number, title,
+          draft: .isDraft,
+          mergeable: .mergeable,
+          checks: ( rollup as $r
+            | ($r | map(select(.verdict | failing))) as $fails
+            | if   ($r | length) == 0 then "NONE"
+              elif ($fails | length) > 0 then
+                if (.isCrossRepository == true) and ($fails | all(vercel_auth_fail))
+                then "AUTH"
+                else "FAIL"
+                end
+              elif ($r | map(select(.verdict | pending)) | length) > 0 then "PENDING"
+              else "PASS" end ),
+          approvals: ( [ (.reviews.nodes // [])[]
+                         | select(.state == "APPROVED")
+                         | select((.author.login // "") | is_bot | not) ] | length ),
+          ai_review: ( [ (.reviews.nodes // [])[]
+                         | select((.author.login // "") | is_bot) ] | length > 0 ),
+          unresolved: ( [ (.reviewThreads.nodes // [])[] | select(.isResolved == false) ] | length )
+        } ]
+  ' 2>/dev/null || echo '[]'
 }
 
 # status_prs_fetch — echo the shaped JSON array status_prs_classify expects, for the repo in
@@ -203,14 +261,14 @@ status_prs_fetch() {
       repository(owner:$owner,name:$name){
         pullRequests(states:OPEN, first:30, orderBy:{field:UPDATED_AT,direction:DESC}){
           nodes{
-            number title isDraft mergeable
+            number title isDraft mergeable isCrossRepository
             reviews(first:60){ nodes{ state author{ login } } }
             reviewThreads(first:60){ nodes{ isResolved } }
             commits(last:1){ nodes{ commit{ statusCheckRollup{
               contexts(first:30){ nodes{
                 __typename
                 ... on CheckRun{ name conclusion startedAt }
-                ... on StatusContext{ context state createdAt }
+                ... on StatusContext{ context state createdAt description }
               } }
             } } } }
           }
@@ -219,35 +277,7 @@ status_prs_fetch() {
     }' 2>/dev/null)" || raw=""
   [ -n "$raw" ] || { echo '[]'; return 1; }
 
-  printf '%s' "$raw" | jq -c '
-    def is_bot: test("(?i)(coderabbit|copilot|\\[bot\\]|-bot$|dependabot|renovate|sonar|codex)");
-    # Latest run per check name only. A re-run (or a PR retitle re-firing a title gate) leaves the
-    # superseded run in the rollup; counting every context then reports a PR as failing on a check
-    # that has since passed. Group by name, keep the newest timestamp, read the verdict of that one.
-    def rollup:
-      [ (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [])[]
-        | { name: (.name // .context // ""),
-            at:   (.startedAt // .createdAt // ""),
-            verdict: (.conclusion // .state // "") } ]
-      | group_by(.name)
-      | map(sort_by(.at) | last | .verdict);
-    [ (.data.repository.pullRequests.nodes // [])[]
-      | { number, title,
-          draft: .isDraft,
-          mergeable: .mergeable,
-          checks: ( rollup as $r
-            | if   ($r | length) == 0                                            then "NONE"
-              elif ($r | map(select(. == "FAILURE" or . == "TIMED_OUT" or . == "CANCELLED" or . == "ERROR" or . == "ACTION_REQUIRED")) | length) > 0 then "FAIL"
-              elif ($r | map(select(. == "PENDING" or . == "IN_PROGRESS" or . == "QUEUED" or . == "EXPECTED" or . == "")) | length) > 0 then "PENDING"
-              else "PASS" end ),
-          approvals: ( [ (.reviews.nodes // [])[]
-                         | select(.state == "APPROVED")
-                         | select((.author.login // "") | is_bot | not) ] | length ),
-          ai_review: ( [ (.reviews.nodes // [])[]
-                         | select((.author.login // "") | is_bot) ] | length > 0 ),
-          unresolved: ( [ (.reviewThreads.nodes // [])[] | select(.isResolved == false) ] | length )
-        } ]
-  ' 2>/dev/null || echo '[]'
+  printf '%s' "$raw" | status_prs_shape
 }
 
 # status_ai_expected [root] [prs-json] — rc 0 (and echo 1) when this repo evidently uses an AI
