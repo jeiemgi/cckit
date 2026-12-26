@@ -221,6 +221,7 @@ export default {
   signInFailed: 'The issuer did not return a valid ID token.',
   noRole: 'Your account carries no desk role.',
   prototypeHeading: 'Prototype',
+  prototypeOpen: 'Open the prototype',
   prototypeFullScreen: 'Open full screen',
   imagesHeading: 'Images',
   imageAlt: 'Image {n} of {total}',

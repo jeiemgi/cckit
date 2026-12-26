@@ -411,6 +411,8 @@ nav.scope .btn[aria-current]{background:var(--act);border-color:var(--act);color
 .cardnav .updown .btn{color:var(--text)}
 .cardnav .updown .btn-disabled{color:var(--muted);opacity:.45;background:transparent}
 .tabbar.mailbar{display:none}
+.proto-open{margin:.25rem 0 1rem}
+@media (max-width:640px){.proto-open .btn{width:100%}}
 @media (max-width:640px){
 .pane>form.search{display:none}
 main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
@@ -1383,6 +1385,9 @@ const prototypeHtml = (url) =>
   `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
 <p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
 
+const protoButton = (url) =>
+  `<p class="proto-open"><a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeOpen)}</a></p>`;
+
 const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id))}?v=${esc(version)}`;
 
 // The latest edit's note, and a link to each version it and the edits before it replaced.
@@ -1397,11 +1402,12 @@ function editedHtml(card, versions) {
 
 // The card as it is now, with the answer form. `note` refills the form after a refused answer.
 async function currentCard(card, env, session, { now, saved = false, note = '', editing = null }) {
-  let inner = headerHtml(card, env, now);
+  const proto = await prototypeUrl(env, card.id);
+  // A card with a prototype opens it from the top, before the reader scrolls past the text.
+  let inner = headerHtml(card, env, now) + (proto ? protoButton(proto) : '');
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
-  const proto = await prototypeUrl(env, card.id);
   if (proto) inner += prototypeHtml(proto);
   const section = await answersSection(card, env, session, { saved, note, editing });
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;

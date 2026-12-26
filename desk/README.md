@@ -303,7 +303,7 @@ The MCP client has the same upload: `upload_prototype({card_id, path, content, e
 | size | 1 MB a file, 5 MB and 60 files a card (413, 413, 409) |
 | served types | by extension: `html css js mjs json svg png jpg webp woff2 txt`, else `application/octet-stream` |
 
-The card shows the frame once `index.html` exists, with a link that opens it full screen, and `GET /api/cards/:id` then returns `prototype: {url, files}`. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
+The card shows an "Open the prototype" button under its header, before the text, and the frame below the text with a link that opens it full screen, once `index.html` exists; and `GET /api/cards/:id` then returns `prototype: {url, files}`. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
 
 ### Turning it on
 

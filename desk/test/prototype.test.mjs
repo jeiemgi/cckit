@@ -151,6 +151,10 @@ test('the card page frames the prototype without allow-same-origin and allows on
   assert.equal(/src="([^"]*)"/.exec(frame)[1], `https://${PROTO}/${card.id}/index.html`);
   assert.equal(/sandbox="([^"]*)"/.exec(frame)[1], 'allow-scripts allow-forms allow-modals');
   assert.match(page.text, /Open full screen/);
+  // A button at the top of the card opens it too, before the text.
+  const top = page.text.indexOf('<p class="proto-open"><a class="btn btn-primary" href="https://' + PROTO + '/' + card.id + '/index.html" target="_blank" rel="noopener noreferrer">Open the prototype</a></p>');
+  assert.ok(top > 0 && top < page.text.indexOf('<iframe'));
+  assert.doesNotMatch(bare.text, /class="proto-open"/);
   const csp = page.res.headers.get('content-security-policy');
   assert.equal(/frame-src ([^;]*)/.exec(csp)[1], `https://${PROTO}`);
   assert.match(csp, /frame-ancestors 'none'/);

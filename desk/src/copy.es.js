@@ -220,6 +220,7 @@ export default {
   signInFailed: 'El proveedor no devolvió un token de identidad válido.',
   noRole: 'Tu cuenta no tiene un rol en la mesa.',
   prototypeHeading: 'Prototipo',
+  prototypeOpen: 'Abrir el prototipo',
   prototypeFullScreen: 'Abrir en pantalla completa',
   imagesHeading: 'Imágenes',
   imageAlt: 'Imagen {n} de {total}',
