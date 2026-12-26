@@ -177,7 +177,7 @@ From 900 px wide the list is on the left and the card beside it, at `/cards/:id`
 
 ### Styles
 
-Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendored in `static/vendor/daisyui/` and served as `/static/daisyui.css`, about 17 KB gzipped; no Tailwind and no build step (see the README there). Page layout is the desk's own CSS. The light/dark switch sets daisyUI's `light` or `dark` theme; with JavaScript off the pages are light.
+Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendored in `static/vendor/daisyui/` and served as `/static/daisyui.css`; no Tailwind and no build step (see the README there). The subset covers what the desk uses or will move to: button, badge, alert, textarea, radio, tab, card, navbar, dock, menu, collapse, list, fieldset, label, input, select, checkbox, toggle, loading, divider, status, link, skeleton and dropdown. Page layout is the desk's own CSS. The light/dark switch sets the `light` or `dark` theme; with JavaScript off the pages are light. **The desk's look lives in `src/desk-theme.js`**: every colour, radius and size daisyUI reads, for both themes, loaded after daisyUI's own themes so a value there wins. It starts as daisyUI's light and dark values, unchanged.
 
 ### On a phone
 
