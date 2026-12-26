@@ -50,9 +50,10 @@ test('after an answer comes the next card of the inbox, then "Nothing to decide"
   assert.ok(next.includes('Your answer was sent to the agent.'));
 
   // The last one of the list wraps to the top.
+  // With htmx the page stays on the card and its status line links the next one.
   const second = await answer(cards.Oldest, { hx: true });
-  assert.equal(second.status, 204);
-  assert.equal(second.res.headers.get('hx-redirect'), `/cards/${cards.Newest.id}?done=1`);
+  assert.equal(second.status, 200);
+  assert.ok(second.text.includes(`<a href="/cards/${cards.Newest.id}">Next card</a>`));
   assert.equal((await answer(cards.Newest)).res.headers.get('location'), '/?done=1');
 
   const empty = await get('/?done=1');
@@ -101,7 +102,7 @@ test('daisyUI is served by the desk and the CSP opens styles to the desk only', 
   assert.match(res.headers.get('content-security-policy'), /; style-src 'self' 'sha256-[^']+';/);
 });
 
-test('a multipart answer with an image keeps it and still moves on to the next card', async () => {
+test('a multipart answer with an image keeps it and links the next card', async () => {
   const { d, jar, get, cards } = await desk([['Older', {}], ['Newer', {}]]);
   const form = new FormData();
   form.set('csrf', csrfIn(await get(`/cards/${cards.Newer.id}`)));
@@ -117,7 +118,10 @@ test('a multipart answer with an image keeps it and still moves on to the next c
     d.ctx,
   );
   await d.settle();
-  assert.equal(res.status, 204);
-  assert.equal(res.headers.get('hx-redirect'), `/cards/${cards.Older.id}?done=1`);
+  // An image belongs to the answer it came with: the whole section is redrawn, with the next card linked.
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('hx-retarget'), '#answers');
+  const body = await res.text();
+  assert.ok(body.startsWith('<section id="answers">') && body.includes(`<a href="/cards/${cards.Older.id}">Next card</a>`));
   assert.equal((await d.db.prepare('SELECT count(*) AS n FROM answer_images').first()).n, 1);
 });

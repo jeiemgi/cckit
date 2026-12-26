@@ -175,15 +175,13 @@ label.opt:has(input:checked){border-color:var(--violet);box-shadow:0 0 0 1px var
 .image-note-field{margin:.25rem 0 .75rem}
 .image-note-field summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
 .image-note-field textarea{width:100%;min-height:4rem;font:inherit}
-.section-save{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
 .sections>li{position:relative}
 .sections h3.item-label{padding-right:5.5rem}
 .section-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;min-width:0}
-.section-edit{position:absolute;top:.75rem;right:.9rem;min-height:44px}
-.section-picked{margin:0}
-.section-controls.saved .kept{margin:0}
 .sections .shot{margin:.25rem 0}
-.section-save .btn{min-height:44px}
+.section-status{position:absolute;top:.85rem;right:.9rem}
+.send-status{margin:.75rem 0 0}
+.send-status:empty{display:none}
 .picks .item-note{grid-column:1/-1;font-size:.9rem;color:var(--muted)}
 @media (min-width:600px){.items:not(.picks):not(.sections)>li{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:.75rem}.items:not(.picks):not(.sections) .segments{justify-content:flex-end}.items:not(.picks):not(.sections) .item-note-field,.items:not(.picks):not(.sections) .section-save{grid-column:1/-1}}
 .field{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;margin-top:.5rem;min-width:0}
@@ -634,48 +632,59 @@ function rowPicksHtml(items, choices) {
 // at its top right instead. Only the controls swap, so the images and any marks drawn on them stay put.
 // `required` only adds the hint: the browser never blocks the send, and the desk names any row left empty (a
 // note lets it through). `progress` is what the person saved before (see loadProgress).
-function savedLine(progress, items) {
-  if (!progress) return '';
-  const decided = items.filter((i) => Object.hasOwn(progress.choices, i.id)).length;
-  const line = `${esc(fill(copy.sectionsDecided, { n: decided, total: items.length }))} · ${esc(copy.keptAt)} ${esc(when(progress.updated_at))}`;
-  return decided === items.length ? `${line} · <b>${esc(fill(copy.sectionsAllSaved, { submit: copy.submit }))}</b>` : line;
+// The person's last answer on this card, in the shape of saved progress, or null.
+function latestOwn(answers, personId) {
+  const a = answers.filter((x) => x.answered_by === personId).at(-1);
+  if (!a) return null;
+  return {
+    choice: a.choice,
+    choices: JSON.parse(a.choices_json),
+    item_notes: JSON.parse(a.item_notes_json ?? '{}'),
+    image_notes: JSON.parse(a.image_notes_json ?? '{}'),
+    note: a.note,
+    updated_at: a.created_at,
+    sent: true,
+  };
 }
 
-const isSaved = (progress, item) => Boolean(progress) && (Object.hasOwn(progress.choices, item.id) || Object.hasOwn(progress.item_notes, item.id));
-const sectionUrl = (cardId, item) => `/cards/${esc(encodeURIComponent(cardId))}/section?item=${esc(encodeURIComponent(item.id))}`;
+// The line under the form: when the answer was last sent, which rows are still open, and the next card.
+function sendLine(state, items, next = null) {
+  if (!state?.sent) return '';
+  const open = items.filter((i) => !Object.hasOwn(state.choices, i.id) && !Object.hasOwn(state.item_notes, i.id)).map((i) => i.label);
+  const parts = [`<b>${esc(fill(copy.sentAt, { time: when(state.updated_at) }))}</b>`];
+  if (open.length) parts.push(esc(fill(copy.rowsOpen, { rows: open.join(' · ') })));
+  if (next) parts.push(`<a href="/cards/${esc(encodeURIComponent(next))}">${esc(copy.nextCard)}</a>`);
+  return parts.join(' · ');
+}
 
-// The part of a section that swaps: the editable controls, or what was saved with an Edit button.
-function sectionControls(cardId, items, item, progress, { editing = false } = {}) {
+
+// A section's controls: its options, a note, and whether it was sent. Nothing to press: a change sends the
+// whole answer (see the answer form), and the person corrects a section by changing it again.
+const sectionStatus = (item, sent) =>
+  `<span class="section-status" id="status-${esc(item.id)}">${sent ? `<span class="badge badge-success badge-soft badge-sm">${esc(copy.sectionSent)}</span>` : ''}</span>`;
+
+const sentRow = (state, item) => Boolean(state?.sent) && (Object.hasOwn(state.choices, item.id) || Object.hasOwn(state.item_notes, item.id));
+
+function sectionControls(cardId, items, item, state) {
   const id = `item-${esc(item.id)}`;
-  const chosen = progress?.choices[item.id] ?? null;
-  const note = progress?.item_notes[item.id] ?? '';
-  if (!editing && isSaved(progress, item)) {
-    const hidden = `${chosen === null ? '' : `<input type="hidden" name="item.${esc(item.id)}" value="${esc(chosen)}">`}${note ? `<input type="hidden" name="item_note.${esc(item.id)}" value="${esc(note)}">` : ''}`;
-    const edit = `<a class="btn btn-sm section-edit" href="/cards/${esc(encodeURIComponent(cardId))}?edit=${esc(encodeURIComponent(item.id))}#section-${esc(item.id)}" hx-get="${sectionUrl(cardId, item)}" hx-target="#controls-${esc(item.id)}" hx-swap="outerHTML" aria-label="${esc(fill(copy.editSectionFor, { label: item.label }))}">${esc(copy.editSection)}</a>`;
-    const picked = chosen === null ? `<span class="meta">${esc(copy.itemEmpty)}</span>` : `<span class="choice">${esc(chosen)}</span>`;
-    return `<div class="section-controls saved" id="controls-${esc(item.id)}">${edit}<p class="section-picked">${picked}</p>${note ? `<div class="md item-note">${renderMarkdown(note)}</div>` : ''}<p class="meta kept">${esc(copy.kept)}</p>${hidden}</div>`;
-  }
-  const at = items.findIndex((i) => i.id === item.id);
-  const next = items[at + 1];
-  const save = `/cards/${esc(encodeURIComponent(cardId))}/progress`;
-  const show = next ? `#section-${esc(next.id)}` : '#send';
+  const chosen = state?.choices[item.id] ?? null;
+  const note = state?.item_notes[item.id] ?? '';
   const segments = item.options
     .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
     .join('');
   const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
-  const button = `<div class="section-save"><button type="submit" class="btn btn-sm" formaction="${save}" formnovalidate name="section" value="${esc(item.id)}" hx-post="${save}" hx-target="#controls-${esc(item.id)}" hx-swap="outerHTML show:${show}:top" hx-disabled-elt="this">${esc(next ? copy.keepSection : copy.keepLastSection)}</button></div>`;
-  return `<div class="section-controls" id="controls-${esc(item.id)}"><div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}${button}</div>`;
+  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}</div>`;
 }
 
-function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '', editing = null } = {}) {
+function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '' } = {}) {
   if (items.length === 0) return '';
   const rows = items
     .map((item) => {
       const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
-      return `<li id="section-${esc(item.id)}"><h3 class="item-label" id="item-${esc(item.id)}">${esc(item.label)}</h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, { editing: editing === item.id })}</li>`;
+      return `<li id="section-${esc(item.id)}"><h3 class="item-label" id="item-${esc(item.id)}">${esc(item.label)}</h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress)}</li>`;
     })
     .join('');
-  const intro = [required ? esc(copy.itemsRequired) : '', items.length > 1 ? esc(fill(copy.sectionsHint, { submit: copy.submit })) : ''].filter(Boolean).join(' ');
+  const intro = required ? esc(copy.itemsRequired) : '';
   return `${intro ? `<p class="meta">${intro}</p>` : ''}<ul class="items sections">${rows}</ul>`;
 }
 
@@ -995,7 +1004,7 @@ function earlierMarksHtml(marks, images, withdraw = null) {
 
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
-async function answersSection(card, env, session, { saved = false, note: typed = '', editing = null } = {}) {
+async function answersSection(card, env, session, { saved = false, note: typed = '', next = null } = {}) {
   let note = typed;
   const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(card.id)
@@ -1007,7 +1016,10 @@ async function answersSection(card, env, session, { saved = false, note: typed =
   const attached = await answerImagesByAnswer(env.DB, card.id);
   const history = answers.flatMap((a) => marksOf.get(a.id) ?? []);
   const interactive = card.status !== 'closed' && canAnswer(session.role, card.kind);
-  const progress = interactive ? await loadProgress(env.DB, card, session.id) : null;
+  // What the form shows: the person's last answer, or saved progress newer than it (from before sections sent themselves).
+  const kept = interactive ? await loadProgress(env.DB, card, session.id) : null;
+  const own = latestOwn(answers, session.id);
+  const progress = interactive ? (kept && (!own || kept.updated_at > own.updated_at) ? kept : own) : null;
   const imageNotes = interactive ? progress?.image_notes ?? {} : null;
 
   const withdrawAction = `/cards/${esc(encodeURIComponent(card.id))}/marks/withdraw`;
@@ -1016,11 +1028,18 @@ async function answersSection(card, env, session, { saved = false, note: typed =
   let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   const reads = await readsByCard(env.DB, card.id);
-  for (const a of answers) {
+  // One entry per person: their last answer, which corrects the earlier ones; earlier marks and images stay listed.
+  const shown = new Map();
+  for (const a of answers) shown.set(a.answered_by, [...(shown.get(a.answered_by) ?? []), a]);
+  for (const group of shown.values()) {
+    const a = group.at(-1);
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
     const read = reads.has(a.id) ? '' : ` · <span class="unread">${esc(copy.agentNotRead)}</span>`;
-    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}${read}</span>
-${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
+    const corrected = group.length > 1 ? ` · ${esc(fill(copy.correctedTimes, { n: group.length - 1 }))}` : '';
+    const withdraw = withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null;
+    const earlier = group.map((g) => `${attachedHtml(card.id, g.id, attached.get(g.id))}${earlierMarksHtml(marksOf.get(g.id), images, withdraw)}`).join('');
+    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${corrected}${drafted}${read}</span>
+${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlier}</div>`;
   }
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
@@ -1040,11 +1059,12 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
       .join('');
     if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
-<form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom" hx-disabled-elt="find button" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, editing, figuresOf: rowFigures(card, images, history, true, imageNotes) })}<div id="send"></div>${radios}
+<p class="meta">${esc(copy.autoSendHint)}</p>
+<form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-trigger="change delay:400ms, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes) })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
-${items.length ? `<p class="meta" id="progress-line">${savedLine(progress, items)}</p>` : ''}<div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button><span class="saving" aria-hidden="true">${esc(copy.saving)}</span></div><div id="feedback" aria-live="polite">${saved ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>` : ''}</div></form>`;
+<p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><noscript><div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button></div></noscript><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
@@ -1209,20 +1229,30 @@ async function answerCard(id, request, env, ctx, session, deps) {
   const next = decided ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
-    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, version: field('version') }, env, ctx, who, deps, images);
+    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, version: field('version') }, env, ctx, who, deps, images, { partial: isFragment(request) });
   } catch (e) {
     if (e instanceof MissingItemsError) throw new HttpError(400, fill(copy.itemsMissing, { rows: e.labels.join(' · ') }));
     if (!(e instanceof StaleCardError)) throw e;
     return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }
-  if (decided) {
-    const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';
-    if (isFragment(request)) return new Response(null, { status: 204, headers: { 'hx-redirect': location, 'cache-control': 'no-store' } });
-    return redirect(location, { status: 303 });
-  }
+  // The page sends on every change, so it stays on the card: the status line links the next card of the inbox.
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
-    return fragmentResponse(200, `${(await answersSection(fresh, env, session, { saved: true })).html}${headerHtml(fresh, env, deps.now(), { oob: true })}`);
+    const header = headerHtml(fresh, env, deps.now(), { oob: true });
+    // Marks and images belong to the answer they came with: redraw the section so they are not sent again.
+    if (marks?.length || images.length) {
+      const section = (await answersSection(fresh, env, session, { next })).html;
+      return fragmentResponse(200, `${section}${header}`, { 'hx-retarget': '#answers', 'hx-reswap': 'outerHTML' });
+    }
+    const { results } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid').bind(id).all();
+    const state = latestOwn(results, session.id);
+    const items = JSON.parse(fresh.items_json);
+    const statuses = items.map((item) => sectionStatus(item, sentRow(state, item)).replace('<span class="section-status"', '<span class="section-status" hx-swap-oob="true"')).join('');
+    return fragmentResponse(200, `<p class="meta send-status" id="send-status" role="status" aria-live="polite" hx-swap-oob="true">${sendLine(state, items, next)}</p><div id="feedback" aria-live="polite" hx-swap-oob="true"></div>${statuses}${header}`);
+  }
+  if (decided) {
+    const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';
+    return redirect(location, { status: 303 });
   }
   return redirect(`/cards/${encodeURIComponent(id)}?saved=1`, { status: 303 });
 }
@@ -1234,17 +1264,6 @@ const itemNotesOf = (form, field) =>
 // {image_id: note} from the form's image_note.<id> fields.
 const imageNotesOf = (form, field) =>
   Object.fromEntries([...new Set(form.keys())].filter((k) => k.startsWith('image_note.')).map((k) => [k.slice('image_note.'.length), field(k)]));
-
-// GET /cards/:id/section?item=: a saved section's controls again, editable, filled from the saved progress.
-async function editSection(id, url, env, session) {
-  const who = { type: 'person', id: session.id, role: session.role };
-  const card = await loadAnswerableCard(id, env, who);
-  const items = JSON.parse(card.items_json);
-  const item = items.find((i) => i.id === url.searchParams.get('item'));
-  if (!item) throw new HttpError(404, 'no such item');
-  const progress = await loadProgress(env.DB, card, session.id);
-  return fragmentResponse(200, sectionControls(card.id, items, item, progress, { editing: true }));
-}
 
 // POST /cards/:id/progress: keeps what the form holds (choices, notes per item, the note) for this person,
 // without sending an answer. htmx gets the section's "saved" line and the progress line; a plain form
@@ -1271,7 +1290,7 @@ async function keepProgress(id, request, env, session, deps) {
     const items = JSON.parse(card.items_json);
     const item = items.find((i) => i.id === section);
     const controls = item ? sectionControls(card.id, items, item, kept) : '';
-    return fragmentResponse(200, `${controls}<p class="meta" id="progress-line" hx-swap-oob="true">${savedLine(kept, items)}</p>`);
+    return fragmentResponse(200, controls);
   }
   const anchor = /^[a-z0-9_-]{1,64}$/.test(section) ? `#section-${section}` : '';
   return redirect(`/cards/${encodeURIComponent(id)}?kept=1${anchor}`, { status: 303 });
@@ -1466,7 +1485,7 @@ export const isPagePath = (pathname) =>
   ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
-  /^\/cards\/[^/]+(\/answer|\/progress|\/section|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
+  /^\/cards\/[^/]+(\/answer|\/progress|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
 async function route(request, env, ctx, deps) {
   const url = new URL(request.url);
@@ -1485,14 +1504,13 @@ async function route(request, env, ctx, deps) {
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
   const progress = /^\/cards\/([^/]+)\/progress$/.exec(pathname);
-  const section = /^\/cards\/([^/]+)\/section$/.exec(pathname);
   const image = /^\/cards\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const withdraw = /^\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
   const attachment = /^\/cards\/([^/]+)\/answers\/([^/]+)\/images\/([^/]+)$/.exec(pathname);
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
   const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || section || image || withdraw || version || revoke || draft || attachment;
+  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -1533,7 +1551,6 @@ async function route(request, env, ctx, deps) {
   if (card && method === 'GET') return cardPage(idOf(card), env, session, { now: deps.now(), saved: url.searchParams.get('saved') === '1', version: url.searchParams.get('v'), done: url.searchParams.get('done') === '1', editing: url.searchParams.get('edit') });
   if (answer && method === 'POST') return answerCard(idOf(answer), request, env, ctx, session, deps);
   if (progress && method === 'POST') return keepProgress(idOf(progress), request, env, session, deps);
-  if (section && method === 'GET') return editSection(idOf(section), url, env, session);
   if (withdraw && method === 'POST') return withdrawMark(idOf(withdraw), request, env, session, deps);
   throw new HttpError(405, 'method not allowed');
 }

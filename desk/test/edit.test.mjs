@@ -128,9 +128,9 @@ for (const hx of [false, true]) {
     assert.equal(await answerCount(d), 0);
 
     const sent = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { ...form, version: '2' }, hx });
-    // Answered from the inbox, so on to the next card (here none is left).
-    assert.equal(sent.status, hx ? 204 : 303);
-    assert.equal(sent.res.headers.get(hx ? 'hx-redirect' : 'location'), '/?done=1');
+    // Without htmx an inbox answer moves on (here none is left); with htmx the page stays on the card.
+    assert.equal(sent.status, hx ? 200 : 303);
+    assert.equal(sent.res.headers.get('location'), hx ? null : '/?done=1');
     assert.equal(await answerCount(d), 1);
   });
 }

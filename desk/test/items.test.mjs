@@ -172,16 +172,21 @@ test('the page renders a radio group per row and stores what the form sends', as
   const res = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-102': 'grok' } });
   assert.equal(res.status, 200);
   assert.deepEqual((await read()).answers[0].choices, { 'issue-102': 'grok' });
+  // The row that was sent says so; the status line names the row still open.
+  assert.match(res.text, /hx-swap-oob="true" id="status-issue-102"><span class="badge badge-success badge-soft badge-sm">Sent<\/span>/);
+  assert.match(res.text, /hx-swap-oob="true" id="status-issue-101"><\/span>/);
+  assert.match(res.text, /Still open: #101 Fix the login redirect/);
   // The answered card shows every row, the one left empty too, and no "no option" chip.
-  assert.match(res.text, /#101 Fix the login redirect<\/span><span class="meta">not chosen<\/span>/);
-  assert.match(res.text, /#102 Add the export button<\/span><span class="choice">grok<\/span>/);
-  assert.equal(res.text.includes('No option chosen'), false);
+  const answered = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  assert.match(answered, /#101 Fix the login redirect<\/span><span class="meta">not chosen<\/span>/);
+  assert.match(answered, /#102 Add the export button<\/span><span class="choice">grok<\/span>/);
+  assert.equal(answered.includes('No option chosen'), false);
   const history = (await send(d, 'GET', '/?view=history', { jar })).text;
   assert.match(history, /#102 Add the export button<\/span><b>grok<\/b>/);
   assert.equal(history.includes('No answers yet'), false);
 });
 
-test('required rows never block the browser; the desk names the rows left empty, in the page language', async () => {
+test('required rows never block the page: it sends what is chosen and names what is open; the API still refuses a gap', async () => {
   const { d, id } = await desk({ items_required: true }, { DESK_LANG: 'es' });
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
@@ -189,8 +194,12 @@ test('required rows never block the browser; the desk names the rows left empty,
   assert.equal(page.includes(' required>'), false);
   assert.ok(page.includes(es.itemsRequired));
   const res = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude' } });
-  assert.equal(res.status, 400);
-  assert.ok(res.text.includes('Falta elegir en: #102 Add the export button.'));
+  assert.equal(res.status, 200);
+  assert.ok(res.text.includes('Faltan: #102 Add the export button'));
+  // Without the script the form is one send, so a gap is still named and nothing is saved.
+  const plain = await send(d, 'POST', `/cards/${id}/answer`, { jar, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude' } });
+  assert.equal(plain.status, 400);
+  assert.ok(plain.text.includes('Falta elegir en: #102 Add the export button.'));
   const noted = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude', 'item_note.issue-102': 'después' } });
   assert.ok([200, 204].includes(noted.status), noted.text);
 });

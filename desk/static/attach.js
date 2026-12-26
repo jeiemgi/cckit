@@ -63,6 +63,8 @@
     // Text copied together with a picture still goes into the note.
     if (!e.clipboardData.getData('text/plain')) e.preventDefault();
     add(parts, images);
+    // A pasted picture fires no change: ask the form to send itself.
+    e.target.closest('form')?.dispatchEvent?.(new CustomEvent('desk-send'));
   });
 
   // Removing a mark swaps the whole answers section: carry the half-written answer over to the new form.
