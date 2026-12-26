@@ -134,7 +134,7 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 
 | Screen | What shows |
 | --- | --- |
-| 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon and a label for Inbox (with the number of pending decisions), History, Agents and Settings, and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
+| 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon (Font Awesome Free, regular style, inlined as SVG; CC BY 4.0) and a label for Inbox (with the number of pending decisions), History, Agents and Settings, and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
 | 641 to 899 px | one top row: the desk's name, the same four links without icons, and the Account menu |
 | 640 px and below | one top row with the page's name, or on a card the back link and Next; a bar fixed to the bottom with four equal tabs, each an icon over its label: Inbox (with the number), History, Agents and Settings, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`) |
 
@@ -176,7 +176,7 @@ Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. 
 
 The main list holds only what asks you for a decision: open, unanswered cards of a kind your role answers, with or without options. It leaves out `trace_note` cards, which ask nothing, and titles containing `(ignore)` or `(ignorar)`, which mark tests. Everything else that is open is under Other open cards, linked from the foot of the inbox; answered and closed cards are under History.
 
-Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. Next on a card follows the same order. Filters wrap onto a second line on a phone instead of scrolling sideways, and no button or chip breaks its label across lines.
+The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. Next on a card follows the same order. Filters wrap onto a second line on a phone instead of scrolling sideways, and no button or chip breaks its label across lines.
 
 From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next one opens; after the last, the list says "Nothing to decide".
 

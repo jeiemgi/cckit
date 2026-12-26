@@ -290,7 +290,7 @@ code{overflow-wrap:anywhere}
 .send-decision{margin-top:.75rem;min-height:3rem;font-size:1rem}
 @media (max-width:640px){p>.btn:only-child,form>.btn:only-of-type{width:100%;padding-inline:.75rem}}
 pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
-svg.icon{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+svg.icon{width:1.15rem;height:1.15rem;flex:none;fill:currentColor}
 .count{background:var(--wait);color:var(--color-warning-content)}
 h2.waiting{display:flex;align-items:center;gap:.5rem;color:var(--wait)}
 h2.waiting::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
@@ -350,6 +350,15 @@ body.signed-in{padding-left:15rem}
 .signed-in .account .menu-items{top:auto;bottom:calc(100% + .35rem);left:0;right:auto;width:100%}
 .pane{top:1.5rem;max-height:calc(100vh - 3rem)}
 }
+/* Inbox as a mail client: flush rows split by hairlines, no boxes. */
+.row.card{border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:.85rem .75rem;background:transparent;box-shadow:none;gap:.25rem .5rem}
+:is(h2,h3,p)+.row.card,.row.card:first-child{border-top:1px solid var(--line)}
+.row.card:hover{background:color-mix(in oklab,var(--act) 4%,transparent);border-color:var(--line)}
+.row[aria-current]{background:color-mix(in oklab,var(--act) 7%,var(--surface));box-shadow:inset 3px 0 0 var(--act);border-color:var(--line)}
+.row .title{font-size:1rem;font-weight:600;margin:.1rem 0 0}
+.row>.meta{font-size:.85rem}
+.row .tag.badge{font-size:.72rem;height:auto;padding:.05rem .45rem}
+@media (max-width:640px){.row.card{margin-inline:calc(-1 * max(1.25rem,env(safe-area-inset-left)));padding-inline:max(1.25rem,env(safe-area-inset-left))}}
 `;
 
 let cssHash;
@@ -465,13 +474,18 @@ const countHtml = (id, pending, oob = false) =>
   `<span class="count" id="${id}"${oob ? ' hx-swap-oob="true"' : ''}>${pending || ''}</span>`;
 
 // Each place's icon, drawn beside its name, never alone.
+// Font Awesome Free 7.3.1, regular style (icons CC BY 4.0, https://fontawesome.com/license/free): envelope, clock,
+// comments and circle-user, inlined so the page loads no font or file for them.
 const PLACE_ICONS = {
-  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
-  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
-  agents: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  inbox: ['0 0 512 512', '<path d="M61.4 64C27.5 64 0 91.5 0 125.4 0 126.3 0 127.1 .1 128L0 128 0 384c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256-.1 0c0-.9 .1-1.7 .1-2.6 0-33.9-27.5-61.4-61.4-61.4L61.4 64zM464 192.3L464 384c0 8.8-7.2 16-16 16L64 400c-8.8 0-16-7.2-16-16l0-191.7 154.8 117.4c31.4 23.9 74.9 23.9 106.4 0L464 192.3zM48 125.4C48 118 54 112 61.4 112l389.2 0c7.4 0 13.4 6 13.4 13.4 0 4.2-2 8.2-5.3 10.7L280.2 271.5c-14.3 10.8-34.1 10.8-48.4 0L53.3 136.1c-3.3-2.5-5.3-6.5-5.3-10.7z"/>'],
+  history: ['0 0 512 512', '<path d="M464 256a208 208 0 1 1 -416 0 208 208 0 1 1 416 0zM0 256a256 256 0 1 0 512 0 256 256 0 1 0 -512 0zM232 120l0 136c0 8 4 15.5 10.7 20l96 64c11 7.4 25.9 4.4 33.3-6.7s4.4-25.9-6.7-33.3L280 243.2 280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24z"/>'],
+  agents: ['0 0 576 512', '<path d="M76.2 258.7c6.1-15.2 4-32.6-5.6-45.9-14.5-20.1-22.6-43.7-22.6-68.8 0-66.8 60.5-128 144-128s144 61.2 144 128-60.5 128-144 128c-15.9 0-31.1-2.3-45.3-6.5-10.3-3.1-21.4-2.5-31.4 1.5l-50.4 20.2 11.4-28.5zM0 144c0 35.8 11.6 69.1 31.7 96.8L1.9 315.2c-1.3 3.2-1.9 6.6-1.9 10 0 14.8 12 26.8 26.8 26.8 3.4 0 6.8-.7 10-1.9l96.3-38.5c18.6 5.5 38.4 8.4 58.9 8.4 106 0 192-78.8 192-176S298-32 192-32 0 46.8 0 144zM384 512c20.6 0 40.3-3 58.9-8.4l96.3 38.5c3.2 1.3 6.6 1.9 10 1.9 14.8 0 26.8-12 26.8-26.8 0-3.4-.7-6.8-1.9-10l-29.7-74.4c20-27.8 31.7-61.1 31.7-96.8 0-82.4-61.7-151.5-145-170.7-1.6 16.3-5.1 31.9-10.1 46.9 63.9 14.8 107.2 67.3 107.2 123.9 0 25.1-8.1 48.7-22.6 68.8-9.6 13.3-11.7 30.6-5.6 45.9l11.4 28.5-50.4-20.2c-10-4-21.1-4.5-31.4-1.5-14.2 4.2-29.4 6.5-45.3 6.5-72.2 0-127.1-45.7-140.7-101.2-15.6 3.2-31.7 5-48.1 5.2 16.4 81.9 94.7 144 188.8 144z"/>'],
+  settings: ['0 0 512 512', '<path d="M406.5 399.6C387.4 352.9 341.5 320 288 320l-64 0c-53.5 0-99.4 32.9-118.5 79.6-35.6-37.3-57.5-87.9-57.5-143.6 0-114.9 93.1-208 208-208s208 93.1 208 208c0 55.7-21.9 106.2-57.5 143.6zm-40.1 32.7C334.4 452.4 296.6 464 256 464s-78.4-11.6-110.5-31.7c7.3-36.7 39.7-64.3 78.5-64.3l64 0c38.8 0 71.2 27.6 78.5 64.3zM256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm0-272a40 40 0 1 1 0-80 40 40 0 1 1 0 80zm-88-40a88 88 0 1 0 176 0 88 88 0 1 0 -176 0z"/>'],
 };
-const placeIcon = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${PLACE_ICONS[id] ?? ''}</svg>`;
+const placeIcon = (id) => {
+  const [box, paths] = PLACE_ICONS[id] ?? ['0 0 512 512', ''];
+  return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
+};
 
 const placeLink = (current, pending, badge) => ([id, href, label]) =>
   `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${placeIcon(id)}<span class="label">${esc(label)}</span>${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
