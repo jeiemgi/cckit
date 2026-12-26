@@ -288,6 +288,7 @@ button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9re
 .btn,.filters a,.tabbar a,.places a,.account summary,.backlink,.nextlink{white-space:nowrap}
 code{overflow-wrap:anywhere}
 .send-decision{margin-top:.75rem;min-height:3rem;font-size:1rem}
+@media (max-width:640px){p>.btn:only-child,form>.btn:only-of-type{width:100%;padding-inline:.75rem}}
 pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 svg.icon{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .count{background:var(--wait);color:var(--color-warning-content)}
