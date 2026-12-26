@@ -115,10 +115,12 @@ test('with htmx each change is sent and stays on the card; a correction is a new
   assert.deepEqual(rows.map((r) => [r.choice, r.note]), [['pass', 'fine <b>'], ['fail', 'fine <b>']]);
   assert.equal(d.calls.filter((c) => c.url === 'https://hooks.example.com/desk').length, 2);
 
-  // The page shows the last answer once, marked corrected, and fills the form from it.
+  // The timeline shows both answers in order, the second marked corrected, and the form fills from the last.
   const page = (await send(d, 'GET', `/cards/${card.id}`, { jar })).text;
   assert.ok(page.includes('corrected 1×'));
-  assert.equal((page.match(/<div class="answer">/g) ?? []).length, 1);
+  assert.equal((page.match(/<div class="answer">/g) ?? []).length, 2);
+  const timeline = page.slice(page.indexOf('class="timeline-list"'));
+  assert.ok(timeline.indexOf('class="choice">pass<') < timeline.indexOf('class="choice">fail<'));
   assert.match(page, /name="choice" value="fail" checked/);
 });
 

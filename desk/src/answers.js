@@ -5,6 +5,7 @@ import { answerImageKey } from './answer-images.js';
 import { HttpError } from './http.js';
 import { bucketOf } from './images.js';
 import { cardImageIds, markStatements, validateMarks } from './marks.js';
+import { parseProtoNotes, validateProtoNotes } from './proto-notes.js';
 import { deliver, enqueueStatement, noticeTargets } from './notice.js';
 import { canAnswer } from './roles.js';
 import { scheduleSync } from './slack.js';
@@ -25,12 +26,13 @@ export const text = (value, name, { max, required = false } = {}) => {
 // `marks` are the answer's rows from answer_marks (see marks.js). marks_json is the column the first
 // schema had; nothing writes it now and it is left out of the answer.
 export const serializeAnswer = (row, marks = [], images = []) => {
-  const { marks_json, choices_json, item_notes_json, image_notes_json, ...rest } = row;
+  const { marks_json, choices_json, item_notes_json, image_notes_json, proto_notes_json, ...rest } = row;
   return {
     ...rest,
     choices: JSON.parse(choices_json),
     item_notes: JSON.parse(item_notes_json ?? '{}'),
     image_notes: JSON.parse(image_notes_json ?? '{}'),
+    proto_notes: parseProtoNotes(proto_notes_json),
     marks: marks.map(({ answer_id, ...m }) => m),
     images,
   };
@@ -158,7 +160,7 @@ export function answerFields(card, data, { otherNotes = false, partial = false }
   return { choice, note, choices: itemChoices(card, data.choices, card.items_required && !explained && !partial), itemNotes: notesByItem };
 }
 
-// Validates `data` ({choice, choices, item_notes, note, marks, version}), appends the answer, its marks and its images, queues and sends
+// Validates `data` ({choice, choices, item_notes, note, marks, proto_notes, version}), appends the answer, its marks and its images, queues and sends
 // the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
 // returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
 // `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
@@ -168,10 +170,11 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
   const notesByImage = imageNotes(data.image_notes ? await imageIdsOf(env.DB, id) : [], data.image_notes);
   const { choice, note, choices, itemNotes: notesByItem } = answerFields(card, data, { otherNotes: Object.keys(notesByImage).length > 0, partial });
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
+  const protoNotes = validateProtoNotes(data.proto_notes);
   const empty = choice === null && note === null && Object.keys(choices).length === 0 && Object.keys(notesByItem).length === 0
     && Object.keys(notesByImage).length === 0;
-  if (empty && marks.length === 0 && images.length === 0) {
-    throw new HttpError(400, 'send a choice, item choices, item notes, image notes, a note, marks or images');
+  if (empty && marks.length === 0 && images.length === 0 && protoNotes.length === 0) {
+    throw new HttpError(400, 'send a choice, item choices, item notes, image notes, a note, marks, prototype notes or images');
   }
 
   const answerId = crypto.randomUUID();
@@ -179,9 +182,9 @@ export async function insertAnswer(card, data, env, ctx, who, deps, images = [],
   const now = deps.now();
   const batch = [
     env.DB.prepare(
-      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by, choices_json, item_notes_json, image_notes_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy, JSON.stringify(choices), JSON.stringify(notesByItem), JSON.stringify(notesByImage)),
+      `INSERT INTO answers (id, card_id, choice, note, answered_by, answered_by_role, created_at, card_version, answered_via, slack_user_id, drafted_by, choices_json, item_notes_json, image_notes_json, proto_notes_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(answerId, id, choice, note, who.id, who.role, now.toISOString(), card.version, who.via === 'slack' ? 'slack' : 'desk', who.via === 'slack' ? who.slackUserId : null, draftedBy, JSON.stringify(choices), JSON.stringify(notesByItem), JSON.stringify(notesByImage), protoNotes.length ? JSON.stringify(protoNotes) : null),
     // The answer replaces what this person had saved section by section.
     env.DB.prepare('DELETE FROM answer_progress WHERE card_id = ? AND person_id = ?').bind(id, who.id),
     ...markStatements(env.DB, answerId, marks),

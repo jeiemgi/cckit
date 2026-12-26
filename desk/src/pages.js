@@ -15,6 +15,7 @@ import { renderMarkdown } from './markdown.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy, zone } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
+import { parseProtoNotes } from './proto-notes.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
@@ -437,6 +438,24 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 .has-back .send-decision{position:fixed;z-index:5;left:max(1rem,env(safe-area-inset-left));right:max(1rem,env(safe-area-inset-right));bottom:calc(.75rem + env(safe-area-inset-bottom));width:auto;margin:0;box-shadow:0 6px 22px rgb(0 0 0/.25)}
 }
 @media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
+/* Timeline of the card: versions and answers, oldest first, on one line. */
+.timeline-list{list-style:none;margin:.5rem 0 1rem;padding:0 0 0 1.25rem;border-left:2px solid var(--line)}
+.timeline-list>li{position:relative;margin:0 0 .75rem}
+.timeline-list>li::before{content:"";position:absolute;left:calc(-1.25rem - 6px);top:1rem;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--muted)}
+.timeline-list>li:has(.answer)::before{border-color:var(--blue);background:var(--blue)}
+.timeline-list .answer{margin:0}
+.version-event{padding:.5rem 0}
+.proto-notes-done{margin-top:.35rem}.proto-notes-done ol{margin:.25rem 0 0;padding-left:1.25rem}
+/* Prototype: notes under the frame, and full screen on the card. */
+.proto-wrap{position:relative}
+.proto-close{display:none}
+.proto-full{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg);padding:max(.5rem,env(safe-area-inset-top)) .5rem max(.5rem,env(safe-area-inset-bottom))}
+.proto-full .proto-close{display:inline-flex;align-self:flex-end;margin:0 0 .5rem}
+.proto-full .proto{flex:1;height:auto;margin:0}
+html.proto-open-full{overflow:hidden}
+.proto-notes{margin:0 0 1rem;padding-left:1.5rem}
+.proto-notes li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.25rem 0;border-bottom:1px solid var(--line)}
+.proto-notes li span{overflow-wrap:break-word;min-width:0}
 `;
 
 let cssHash;
@@ -494,12 +513,12 @@ function mainHtml(title, inner, { pane, ...column }) {
   return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
-async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '' } = {}) {
+async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, pins = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '' } = {}) {
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -849,6 +868,7 @@ function latestOwn(answers, personId) {
     choices: JSON.parse(a.choices_json),
     item_notes: JSON.parse(a.item_notes_json ?? '{}'),
     image_notes: JSON.parse(a.image_notes_json ?? '{}'),
+    proto_notes: parseProtoNotes(a.proto_notes_json),
     note: a.note,
     updated_at: a.created_at,
     sent: true,
@@ -1294,9 +1314,29 @@ function earlierMarksHtml(marks, images, withdraw = null) {
   return `<ol class="marklist" aria-label="${esc(copy.earlierMarks)}">${items}</ol>`;
 }
 
+// A line of the timeline for a version of the card: a link to it, or plain for the version on screen.
+function versionEvent(card, version, label, at) {
+  const tag = card.version > 1 ? `v${esc(version)} · ` : '';
+  const body = version === card.version ? `${tag}${esc(label)}` : `<a href="${versionHref(card, version)}">${tag}${esc(label)}</a>`;
+  return `<div class="version-event"><span class="meta">${esc(copy.timelineVersion)} · ${esc(when(at))}</span> ${body}</div>`;
+}
+
+// The notes an answer pinned on the prototype, numbered as the pins are.
+function protoNotesHtml(notes) {
+  if (!notes.length) return '';
+  const pages = new Set(notes.map((n) => n.page));
+  const items = notes
+    .map((n) => `<li>${pages.size > 1 ? `<span class="meta">${esc(n.page)}</span> ` : ''}${n.target ? `<q>${esc(n.target)}</q> ` : ''}${esc(n.note)}</li>`)
+    .join('');
+  return `<div class="proto-notes-done"><span class="meta">${esc(copy.protoNotesHeading)}</span><ol>${items}</ol></div>`;
+}
+
+// The hidden field's value: the person's last pinned notes, which the next answer carries again.
+const protoNotesValue = (own) => (own?.proto_notes?.length ? JSON.stringify(own.proto_notes) : '');
+
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
-async function answersSection(card, env, session, { saved = false, note: typed = '', next = null } = {}) {
+async function answersSection(card, env, session, { saved = false, note: typed = '', next = null, proto = null } = {}) {
   let note = typed;
   const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(card.id)
@@ -1317,22 +1357,31 @@ async function answersSection(card, env, session, { saved = false, note: typed =
   const withdrawAction = `/cards/${esc(encodeURIComponent(card.id))}/marks/withdraw`;
   const withdrawToken = card.status !== 'closed' && answers.some((a) => a.answered_by === session.id) ? await csrfToken(env, session, card.id) : null;
 
-  let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
-  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   const reads = await readsByCard(env.DB, card.id);
-  // One entry per person: their last answer, which corrects the earlier ones; earlier marks and images stay listed.
-  const shown = new Map();
-  for (const a of answers) shown.set(a.answered_by, [...(shown.get(a.answered_by) ?? []), a]);
-  for (const group of shown.values()) {
-    const a = group.at(-1);
+  // One timeline, oldest first: when the card was made, each edit that made a new version, and every answer.
+  // Each answer is the person's whole answer at that moment, so the timeline shows every iteration.
+  const events = [{ at: card.created_at, html: versionEvent(card, 1, copy.timelineCreated, card.created_at) }];
+  for (const v of await listVersions(env.DB, card.id)) events.push({ at: v.edited_at, html: versionEvent(card, v.version + 1, v.note, v.edited_at) });
+  const count = new Map();
+  for (const a of answers) {
+    const n = (count.get(a.answered_by) ?? 0) + 1;
+    count.set(a.answered_by, n);
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
     const read = reads.has(a.id) ? '' : ` · <span class="unread">${esc(copy.agentNotRead)}</span>`;
-    const corrected = group.length > 1 ? ` · ${esc(fill(copy.correctedTimes, { n: group.length - 1 }))}` : '';
+    const corrected = n > 1 ? ` · ${esc(fill(copy.correctedTimes, { n: n - 1 }))}` : '';
+    const version = card.version > 1 ? ` · v${esc(a.card_version)}` : '';
     const withdraw = withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null;
-    const earlier = group.map((g) => `${attachedHtml(card.id, g.id, attached.get(g.id))}${earlierMarksHtml(marksOf.get(g.id), images, withdraw)}`).join('');
-    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${corrected}${drafted}${read}</span>
-${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlier}</div>`;
+    const extra = `${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdraw)}`;
+    events.push({
+      at: a.created_at,
+      html: `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${version}${corrected}${drafted}${read}</span>
+${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${protoNotesHtml(parseProtoNotes(a.proto_notes_json))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${extra}</div>`,
+    });
   }
+  // Same moment: the stable sort keeps the card before its answers.
+  events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+  let inner = `<h2>${esc(copy.timeline)}</h2><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol>`;
+  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
   // Without a form, the rows of an unanswered card are still readable.
@@ -1353,7 +1402,7 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <p class="meta">${esc(copy.autoSendHint)}</p>
 <form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-trigger="change delay:400ms, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${proto ? `<input type="hidden" name="proto_notes" id="proto-notes-field" value="${esc(protoNotesValue(own))}">` : ''}${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><noscript><div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button></div></noscript><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
@@ -1381,23 +1430,25 @@ async function cardEdited(id, url, env) {
 }
 
 // The card's prototype in a sandboxed frame. Never add allow-same-origin or allow-top-navigation.
-const prototypeHtml = (url) =>
-  `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
-<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
+// With `pins`, the hosted pin script inside the frame reports notes to static/proto-notes.js.
+function prototypeHtml(url, { pins = false } = {}) {
+  const labels = pins
+    ? ` data-pins data-l-pin="${esc(copy.pinStart)}" data-l-armed="${esc(copy.pinArmed)}" data-l-note="${esc(copy.pinNote)}" data-l-remove="${esc(copy.pinRemove)}" data-l-done="${esc(copy.pinDone)}"`
+    : '';
+  return `<h2 id="prototype">${esc(copy.prototypeHeading)}</h2>${pins ? `<p class="meta">${esc(copy.pinHint)}</p>` : ''}<div class="proto-wrap"><button type="button" class="btn proto-close">${esc(copy.protoClose)}</button><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"${labels}></iframe></div>
+${pins ? `<ol class="proto-notes" id="proto-notes-list" aria-label="${esc(copy.protoNotesHeading)}" hidden></ol>` : ''}<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeNewTab)}</a></p>`;
+}
 
+// Opens the frame full screen on the card (static/proto-notes.js); without the script, a new tab.
 const protoButton = (url) =>
-  `<p class="proto-open"><a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeOpen)}</a></p>`;
+  `<p class="proto-open"><a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-proto-expand>${esc(copy.prototypeOpen)}</a></p>`;
 
 const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id))}?v=${esc(version)}`;
 
-// The latest edit's note, and a link to each version it and the edits before it replaced.
+// The latest edit's note. Every version is a line of the timeline (answersSection).
 function editedHtml(card, versions) {
   if (card.version <= 1 || versions.length === 0) return '';
-  const items = versions
-    .map((v) => `<li><a href="${versionHref(card, v.version)}">v${esc(v.version)}</a> <span class="meta">${esc(copy.replacedAt)} ${esc(when(v.edited_at))} · ${esc(v.note)}</span></li>`)
-    .reverse()
-    .join('');
-  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)}</p><h2>${esc(copy.earlierVersions)}</h2><ul>${items}</ul>`;
+  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)} · <a href="#answers">${esc(copy.timelineLink)}</a></p>`;
 }
 
 // The card as it is now, with the answer form. `note` refills the form after a refused answer.
@@ -1408,11 +1459,12 @@ async function currentCard(card, env, session, { now, saved = false, note = '', 
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
-  if (proto) inner += prototypeHtml(proto);
-  const section = await answersSection(card, env, session, { saved, note, editing });
+  const pins = Boolean(proto) && card.status !== 'closed' && canAnswer(session.role, card.kind);
+  if (proto) inner += prototypeHtml(proto, { pins });
+  const section = await answersSection(card, env, session, { saved, note, editing, proto: pins });
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
   const poller = `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
-  return { inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, frame: proto && new URL(proto).origin };
+  return { inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, pins, frame: proto && new URL(proto).origin };
 }
 
 // An earlier version, read-only: what it said and offered. Images and prototype files are not versioned.
@@ -1447,7 +1499,7 @@ async function besideCard(env, session, card) {
 }
 
 async function cardResponse(status, env, session, card, shown) {
-  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, live: true, frame: shown.frame });
+  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, pins: Boolean(shown.pins), back: true, live: true, frame: shown.frame });
 }
 
 async function cardPage(id, env, session, { now, saved, version, done, editing = null }) {
@@ -1520,12 +1572,22 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
+  // static/proto-notes.js fills `proto_notes` with the notes pinned on the prototype.
+  let protoNotes = null;
+  const rawProto = field('proto_notes').trim();
+  if (rawProto) {
+    try {
+      protoNotes = JSON.parse(rawProto);
+    } catch {
+      throw new HttpError(400, copy.badMarks);
+    }
+  }
   // Answering a card of the inbox moves on to the next one; the order is read while this card is still in it.
   const decided = inInbox(card, session.role);
   const next = decided ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
-    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, version: field('version') }, env, ctx, who, deps, images, { partial: isFragment(request) });
+    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, proto_notes: protoNotes, version: field('version') }, env, ctx, who, deps, images, { partial: isFragment(request) });
   } catch (e) {
     if (e instanceof MissingItemsError) throw new HttpError(400, fill(copy.itemsMissing, { rows: e.labels.join(' · ') }));
     if (!(e instanceof StaleCardError)) throw e;
