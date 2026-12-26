@@ -95,6 +95,8 @@ export default {
   signedOutTitle: 'Signed out',
   signedOutBody: 'You are signed out.',
   home: 'Inbox',
+  waitingHeading: 'An agent is waiting for you',
+  whenYouCan: 'When you can',
   toAnswer: 'Waiting for your answer',
   readOnly: 'Open cards you can read but not answer',
   nothingToAnswer: 'Nothing to decide',

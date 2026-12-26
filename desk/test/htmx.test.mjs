@@ -44,7 +44,7 @@ async function seedCard(d, over = {}) {
 
 const csrfIn = (html) => [...html.matchAll(/name="csrf" value="([^"]+)"/g)].at(-1)[1];
 const hrefsOf = (html) => [...html.matchAll(/ href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
-const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
+const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>(?:<span class="tag wait">[^<]*<\/span>)?<span class="title">([^<]*)</g)].map((m) => m[1]);
 
 test('/static/htmx.min.js is served with its type, a long cache and the bytes the vendor README names', async () => {
   const d = await makeDesk();
@@ -235,5 +235,5 @@ test('kind filters are plain links, so the selected filter follows the page you 
   assert.equal(filters.includes('hx-get'), false);
   assert.ok(filters.includes('<a class="k-judge_label" href="/?kind=judge_label&amp;view=history" aria-current="true">'));
   assert.ok(filters.includes('<a class="all" href="/?view=history">'));
-  assert.ok(page.text.includes('<a href="/?view=history" aria-current="page">History</a>'), 'the navigation marks the place');
+  assert.match(page.text, /<a href="\/\?view=history" aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History<\/span><\/a>/, 'the navigation marks the place');
 });

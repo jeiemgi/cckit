@@ -4,7 +4,7 @@ import { DAISYUI_NAMES, DAISYUI_TEXT, makeDesk, png } from './helpers.mjs';
 import { DESK_THEMES } from '../src/desk-theme.js';
 import { ORIGIN, csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
 
-const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
+const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>(?:<span class="tag wait">[^<]*<\/span>)?<span class="title">([^<]*)</g)].map((m) => m[1]);
 
 async function desk(cards) {
   const d = await makeDesk();

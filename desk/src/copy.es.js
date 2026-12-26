@@ -95,6 +95,8 @@ export default {
   signedOutTitle: 'Sesión cerrada',
   signedOutBody: 'Cerraste tu sesión.',
   home: 'Pendientes',
+  waitingHeading: 'Un agente espera tu respuesta',
+  whenYouCan: 'Cuando puedas',
   toAnswer: 'Esperan tu respuesta',
   readOnly: 'Tarjetas abiertas que puedes leer pero no responder',
   nothingToAnswer: 'Nada por decidir',

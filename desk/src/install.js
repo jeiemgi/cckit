@@ -7,7 +7,7 @@ export const ICON_SIZES = [180, 512];
 export const MANIFEST_PATH = '/manifest.webmanifest';
 export const iconPath = (size) => `/icons/icon-${size}.png`;
 // The page background in daisyUI's two themes, for the browser chrome (static/theme.js switches them).
-export const THEME_COLORS = { light: '#f8f8f8', dark: '#15191e' };
+export const THEME_COLORS = { light: '#f6f7f9', dark: '#0d1117' };
 const MAX_ICON_BYTES = 1024 * 1024;
 
 const headers = (type, maxAge) => ({
