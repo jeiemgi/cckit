@@ -38,6 +38,7 @@ export default {
   draftDiscarded: 'You discarded this draft.',
   draftExpired: 'This draft expired. Ask the chat for a new one, or answer on the card.',
   draftStale: 'The card changed after this draft was written, so it can no longer be confirmed. Open the card to answer the current version.',
+  agentNotRead: 'the agent has not read it yet',
   draftedIn: 'drafted in {client}',
   connectTitle: 'Connect an agent',
   connectAddTitle: 'Connect an agent',

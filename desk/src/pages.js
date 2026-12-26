@@ -3,6 +3,7 @@
 // the answer form and "Load more" swap fragments and the open page keeps itself current; without it every one still works as a
 // plain link or form. Every value that reaches the page goes through `esc`.
 
+import { readsByCard } from './reads.js';
 import { ANSWER_TYPES, MAX_ANSWER_IMAGES, answerImagesByAnswer, readAnswerImages, serveAnswerImage } from './answer-images.js';
 import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard, loadCard, loadProgress, saveProgress } from './answers.js';
 import { listVersions } from './cards.js';
@@ -93,6 +94,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:1.1rem 1.35rem}
 .panel+.panel{margin-top:.75rem}.panel+.md{margin-top:2rem}
 .meta{display:block;font-size:.85rem;color:var(--muted)}
+.meta .unread{color:var(--color-warning-content,#92400e);font-weight:600}
 .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 1.25rem;font-size:.85rem;color:var(--muted);align-items:center}
 .tag,.filters a,.choice{--hue:var(--grey)}
 .tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
@@ -1013,9 +1015,11 @@ async function answersSection(card, env, session, { saved = false, note: typed =
 
   let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
   if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
+  const reads = await readsByCard(env.DB, card.id);
   for (const a of answers) {
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
-    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}</span>
+    const read = reads.has(a.id) ? '' : ` · <span class="unread">${esc(copy.agentNotRead)}</span>`;
+    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${drafted}${read}</span>
 ${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null)}</div>`;
   }
   const rowIds = new Set(items.map((i) => i.id));

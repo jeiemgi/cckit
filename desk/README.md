@@ -30,6 +30,7 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
+| `GET /api/answers/unread` | answers no agent has read yet, oldest first (see Answers nobody read) |
 | `PATCH /api/cards/:id` | the creating agent edits the card (see Editing a card). Or `{"keep_as_example": true}`: keep the card's images past 90 days, admin and superadmin people only |
 | `POST /api/cards/:id/answers` | append an answer: `choice` (one of the options), `choices` (`{item_id: option}`, see Items), `note`, `image_notes` (`{image_id: note}`, see Notes on images), `marks` (see Images and marks), `version` (the card version that was read, see Editing a card) |
 | `POST /api/cards/:id/close` | close a card |
@@ -581,6 +582,14 @@ It checks health before it waits (5 second limit). A network error, a 429 or a 5
 ### MCP tool
 
 `wait_for_answer({card_id, after?, timeout_seconds?})` is the same long poll. It returns `{answered: true, status, answers}`, or `{answered: false}` when the time passes (call again) or the card closed without an answer (`status: "closed"`).
+
+### Answers nobody read
+
+A background command lives at most two hours, and a cloud session's container can be stopped while it is idle, so a person can answer after the asking agent stopped waiting. That answer then wakes nobody. The desk records when an agent first reads each answer: `GET /api/cards/:id` and the wait route mark every answer of the card as read when the token is an agent's. A person's read marks nothing. Each answer in `GET /api/cards/:id` carries `read_by_agent_at` (`null` while unread), and the answered card shows "the agent has not read it yet" next to an unread answer.
+
+`GET /api/answers/unread` (MCP `answers_unread`) lists the unread answers, oldest first, with `answer_id`, `answered_at`, `card_id`, `title`, `status`, `requested_from`, `origin`, `author` and `url`; at most 200. The list marks nothing. Whoever coordinates the agents reads it on a schedule and tells each asking thread (`requested_from`) about its answer. Answers given before the list existed count as read.
+
+An agent that asks therefore does two things after posting a blocking card: it starts `desk-wait.sh` in the background, and it schedules a check-in that outlives the container (for a Claude Code cloud session, `send_later`, about 12 hours out, again until the card is answered or closed, at most 7 days). Either one that finds the answer reads the card, which marks it read.
 
 ## Slack
 

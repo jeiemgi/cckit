@@ -38,6 +38,7 @@ export default {
   draftDiscarded: 'Descartaste este borrador.',
   draftExpired: 'Este borrador venció. Pide uno nuevo en el chat o responde en la tarjeta.',
   draftStale: 'La tarjeta cambió después de que se escribió este borrador, así que ya no se puede confirmar. Abre la tarjeta para responder la versión actual.',
+  agentNotRead: 'el agente aún no la lee',
   draftedIn: 'preparado en {client}',
   connectTitle: 'Conectar un agente',
   connectAddTitle: 'Conectar un agente',

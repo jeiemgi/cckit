@@ -157,6 +157,13 @@ export function deskTools(call) {
       run: async ({ card_id }) => (await read(await call('GET', `/api/cards/${enc(card_id)}`))).answers,
     },
     {
+      name: 'answers_unread',
+      description:
+        'Answers no agent has read yet, oldest first: answer_id, answered_at, card_id, title, status, requested_from, origin, author, url. Reading a card (cards_get, wait_for_answer) marks its answers read; this list marks nothing. Use it to find answers whose asking thread was not waiting any more.',
+      shape: {},
+      run: async () => read(await call('GET', '/api/answers/unread')),
+    },
+    {
       name: 'wait_for_answer',
       description:
         'Wait for a person to answer a card: returns as soon as it has an answer (newer than `after`, an answer id, when given) or is closed; each answer has choice, choices ({item_id: option}), item_notes ({item_id: note}), image_notes ({image_id: note}) and note. {answered: false} when timeout_seconds (at most 25, the default) pass or the card closed without one; call again to keep waiting.',

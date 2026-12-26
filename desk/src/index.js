@@ -2,6 +2,7 @@
 // `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui, attach, offline, icons})` takes the text of the script files; src/worker.js passes them in.
 
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
+import { listUnread, markRead, readsByCard } from './reads.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
@@ -164,8 +165,10 @@ async function listCards(url, env) {
   return json({ cards: results.map(serializeCard) });
 }
 
-async function readCard(id, env) {
+async function readCard(id, env, who = null, deps = {}) {
   const card = await loadCard(env.DB, id);
+  if (who?.type === 'agent') await markRead(env.DB, id, who, nowIso(deps));
+  const reads = await readsByCard(env.DB, id);
   const { results } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(id)
     .all();
@@ -177,13 +180,13 @@ async function readCard(id, env) {
     versions: (await listVersions(env.DB, id)).map(({ version, note, edited_at }) => ({ version, note, edited_at })),
     ...(prototype ? { prototype } : {}),
     images: serializeImages(await listImages(env.DB, id)),
-    answers: results.map((a) => serializeAnswer(a, marks.get(a.id), attached.get(a.id))),
+    answers: results.map((a) => ({ ...serializeAnswer(a, marks.get(a.id), attached.get(a.id)), read_by_agent_at: reads.get(a.id) ?? null })),
   });
 }
 
 // GET /api/cards/:id/wait: returns as soon as the card has an answer newer than `after` (any answer without
 // it) or is closed; 204 when `timeout` seconds pass first. For an agent that has no https endpoint.
-async function waitForAnswer(id, url, env, ctx, deps) {
+async function waitForAnswer(id, url, env, ctx, deps, who) {
   const after = url.searchParams.get('after') || null;
   const asked = url.searchParams.get('timeout') ?? String(MAX_WAIT_S);
   if (!/^\d+$/.test(asked)) throw new HttpError(400, 'timeout must be a whole number of seconds');
@@ -205,7 +208,7 @@ async function waitForAnswer(id, url, env, ctx, deps) {
     )
       .bind(id, seen)
       .first();
-    if (state.answered || state.status === 'closed') return readCard(id, env);
+    if (state.answered || state.status === 'closed') return readCard(id, env, who, deps);
     if (left <= 0) return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
     const step = Math.min(WAIT_STEP_S, left);
     await deps.sleep(step * 1000);
@@ -336,6 +339,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, ctx, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
+  if (pathname === '/api/answers/unread' && method === 'GET' && mayRead(who)) return json(await listUnread(env.DB, url.origin));
   if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
 
@@ -353,11 +357,11 @@ async function route(request, env, ctx, deps) {
   const m = /^\/api\/cards\/([^/]+)(?:\/(answers|close|images|wait|drafts))?$/.exec(pathname);
   if (m) {
     const [, id, action] = m;
-    if (!action && method === 'GET' && mayRead(who)) return readCard(id, env);
+    if (!action && method === 'GET' && mayRead(who)) return readCard(id, env, who, deps);
     if (!action && method === 'PATCH') return patchCard(id, request, env, ctx, who, deps);
     if (action === 'answers' && method === 'POST') return appendAnswer(id, request, env, ctx, who, deps);
     if (action === 'close' && method === 'POST') return closeCard(id, env, ctx, who, deps);
-    if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, ctx, deps);
+    if (action === 'wait' && method === 'GET' && mayRead(who)) return waitForAnswer(id, url, env, ctx, deps, who);
     if (action === 'images' && method === 'POST') return addImage(id, request, env, ctx, who, deps, url.searchParams.get('item'));
     if (action === 'drafts' && method === 'POST') return proposeAnswer(id, await readJson(request), env, who, deps, url.origin);
   }
