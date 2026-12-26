@@ -286,6 +286,8 @@ button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9re
 :root{--bg:var(--color-base-200);--act:var(--color-primary);--wait:var(--color-warning);--soft:color-mix(in oklab,var(--color-base-content) 6%,var(--color-base-100));font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
 .btn,.filters a,.tabbar a,.places a,.account summary,.backlink,.nextlink{white-space:nowrap}
+code{overflow-wrap:anywhere}
+pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 svg.icon{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .count{background:var(--wait);color:var(--color-warning-content)}
 h2.waiting{display:flex;align-items:center;gap:.5rem;color:var(--wait)}
