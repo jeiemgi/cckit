@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DAISYUI_TEXT, makeDesk, png } from './helpers.mjs';
+import { DAISYUI_NAMES, DAISYUI_TEXT, makeDesk, png } from './helpers.mjs';
+import { DESK_THEMES } from '../src/desk-theme.js';
 import { ORIGIN, csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
 
 const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
@@ -95,7 +96,10 @@ test('daisyUI is served by the desk and the CSP opens styles to the desk only', 
   assert.equal(css.status, 200);
   assert.equal(css.res.headers.get('content-type'), 'text/css; charset=utf-8');
   assert.equal(css.text, DAISYUI_TEXT);
-  assert.equal([...css.text.matchAll(/daisyUI 5\.8\.3 - MIT License/g)].length, 8, 'every file keeps its header');
+  assert.equal([...css.text.matchAll(/daisyUI 5\.8\.3 - MIT License/g)].length, DAISYUI_NAMES.length, 'every file keeps its header');
+  // The desk's themes come right after daisyUI's, so their values win.
+  assert.ok(css.text.indexOf(DESK_THEMES) > css.text.indexOf('[data-theme=dark]{color-scheme:dark'));
+  assert.ok(css.text.indexOf(DESK_THEMES) < css.text.indexOf('.btn{'));
   const jar = await signIn(d, 'admin');
   const { res, text } = await send(d, 'GET', '/', { jar });
   assert.ok(text.includes('<link rel="stylesheet" href="/static/daisyui.css">'));

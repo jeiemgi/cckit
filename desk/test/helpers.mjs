@@ -1,4 +1,5 @@
 // Shared test setup: a desk over an in-memory database, signed ID tokens, a JWKS stub.
+import { DESK_THEMES } from '../src/desk-theme.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { clearJwksCache } from '../src/auth.js';
@@ -53,8 +54,9 @@ export const LIVE_PATH = new URL('../static/live.js', import.meta.url);
 export const LIVE_TEXT = readFileSync(LIVE_PATH, 'utf8');
 
 export const DAISYUI_DIR = new URL('../static/vendor/daisyui/', import.meta.url);
-export const DAISYUI_NAMES = ['themes', 'button', 'badge', 'alert', 'textarea', 'radio', 'tab', 'card'];
-export const DAISYUI_TEXT = DAISYUI_NAMES.map((n) => readFileSync(new URL(`${n}.css`, DAISYUI_DIR), 'utf8')).join('\n');
+export const DAISYUI_NAMES = ['themes', 'button', 'badge', 'alert', 'textarea', 'radio', 'tab', 'card', 'navbar', 'dock', 'menu', 'collapse', 'list', 'fieldset', 'label', 'input', 'select', 'checkbox', 'toggle', 'loading', 'divider', 'status', 'link', 'skeleton', 'dropdown'];
+const DAISYUI_FILES = DAISYUI_NAMES.map((n) => readFileSync(new URL(`${n}.css`, DAISYUI_DIR), 'utf8'));
+export const DAISYUI_TEXT = [DAISYUI_FILES[0], DESK_THEMES, ...DAISYUI_FILES.slice(1)].join('\n');
 export const OFFLINE_TEXT = readFileSync(new URL('../static/offline.js', import.meta.url), 'utf8');
 export const ICONS = Object.fromEntries([180, 512].map((s) => [s, readFileSync(new URL(`../static/icons/icon-${s}.png`, import.meta.url))]));
 export const COPY_PATH = new URL('../static/copy.js', import.meta.url);

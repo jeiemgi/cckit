@@ -22,6 +22,24 @@ import textareaCss from '../static/vendor/daisyui/textarea.css';
 import radioCss from '../static/vendor/daisyui/radio.css';
 import tabCss from '../static/vendor/daisyui/tab.css';
 import cardCss from '../static/vendor/daisyui/card.css';
+import navbarCss from '../static/vendor/daisyui/navbar.css';
+import dockCss from '../static/vendor/daisyui/dock.css';
+import menuCss from '../static/vendor/daisyui/menu.css';
+import collapseCss from '../static/vendor/daisyui/collapse.css';
+import listCss from '../static/vendor/daisyui/list.css';
+import fieldsetCss from '../static/vendor/daisyui/fieldset.css';
+import labelCss from '../static/vendor/daisyui/label.css';
+import inputCss from '../static/vendor/daisyui/input.css';
+import selectCss from '../static/vendor/daisyui/select.css';
+import checkboxCss from '../static/vendor/daisyui/checkbox.css';
+import toggleCss from '../static/vendor/daisyui/toggle.css';
+import loadingCss from '../static/vendor/daisyui/loading.css';
+import dividerCss from '../static/vendor/daisyui/divider.css';
+import statusCss from '../static/vendor/daisyui/status.css';
+import linkCss from '../static/vendor/daisyui/link.css';
+import skeletonCss from '../static/vendor/daisyui/skeleton.css';
+import dropdownCss from '../static/vendor/daisyui/dropdown.css';
+import { DESK_THEMES } from './desk-theme.js';
 import { createHandler } from './index.js';
 import { sandboxOptions } from './mcp.js';
 
@@ -33,7 +51,7 @@ export default createHandler({
   refresh,
   live,
   copyScript,
-  daisyui: [themesCss, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss].join('\n'),
+  daisyui: [themesCss, DESK_THEMES, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss, navbarCss, dockCss, menuCss, collapseCss, listCss, fieldsetCss, labelCss, inputCss, selectCss, checkboxCss, toggleCss, loadingCss, dividerCss, statusCss, linkCss, skeletonCss, dropdownCss].join('\n'),
   attach,
   offline,
   icons: { 180: icon180, 512: icon512 },
