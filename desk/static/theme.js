@@ -78,4 +78,35 @@
       show();
     });
   });
+
+  // A kind's note above the inbox closes once and stays closed; the list of closed ones is set before paint.
+  const HINTS = 'desk-hints-closed';
+  const closedHints = () => {
+    try {
+      return (localStorage.getItem(HINTS) || '').split(' ').filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+  root.dataset.hintsOff = closedHints().join(' ');
+  document.addEventListener('DOMContentLoaded', () => {
+    for (const button of document.querySelectorAll('[data-hint-close]')) {
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const hint = button.closest('[data-hint]');
+        const closed = [...new Set([...closedHints(), hint.dataset.hint])];
+        try {
+          localStorage.setItem(HINTS, closed.join(' '));
+        } catch {}
+        root.dataset.hintsOff = closed.join(' ');
+        hint.remove();
+      });
+    }
+    // The phone bar's menu closes on a tap anywhere else, like a mail app's.
+    document.addEventListener('click', (event) => {
+      for (const menu of document.querySelectorAll('details.menu[open]')) {
+        if (!menu.contains(event.target)) menu.open = false;
+      }
+    });
+  });
 })();

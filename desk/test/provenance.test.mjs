@@ -42,7 +42,7 @@ test('the card page links an https address from its header; the list shows its h
   const { body } = await create({ model: 'model-a', author: 'Agent A', requested_from: 'https://chat.example.com/t/1' });
   const card = await html(`/cards/${body.id}`);
   assert.ok(has(card, '<a href="https://chat.example.com/t/1" rel="noopener noreferrer">chat.example.com</a>'));
-  assert.ok(has(await html('/'), '<span class="meta provenance">Agent A · model-a · chat.example.com</span></a>'));
+  assert.ok(has(await html('/'), '<span class="meta provenance">Agent A · model-a · chat.example.com</span></span></a>'));
 });
 
 test('anything else is escaped text, never a link', async () => {

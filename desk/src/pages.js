@@ -374,6 +374,67 @@ html[data-rail=closed] .signed-in .top{display:none}
 html[data-rail=closed] .signed-in .rail-toggle{top:.75rem;bottom:auto;width:auto;background:var(--surface);border:1px solid var(--line);color:var(--text)}
 html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
 }
+/* Mail-style inbox (grill answers, cckit #820): the kind's square on each row, icon filters in one row, a
+   note per kind, search, and on a phone a floating bar with the menu, the search field and the next card. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.row.card.mail{display:flex;flex-flow:row nowrap;align-items:flex-start;gap:.75rem}
+.avatar{flex:none;width:2.5rem;height:2.5rem;border-radius:.65rem;display:grid;place-items:center;color:var(--hue);background:color-mix(in srgb,var(--hue) 16%,transparent)}
+.avatar svg.icon{width:1.15rem;height:1.15rem}
+.mail-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1rem}
+.mail-body>*{flex:none}
+.line1{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;font-size:.85rem;color:var(--muted)}
+.line1 .from{font-weight:650;color:var(--text);overflow-wrap:anywhere}
+.line1 .time{flex:none;white-space:nowrap}
+.row.mail .title{display:block;margin:0;overflow-wrap:break-word}
+.row.mail .title .tag{margin-right:.4rem;vertical-align:.1em}
+.row.mail .summary{color:var(--muted);font-size:.9rem;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.row.mail .meta{font-size:.8rem;margin:0}
+nav.filters{display:flex;flex-wrap:wrap;overflow:visible;gap:.4rem;padding:0}
+nav.filters a{flex:none;gap:.45rem;padding:0 .9rem}
+nav.filters a.only-icon{width:44px;padding:0;justify-content:center}
+.filters svg.icon{width:1rem;height:1rem}
+.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
+.kind-hint [data-hint-close]{flex:none;margin:-.25rem -.25rem 0 0;width:44px;height:44px}
+html[data-hints-off~=plan_draft] .kind-hint.k-plan_draft,html[data-hints-off~=judge_label] .kind-hint.k-judge_label,html[data-hints-off~=trace_note] .kind-hint.k-trace_note,html[data-hints-off~=kit_change] .kind-hint.k-kit_change{display:none}
+form.search{margin:0 0 .75rem}
+form.search .input{width:100%;min-height:44px;display:flex;align-items:center;gap:.5rem;border-radius:999px}
+form.search .input svg.icon{width:1rem;height:1rem;color:var(--muted)}
+form.search input{flex:1;min-width:0;font-size:1rem}
+nav.scope{margin:0 0 .75rem}
+nav.scope{display:flex;gap:.4rem}
+nav.scope .btn{min-height:44px}
+nav.scope .btn[aria-current]{background:var(--act);border-color:var(--act);color:var(--color-primary-content)}
+.cardnav .updown{display:inline-flex;gap:.25rem;margin-left:auto}
+.cardnav .updown .btn{width:44px;height:44px;min-height:44px}
+.cardnav svg.icon{width:1rem;height:1rem}
+.cardnav .updown .btn{color:var(--text)}
+.cardnav .updown .btn-disabled{color:var(--muted);opacity:.45;background:transparent}
+.tabbar.mailbar{display:none}
+@media (max-width:640px){
+.pane>form.search{display:none}
+main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+.tabbar.mailbar{display:flex;align-items:center;gap:.5rem;position:fixed;z-index:4;left:max(.75rem,env(safe-area-inset-left));right:max(.75rem,env(safe-area-inset-right));bottom:calc(.6rem + env(safe-area-inset-bottom));padding:0;border:0;background:transparent;grid-template-columns:none}
+.mailbar .btn-circle{flex:none;width:3rem;height:3rem;min-height:3rem;padding:0;background:var(--surface);border:1px solid var(--line);color:var(--text);box-shadow:0 4px 18px rgb(0 0 0/.18)}
+.mailbar summary{list-style:none}.mailbar summary::-webkit-details-marker{display:none}
+.mailbar a.act{position:relative;height:3rem;flex-direction:row;background:var(--act);border-color:var(--act);color:var(--color-primary-content)}
+.mailbar a.act .count{position:absolute;top:-.3rem;right:-.3rem;left:auto;min-width:1.3rem;height:1.3rem;font-size:.72rem;background:var(--wait);color:#fff;border:2px solid var(--bg)}
+.mailbar a.act .count:empty{display:none}
+.mailbar a::after{display:none}
+.mailbar form.search{flex:1;min-width:0;margin:0}
+.mailbar form.search .input{height:3rem;background:var(--surface);border:1px solid var(--line);box-shadow:0 4px 18px rgb(0 0 0/.18)}
+.mailbar .menu{position:relative}
+.mailbar .sheet{position:absolute;bottom:calc(100% + .5rem);left:0;min-width:15rem;display:flex;flex-direction:column;padding:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:1rem;box-shadow:0 10px 30px rgb(0 0 0/.22)}
+.tabbar.mailbar::before{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(5rem + env(safe-area-inset-bottom));z-index:-1;pointer-events:none;background:linear-gradient(to top,var(--bg) 45%,transparent)}
+.tabbar.mailbar{transform:none}
+.tabbar.mailbar .sheet a,.tabbar.mailbar .sheet .label{color:var(--text)}
+.mailbar .sheet a{flex-direction:row;justify-content:flex-start;gap:.75rem;height:auto;min-height:48px;padding:0 .85rem;border-radius:.65rem;color:var(--text);font-size:1rem;font-weight:600}
+.mailbar .sheet a[aria-current]{background:color-mix(in oklab,var(--act) 12%,transparent);color:var(--text)}
+.mailbar .sheet .count{position:static;margin-left:auto}
+.has-back .tabbar.mailbar{display:none}
+.has-back .send-decision{position:fixed;z-index:5;left:max(1rem,env(safe-area-inset-left));right:max(1rem,env(safe-area-inset-right));bottom:calc(.75rem + env(safe-area-inset-bottom));width:auto;margin:0;box-shadow:0 6px 22px rgb(0 0 0/.25)}
+}
+@media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
 `;
 
 let cssHash;
@@ -411,10 +472,13 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
   });
 }
 
-// One column: the way back (and on to the next pending card), the title and the content.
-function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, place = false }) {
-  const nextLink = next ? `<a class="nextlink" href="/cards/${esc(encodeURIComponent(next))}">${esc(copy.next)} <span aria-hidden="true">→</span></a>` : '';
-  const bar = back ? `<nav class="cardnav"><a class="backlink" href="${esc(backTo)}"><span aria-hidden="true">←</span> ${esc(backLabel)}</a>${nextLink}</nav>` : '';
+// One column: the way back, the arrows to the card above and below it in the inbox, the title and the content.
+function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, prev = null, place = false }) {
+  const arrow = (id, name, label) => id
+    ? `<a class="btn btn-ghost btn-square" href="/cards/${esc(encodeURIComponent(id))}" aria-label="${esc(label)}" title="${esc(label)}">${icon(name)}</a>`
+    : `<span class="btn btn-ghost btn-square btn-disabled" aria-disabled="true" aria-label="${esc(label)}">${icon(name)}</span>`;
+  const arrows = prev || next ? `<span class="updown">${arrow(prev, 'up', copy.prevCard)}${arrow(next, 'down', copy.nextCard)}</span>` : '';
+  const bar = back ? `<nav class="cardnav"><a class="backlink" href="${esc(backTo)}">${icon('back')} ${esc(backLabel)}</a>${arrows}</nav>` : '';
   const feedback = inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>';
   return `${bar}<h1${place ? ' class="page"' : ''}>${esc(title)}</h1>${feedback}${inner}`;
 }
@@ -428,12 +492,12 @@ function mainHtml(title, inner, { pane, ...column }) {
   return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
-async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, formTarget = null } = {}) {
+async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '' } = {}) {
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -502,6 +566,27 @@ const placeIcon = (id) => {
   return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
 };
 
+// Icons for the inbox rows, the filters and the phone bars. Font Awesome Free 7.3.1 like PLACE_ICONS: solid for
+// the controls (bars, magnifying-glass, chevrons, xmark, layer-group), regular for the kinds (file-lines, star,
+// note-sticky, pen-to-square). An icon alone always carries a label for screen readers beside it.
+const ICONS = {
+  bars: ['0 0 448 512', '<path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/>'],
+  search: ['0 0 512 512', '<path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"/>'],
+  up: ['0 0 448 512', '<path d="M201.4 105.4c12.5-12.5 32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L224 173.3 54.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l192-192z"/>'],
+  down: ['0 0 448 512', '<path d="M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/>'],
+  back: ['0 0 320 512', '<path d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"/>'],
+  close: ['0 0 384 512', '<path d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/>'],
+  all: ['0 0 512 512', '<path d="M232.5 5.2c14.9-6.9 32.1-6.9 47 0l218.6 101c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L13.9 149.8C5.4 145.8 0 137.3 0 128s5.4-17.9 13.9-21.8L232.5 5.2zM48.1 218.4l164.3 75.9c27.7 12.8 59.6 12.8 87.3 0l164.3-75.9 34.1 15.8c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L13.9 277.8C5.4 273.8 0 265.3 0 256s5.4-17.9 13.9-21.8l34.1-15.8zM13.9 362.2l34.1-15.8 164.3 75.9c27.7 12.8 59.6 12.8 87.3 0l164.3-75.9 34.1 15.8c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L13.9 405.8C5.4 401.8 0 393.3 0 384s5.4-17.9 13.9-21.8z"/>'],
+  plan_draft: ['0 0 384 512', '<path d="M64 48l112 0 0 88c0 39.8 32.2 72 72 72l88 0 0 240c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16L48 64c0-8.8 7.2-16 16-16zM224 67.9l92.1 92.1-68.1 0c-13.3 0-24-10.7-24-24l0-68.1zM64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-261.5c0-17-6.7-33.3-18.7-45.3L242.7 18.7C230.7 6.7 214.5 0 197.5 0L64 0zm56 256c-13.3 0-24 10.7-24 24s10.7 24 24 24l144 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-144 0zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24l144 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-144 0z"/>'],
+  judge_label: ['0 0 576 512', '<path d="M288.1-32c9 0 17.3 5.1 21.4 13.1L383 125.3 542.9 150.7c8.9 1.4 16.3 7.7 19.1 16.3s.5 18-5.8 24.4L441.7 305.9 467 465.8c1.4 8.9-2.3 17.9-9.6 23.2s-17 6.1-25 2L288.1 417.6 143.8 491c-8 4.1-17.7 3.3-25-2s-11-14.2-9.6-23.2L134.4 305.9 20 191.4c-6.4-6.4-8.6-15.8-5.8-24.4s10.1-14.9 19.1-16.3l159.9-25.4 73.6-144.2c4.1-8 12.4-13.1 21.4-13.1zm0 76.8L230.3 158c-3.5 6.8-10 11.6-17.6 12.8l-125.5 20 89.8 89.9c5.4 5.4 7.9 13.1 6.7 20.7l-19.8 125.5 113.3-57.6c6.8-3.5 14.9-3.5 21.8 0l113.3 57.6-19.8-125.5c-1.2-7.6 1.3-15.3 6.7-20.7l89.8-89.9-125.5-20c-7.6-1.2-14.1-6-17.6-12.8L288.1 44.8z"/>'],
+  trace_note: ['0 0 448 512', '<path d="M240 432L64 432c-8.8 0-16-7.2-16-16L48 96c0-8.8 7.2-16 16-16l320 0c8.8 0 16 7.2 16 16l0 176-88 0c-39.8 0-72 32.2-72 72l0 88zM380.1 320L288 412.1 288 344c0-13.3 10.7-24 24-24l68.1 0zM0 416c0 35.3 28.7 64 64 64l197.5 0c17 0 33.3-6.7 45.3-18.7L429.3 338.7c12-12 18.7-28.3 18.7-45.3L448 96c0-35.3-28.7-64-64-64L64 32C28.7 32 0 60.7 0 96L0 416z"/>'],
+  kit_change: ['0 0 512 512', '<path d="M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"/>'],
+};
+const icon = (name) => {
+  const [box, paths] = ICONS[name] ?? ['0 0 512 512', ''];
+  return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
+};
+
 const placeLink = (current, pending, badge) => ([id, href, label]) =>
   `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${placeIcon(id)}<span class="label">${esc(label)}</span>${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
 
@@ -518,16 +603,23 @@ function headerBar(nav, place) {
   const [, , name = copy.title] = PLACES().find(([id]) => id === place) ?? [];
   const links = PLACES().map(placeLink(place, nav.pending, 'count-top')).join('');
   const menu = `${themeButton()}<a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><a class="btn btn-ghost" href="/preferences">${esc(copy.preferences)}</a>${signOutForm(nav.csrf)}`;
-  const bars = '<svg class="icon" viewBox="0 0 448 512" aria-hidden="true"><path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/></svg>';
+  const bars = icon('bars');
   // From 900 px the left menu folds away (static/theme.js keeps the choice); the button names what it does.
   const toggle = `<button type="button" class="rail-toggle btn btn-ghost btn-sm" data-rail-toggle hidden aria-expanded="true" data-l-hide="${esc(copy.railHide)}" data-l-show="${esc(copy.railShow)}">${bars}<span class="label">${esc(copy.railHide)}</span></button>`;
   return `${toggle}<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
 }
 
-// The same places as a bar fixed to the bottom of a phone screen. Hidden on wider screens.
-function tabbarHtml(nav, place) {
-  return `<nav class="tabbar" aria-label="${esc(copy.places)}">${PLACES().map(placeLink(place, nav.pending, 'count-bar')).join('')}</nav>`;
+// The phone's bottom bar, as in a mail app: a menu with every place, the search field and one action that opens
+// the next card waiting for a decision, with how many wait. Hidden on wider screens and on an open card.
+function tabbarHtml(nav, place, q = '') {
+  const menu = `<details class="menu"><summary class="btn btn-circle" aria-label="${esc(copy.menu)}">${icon('bars')}</summary><nav class="sheet" aria-label="${esc(copy.places)}">${PLACES().map(placeLink(place, 0, 'count-menu')).join('')}</nav></details>`;
+  const act = `<a class="act btn btn-circle btn-primary" href="/next" aria-label="${esc(copy.nextPending)}">${placeIcon('inbox')}${countHtml('count-bar', nav.pending)}</a>`;
+  return `<div class="tabbar mailbar">${menu}${searchForm(q)}${act}</div>`;
 }
+
+// The search field: a plain GET form on the list, so a result list has an address like any other.
+const searchForm = (q = '', scope = 'open') =>
+  `<form class="search" method="get" action="/" role="search"><label class="input">${icon('search')}<input type="search" name="q" value="${esc(q)}" placeholder="${esc(copy.search)}" aria-label="${esc(copy.search)}" maxlength="100" enterkeyhint="search"></label>${scope === 'all' ? '<input type="hidden" name="scope" value="all">' : ''}</form>`;
 
 // GET /preferences: what the desktop account menu holds, as a page for a phone.
 async function preferencesPage(env, session) {
@@ -661,29 +753,34 @@ function listParams(url) {
   if (conversation && conversation.length > 200) throw new HttpError(400, copy.badConversation);
   // The card open beside the list, so its row is marked.
   const current = url.searchParams.get('current')?.slice(0, 100) || null;
-  return { kind, view, before, beforeId, limit, conversation, current };
+  // A search: words matched in the title and the text, among the pending cards or all of them.
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 100) || null;
+  const scope = url.searchParams.get('scope') === 'all' ? 'all' : 'open';
+  return { kind, view, before, beforeId, limit, conversation, current, q, scope };
 }
 
 // D1 refuses an undefined binding, so every optional filter defaults to null (the card page's side list
 // passes none of the cursor or conversation filters).
-async function listCards(env, { kind = null, view, before = null, beforeId = null, limit, conversation = null }, role) {
+async function listCards(env, { kind = null, view, before = null, beforeId = null, limit, conversation = null, q = null, scope = 'open' }, role) {
   // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
             c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title, c.items_json, c.blocking,
+            substr(c.body_md, 1, 600) AS body_head,
             (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choices,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
        FROM cards c
-      WHERE (?6 IS NOT NULL OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
+      WHERE (?6 IS NOT NULL OR (?8 IS NOT NULL AND ?9 = 'all') OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
                                   WHEN 'other' THEN c.status = 'open' AND NOT ${INBOX_SQL}
                                   ELSE ${INBOX_SQL} END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
         AND (?6 IS NULL OR c.conversation_id = ?6)
-      ORDER BY created_at DESC, id LIMIT ?4`,
+        AND (?8 IS NULL OR c.title LIKE ?8 ESCAPE '\\' OR c.body_md LIKE ?8 ESCAPE '\\')
+      ORDER BY (?8 IS NOT NULL AND c.title LIKE ?8 ESCAPE '\\') DESC, created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)))
+    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)), q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null, scope)
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
@@ -813,10 +910,41 @@ function itemsListHtml(items) {
   return `<h2>${esc(copy.itemsHeading)}</h2><ul>${rows}</ul>`;
 }
 
+// A card's text as one plain line for the row's summary: markdown marks, links and code blocks left out.
+function summaryOf(md) {
+  if (!md) return '';
+  return md
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/[*_`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The time on a row: the hour for today, else the day, in the desk's zone. The exact time is its title.
+function shortTime(iso, now = new Date()) {
+  const opts = { timeZone: zone };
+  const day = (d) => new Intl.DateTimeFormat('en-CA', { ...opts, dateStyle: 'short' }).format(d);
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  if (day(at) === day(now)) return new Intl.DateTimeFormat(copy.lang, { ...opts, hour: '2-digit', minute: '2-digit' }).format(at);
+  return new Intl.DateTimeFormat(copy.lang, { ...opts, day: 'numeric', month: 'short' }).format(at);
+}
+
+// The square at the start of a row: the kind's colour and icon, its name for a screen reader.
+const kindAvatar = (kind) =>
+  `<span class="avatar k-${esc(kind)}">${icon(kind)}<span class="sr-only">${esc(copy.kinds[kind] ?? kind)}</span></span>`;
+
+// One row of a list, laid out like a mail: the kind's square, who asked and when, the full title, then two
+// lines of the card's text. A history row shows what was decided instead of the text.
 function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) {
-  const readOnly = canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`;
-  const tag = flat && view !== 'history' ? ` · ${copy.kinds[c.kind] ?? c.kind}${readOnly}` : view === 'other' ? readOnly : '';
-  const head = `<a class="row card card-border k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag badge k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
+  const readOnly = canAnswer(role, c.kind) ? '' : copy.readOnlyTag;
+  const open = `<a class="row card mail k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}">${kindAvatar(c.kind)}<span class="mail-body">`;
+  const line1 = `<span class="line1"><span class="from">${esc(c.created_by)}</span><time class="time" datetime="${esc(c.created_at)}" title="${esc(when(c.created_at))}">${esc(shortTime(c.created_at))}</time></span>`;
+  const statusTag = c.status !== 'open' ? `<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>` : '';
+  const wait = c.blocking && c.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
+  const title = `<span class="title">${wait}${statusTag}${esc(c.title)}</span>`;
   if (view === 'history') {
     const items = JSON.parse(c.items_json);
     const chip = c.last_choice ? `<span class="choice">${esc(c.last_choice)}</span>` : '';
@@ -824,11 +952,12 @@ function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) 
       ? `${chip}<span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
     const picks = c.last_by ? rowPicksHtml(items, JSON.parse(c.last_choices)) : '';
-    const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span>${picks}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
+    const closed = c.status === 'closed' && c.closed_by ? `${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
+    return `${open}${line1}${title}<span class="decided">${decided}</span>${picks}${closed ? `<span class="meta">${esc(closed)}</span>` : ''}${provenanceLine(c, 'span')}</span></a>`;
   }
-  const wait = c.blocking && c.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
-  return `${head}${wait}<span class="title">${esc(c.title)}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
+  const summary = summaryOf(c.body_head);
+  const tag = [flat && view !== 'history' ? copy.kinds[c.kind] ?? c.kind : '', readOnly && (flat || view === 'other') ? readOnly : ''].filter(Boolean).join(' · ');
+  return `${open}${line1}${title}${summary ? `<span class="summary">${esc(summary)}</span>` : ''}${tag ? `<span class="meta">${esc(tag)}</span>` : ''}${provenanceLine(c, 'span')}</span></a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -843,15 +972,25 @@ function moreHtml(last, params, { oob = false } = {}) {
 }
 
 // The kind filters are plain links that load the page, so the address and the selected filter always agree.
+// One row that never scrolls sideways: the chosen filter shows its icon and name, the others their icon, named
+// for a screen reader and on hover.
 function filtersHtml(kind, view = 'open') {
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
-    return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+    const on = kind === value;
+    const name = on ? `<span class="label">${esc(label)}</span>` : `<span class="sr-only">${esc(label)}</span>`;
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ` title="${esc(label)}"`}>${icon(value ?? 'all')}${name}</a>`;
   };
   // The inbox never holds a kind that asks nothing, so it offers no filter for one.
   const kinds = view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS;
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${kinds.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
+
+// Above a list filtered to one kind: what the kind is. Closed once, it stays closed (static/theme.js).
+const kindHintHtml = (kind) =>
+  kind && copy.kindHints[kind]
+    ? `<div class="kind-hint k-${esc(kind)}" data-hint="${esc(kind)}">${kindAvatar(kind)}<p><strong>${esc(copy.kinds[kind])}</strong> ${esc(copy.kindHints[kind])}</p><button type="button" class="btn btn-ghost btn-circle btn-sm" data-hint-close aria-label="${esc(copy.hintClose)}" hidden>${icon('close')}</button></div>`
+    : '';
 
 // Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
 const conversationHeading = (card, id) =>
@@ -881,6 +1020,13 @@ function cardsHtml(cards, more, role, params) {
   const { current } = params;
   const tail = `<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
   const rows = (list, view) => list.map((c) => cardRow(c, role, { view, current })).join('');
+  if (params.q) {
+    // A search: the best matches first (a title match before a text match), then the newest.
+    const scope = (value, label) => `<a class="btn btn-sm${params.scope === value ? ' btn-active' : ''}" href="${esc(listUrl(null, { q: params.q, ...(value === 'all' ? { scope: 'all' } : {}) }))}"${params.scope === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+    const head = `<h2>${esc(copy.searchResults.replace('{q}', params.q))}</h2><nav class="scope join" aria-label="${esc(copy.scopeLabel)}">${scope('open', copy.scopeOpen)}${scope('all', copy.scopeAll)}</nav>`;
+    const found = cards.map((c) => cardRow(c, role, { flat: true, view: c.status === 'open' ? 'open' : 'history', current })).join('');
+    return `${head}${cards.length === 0 ? `<p>${esc(copy.noResults)}</p>` : found}<div id="rows"></div><p id="more"></p>`;
+  }
   if (params.conversation) {
     // One conversation: every card of it, open or not, newest first, each with its status.
     const empty = cards.length === 0 ? `<p>${esc(copy.noCardsAtAll)}</p>` : '';
@@ -909,19 +1055,39 @@ function cardsHtml(cards, more, role, params) {
   return `${inner}${tail}`;
 }
 
-// The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
-async function nextInInbox(env, role, card) {
+// The inbox's card ids in the order it shows them.
+async function inboxOrder(env, role) {
   const { cards } = await listCards(env, { view: 'open', limit: MAX_PAGE_SIZE }, role);
   const groups = inboxGroups(cards);
-  const order = [...groups.waiting.map((c) => c.id), ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id))];
+  return [...groups.waiting.map((c) => c.id), ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id))];
+}
+
+// The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
+async function nextInInbox(env, role, card) {
+  const order = await inboxOrder(env, role);
   const at = order.indexOf(card.id);
   return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id) ?? null;
+}
+
+// The cards above and below `card` in the inbox, for the arrows on an open card. They stop at either end; a
+// card outside the inbox gets only a way down, to its first card.
+async function inboxNeighbours(env, role, card) {
+  const order = await inboxOrder(env, role);
+  const at = order.indexOf(card.id);
+  if (at === -1) return { prev: null, next: order[0] ?? null };
+  return { prev: order[at - 1] ?? null, next: order[at + 1] ?? null };
+}
+
+// GET /next: the phone bar's action, the first card the inbox shows, or the inbox when nothing waits.
+async function nextPending(env, session) {
+  const [first] = await inboxOrder(env, session.role);
+  return redirect(first ? `/cards/${encodeURIComponent(first)}` : '/', { status: 303 });
 }
 
 // The list pane: tabs, kind filters and #cards. It alone keeps itself current; on a later page, reached by a
 // plain "Load more" link, not even that.
 async function listPane(env, role, params) {
-  const { cards, more } = await listCards(env, params, role);
+  const { cards, more } = await listCards(env, params.q ? { ...params, limit: 50, before: null, beforeId: null } : params, role);
   const html = cardsHtml(cards, more, role, params);
   const pending = await pendingCount(env, role);
   const version = await versionOf(`${pending}${html}`);
@@ -931,7 +1097,7 @@ async function listPane(env, role, params) {
     ...(params.conversation ? { conversation: params.conversation } : {}),
     ...(params.current ? { current: params.current } : {}),
   });
-  const live = params.before ? '' : ` hx-get="${esc(href)}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
+  const live = params.before || params.q ? '' : ` hx-get="${esc(href)}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
   const pull = params.current ? '' : ` data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}"`;
   // The other open cards are not a place of their own: they hang off the inbox.
   const back = params.view === 'other' ? `<p class="otherlink"><a href="/"><span aria-hidden="true">←</span> ${esc(copy.viewOpen)}</a></p>` : '';
@@ -941,7 +1107,7 @@ async function listPane(env, role, params) {
     body,
     // What a live update swaps in: the list, and the badges beside it.
     update: `${body}${countHtml('count-top', pending, true)}${countHtml('count-bar', pending, true)}`,
-    html: `${back}${filtersHtml(params.kind, params.view)}<div id="cards"${live}${pull}>${body}</div>${other}`,
+    html: `${searchForm(params.q ?? '', params.scope)}${back}${params.q ? '' : filtersHtml(params.kind, params.view)}${params.view === 'open' && !params.q ? kindHintHtml(params.kind) : ''}<div id="cards"${live}${pull}>${body}</div>${params.q ? '' : other}`,
   };
 }
 
@@ -962,9 +1128,9 @@ async function listPage(request, url, env, session) {
   }
   const done = url.searchParams.get('done') === '1' ? savedNotice() : '';
   const pick = `<div class="pick"><p class="choose">${esc(copy.pickCard)}</p><p class="none">${esc(copy.nothingToAnswer)}</p></div>`;
-  const title = { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[params.view];
+  const title = params.q ? copy.search : { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[params.view];
   return htmlResponse(200, title, pick, {
-    nav: await nav(env, session), place: params.view === 'history' ? 'history' : 'inbox', refresh: true, live: true,
+    nav: await nav(env, session), place: params.view === 'history' ? 'history' : 'inbox', refresh: true, live: true, q: params.q ?? '',
     pane: `<h1 class="page">${esc(title)}</h1><div id="feedback" aria-live="polite">${done}</div>${pane.html}`,
   });
 }
@@ -1270,7 +1436,7 @@ async function besideCard(env, session, card) {
     place: view === 'history' ? 'history' : 'inbox',
     backTo: listUrl(null, { view }),
     backLabel: { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[view],
-    next: await nextInInbox(env, session.role, card),
+    ...(await inboxNeighbours(env, session.role, card)),
   };
 }
 
@@ -1606,7 +1772,7 @@ async function draftDecision(id, action, request, env, ctx, deps, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link', '/next'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/progress|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
@@ -1634,7 +1800,7 @@ async function route(request, env, ctx, deps) {
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
   const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
+  const known = pathname === '/' || pathname === '/next' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -1657,6 +1823,7 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (pathname === '/next' && method === 'GET') return nextPending(env, session);
   if (version && method === 'GET') return cardEdited(idOf(version), url, env);
   if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('notice'), url.searchParams.get('scale'));
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);

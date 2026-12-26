@@ -44,7 +44,7 @@ async function seedCard(d, over = {}) {
 
 const csrfIn = (html) => [...html.matchAll(/name="csrf" value="([^"]+)"/g)].at(-1)[1];
 const hrefsOf = (html) => [...html.matchAll(/ href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
-const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>(?:<span class="tag wait">[^<]*<\/span>)?<span class="title">([^<]*)</g)].map((m) => m[1]);
+const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*>[\s\S]*?<span class="title">(?:<span class="tag[^"]*">[^<]*<\/span>)*([^<]*)</g)].map((m) => m[1]);
 
 test('/static/htmx.min.js is served with its type, a long cache and the bytes the vendor README names', async () => {
   const d = await makeDesk();
@@ -222,7 +222,7 @@ test('the filter and load-more controls are plain links that work without htmx',
   // Trace notes ask nothing, so only Other offers a filter for them.
   assert.ok(!text.includes('k-trace_note" href='));
   const other = await send(d, 'GET', '/?view=other', { jar });
-  assert.ok(other.text.includes('<a class="k-trace_note" href="/?kind=trace_note&amp;view=other">'));
+  assert.ok(other.text.includes('<a class="k-trace_note only-icon" href="/?kind=trace_note&amp;view=other" title="Trace notes">'));
   assert.ok(hrefsOf(text).some((h) => h.startsWith('/?before=')));
 });
 
@@ -233,7 +233,8 @@ test('kind filters are plain links, so the selected filter follows the page you 
   const page = await send(d, 'GET', '/?kind=judge_label&view=history', { jar });
   const filters = /<nav class="filters"[^>]*>(.*?)<\/nav>/.exec(page.text)[1];
   assert.equal(filters.includes('hx-get'), false);
-  assert.ok(filters.includes('<a class="k-judge_label" href="/?kind=judge_label&amp;view=history" aria-current="true">'));
-  assert.ok(filters.includes('<a class="all" href="/?view=history">'));
+  // The chosen filter shows its name; the others only their icon, named for a screen reader and on hover.
+  assert.match(filters, /<a class="k-judge_label" href="\/\?kind=judge_label&amp;view=history" aria-current="true"><svg[^>]*>.*?<\/svg><span class="label">Judge labels<\/span><\/a>/);
+  assert.match(filters, /<a class="all only-icon" href="\/\?view=history" title="All kinds"><svg[^>]*>.*?<\/svg><span class="sr-only">All kinds<\/span><\/a>/);
   assert.match(page.text, /<a href="\/\?view=history" aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History<\/span><\/a>/, 'the navigation marks the place');
 });

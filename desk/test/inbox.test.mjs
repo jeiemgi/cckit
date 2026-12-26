@@ -4,7 +4,7 @@ import { DAISYUI_NAMES, DAISYUI_TEXT, makeDesk, png } from './helpers.mjs';
 import { DESK_THEMES } from '../src/desk-theme.js';
 import { ORIGIN, csrfIn, seedCard, send, signIn } from './session-helpers.mjs';
 
-const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>(?:<span class="tag wait">[^<]*<\/span>)?<span class="title">([^<]*)</g)].map((m) => m[1]);
+const rowsOf = (html) => [...html.matchAll(/class="row [^"]*"[^>]*>[\s\S]*?<span class="title">(?:<span class="tag[^"]*">[^<]*<\/span>)*([^<]*)</g)].map((m) => m[1]);
 
 async function desk(cards) {
   const d = await makeDesk();
@@ -128,4 +128,40 @@ test('a multipart answer with an image keeps it and links the next card', async 
   const body = await res.text();
   assert.ok(body.startsWith('<section id="answers">') && body.includes(`<a href="/cards/${cards.Older.id}">Next card</a>`));
   assert.equal((await d.db.prepare('SELECT count(*) AS n FROM answer_images').first()).n, 1);
+});
+
+test('search finds words in the title and the text, among the pending cards or all of them', async () => {
+  const { d, get, cards } = await desk([
+    ['Rename the billing table', { body_md: 'Plain words.' }],
+    ['Another card', { body_md: 'It touches **billing** too.' }],
+    ['Closed billing card', {}],
+    ['Unrelated', { body_md: '100% sure' }],
+  ]);
+  await d.call('POST', `/api/cards/${cards['Closed billing card'].id}/close`, { token: await d.personToken('admin') });
+
+  const pending = await get('/?q=billing');
+  // A title match comes before a text match; the closed card is left out of the pending ones.
+  assert.deepEqual(rowsOf(pending), ['Rename the billing table', 'Another card']);
+  assert.ok(pending.includes('<h2>Results for “billing”</h2>'));
+  assert.ok(pending.includes('<input type="search" name="q" value="billing"'));
+  assert.equal(pending.includes('hx-trigger="every 20s'), false, 'a result list does not reload itself');
+  assert.deepEqual(rowsOf(await get('/?q=billing&scope=all')), ['Closed billing card', 'Rename the billing table', 'Another card']);
+  // % and _ are matched as themselves, not as wildcards.
+  assert.deepEqual(rowsOf(await get('/?q=0%25')), ['Unrelated']);
+  assert.deepEqual(rowsOf(await get('/?q=_')), []);
+  assert.ok((await get('/?q=nothing-like-this')).includes('<p>Nothing matches.</p>'));
+});
+
+test('a row reads like a mail: the kind square, who and when, the title, then the text', async () => {
+  const { get } = await desk([['A plan', { kind: 'plan_draft', body_md: '# Heading\n\nSee [the doc](https://x.test) and `code`.' }]]);
+  const html = await get('/');
+  assert.match(html, /<a class="row card mail k-plan_draft" href="\/cards\/[^"]+"><span class="avatar k-plan_draft"><svg class="icon"[^>]*>.*?<\/svg><span class="sr-only">Plan drafts<\/span><\/span><span class="mail-body"><span class="line1"><span class="from">[^<]+<\/span><time class="time" datetime="[^"]+" title="[^"]+">[^<]+<\/time><\/span><span class="title">A plan<\/span><span class="summary">Heading See the doc and code.<\/span>/);
+});
+
+test('a kind filter shows what the kind is, in a note that closes once', async () => {
+  const { get } = await desk([['A plan', { kind: 'plan_draft' }]]);
+  const html = await get('/?kind=plan_draft');
+  assert.match(html, /<div class="kind-hint k-plan_draft" data-hint="plan_draft">.*?<strong>Plan drafts<\/strong> An agent drafted a plan/);
+  assert.ok(html.includes('data-hint-close aria-label="Close this note" hidden>'));
+  assert.equal((await get('/')).includes('class="kind-hint'), false);
 });

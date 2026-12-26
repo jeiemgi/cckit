@@ -137,9 +137,9 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon (Font Awesome Free, regular style, inlined as SVG; CC BY 4.0) and a label for Inbox (with the number of pending decisions), History, Agents and Settings, and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
 | 900 px and wider, the layout | the menu, the list and the open card sit flush, split by hairlines, the card using the rest of the width. "Hide menu" at the foot of the menu folds it away and a "Menu" button at the top left brings it back; `static/theme.js` keeps the choice in localStorage and applies it before paint |
 | 641 to 899 px | one top row: the desk's name, the same four links without icons, and the Account menu |
-| 640 px and below | one top row with the page's name, or on a card the back link and Next; a bar fixed to the bottom with four equal tabs, each an icon over its label: Inbox (with the number), History, Agents and Settings, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`) |
+| 640 px and below | one top row with the page's name. A bar floats at the bottom, as in a mail app, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`): a menu button that opens Inbox, History, Agents and Settings; the search field; and a button that opens the next pending card (`GET /next`), with how many wait. An open card has no bottom bar: its top row is the back link and the ▲ ▼ arrows to the card above and below in the inbox, and a card with a final decision floats its "Send decision" button at the bottom |
 
-Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. The other open cards are linked from the foot of the inbox. A card has a back link to its list and Next, the following pending card.
+Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. The other open cards are linked from the foot of the inbox. A card has a back link to its list and ▲ ▼ arrows to the card above and below it in the inbox; they stop at either end.
 
 ### Language and time zone
 
@@ -150,7 +150,8 @@ Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. 
 
 | Route | What it does |
 | --- | --- |
-| `GET /` | the inbox (see Inbox), or with `view=other` or `view=history` the other lists. `support` gets 403. Query: `view=`, `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries |
+| `GET /` | the inbox (see Inbox), or with `view=other` or `view=history` the other lists. `support` gets 403. Query: `view=`, `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries, `q=<words>` searches the title and the text (title matches first, at most 50, no paging) among the pending cards, or all cards with `scope=all` |
+| `GET /next` | redirects to the first card of the inbox, or to `/` when nothing waits |
 | `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind. `?v=<n>` shows an earlier version, read-only (see Editing a card) |
 | `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
 | `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card; `?download=1` sends them as a file |
@@ -177,7 +178,7 @@ Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. 
 
 The main list holds only what asks you for a decision: open, unanswered cards of a kind your role answers, with or without options. It leaves out `trace_note` cards, which ask nothing, and titles containing `(ignore)` or `(ignorar)`, which mark tests. Everything else that is open is under Other open cards, linked from the foot of the inbox; answered and closed cards are under History.
 
-The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. Next on a card follows the same order. Filters wrap onto a second line on a phone instead of scrolling sideways, and no button or chip breaks its label across lines.
+The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. The filters are one row: the chosen one shows its icon and name, the others their icon, named for a screen reader and on hover; at 320 px they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
 
 From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next one opens; after the last, the list says "Nothing to decide".
 
