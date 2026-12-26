@@ -64,7 +64,7 @@ test('a note alone on a row is an answer; bad item notes are refused', async () 
   assert.deepEqual([only.choices, only.item_notes], [{}, { prep: 'why not both?' }]);
 });
 
-test('the page shows each row as a section with its text, a note and a save button', async () => {
+test('the page shows each row as a section with its text and a note, and nothing to press', async () => {
   const { d, id } = await desk({}, { DESK_LANG: 'es' });
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
@@ -72,57 +72,55 @@ test('the page shows each row as a section with its text, a note and a save butt
   assert.ok(page.includes('<h3 class="item-label" id="item-prep">1. Preparation marks itself</h3>'));
   assert.ok(page.includes('<strong>0 of 20 done</strong>'));
   assert.ok(page.includes('name="item_note.prep"'));
-  assert.equal(page.match(/name="section" value="/g).length, 2);
-  assert.ok(page.includes(`formaction="/cards/${id}/progress" formnovalidate name="section" value="store"`));
+  assert.ok(page.includes('<span class="section-status" id="status-prep"></span>'));
+  assert.ok(page.includes(es.autoSendHint));
+  assert.equal(page.includes('name="section" value="'), false);
+  assert.equal(page.includes(`/cards/${id}/progress`), false);
 });
 
-test('saving a section keeps choices and notes for this person only, and the answer clears them', async () => {
+test('each change sends the whole answer; a section shows it was sent and is corrected in place', async () => {
   const { d, id, read } = await desk({ items_required: true }, { DESK_LANG: 'es' });
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
   const csrf = csrfIn(page);
-  // A required card still saves with rows left empty.
-  const kept = await send(d, 'POST', `/cards/${id}/progress`, { jar, hx: true, form: { csrf, version: '1', section: 'prep', 'item.prep': 'Later', 'item_note.prep': 'after january', note: 'overall' } });
-  assert.equal(kept.status, 200, kept.text);
-  // htmx swaps the section for what was saved, with an Edit button, and updates the progress line.
-  assert.ok(kept.text.startsWith('<div class="section-controls saved" id="controls-prep">'), kept.text);
-  assert.ok(kept.text.includes(`hx-get="/cards/${id}/section?item=prep"`));
-  assert.ok(kept.text.includes(`>${es.editSection}</a>`));
-  assert.ok(kept.text.includes('<span class="choice">Later</span>'));
-  assert.ok(kept.text.includes('<input type="hidden" name="item.prep" value="Later">'));
-  assert.ok(kept.text.includes('1 de 2 decididas'));
-  // Nothing reached the agent.
+  // Progress saved before sections sent themselves still fills the form.
+  const kept = await send(d, 'POST', `/cards/${id}/progress`, { jar, form: { csrf, version: '1', 'item.prep': 'Later', 'item_note.prep': 'after january', note: 'overall' } });
+  assert.equal(kept.status, 303);
+  const resumed = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  assert.ok(resumed.includes('name="item.prep" value="Later" checked>'));
+  assert.ok(resumed.includes('>after january</textarea>') && resumed.includes('>overall</textarea>'));
   assert.equal((await read()).answers.length, 0);
-  assert.equal(d.calls.length, 0);
 
-  const again = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  // A saved section comes back saved; Edit opens it with what was kept.
-  assert.ok(again.includes('<div class="section-controls saved" id="controls-prep">'));
-  assert.ok(again.includes('<input type="hidden" name="item_note.prep" value="after january">'));
-  assert.ok(again.includes('>overall</textarea>'));
-  const edit = await send(d, 'GET', `/cards/${id}/section?item=prep`, { jar, hx: true });
-  assert.equal(edit.status, 200, edit.text);
-  assert.ok(edit.text.includes('name="item.prep" value="Later" checked>'));
-  assert.ok(edit.text.includes('<details class="item-note-field" open><summary>Nota</summary><textarea class="textarea" name="item_note.prep"'));
-  assert.ok(edit.text.includes('>after january</textarea>'));
-  const plainEdit = (await send(d, 'GET', `/cards/${id}?edit=prep`, { jar })).text;
-  assert.ok(plainEdit.includes('name="item.prep" value="Later" checked>'));
+  // One row chosen on a required card: it goes to the agent at once, and the other row is named as open.
+  const first = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.prep': 'Later', 'item_note.prep': 'after january' } });
+  assert.equal(first.status, 200, first.text);
+  assert.match(first.text, new RegExp(`id="status-prep"><span class="badge badge-success badge-soft badge-sm">${es.sectionSent}</span>`));
+  assert.match(first.text, /id="status-store"><\/span>/);
+  assert.ok(first.text.includes('Faltan: 2. The store says it started'));
+  assert.equal((await read()).answers.length, 1);
 
-  // Another person sees none of it.
-  const other = await signIn(d, 'superadmin');
-  assert.equal((await send(d, 'GET', `/cards/${id}`, { jar: other })).text.includes('after january'), false);
-
-  // Without htmx the save goes back to the section.
-  const plain = await send(d, 'POST', `/cards/${id}/progress`, { jar, form: { csrf, version: '1', section: 'store', 'item.prep': 'Later', 'item.store': 'No' } });
-  assert.equal(plain.status, 303);
-  assert.equal(plain.res.headers.get('location'), `/cards/${id}?kept=1#section-store`);
-
-  const sent = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.prep': 'Later', 'item.store': 'No', 'item_note.store': 'not now' } });
-  assert.ok([200, 204].includes(sent.status), sent.text);
-  const [answer] = (await read()).answers;
-  assert.deepEqual([answer.choices, answer.item_notes], [{ prep: 'Later', store: 'No' }, { store: 'not now' }]);
+  // Correcting the row is another send; the agent reads the last answer.
+  d.clock.t += 1000;
+  const second = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.prep': 'Build it', 'item.store': 'No', 'item_note.store': 'not now' } });
+  assert.equal(second.status, 200, second.text);
+  assert.equal(second.text.includes('Faltan:'), false);
+  const answers = (await read()).answers;
+  assert.equal(answers.length, 2);
+  assert.deepEqual([answers[1].choices, answers[1].item_notes], [{ prep: 'Build it', store: 'No' }, { store: 'not now' }]);
   const row = await d.env.DB.prepare('SELECT COUNT(*) AS n FROM answer_progress WHERE card_id = ?').bind(id).first();
   assert.equal(row.n, 0);
+
+  // The form comes back filled from the last answer, every row marked sent.
+  const again = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
+  assert.ok(again.includes('name="item.prep" value="Build it" checked>'));
+  assert.ok(again.includes('>not now</textarea>'));
+  assert.equal((again.match(new RegExp(`badge-sm">${es.sectionSent}<`, 'g')) ?? []).length, 2);
+  assert.ok(again.includes(es.correctedTimes.replace('{n}', '1')));
+
+  // Another person starts from an empty form.
+  const other = await signIn(d, 'superadmin');
+  const theirs = (await send(d, 'GET', `/cards/${id}`, { jar: other })).text;
+  assert.equal(theirs.includes('value="Build it" checked'), false);
 });
 
 test('a save is checked like an answer: token, option, version', async () => {

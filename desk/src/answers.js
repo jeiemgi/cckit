@@ -145,7 +145,7 @@ const imageIdsOf = async (db, cardId) =>
   (await db.prepare('SELECT id FROM images WHERE card_id = ? ORDER BY created_at, rowid').bind(cardId).all()).results.map((r) => r.id);
 
 // Checks a choice, the item choices and a note against the card. Used for answers and for drafts of them.
-export function answerFields(card, data, { otherNotes = false } = {}) {
+export function answerFields(card, data, { otherNotes = false, partial = false } = {}) {
   const choice = text(data.choice, 'choice', { max: 200 });
   const note = text(data.note, 'note');
   if (note && encoder.encode(note).length > MAX_NOTE_BYTES) throw new HttpError(400, 'note is longer than 16 KiB');
@@ -155,18 +155,18 @@ export function answerFields(card, data, { otherNotes = false } = {}) {
   }
   const notesByItem = itemNotes(card, data.item_notes);
   const explained = note !== null || Object.keys(notesByItem).length > 0 || otherNotes;
-  return { choice, note, choices: itemChoices(card, data.choices, card.items_required && !explained), itemNotes: notesByItem };
+  return { choice, note, choices: itemChoices(card, data.choices, card.items_required && !explained && !partial), itemNotes: notesByItem };
 }
 
 // Validates `data` ({choice, choices, item_notes, note, marks, version}), appends the answer, its marks and its images, queues and sends
 // the notices. `marks` is a list of {image_id, kind, x, y, w?, h?, note}. `images` is what readAnswerImages
 // returned; it is not part of `data`, so a JSON request cannot set it. Nothing is saved if a part fails.
 // `draftedBy` names the chat app that drafted an answer the person confirmed (see drafts.js).
-export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null } = {}) {
+export async function insertAnswer(card, data, env, ctx, who, deps, images = [], { draftedBy = null, partial = false } = {}) {
   const id = card.id;
   if (versionRead(data.version) !== card.version) throw new StaleCardError(card.version);
   const notesByImage = imageNotes(data.image_notes ? await imageIdsOf(env.DB, id) : [], data.image_notes);
-  const { choice, note, choices, itemNotes: notesByItem } = answerFields(card, data, { otherNotes: Object.keys(notesByImage).length > 0 });
+  const { choice, note, choices, itemNotes: notesByItem } = answerFields(card, data, { otherNotes: Object.keys(notesByImage).length > 0, partial });
   const marks = validateMarks(data.marks, marksGiven(data.marks) ? await cardImageIds(env.DB, id) : new Set());
   const empty = choice === null && note === null && Object.keys(choices).length === 0 && Object.keys(notesByItem).length === 0
     && Object.keys(notesByImage).length === 0;

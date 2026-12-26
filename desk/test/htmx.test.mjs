@@ -80,39 +80,46 @@ test('pages load htmx from the desk, configure it, and the CSP allows no inline 
   assert.deepEqual(error.res.headers.get('content-security-policy'), csp);
 });
 
-test('the answer form posts with htmx and still posts without it', async () => {
+test('the answer form sends itself on a change with htmx and still posts without it', async () => {
   const d = await makeDesk();
   const card = await seedCard(d);
   const jar = await signIn(d, 'trainer');
   const { text } = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(text.includes(`<form class="answer-form" id="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-target="#answers" hx-swap="outerHTML show:#feedback:bottom"`));
+  assert.ok(text.includes(`<form class="answer-form" id="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-trigger="change delay:400ms, desk-send" hx-swap="none"`));
   assert.ok(text.includes('<section id="answers">'));
+  // Nothing to press with the script on; the button is there only without it.
+  assert.match(text, /<noscript><div class="status"><button type="submit" class="btn btn-primary">Send answer<\/button><\/div><\/noscript>/);
+  assert.doesNotMatch(text.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), /type="submit"[^>]*>Send answer/);
 });
 
-test('answering an inbox card moves on; a later answer returns the answers section; both are stored and noticed', async () => {
+test('with htmx each change is sent and stays on the card; a correction is a new answer; both are stored and noticed', async () => {
   const d = await makeDesk();
   const card = await seedCard(d, { callback_url: 'https://hooks.example.com/desk' });
   const jar = await signIn(d, 'trainer');
   const csrf = csrfIn((await send(d, 'GET', `/cards/${card.id}`, { jar })).text);
 
-  const moved = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'pass', note: 'fine <b>' } });
-  assert.equal(moved.status, 204);
-  assert.equal(moved.res.headers.get('hx-redirect'), '/?done=1');
+  const first = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'pass', note: 'fine <b>' } });
+  assert.equal(first.status, 200);
+  assert.equal(first.res.headers.get('hx-redirect'), null);
+  assert.ok(!first.text.includes('<html') && !first.text.includes('<section id="answers">'));
+  assert.match(first.text, /id="send-status" role="status" aria-live="polite" hx-swap-oob="true"><b>Sent to the agent · /);
+  assert.ok(first.text.includes('<div id="feedback" aria-live="polite" hx-swap-oob="true"></div>'));
+  assert.ok(first.text.includes('id="card-meta" hx-swap-oob="true"') && first.text.includes('>answered</span>'));
+  assert.equal(first.res.headers.get('vary'), 'HX-Request');
   d.clock.t += 1000;
-  const sent = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, note: 'second' } });
+  const second = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'fail', note: 'fine <b>' } });
   await d.settle();
-  assert.equal(sent.status, 200);
-  assert.ok(!sent.text.includes('<html') && !sent.text.includes('<body'));
-  assert.ok(sent.text.startsWith('<section id="answers">'));
-  assert.ok(sent.text.includes('Your answer was sent to the agent.'));
-  assert.ok(sent.text.includes('fine &lt;b&gt;') && sent.text.includes('<span class="choice">pass</span>'));
-  assert.ok(sent.text.includes('id="card-meta" hx-swap-oob="true"') && sent.text.includes('>answered</span>'));
-  assert.equal(sent.res.headers.get('vary'), 'HX-Request');
-  assert.equal(sent.res.headers.get('location'), null);
+  assert.equal(second.status, 200);
 
   const rows = (await d.db.prepare('SELECT choice, note FROM answers WHERE card_id = ? ORDER BY created_at').bind(card.id).all()).results;
-  assert.deepEqual(rows.map((r) => [r.choice, r.note]), [['pass', 'fine <b>'], [null, 'second']]);
+  assert.deepEqual(rows.map((r) => [r.choice, r.note]), [['pass', 'fine <b>'], ['fail', 'fine <b>']]);
   assert.equal(d.calls.filter((c) => c.url === 'https://hooks.example.com/desk').length, 2);
+
+  // The page shows the last answer once, marked corrected, and fills the form from it.
+  const page = (await send(d, 'GET', `/cards/${card.id}`, { jar })).text;
+  assert.ok(page.includes('corrected 1×'));
+  assert.equal((page.match(/<div class="answer">/g) ?? []).length, 1);
+  assert.match(page, /name="choice" value="fail" checked/);
 });
 
 test('an answer without HX-Request still redirects', async () => {

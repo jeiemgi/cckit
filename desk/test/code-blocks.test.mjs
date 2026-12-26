@@ -115,8 +115,8 @@ test('card bodies and answer notes show code blocks, and the page loads the copy
     headers: { cookie: jar, origin: ORIGIN, 'hx-request': 'true', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ csrf, choice: 'ok', note: fence('sql', 'select 1;') }).toString(),
   }), d.env, d.ctx);
-  // Answered from the inbox, so the desk moves on; the note shows on the card.
-  assert.equal(answered.status, 204);
+  // Sent with htmx, so the desk stays on the card; the note shows on it.
+  assert.equal(answered.status, 200);
   const after = await d.handler.fetch(new Request(url, { headers: { cookie: jar } }), d.env, d.ctx);
   assert.ok((await after.text()).includes('<pre><code class="language-sql"><span class="hljs-keyword">select</span>'));
 

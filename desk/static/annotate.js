@@ -226,8 +226,18 @@ if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') for (const cancel of [...drawings]) cancel();
   });
+  // The answer form sends itself on a change. A mark's note is written in its figure, which can sit outside the
+  // form: when that note is done (change), ask the form to send, so the mark goes with its note.
+  document.addEventListener('change', (e) => {
+    const figure = e.target.closest?.('figure[data-annotate]');
+    if (!figure) return;
+    const field = document.getElementById(figure.dataset.annotate);
+    const form = field?.form;
+    if (form && !form.contains(e.target)) form.dispatchEvent(new CustomEvent('desk-send'));
+  });
   // The answers section is swapped after a save; the new figures need their tools.
   document.addEventListener('htmx:afterSwap', () => init());
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => init());
   else init();
 }
+
