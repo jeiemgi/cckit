@@ -88,7 +88,7 @@ test('a valid agent token lists the code, describe_api, get_answer_image, get_mo
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.result.tools.map((t) => t.name).sort(), ['code', 'describe_api', 'get_answer_image', 'get_models_scale', 'health', 'how_to_use', 'list_scales', 'my_pending', 'propose_answer', 'wait_for_answer']);
   const code = r.body.result.tools.find((t) => t.name === 'code');
-  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'edit_card', 'cards_set_keep_as_example', 'answers_list', 'images_upload', 'upload_prototype', 'images_marked_svg_path']) {
+  for (const name of ['cards_list', 'cards_get', 'cards_create', 'cards_close', 'edit_card', 'cards_set_keep_as_example', 'answers_list', 'answers_unread', 'images_upload', 'upload_prototype', 'images_marked_svg_path']) {
     assert.ok(code.description.includes(name), name);
   }
 });
@@ -101,7 +101,7 @@ test('describe_api searches the typed client', async () => {
   assert.deepEqual(found.map((f) => f.name), ['codemode.images_upload', 'codemode.images_move', 'codemode.images_replace', 'codemode.images_delete', 'codemode.images_marked_svg_path']);
   assert.deepEqual(found[0].input_schema.required, ['card_id', 'content_type', 'data_base64']);
   const all = JSON.parse((await rpc(token, 'tools/call', { name: 'describe_api', arguments: {} })).body.result.content[0].text);
-  assert.equal(all.length, 19);
+  assert.equal(all.length, 20);
 });
 
 test('code creates, lists, reads and closes cards through the typed client', async () => {
