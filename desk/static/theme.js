@@ -51,4 +51,31 @@
       labelAll();
     });
   });
+
+  // The desktop menu folds away; the choice is kept like the theme, and set before paint.
+  const RAIL = 'desk-rail';
+  try {
+    if (localStorage.getItem(RAIL) === 'closed') root.dataset.rail = 'closed';
+  } catch {}
+  document.addEventListener('DOMContentLoaded', () => {
+    const button = document.querySelector('[data-rail-toggle]');
+    if (!button) return;
+    const show = () => {
+      const closed = root.dataset.rail === 'closed';
+      button.setAttribute('aria-expanded', String(!closed));
+      const text = closed ? button.dataset.lShow : button.dataset.lHide;
+      button.querySelector('.label').textContent = text;
+      button.setAttribute('aria-label', text);
+    };
+    button.hidden = false;
+    show();
+    button.addEventListener('click', () => {
+      if (root.dataset.rail === 'closed') delete root.dataset.rail;
+      else root.dataset.rail = 'closed';
+      try {
+        localStorage.setItem(RAIL, root.dataset.rail ?? 'open');
+      } catch {}
+      show();
+    });
+  });
 })();

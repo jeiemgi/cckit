@@ -62,6 +62,8 @@ export default {
   preferences: 'Ajustes',
   account: 'Cuenta',
   places: 'Principal',
+  railHide: 'Ocultar menú',
+  railShow: 'Menú',
   next: 'Siguiente',
   otherLink: 'Otras tarjetas abiertas',
   save: 'Guardar',

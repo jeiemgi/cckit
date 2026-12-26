@@ -135,6 +135,7 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | Screen | What shows |
 | --- | --- |
 | 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon (Font Awesome Free, regular style, inlined as SVG; CC BY 4.0) and a label for Inbox (with the number of pending decisions), History, Agents and Settings, and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
+| 900 px and wider, the layout | the menu, the list and the open card sit flush, split by hairlines, the card using the rest of the width. "Hide menu" at the foot of the menu folds it away and a "Menu" button at the top left brings it back; `static/theme.js` keeps the choice in localStorage and applies it before paint |
 | 641 to 899 px | one top row: the desk's name, the same four links without icons, and the Account menu |
 | 640 px and below | one top row with the page's name, or on a card the back link and Next; a bar fixed to the bottom with four equal tabs, each an icon over its label: Inbox (with the number), History, Agents and Settings, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`) |
 

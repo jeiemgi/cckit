@@ -359,6 +359,21 @@ body.signed-in{padding-left:15rem}
 .row>.meta{font-size:.85rem}
 .row .tag.badge{font-size:.72rem;height:auto;padding:.05rem .45rem}
 @media (max-width:640px){.row.card{margin-inline:calc(-1 * max(1.25rem,env(safe-area-inset-left)));padding-inline:max(1.25rem,env(safe-area-inset-left))}}
+/* Desktop: menu, list and card sit flush, split by hairlines; the menu folds away. */
+.rail-toggle{display:none}
+@media (min-width:900px){
+main.split{max-width:none;margin:0;padding:0;gap:0;grid-template-columns:minmax(20rem,26rem) minmax(0,1fr);min-height:100vh}
+main.split>.pane{position:sticky;top:0;height:100vh;max-height:none;padding:1rem 0 2rem;border-right:1px solid var(--line);background:var(--surface)}
+main.split>.pane>:not(.row){margin-inline:1rem}
+main.split>.pane .row.card{margin-inline:0;padding-inline:1rem}
+main.split>.detail{padding:1.25rem 2rem 4rem}
+.signed-in .rail-toggle{display:inline-flex;position:fixed;z-index:30;bottom:4.5rem;left:.75rem;width:13.5rem;justify-content:flex-start;gap:.75rem;padding:0 .75rem;color:var(--muted);font-weight:500;font-size:.95rem}
+.signed-in .rail-toggle[hidden]{display:none}
+html[data-rail=closed] body.signed-in{padding-left:0}
+html[data-rail=closed] .signed-in .top{display:none}
+html[data-rail=closed] .signed-in .rail-toggle{top:.75rem;bottom:auto;width:auto;background:var(--surface);border:1px solid var(--line);color:var(--text)}
+html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
+}
 `;
 
 let cssHash;
@@ -503,7 +518,10 @@ function headerBar(nav, place) {
   const [, , name = copy.title] = PLACES().find(([id]) => id === place) ?? [];
   const links = PLACES().map(placeLink(place, nav.pending, 'count-top')).join('');
   const menu = `${themeButton()}<a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><a class="btn btn-ghost" href="/preferences">${esc(copy.preferences)}</a>${signOutForm(nav.csrf)}`;
-  return `<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
+  const bars = '<svg class="icon" viewBox="0 0 448 512" aria-hidden="true"><path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/></svg>';
+  // From 900 px the left menu folds away (static/theme.js keeps the choice); the button names what it does.
+  const toggle = `<button type="button" class="rail-toggle btn btn-ghost btn-sm" data-rail-toggle hidden aria-expanded="true" data-l-hide="${esc(copy.railHide)}" data-l-show="${esc(copy.railShow)}">${bars}<span class="label">${esc(copy.railHide)}</span></button>`;
+  return `${toggle}<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
 }
 
 // The same places as a bar fixed to the bottom of a phone screen. Hidden on wider screens.
