@@ -471,6 +471,7 @@ test('the places are one bar on a phone and one row on a wide screen, with the p
 test('a card links on to the next pending card, and Settings holds what the account menu does', async () => {
   const d = await makeDesk();
   const first = await seedCard(d, { title: 'First' });
+  d.clock.t += 1000; // a later created_at, so the inbox order does not depend on the random ids
   const second = await seedCard(d, { title: 'Second' });
   const { jar } = await signIn(d, 'admin');
   const card = await page(d, 'GET', `/cards/${first.id}`, { jar });
