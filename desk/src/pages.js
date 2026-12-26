@@ -287,6 +287,7 @@ button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9re
 :root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
 .btn,.filters a,.tabbar a,.places a,.account summary,.backlink,.nextlink{white-space:nowrap}
 code{overflow-wrap:anywhere}
+.send-decision{margin-top:.75rem;min-height:3rem;font-size:1rem}
 pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 svg.icon{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .count{background:var(--wait);color:var(--color-warning-content)}
@@ -740,7 +741,7 @@ const sectionStatus = (item, sent) =>
 
 const sentRow = (state, item) => Boolean(state?.sent) && (Object.hasOwn(state.choices, item.id) || Object.hasOwn(state.item_notes, item.id));
 
-function sectionControls(cardId, items, item, state) {
+function sectionControls(cardId, items, item, state, final = false) {
   const id = `item-${esc(item.id)}`;
   const chosen = state?.choices[item.id] ?? null;
   const note = state?.item_notes[item.id] ?? '';
@@ -748,18 +749,24 @@ function sectionControls(cardId, items, item, state) {
     .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
     .join('');
   const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
-  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}</div>`;
+  // The final decision waits for its own button (static/attach.js); without the script the form's one button sends it.
+  const send = final ? `<button type="button" class="btn btn-primary btn-block send-decision" data-send-decision hidden>${esc(copy.sendDecision)}</button>` : '';
+  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}${send}</div>`;
 }
 
 // A label that numbers itself ("1. Preparation") loses that number: the step circle beside it already shows it.
 const stepLabel = (label, n) => label.replace(new RegExp(`^${n}[.)]\\s+`), '');
 
-function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '' } = {}) {
+function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '', irreversible = false } = {}) {
   if (items.length === 0) return '';
   const rows = items
     .map((item, n) => {
       const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
-      return `<li id="section-${esc(item.id)}"><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress)}</li>`;
+      // A final row (or every row of an irreversible card) keeps what was last sent, so other rows' sends carry it unchanged.
+      const final = Boolean(item.final) || irreversible;
+      const sent = final && progress?.sent ? { choice: progress.choices[item.id] ?? '', note: progress.item_notes[item.id] ?? '' } : { choice: '', note: '' };
+      const finalAttrs = final ? ` class="final" data-final data-sent-choice="${esc(sent.choice)}" data-sent-note="${esc(sent.note)}"` : '';
+      return `<li id="section-${esc(item.id)}"${finalAttrs}><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, final)}</li>`;
     })
     .join('');
   const intro = required ? esc(copy.itemsRequired) : '';
@@ -1145,7 +1152,7 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <p class="meta">${esc(copy.autoSendHint)}</p>
 <form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-trigger="change delay:400ms, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes) })}<div id="send"></div>${radios}
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><noscript><div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button></div></noscript><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;

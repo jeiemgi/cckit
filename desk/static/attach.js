@@ -93,4 +93,35 @@
     hold(parts, draft.files);
     draft = null;
   });
+
+  // A final decision (li[data-final]) is sent only by its own button. A change inside it does not send the form,
+  // and a send started elsewhere carries the final row as it was last sent, not as it is on screen.
+  for (const b of document.querySelectorAll?.('[data-send-decision]') ?? []) b.hidden = false;
+  let deciding = null;
+  document.addEventListener('change', (e) => {
+    if (e.target.closest?.('li[data-final]') && e.target.closest('form.answer-form')) e.stopPropagation();
+  }, true);
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest?.('[data-send-decision]');
+    if (!button) return;
+    deciding = button.closest('li[data-final]');
+    button.closest('form')?.dispatchEvent(new CustomEvent('desk-send'));
+  });
+  document.addEventListener('htmx:configRequest', (e) => {
+    const form = e.detail.elt;
+    if (!form?.matches?.('form.answer-form')) return;
+    const data = e.detail.formData ?? e.detail.parameters;
+    for (const row of form.querySelectorAll('li[data-final]')) {
+      const id = row.id.replace(/^section-/, '');
+      if (row === deciding) {
+        row.dataset.sentChoice = data.get(`item.${id}`) ?? '';
+        row.dataset.sentNote = data.get(`item_note.${id}`) ?? '';
+        continue;
+      }
+      data.delete(`item.${id}`);
+      if (row.dataset.sentChoice) data.set(`item.${id}`, row.dataset.sentChoice);
+      data.set(`item_note.${id}`, row.dataset.sentNote ?? '');
+    }
+    deciding = null;
+  });
 })();

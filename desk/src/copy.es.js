@@ -40,6 +40,7 @@ export default {
   draftStale: 'La tarjeta cambió después de que se escribió este borrador, así que ya no se puede confirmar. Abre la tarjeta para responder la versión actual.',
   agentNotRead: 'el agente aún no la lee',
   sectionSent: 'Enviado',
+  sendDecision: 'Enviar decisión',
   sentAt: 'Enviado al agente · {time}',
   rowsOpen: 'Faltan: {rows}',
   nextCard: 'Siguiente tarjeta',

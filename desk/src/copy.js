@@ -40,6 +40,7 @@ export default {
   draftStale: 'The card changed after this draft was written, so it can no longer be confirmed. Open the card to answer the current version.',
   agentNotRead: 'the agent has not read it yet',
   sectionSent: 'Sent',
+  sendDecision: 'Send decision',
   sentAt: 'Sent to the agent · {time}',
   rowsOpen: 'Still open: {rows}',
   nextCard: 'Next card',
