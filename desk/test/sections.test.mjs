@@ -69,7 +69,8 @@ test('the page shows each row as a section with its text and a note, and nothing
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
   assert.ok(page.includes('<ul class="items sections">'));
-  assert.ok(page.includes('<h3 class="item-label" id="item-prep">1. Preparation marks itself</h3>'));
+  assert.ok(page.includes('<h3 class="item-label" id="item-prep"><span class="step" aria-hidden="true"><b>1</b>'));
+  assert.ok(page.includes('</span><span>Preparation marks itself</span></h3>'), 'the step circle carries the number the label had');
   assert.ok(page.includes('<strong>0 of 20 done</strong>'));
   assert.ok(page.includes('name="item_note.prep"'));
   assert.ok(page.includes('<span class="section-status" id="status-prep"></span>'));

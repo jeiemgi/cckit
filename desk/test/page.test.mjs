@@ -427,7 +427,7 @@ test('History lists answered and closed cards with the decision and who closed t
   assert.ok(!history.text.includes('Still open'));
   assert.ok(history.text.includes('Was answered') && history.text.includes('<span class="choice">pass</span>'));
   assert.ok(history.text.includes('Was closed') && history.text.includes('Closed by'));
-  assert.ok(history.text.includes('aria-current="page">History'));
+  assert.match(history.text, /aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History/);
 
   const closedPage = await page(d, 'GET', `/cards/${closed.id}`, { jar });
   assert.ok(closedPage.text.includes('This card is closed and takes no more answers. Closed by'));
@@ -439,7 +439,9 @@ test('the places are one bar on a phone and one row on a wide screen, with the p
   const d = await makeDesk();
   const card = await seedCard(d, { title: 'A card' });
   const { jar } = await signIn(d, 'trainer');
-  const bar = (text) => /<nav class="tabbar" aria-label="Main">(.*?)<\/nav>/.exec(text)[1];
+  // Icons are drawn beside each place's name; the comparison reads the links without them.
+  const noIcons = (html) => html.replace(/<svg class="icon"[^>]*>.*?<\/svg>/g, '').replace(/<span class="label">([^<]*)<\/span>/g, '$1');
+  const bar = (text) => noIcons(/<nav class="tabbar" aria-label="Main">(.*?)<\/nav>/.exec(text)[1]);
   const places = (current, pending) => [['/', 'Inbox'], ['/?view=history', 'History'], ['/connections', 'Agents'], ['/preferences', 'Settings']]
     .map(([href, label]) => `<a href="${href}"${label === current ? ' aria-current="page"' : ''}>${label}${href === '/' ? `<span class="count" id="count-bar">${pending}</span>` : ''}</a>`)
     .join('');
@@ -451,7 +453,7 @@ test('the places are one bar on a phone and one row on a wide screen, with the p
   assert.ok(list.text.includes('data-l-pull="Pull to refresh"'));
   const cardPage = await page(d, 'GET', `/cards/${card.id}`, { jar });
   assert.equal(bar(cardPage.text), places('Inbox', 1));
-  assert.ok(cardPage.text.includes('<nav class="places" aria-label="Main"><a href="/" aria-current="page">Inbox<span class="count" id="count-top">1</span></a>'));
+  assert.ok(noIcons(cardPage.text).includes('<nav class="places" aria-label="Main"><a href="/" aria-current="page">Inbox<span class="count" id="count-top">1</span></a>'));
   assert.ok(cardPage.text.includes('<details class="account"><summary'));
   assert.equal(cardPage.text.includes('class="nextlink"'), false, 'no other card to move on to');
   assert.equal(cardPage.text.includes('/static/refresh.js'), false);

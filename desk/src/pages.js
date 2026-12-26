@@ -282,6 +282,74 @@ input[type=file]{font:inherit;min-height:44px;max-width:100%}
 .marklist li{margin:.25rem 0}.marklist li>span{margin-right:.5rem}
 .withdraw{display:inline}
 button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:.6rem;background:color-mix(in srgb,var(--bad) 8%,transparent);color:var(--bad);font-weight:600;white-space:nowrap}
+/* Phone-first redesign (cckit #820). Later rules win over the ones above. */
+:root{--bg:var(--color-base-200);--act:var(--color-primary);--wait:var(--color-warning);--soft:color-mix(in oklab,var(--color-base-content) 6%,var(--color-base-100));font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
+.btn,.filters a,.tabbar a,.places a,.account summary,.backlink,.nextlink{white-space:nowrap}
+code{overflow-wrap:anywhere}
+.send-decision{margin-top:.75rem;min-height:3rem;font-size:1rem}
+@media (max-width:640px){p>.btn:only-child,form>.btn:only-of-type{width:100%;padding-inline:.75rem}}
+pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+svg.icon{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.count{background:var(--wait);color:var(--color-warning-content)}
+h2.waiting{display:flex;align-items:center;gap:.5rem;color:var(--wait)}
+h2.waiting::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
+.row.card{display:flex;flex-flow:row wrap;align-items:center;gap:.35rem .5rem;padding:.9rem 1rem;margin:.5rem 0;border:1px solid var(--line);border-radius:var(--radius-box);font-weight:400}
+.row[class*=k-]{border-left-width:1px;border-left-color:var(--line)}
+.row>.tag{align-self:center;margin:0}
+.row .title{flex:1 0 100%;margin:.15rem 0 .1rem;font-weight:700;font-size:1.06rem;line-height:1.35}
+.row>.meta,.row>.decided,.row>.picks{flex:1 0 100%;margin:0}
+.row:hover{border-color:color-mix(in oklab,var(--act) 35%,var(--line))}
+.row[aria-current]{background:color-mix(in oklab,var(--act) 6%,var(--surface));box-shadow:0 0 0 2px var(--act);border-color:transparent}
+.tag.wait{--hue:var(--wait)}
+.filters a{min-height:44px;padding:0 .9rem}
+.filters a[aria-current]{background:var(--act);border-color:var(--act);color:var(--color-primary-content)}
+.sections{display:grid;gap:.75rem;background:none;border:0;border-radius:0}
+.sections>li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-box);padding:1rem}
+.sections>li+li{border-top:1px solid var(--line)}
+.sections>li:has(.section-status .badge){border-color:color-mix(in oklab,var(--color-success) 45%,var(--line))}
+.sections h3.item-label{display:flex;align-items:flex-start;gap:.75rem;padding-right:0;font-size:1.06rem;line-height:1.4}
+.step{flex:none;display:inline-grid;place-items:center;width:1.75rem;height:1.75rem;margin-top:-.1rem;border-radius:50%;background:var(--soft);font-size:.85rem;font-weight:800;line-height:1}
+.step svg{display:none;width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.sections>li:has(.section-status .badge) .step{background:var(--color-success);color:var(--color-success-content)}
+.sections>li:has(.section-status .badge) .step b{display:none}
+.sections>li:has(.section-status .badge) .step svg{display:block}
+.section-status{position:static}
+.segments{flex-direction:column;flex-wrap:nowrap;gap:.5rem}
+.segment,label.opt{justify-content:flex-start;align-items:center;gap:.75rem;min-height:3rem;padding:.7rem .9rem;text-align:left;font-size:1rem;font-weight:600;line-height:1.35;border:1.5px solid var(--line);border-radius:var(--radius-field);background:var(--surface)}
+.segment::before{content:"";flex:none;box-sizing:border-box;width:1.25rem;height:1.25rem;border-radius:50%;border:2px solid var(--muted)}
+.segment:has(input:checked),label.opt:has(input:checked){background:color-mix(in oklab,var(--act) 7%,var(--surface));color:var(--text);border-color:var(--act);box-shadow:none;font-weight:650}
+.segment:has(input:checked)::before{border:6px solid var(--act)}
+label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var(--act)}
+.segment:has(input:focus-visible),label.opt:focus-within{outline:3px solid var(--act);outline-offset:2px}
+.tag.wait,.facts .tag{white-space:nowrap}
+@media (max-width:640px){
+nav.filters{flex-wrap:wrap;overflow:visible}
+nav.filters a{padding:0 .85rem;font-size:.9rem}
+:root{--tabbar:62px}
+.tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 .25rem env(safe-area-inset-bottom);background:var(--surface)}
+.tabbar a{flex-direction:column;justify-content:center;gap:.15rem;font-size:.75rem}
+.tabbar a[aria-current]{color:var(--act)}
+.tabbar a[aria-current]::after{display:none}
+.tabbar .count{position:absolute;top:.4rem;left:calc(50% + .3rem)}
+.row .title{font-size:1.02rem}
+}
+@media (min-width:641px) and (max-width:899px){.places svg.icon{display:none}}
+@media (min-width:900px){
+body.signed-in{padding-left:15rem}
+.signed-in .top{position:fixed;inset:0 auto 0 0;width:15rem;flex-direction:column;align-items:stretch;gap:.25rem;padding:1.25rem .75rem;border-bottom:0;border-right:1px solid var(--line);background:var(--surface);overflow-y:auto}
+.signed-in .top .brand{padding:0 .75rem .75rem}
+.signed-in .places{flex-direction:column;gap:.25rem}
+.signed-in .places a{width:100%;justify-content:flex-start;gap:.75rem;padding:0 .75rem;border-radius:var(--radius-field)}
+.signed-in .places a:hover{background:var(--soft);color:var(--text)}
+.signed-in .places a[aria-current]{background:color-mix(in oklab,var(--act) 9%,transparent);color:var(--text)}
+.signed-in .places a[aria-current]::after{display:none}
+.signed-in .places .count{margin-left:auto}
+.signed-in .account{margin:auto 0 0}
+.signed-in .account summary{width:100%;justify-content:space-between}
+.signed-in .account .menu-items{top:auto;bottom:calc(100% + .35rem);left:0;right:auto;width:100%}
+.pane{top:1.5rem;max-height:calc(100vh - 3rem)}
+}
 `;
 
 let cssHash;
@@ -396,8 +464,17 @@ const PLACES = () => [
 const countHtml = (id, pending, oob = false) =>
   `<span class="count" id="${id}"${oob ? ' hx-swap-oob="true"' : ''}>${pending || ''}</span>`;
 
+// Each place's icon, drawn beside its name, never alone.
+const PLACE_ICONS = {
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  agents: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+};
+const placeIcon = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${PLACE_ICONS[id] ?? ''}</svg>`;
+
 const placeLink = (current, pending, badge) => ([id, href, label]) =>
-  `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${esc(label)}${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
+  `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${placeIcon(id)}<span class="label">${esc(label)}</span>${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
 
 const themeButton = () =>
   `<button type="button" data-theme-toggle class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>`;
@@ -410,7 +487,7 @@ function headerBar(nav, place) {
   const brand = `<a class="brand" href="/">${esc(copy.title)}</a>`;
   if (!nav) return `<header class="top">${brand}<div class="actions">${themeButton()}</div></header>`;
   const [, , name = copy.title] = PLACES().find(([id]) => id === place) ?? [];
-  const links = PLACES().slice(0, 3).map(placeLink(place, nav.pending, 'count-top')).join('');
+  const links = PLACES().map(placeLink(place, nav.pending, 'count-top')).join('');
   const menu = `${themeButton()}<a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><a class="btn btn-ghost" href="/preferences">${esc(copy.preferences)}</a>${signOutForm(nav.csrf)}`;
   return `<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
 }
@@ -562,7 +639,7 @@ async function listCards(env, { kind = null, view, before = null, beforeId = nul
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
-            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title, c.items_json,
+            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title, c.items_json, c.blocking,
             (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choices,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
@@ -665,7 +742,7 @@ const sectionStatus = (item, sent) =>
 
 const sentRow = (state, item) => Boolean(state?.sent) && (Object.hasOwn(state.choices, item.id) || Object.hasOwn(state.item_notes, item.id));
 
-function sectionControls(cardId, items, item, state) {
+function sectionControls(cardId, items, item, state, final = false) {
   const id = `item-${esc(item.id)}`;
   const chosen = state?.choices[item.id] ?? null;
   const note = state?.item_notes[item.id] ?? '';
@@ -673,15 +750,24 @@ function sectionControls(cardId, items, item, state) {
     .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
     .join('');
   const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
-  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}</div>`;
+  // The final decision waits for its own button (static/attach.js); without the script the form's one button sends it.
+  const send = final ? `<button type="button" class="btn btn-primary btn-block send-decision" data-send-decision hidden>${esc(copy.sendDecision)}</button>` : '';
+  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}${send}</div>`;
 }
 
-function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '' } = {}) {
+// A label that numbers itself ("1. Preparation") loses that number: the step circle beside it already shows it.
+const stepLabel = (label, n) => label.replace(new RegExp(`^${n}[.)]\\s+`), '');
+
+function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '', irreversible = false } = {}) {
   if (items.length === 0) return '';
   const rows = items
-    .map((item) => {
+    .map((item, n) => {
       const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
-      return `<li id="section-${esc(item.id)}"><h3 class="item-label" id="item-${esc(item.id)}">${esc(item.label)}</h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress)}</li>`;
+      // A final row (or every row of an irreversible card) keeps what was last sent, so other rows' sends carry it unchanged.
+      const final = Boolean(item.final) || irreversible;
+      const sent = final && progress?.sent ? { choice: progress.choices[item.id] ?? '', note: progress.item_notes[item.id] ?? '' } : { choice: '', note: '' };
+      const finalAttrs = final ? ` class="final" data-final data-sent-choice="${esc(sent.choice)}" data-sent-note="${esc(sent.note)}"` : '';
+      return `<li id="section-${esc(item.id)}"${finalAttrs}><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, final)}</li>`;
     })
     .join('');
   const intro = required ? esc(copy.itemsRequired) : '';
@@ -709,7 +795,8 @@ function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) 
     const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
     return `${head}<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span>${picks}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
   }
-  return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
+  const wait = c.blocking && c.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
+  return `${head}${wait}<span class="title">${esc(c.title)}</span><span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -741,14 +828,17 @@ const conversationHeading = (card, id) =>
 // The inbox in the order it is shown: a conversation's cards together, newest conversation first, then the
 // rest by kind.
 function inboxGroups(cards) {
+  const waiting = cards.filter((c) => c.blocking);
   const byConversation = new Map();
   for (const c of cards) {
+    if (c.blocking) continue;
     if (!c.conversation_id) continue;
     if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
     byConversation.get(c.conversation_id).push(c);
   }
-  const rest = cards.filter((c) => !c.conversation_id);
+  const rest = cards.filter((c) => !c.conversation_id && !c.blocking);
   return {
+    waiting,
     conversations: [...byConversation],
     kinds: KINDS.map((kind) => [kind, rest.filter((c) => c.kind === kind)]).filter(([, group]) => group.length),
   };
@@ -775,7 +865,9 @@ function cardsHtml(cards, more, role, params) {
   }
   if (cards.length === 0) return `<p class="empty nothing">${esc(copy.nothingToAnswer)}</p>${tail}`;
   const groups = inboxGroups(cards);
-  let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
+  let inner = groups.waiting.length
+    ? `<h2 class="waiting">${esc(copy.waitingHeading)}</h2>${rows(groups.waiting)}${groups.waiting.length < cards.length ? `<h2>${esc(copy.whenYouCan)}</h2>` : ''}`
+    : `<h2>${esc(copy.toAnswer)}</h2>`;
   for (const [conversationId, group] of groups.conversations) {
     const title = group.find((c) => c.conversation_title)?.conversation_title || conversationId;
     const href = listUrl(null, { conversation: conversationId });
@@ -789,7 +881,7 @@ function cardsHtml(cards, more, role, params) {
 async function nextInInbox(env, role, card) {
   const { cards } = await listCards(env, { view: 'open', limit: MAX_PAGE_SIZE }, role);
   const groups = inboxGroups(cards);
-  const order = [...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id));
+  const order = [...groups.waiting.map((c) => c.id), ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id))];
   const at = order.indexOf(card.id);
   return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id) ?? null;
 }
@@ -1061,7 +1153,7 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <p class="meta">${esc(copy.autoSendHint)}</p>
 <form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-trigger="change delay:400ms, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes) })}<div id="send"></div>${radios}
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><noscript><div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button></div></noscript><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
