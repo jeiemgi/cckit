@@ -20,6 +20,8 @@
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
   const icons = {
     board: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z',
+    mas: 'M5 12h.01M12 12h.01M19 12h.01',
+    perfil: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     inbox: 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z',
     borradores: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h4',
     historial: 'M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
@@ -28,12 +30,12 @@
   const groups = $derived([
     { label: 'Tickets', places: [{ view: 'board', label: 'Board' }] },
     { label: desk.me.project || 'Proyecto', places: [
-      { view: 'inbox', label: 'Pendientes', count: inbox().length },
+      { view: 'inbox', label: 'Pendientes', phone: 'Bandeja', count: inbox().length },
       { view: 'borradores', label: 'Borradores', count: 0 },
       { view: 'historial', label: 'Historial', count: 0 },
     ] },
   ]);
-  const titles = { inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
+  const titles = { mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
   let menu = $state(false);
   const listView = $derived(desk.route.view === 'c' ? desk.list : desk.route.view);
   $effect(() => { if (listView === 'historial' && !desk.history.loaded && !desk.history.loading) loadHistory().catch(() => {}); });
@@ -60,17 +62,21 @@
       {#each g.places as p}
         <a class="nav-{p.view}" href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
-          <span>{p.label}</span>
+          {#if p.phone}<span class="desk-only">{p.label}</span><span class="phone-only">{p.phone}</span>{:else}<span>{p.label}</span>{/if}
           {#if p.count}<em class="dot" aria-label="{p.count} esperan">{p.count}</em>{/if}
         </a>
       {/each}
     {/each}
+    <a class="phone-only nav-mas" href="#/mas" aria-current={['mas', 'perfil', 'historial', 'ajustes'].includes(listView) ? 'page' : undefined} title="Más">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.mas} /></svg>
+      <span>Más</span>
+    </a>
     <hr class="sep" />
-    <a href="#/ajustes" aria-current={listView === 'ajustes' ? 'page' : undefined} title="Ajustes">
+    <a class="nav-ajustes" href="#/ajustes" aria-current={listView === 'ajustes' ? 'page' : undefined} title="Ajustes">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg>
       <span>Ajustes</span>
     </a>
-    <div class="account">
+    <div class="account desk-only">
       <button class="account-btn" aria-expanded={menu} aria-haspopup="menu" onclick={() => (menu = !menu)} title="Cuenta">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg>
         <span>Cuenta</span>
@@ -87,14 +93,29 @@
 
   <section class="inbox" aria-label={titles[listView]}>
     <header class="list-head">
-      <h1>{titles[listView]}</h1>
+      <h1>{#if listView === 'inbox'}<span class="desk-only">Pendientes</span><span class="phone-only">Bandeja</span>{:else}{titles[listView]}{/if}</h1>
       {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu decisión.` : 'Nada espera tu decisión.'}</p>{/if}
       {#if listView === 'historial'}
         <label class="input input-bordered w-full mt-3"><span class="sr">Buscar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar por título" value={desk.history.q} oninput={search} /></label>
       {/if}
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
-    {#if listView === 'board'}
+    {#if listView === 'mas'}
+      <ul class="more-list">
+        {#each [['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
+          <li><a href="#/{v}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg><span><strong>{l}</strong><small>{d}</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></li>
+        {/each}
+      </ul>
+    {:else if listView === 'perfil'}
+      <div class="settings">
+        <h2 class="set-title">Sesión</h2>
+        <div class="set-card">
+          {#if desk.me.role}<p class="meta">Rol: {desk.me.role}</p>{/if}
+          <p class="save-row"><a class="btn" href="/">Abrir la mesa actual</a></p>
+          <form method="post" action="/logout" class="save-row"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-error btn-outline" type="submit">Cerrar sesión</button></form>
+        </div>
+      </div>
+    {:else if listView === 'board'}
       {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{/await}
     {:else if listView === 'ajustes'}
       <Settings />

@@ -84,6 +84,16 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .side a,.account-btn{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:.3125rem;padding:.5rem .25rem .375rem;border-radius:.625rem;font:inherit;font-size:.75rem;line-height:1;color:var(--muted);background:none;border:0;cursor:pointer}
 .side a[aria-current]{color:var(--primary);font-weight:600}
 .side .group,.side .sep{display:none}
+.desk-only,.side .account.desk-only{display:none}
+/* Phone bar: Bandeja · Board · Borradores · Más; Historial, Ajustes and Perfil live under Más. */
+.side .nav-inbox{order:1}.side .nav-board{order:2}.side .nav-borradores{order:3}.side .nav-mas{order:4}
+.side .nav-historial,.side .nav-ajustes{display:none}
+.more-list li{border-bottom:1px solid var(--line)}
+.more-list a{display:flex;align-items:center;gap:1rem;min-height:3.5rem;padding:.75rem 1rem;color:var(--text)}
+.more-list a:hover{background:var(--soft)}
+.more-list svg{width:1.375rem;height:1.375rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.more-list span{display:grid;gap:.125rem;flex:1}.more-list small{font-size:.8125rem;color:var(--muted)}
+.more-list .chev{color:var(--muted);width:1.125rem;height:1.125rem}
 .account{position:relative;flex:1;min-width:0;display:flex}
 .account-menu{position:absolute;right:0;bottom:calc(100% + .5rem);z-index:30;min-width:13rem;display:grid;padding:.375rem;background:var(--surface);border:1px solid var(--line);border-radius:.75rem;box-shadow:0 8px 24px rgb(0 0 0/.18)}
 .account-menu a,.account-menu button{display:flex;align-items:center;min-height:2.75rem;padding:0 .75rem;border-radius:.5rem;font:inherit;font-size:.9375rem;color:var(--text);background:none;border:0;text-align:left;cursor:pointer;width:100%}
@@ -193,6 +203,9 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .shell{display:grid;grid-template-columns:15rem 24rem 1fr;padding:0;height:100dvh}
   .shell.side-closed{grid-template-columns:4rem 24rem 1fr}
   /* Board and Ajustes are whole pages: no card column beside them. */
+  .desk-only{display:revert}.phone-only,.side a.phone-only{display:none}.side .account.desk-only{display:block}
+  .side .nav-historial,.side .nav-ajustes{display:flex}
+  .side .nav-inbox,.side .nav-board,.side .nav-borradores{order:0}
   .shell.wide{grid-template-columns:15rem 1fr}.shell.wide.side-closed{grid-template-columns:4rem 1fr}
   .shell.wide .read{display:none}
   .shell.wide.narrow-page .inbox{padding-inline:max(0px,calc((100% - 48rem)/2))}
