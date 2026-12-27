@@ -120,6 +120,7 @@ export function deskTools(call) {
         blocking: z.boolean().optional(),
         irreversible: z.boolean().optional(),
         replaces: z.string().max(100).optional(),
+        tags: z.array(z.string().max(24)).max(5).optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },

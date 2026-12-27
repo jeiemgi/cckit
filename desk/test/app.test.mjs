@@ -167,3 +167,27 @@ test('the person confirms that a newer plan replaces an older one', async () => 
   assert.equal(r.body.replaced_by, newer.id);
   assert.equal((await send(old.id, { by: newer.id })).status, 409);
 });
+
+test('agents tag a card, the person changes its tags and picks each tag colour', async () => {
+  const { create, get, d, token } = await desk();
+  const card = await create({ tags: ['Cckit', 'cckit', 'Grok'] });
+  assert.deepEqual(card.tags, ['Cckit', 'Grok'], 'a tag repeated in another letter case is dropped');
+  assert.equal((await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title: 'x', tags: ['a', 'b', 'c', 'd', 'e', 'f'] } })).status, 400);
+  const next = await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title: 'Round two', replaces: card.id } });
+  assert.deepEqual(next.body.tags, ['Cckit', 'Grok'], 'a new round keeps the tags of the one it replaces');
+  const jar = await signIn(d, 'admin');
+  const put = async (path, body) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, {
+      method: 'PUT', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify(body),
+    }), d.env, d.ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  const t = await put(`/app/api/cards/${next.body.id}/tags`, { tags: ['Claude'] });
+  assert.equal(t.status, 200);
+  assert.deepEqual(t.body.tags, ['Claude']);
+  assert.deepEqual((await get(`/app/api/cards/${next.body.id}`)).body.tags, ['Claude']);
+  assert.equal((await put('/app/api/tag-colors', { tag: 'Claude', color: 'neon' })).status, 400);
+  assert.deepEqual((await put('/app/api/tag-colors', { tag: 'Claude', color: 'purple' })).body.tag_colors, { Claude: 'purple' });
+  assert.deepEqual((await get('/app/api/me')).body.tag_colors, { Claude: 'purple' });
+  assert.deepEqual((await put('/app/api/tag-colors', { tag: 'Claude', color: null })).body.tag_colors, {});
+});

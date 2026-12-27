@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, colorOf, allTags, setColor, TAG_COLORS } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import { getItem, setItem } from './lib/storage.js';
@@ -9,12 +9,12 @@
   $effect(() => setItem('desk:side', collapsed ? 'closed' : 'open'));
 
   const base = $derived(listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox());
-  const tags = $derived([...new Set(base.map((c) => c.author))]);
+  const tags = $derived([...new Set(base.flatMap(tagsOf))]);
   const list = $derived.by(() => {
     const all = base;
     if (filter === 'all') return all;
     if (filter === 'review') return all.filter((c) => c.kind !== 'judge_label');
-    return all.filter((c) => c.author === filter);
+    return all.filter((c) => tagsOf(c).includes(filter));
   });
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
   const icons = {
@@ -42,6 +42,7 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => loadHistory().catch(() => {}), 300);
   }
+  const colorNames = { gray: 'Gris', blue: 'Azul', green: 'Verde', amber: 'Ámbar', red: 'Rojo', purple: 'Morado', teal: 'Turquesa', pink: 'Rosa' };
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
 
@@ -95,12 +96,28 @@
     {#if listView === 'board'}
       <p class="empty">El Board mostrará los issues del proyecto en GitHub, como tablero y como lista. Falta conectar la mesa a GitHub para leerlos.</p>
     {:else if listView === 'ajustes'}
-      <p class="empty">Ajustes pasa a la app en la siguiente etapa. Mientras, está en la <a href="/preferences">mesa actual</a>.</p>
+      <div class="settings">
+        <h2 class="set-title">Etiquetas</h2>
+        <p class="lede">El color de cada etiqueta, en los filtros y en cada tarjeta. Los agentes ponen etiquetas al crear una tarjeta; tú las cambias desde la tarjeta.</p>
+        <div class="set-card">
+          {#each allTags() as t}
+            <fieldset class="tag-color">
+              <legend><span class="tag-chip" data-color={colorOf(t)}>{t}</span></legend>
+              {#each TAG_COLORS as col}
+                <label class="swatch" data-color={col} title={colorNames[col]}><input type="radio" name="color-{t}" value={col} checked={colorOf(t) === col} onchange={() => setColor(t, col)} /><span class="sr-only">{colorNames[col]}</span></label>
+              {/each}
+            </fieldset>
+          {:else}
+            <p class="empty">Todavía ninguna tarjeta tiene etiquetas.</p>
+          {/each}
+        </div>
+        <p class="lede">El resto de Ajustes pasa a la app en la siguiente etapa. Mientras, está en la <a href="/preferences">mesa actual</a>.</p>
+      </div>
     {:else}
       <div class="filters" role="group" aria-label="Filtrar">
         <button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>Todos</button>
         <button aria-pressed={filter === 'review'} onclick={() => (filter = 'review')}>Revisión</button>
-        {#each tags as t}<button class="tag" aria-pressed={filter === t} onclick={() => (filter = t)}>{t}</button>{/each}
+        {#each tags as t}<button class="tag" data-color={colorOf(t)} aria-pressed={filter === t} onclick={() => (filter = t)}>{t}</button>{/each}
       </div>
       {#if !desk.loaded && !desk.proto}<p class="empty" role="status">{desk.error ? `No se pudo cargar (${desk.error}).` : 'Cargando…'}</p>{/if}
       <ul class="rows">
@@ -115,7 +132,7 @@
                 {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
                 {#if c.items.some((it) => isDirty(c, it.id))}<span class="unsent">{plural(c.items.filter((it) => isDirty(c, it.id)).length, 'guardada', 'guardadas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
-                <span class="tag-chip">{c.author}</span>
+                {#each tagsOf(c) as t}<span class="tag-chip" data-color={colorOf(t)}>{t}</span>{/each}
               </span>
             </a>
           </li>

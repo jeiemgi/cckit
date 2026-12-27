@@ -7,7 +7,7 @@ import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import {
-  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
+  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardTags, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
 } from './cards.js';
 import { expireImages, listImages, markedSvg, serializeImages, deleteImage, replaceImage, serveImage, setImageItem, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
@@ -85,8 +85,8 @@ function hexId(value, name, pattern, digits) {
 }
 
 const serializeCard = (row) => {
-  const { options_json, option_details_json, links_json, items_json, items_required, keep_as_example, blocking, irreversible, ...rest } = row;
-  return { ...rest, option_details: option_details_json ? JSON.parse(option_details_json) : null, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json), items: JSON.parse(items_json), items_required: items_required === 1 };
+  const { options_json, option_details_json, links_json, items_json, tags_json, items_required, keep_as_example, blocking, irreversible, ...rest } = row;
+  return { ...rest, option_details: option_details_json ? JSON.parse(option_details_json) : null, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json), items: JSON.parse(items_json), items_required: items_required === 1, tags: tags_json ? JSON.parse(tags_json) : [] };
 };
 
 const mayRead = (who) => who.type === 'agent' || canRead(who.role);
@@ -102,6 +102,7 @@ async function createCard(request, env, ctx, who, deps) {
   const body = cardBody(data.body_md);
   const [options, optionDetails] = cardOptionsWithDetails(data.options);
   const linkList = cardLinks(data.links);
+  const tags = cardTags(data.tags);
   const items = cardItems(data.items);
   cardShape(body, items);
   const itemsRequired = cardItemsRequired(data.items_required, items);
@@ -143,14 +144,14 @@ async function createCard(request, env, ctx, who, deps) {
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
                         model, requested_from, author, conversation_id, conversation_title, blocking, irreversible,
-                        items_json, items_required, option_details_json, replaces)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        items_json, items_required, option_details_json, replaces, tags_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
       model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
-      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId,
+      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId, tags.length ? JSON.stringify(tags) : replaced?.tags_json ?? null,
     )
     .run();
   if (replaced) {

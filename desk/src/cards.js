@@ -102,6 +102,23 @@ export function cardOptionsWithDetails(value) {
   return splitOptions(options, 'options', cardOptionLabel);
 }
 
+export const MAX_TAGS = 5;
+export const MAX_TAG = 24;
+// A card's tags: at most MAX_TAGS short one-line labels, duplicates (any letter case) dropped.
+export function cardTags(value) {
+  const tags = value ?? [];
+  if (!Array.isArray(tags) || tags.length > MAX_TAGS) throw new HttpError(400, `tags must be a list of at most ${MAX_TAGS} labels`);
+  const seen = new Set();
+  const out = [];
+  for (const t of tags) {
+    const tag = plainLine(t, 'tag', MAX_TAG).trim();
+    if (seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    out.push(tag);
+  }
+  return out;
+}
+
 export function cardLinks(value) {
   const links = value ?? [];
   if (!Array.isArray(links) || links.length > MAX_LINKS) {

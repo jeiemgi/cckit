@@ -7,6 +7,7 @@ import { renderMarkdown } from './markdown.js';
 import { readsByCard } from './reads.js';
 import { KINDS, canAnswer, canClose } from './roles.js';
 import { scheduleSync } from './slack.js';
+import { cardTags } from './cards.js';
 import { prototypeUrl } from './prototype.js';
 import { csrfToken } from './session.js';
 
@@ -79,6 +80,7 @@ async function cardJson(env, card, answers, reads) {
     agent_read: last ? reads.has(answers.at(-1).id) : false,
     why_html: card.body_md ? renderMarkdown(card.body_md) : '',
     prototype: proto ?? null,
+    tags: parse(card.tags_json, []),
     replaces: card.replaces ?? null,
     replaced_by: card.replaced_by ?? null,
     blocking: card.blocking === 1,
@@ -192,6 +194,55 @@ async function markReplaced(request, env, ctx, session, deps, id) {
   return json(await oneCard(env, card.id));
 }
 
+async function readBody(request) {
+  sameOrigin(request);
+  try {
+    return JSON.parse(await request.text());
+  } catch {
+    throw new HttpError(400, 'body must be JSON');
+  }
+}
+
+// The person sets a card's tags; agents set them only when they create the card.
+async function setTags(request, env, session, id) {
+  const data = await readBody(request);
+  const card = await env.DB.prepare('SELECT kind FROM cards WHERE id = ?').bind(id).first();
+  if (!card) throw new HttpError(404, 'no such card');
+  if (!canAnswer(session.role, card.kind)) throw new HttpError(403, 'you may not change this card');
+  const tags = cardTags(data.tags);
+  await env.DB.prepare('UPDATE cards SET tags_json = ? WHERE id = ?').bind(tags.length ? JSON.stringify(tags) : null, id).run();
+  return json(await oneCard(env, id));
+}
+
+export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'red', 'purple', 'teal', 'pink'];
+const COLORS_KEY = 'tag_colors';
+
+async function readColors(db) {
+  const row = await db.prepare('SELECT value_json FROM settings WHERE key = ?').bind(COLORS_KEY).first();
+  return row ? parse(row.value_json, {}) : {};
+}
+
+// One tag's colour, kept for every card that carries the tag. `color: null` drops it (grey again).
+async function setColor(request, env, session, deps) {
+  const data = await readBody(request);
+  if (!canAnswer(session.role, 'plan_draft')) throw new HttpError(403, 'you may not change tag colours');
+  const [tag] = cardTags([data.tag]);
+  if (data.color !== null && !TAG_COLORS.includes(data.color)) throw new HttpError(400, `color must be one of ${TAG_COLORS.join(', ')} or null`);
+  const colors = await readColors(env.DB);
+  if (data.color === null) delete colors[tag];
+  else colors[tag] = data.color;
+  const value = JSON.stringify(colors);
+  const at = (deps?.now?.() ?? new Date()).toISOString();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(key) DO UPDATE SET value_json = ?2, updated_at = ?3, updated_by = ?4`,
+    ).bind(COLORS_KEY, value, at, session.id),
+    env.DB.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(COLORS_KEY, value, at, session.id),
+  ]);
+  return json({ tag_colors: colors });
+}
+
 // JSON from this desk's own page only: a cross-site form cannot send application/json without a
 // preflight the desk never allows, and a browser's same-origin fetch says so in Sec-Fetch-Site.
 function sameOrigin(request) {
@@ -263,12 +314,15 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
-    return json({ project: env.DESK_PROJECT_NAME || '', role: session.role, logout_csrf: await csrfToken(env, session, 'logout') });
+    return json({ project: env.DESK_PROJECT_NAME || '', role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1])));
   const old = /^\/app\/api\/cards\/([^/]+)\/replaced$/.exec(pathname);
   if (old && method === 'POST') return markReplaced(request, env, ctx, session, deps, decodeURIComponent(old[1]));
+  const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
+  if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
+  if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
   const sent = /^\/app\/api\/cards\/([^/]+)\/answer$/.exec(pathname);
   if (sent && method === 'POST') return answer(request, env, ctx, session, deps, decodeURIComponent(sent[1]));
   throw new HttpError(404, 'not found');

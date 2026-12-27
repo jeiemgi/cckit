@@ -110,7 +110,26 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .row-meta{display:flex;flex-wrap:wrap;gap:.375rem .75rem;align-items:center;font-size:.8125rem;color:var(--muted)}
 .need{color:var(--warn);font-weight:600}.ok{color:var(--ok);font-weight:600}
 .replaces{color:var(--muted)}
-.tag-chip{padding:0 .5rem;border-radius:1rem;background:var(--soft);font-size:.75rem}
+.tag-chip,.filters button.tag,.swatch{--tc:#6b7280}
+[data-color=blue]{--tc:#2563eb}[data-color=green]{--tc:#16a34a}[data-color=amber]{--tc:#d97706}[data-color=red]{--tc:#dc2626}
+[data-color=purple]{--tc:#7c3aed}[data-color=teal]{--tc:#0d9488}[data-color=pink]{--tc:#db2777}
+.tag-chip{display:inline-flex;align-items:center;gap:.25rem;padding:0 .5rem;border-radius:1rem;font-size:.75rem;font-weight:600;line-height:1.5rem;
+  background:color-mix(in oklab,var(--tc) 16%,var(--surface));color:color-mix(in oklab,var(--tc) 70%,var(--text))}
+.tag-chip button{border:0;background:none;color:inherit;font-size:1rem;line-height:1;cursor:pointer;padding:0 .125rem;min-width:1.5rem;min-height:1.5rem}
+.filters button.tag{border-color:color-mix(in oklab,var(--tc) 45%,var(--line));color:color-mix(in oklab,var(--tc) 75%,var(--text))}
+.filters button.tag[aria-pressed=true]{background:var(--tc);border-color:var(--tc);color:#fff}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;margin:.5rem 0 .625rem}
+.tags form{display:inline}
+.settings{max-width:44rem;margin:0 auto;padding:1.5rem 1rem}
+.set-title{font-size:1rem;font-weight:700;margin:1rem 0 .25rem}
+.set-card{border:1px solid var(--line);border-radius:.75rem;background:var(--surface);padding:.5rem 1rem;margin:.75rem 0 1rem}
+.tag-color{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;border:0;margin:0;padding:.625rem 0;border-bottom:1px solid var(--line)}
+.tag-color:last-child{border-bottom:0}
+.tag-color legend{float:left;width:100%;padding:0 0 .5rem}
+.swatch{position:relative;display:inline-block;width:2rem;height:2rem;border-radius:50%;background:var(--tc);cursor:pointer}
+.swatch input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
+.swatch:has(input:checked){box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text)}
+.swatch:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:4px}
 .empty{padding:1.5rem 1rem;color:var(--muted)}
 .more{display:flex;justify-content:center;padding:1rem}
 
@@ -201,3 +220,6 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .replaced-row a{display:grid;gap:.125rem}.replaced-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .rows .replaced-row>a{padding:0}.rows .replaced-row>a:hover{background:none}
 .rows .replaced-actions a.btn{display:inline-flex;padding:0 .75rem}
+
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bad{color:var(--bad);font-size:.75rem}

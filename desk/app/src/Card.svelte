@@ -1,4 +1,5 @@
 <script>
+  import Tags from './Tags.svelte';
   import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
@@ -50,6 +51,7 @@
       {/if}
     </div>
     <h2 id="card-title">{card.title}</h2>
+    <Tags {card} />
     <ol class="qbar" aria-label="Avance">
       <li><button class="seg summary" aria-current={step === 0 ? 'step' : undefined} aria-label="Resumen" title="Resumen" onclick={() => (step = 0)}></button></li>
       {#each card.items as it, i}

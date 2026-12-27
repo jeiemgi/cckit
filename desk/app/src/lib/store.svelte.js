@@ -16,7 +16,7 @@ export const desk = $state({
   list: 'inbox', // the list the open card was picked from
   history: { cards: [], next: null, q: '', loading: false, loaded: false },
   loaded: false,
-  me: { project: '', role: '', logout_csrf: '' },
+  me: { project: '', role: '', logout_csrf: '', tag_colors: {} },
   error: '',
   proto: import.meta.env.MODE === 'proto',
 });
@@ -59,6 +59,37 @@ export const newerPlan = (card) => card.from
 export const drafts = () => answeredPlans().filter((c) => !newerPlan(c));
 /** Drafts that a newer plan from the same place probably replaced; the reader confirms, nothing closes by itself. */
 export const likelyReplaced = () => answeredPlans().filter((c) => newerPlan(c));
+
+/** A card's tags: what its agent or the reader set, else the agent's name, so older cards still filter. */
+export const tagsOf = (card) => (card.tags?.length ? card.tags : [card.author].filter(Boolean));
+export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'red', 'purple', 'teal', 'pink'];
+export const colorOf = (tag) => desk.me.tag_colors?.[tag] ?? 'gray';
+
+async function put(path, body) {
+  const res = await fetch(path, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status === 401) { location.href = '/login?next=/app'; return null; }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function setTags(card, tags) {
+  if (desk.proto) { card.tags = tags; return; }
+  const fresh = await put(`/app/api/cards/${encodeURIComponent(card.id)}/tags`, { tags });
+  if (fresh) Object.assign(card, fresh);
+}
+
+export async function setColor(tag, color) {
+  if (desk.proto) { desk.me.tag_colors = { ...desk.me.tag_colors, [tag]: color }; return; }
+  const out = await put('/app/api/tag-colors', { tag, color });
+  if (out) desk.me.tag_colors = out.tag_colors;
+}
+
+/** Every tag on the cards the app knows, most used first. */
+export function allTags() {
+  const count = new Map();
+  for (const c of [...desk.cards, ...desk.history.cards]) for (const t of tagsOf(c)) count.set(t, (count.get(t) ?? 0) + 1);
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+}
 
 export async function markReplaced(card, newer) {
   if (desk.proto) { card.status = 'replaced'; card.replaced_by = newer.id; return; }
