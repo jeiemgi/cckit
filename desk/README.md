@@ -113,6 +113,14 @@ Anything else is a 400 that names the field. `GET /api/cards` and `GET /api/card
 
 On the page each row is a group of radio buttons, so it works without JavaScript (the section save is a plain form post too). A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A card with items is not answered from Slack, and a chat draft carries no `choices` (see Answer from a chat).
 
+### Writing a card
+
+A card is read by a person who has not followed the work. Each row asks one question, in plain words, with no tool names (PR, CI, branch, worktree, MCP and the like); the card's body opens with why it asks. When a card breaks one of these, `POST /api/cards` and `cards_create` still create it and return `warnings`: `[{item, rule, message}]`, where `rule` is `plain_words`, `one_question` or `why` (a row with no `body_md`). `PATCH` returns them the same way, and `edit_card` fixes the card in place.
+
+### The step-by-step review
+
+An open card reads as a review in steps (`static/steps.js`): first what is asked and why, with the list of questions; then one row per step, its example beside its options; then a last step that lists every answer with "Change" beside it, and the send button. A progress bar under the header jumps to any step, and the step is kept for the tab. The header (back, arrows, title, who asks, tags) stays fixed while the card scrolls. On a wide screen the card is a 44rem column centred in its panel, with a capture or prototype up to 66rem; "Back" and "Next" sit at the bottom on the same axis. Links, the edits and the timeline are closed under "More" at the end. Without JavaScript the card shows every row at once.
+
 ## Editing a card
 
 The agent that created a card changes it in place, instead of closing it and posting a new one. The link stays the same and earlier versions are kept.

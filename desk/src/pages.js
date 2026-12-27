@@ -558,6 +558,44 @@ html[data-rail=closed] .resizer[data-resize=rail]{display:none}
 }
 /* The main actions are never under 3rem (48 px) tall, on any screen. */
 :is(.send-all,.section-controls) .btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:3rem;height:auto;font-size:1rem}
+/* An open card: its title, who asks and the steps stay fixed at the top while the card scrolls. */
+.hero{position:sticky;top:0;z-index:4;background:var(--bg);margin:-1.5rem calc(-1 * max(1.25rem,env(safe-area-inset-right))) 1rem calc(-1 * max(1.25rem,env(safe-area-inset-left)));padding:calc(.25rem + env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .5rem max(1.25rem,env(safe-area-inset-left));border-bottom:1px solid var(--line)}
+.hero .cardnav{position:static;margin:0;padding:0;border:0;background:none}
+.hero h1{font-size:1.125rem;line-height:1.3;margin:.125rem 0 .25rem}
+.hero .card-head{margin:0}
+/* The step-by-step review (static/steps.js). Without the script every part shows, top to bottom. */
+.stepped [data-step-off]{display:none!important}
+.steps-progress{display:flex;gap:.25rem;margin:.5rem 0 0}
+.steps-progress button{flex:1;min-width:0;height:1.25rem;min-height:1.25rem;padding:0;border:0;background:none;cursor:pointer;display:flex;align-items:center}
+.steps-progress button::after{content:"";display:block;width:100%;height:.3rem;border-radius:99px;background:var(--line)}
+.steps-progress button.done::after{background:color-mix(in oklab,var(--color-primary) 45%,var(--line))}
+.steps-progress button[aria-current=step]::after{background:var(--color-primary)}
+.step-count{font-size:.8125rem;color:var(--muted);margin:.125rem 0 0}
+.step-list{margin:.5rem 0 1rem;padding-left:1.25rem}
+.step-list li{margin:.25rem 0}
+.step-review{list-style:none;margin:.5rem 0 1rem;padding:0;border:1px solid var(--line);border-radius:.75rem;background:var(--card,var(--bg))}
+.step-review li{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem}
+.step-review li+li{border-top:1px solid var(--line)}
+.step-review .q{flex:1;min-width:0}
+.step-review .q b{display:block;font-weight:600}
+.step-review .q span{color:var(--muted);font-size:.875rem}
+.step-review .btn{flex:none}
+.steps-bar{display:flex;gap:.5rem;position:fixed;left:max(.75rem,env(safe-area-inset-left));right:max(.75rem,env(safe-area-inset-right));bottom:calc(.75rem + env(safe-area-inset-bottom));z-index:5}
+.steps-in{display:flex;gap:.5rem;width:100%}
+.steps-bar [hidden]{display:none}
+.steps-bar .btn{flex:1;min-height:3rem;height:auto;font-size:1rem;box-shadow:0 6px 22px rgb(0 0 0/.25)}
+.steps-bar .btn-primary{flex:2}
+.stepped .sections>li[data-section]{border:0;padding:0;margin:0}
+@media (min-width:900px){
+  main.split>.detail{max-width:none}
+  main.split>.detail>*{max-width:44rem}
+  main.split>.detail>.hero{max-width:none;margin:-1.25rem -2.5rem 1rem;padding:.75rem 2.5rem .5rem}
+  main.split>.detail>.hero>*{max-width:44rem;margin-inline:auto}
+  #answers .shot,.proto-wrap{max-width:66rem;width:min(66rem,calc(100vw - var(--rail-on,var(--rail-w,15rem)) - var(--list-w,26rem) - 5rem));position:relative;left:50%;transform:translateX(-50%)}
+  .has-back .send-all .btn{max-width:44rem}
+  .steps-bar{left:calc(var(--rail-on,var(--rail-w,15rem)) + var(--list-w,26rem));right:0;bottom:0;padding:.75rem 2.5rem calc(.75rem + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 60%,transparent)}
+  .steps-in{max-width:44rem;margin-inline:auto}
+}
 `;
 
 // Each preset's swatch colours, as classes: the page's CSP allows no inline style attribute.
