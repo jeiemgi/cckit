@@ -138,6 +138,29 @@
   });
 
   let sending = null;
+  // A section sent with marks redraws the answers section (so the marks are not sent twice): the other rows'
+  // unsent choices and notes are put back after the redraw.
+  let carry = null;
+  document.addEventListener('htmx:afterSwap', () => {
+    if (!carry) return;
+    const values = carry;
+    carry = null;
+    const form = document.querySelector('form.answer-form');
+    if (!form) return;
+    const sent = snapshot(form);
+    for (const el of form.elements) {
+      if (!el.name || el.name === 'marks' || el.name === 'csrf' || el.name === 'version' || el.type === 'file' || el.type === 'submit' || el.type === 'button' || el.type === 'hidden') continue;
+      if (!values.has(el.name)) continue;
+      const value = values.get(el.name);
+      if (el.type === 'radio' || el.type === 'checkbox') el.checked = value !== null && el.value === value;
+      else el.value = value ?? '';
+      if ((sent.get(el.name) ?? null) !== (values.get(el.name) ?? null)) {
+        const row = sectionOf(el);
+        if (row) row.dataset.dirty = '1';
+        if (el.tagName === 'TEXTAREA' && el.value) el.closest('details')?.setAttribute('open', '');
+      }
+    }
+  });
   document.addEventListener('click', (e) => {
     const button = e.target.closest?.('[data-send-section]');
     if (button) {
@@ -154,7 +177,8 @@
     const sent = snapshot(form);
     const now = valuesOf(form);
     if (sending && sending !== 'all') {
-      // One section: its own fields as on screen, everything else as last sent; pictures and marks wait for "Send all".
+      // One section: its own fields as on screen, everything else as last sent. Marks go as they are on screen,
+      // so a mark drawn on a row's image is never dropped; pictures wait for "Send all".
       const own = new Set([...sending.querySelectorAll('[name]')].map((el) => el.name));
       for (const [name, value] of sent) {
         if (own.has(name)) continue;
@@ -163,7 +187,8 @@
       }
       for (const name of now.keys()) if (!own.has(name) && !sent.has(name)) data.delete(name);
       data.delete('images');
-      data.set('marks', '');
+      data.set('marks', now.get('marks') ?? '');
+      if (now.get('marks')) carry = now;
       data.delete('send_all');
       for (const name of own) sent.set(name, now.get(name) ?? null);
       delete sending.dataset.dirty;
