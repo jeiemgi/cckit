@@ -307,6 +307,7 @@ JSON, same-origin only (session cookie; `content-type: application/json`; a cros
 | `PUT /app/api/settings/project` | `{name, logo, favicon}`: the project name (one line, ≤60), logo and tab icon (`https://` or empty). Stored in the desk's settings with history; overrides the environment values |
 | `/app/api/settings/theme`, `/app/api/settings/models` | the same handlers as `/api/settings/theme` and `/api/settings/models`, under the app's session |
 | `POST /app/api/agents/:id/revoke` | disconnects one connected agent |
+| `GET /app/api/board` (also `GET /api/board` with an agent token) | `{configured, repo, columns, cards, error?}`: the Board. Open issues, open pull requests and issues closed in the last 14 days of `DESK_BOARD_REPO` (`owner/name`), read from GitHub on each request with the token in `DESK_BOARD_TOKEN`, or in the secret that `DESK_BOARD_TOKEN_SECRET` names. Read-only: nothing is stored. `error` is `no_access` when GitHub refuses the token |
 | `GET /app/api/cards/:id` | one card in the same shape |
 | `POST /app/api/cards/:id/answer` | `{choices, notes, version}` for the rows sent now; the rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
 

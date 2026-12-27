@@ -47,7 +47,7 @@
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
 
-<div class="shell" class:side-closed={collapsed} class:reading={!!open}>
+<div class="shell" class:side-closed={collapsed} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
   <nav class="side" aria-label="Secciones">
     <div class="brand">
       <strong>Mesa</strong>
@@ -95,7 +95,7 @@
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
     {#if listView === 'board'}
-      <p class="empty">El Board mostrará los issues del proyecto en GitHub, como tablero y como lista. Falta conectar la mesa a GitHub para leerlos.</p>
+      {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{/await}
     {:else if listView === 'ajustes'}
       <Settings />
     {:else}

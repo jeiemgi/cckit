@@ -192,6 +192,11 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 @media (min-width:64rem){
   .shell{display:grid;grid-template-columns:15rem 24rem 1fr;padding:0;height:100dvh}
   .shell.side-closed{grid-template-columns:4rem 24rem 1fr}
+  /* Board and Ajustes are whole pages: no card column beside them. */
+  .shell.wide{grid-template-columns:15rem 1fr}.shell.wide.side-closed{grid-template-columns:4rem 1fr}
+  .shell.wide .read{display:none}
+  .shell.wide.narrow-page .inbox{padding-inline:max(0px,calc((100% - 48rem)/2))}
+  .shell.wide.narrow-page .settings{max-width:none;padding-top:.5rem}
   .side{position:static;flex-direction:column;justify-content:flex-start;gap:.125rem;border-top:0;border-right:1px solid var(--line);padding:.5rem}
   .side .brand{display:flex;align-items:center;justify-content:space-between;padding:.25rem .25rem .5rem .75rem}
   .side a,.account-btn{flex:none;flex-direction:row;gap:.75rem;min-height:2.5rem;padding:0 .75rem;font-size:.9375rem;color:var(--text)}

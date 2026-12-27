@@ -1,6 +1,7 @@
 // Review desk Worker: cards that agents post, answers that people append.
 // `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui, attach, offline, icons})` takes the text of the script files; src/worker.js passes them in.
 
+import { readBoard } from './board.js';
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { listUnread, markRead, readsByCard } from './reads.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
@@ -53,6 +54,7 @@ const STATIC = {
   '/static/offline.js': 'offline',
   '/static/proto-notes.js': 'protoNotes',
   '/static/app.js': 'appJs',
+  '/static/app-board.js': 'appBoardJs',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -319,8 +321,9 @@ async function route(request, env, ctx, deps) {
   const method = request.method;
   // First, so that nothing of the desk answers on the prototype host.
   if (isProtoRequest(url, env)) return serveProto(request, url, env, deps);
-  if (method === 'GET' && pathname === '/static/app.css' && typeof deps.appCss === 'string') {
-    return new Response(deps.appCss, {
+  const css = { '/static/app.css': 'appCss', '/static/app-board.css': 'appBoardCss' }[pathname];
+  if (method === 'GET' && css && typeof deps[css] === 'string') {
+    return new Response(deps[css], {
       headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': FIRST_PARTY_CACHE, 'x-content-type-options': 'nosniff' },
     });
   }
@@ -368,6 +371,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
   if (pathname === '/api/settings/theme') return handleTheme(method, request, env, who, deps, readJson);
+  if (pathname === '/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
   if (proto) {

@@ -1,6 +1,7 @@
 // The desk app at /app: one page that loads static/app.js (Svelte, built from app/) and the JSON it reads.
 // It sits beside the server-rendered pages and uses the same session, cards and answers. A card's state
 // (your turn, sent, replaced) comes from the stored answers, as on the card page.
+import { readBoard } from './board.js';
 import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } from './answers.js';
 import { HttpError } from './http.js';
 import { renderMarkdown } from './markdown.js';
@@ -370,6 +371,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
+  if (pathname === '/app/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));
   if (pathname.startsWith('/app/api/settings')) return settingsRoute(pathname, request, env, session, deps);
   const revoke = /^\/app\/api\/agents\/([^/]+)\/revoke$/.exec(pathname);
   if (revoke && method === 'POST') {
