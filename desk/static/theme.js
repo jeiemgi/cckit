@@ -150,4 +150,74 @@
       }
     } catch {}
   });
+  // The menu and the list are as wide as the person drags them (desktop). Widths are kept in px and set
+  // before paint; each divider is a separator: drag it, move it with the arrow keys, double click to reset.
+  const WIDTHS = { rail: ['desk-rail-w', '--rail-w', 192, 352], list: ['desk-list-w', '--list-w', 288, 640] };
+  for (const [key, prop] of Object.values(WIDTHS)) {
+    try {
+      const px = Number(localStorage.getItem(key));
+      if (px > 0) root.style.setProperty(prop, `${px}px`);
+    } catch {}
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    const split = document.querySelector('main.split');
+    if (!split || !window.matchMedia('(min-width: 900px)').matches) return;
+    const hosts = { rail: document.querySelector('.signed-in .top'), list: split.querySelector('.pane') };
+    for (const [name, [key, prop, min, max]] of Object.entries(WIDTHS)) {
+      const host = hosts[name];
+      if (!host) continue;
+      const handle = document.createElement('div');
+      handle.className = 'resizer';
+      handle.tabIndex = 0;
+      handle.setAttribute('role', 'separator');
+      handle.setAttribute('aria-orientation', 'vertical');
+      handle.setAttribute('aria-label', split.dataset[name === 'rail' ? 'lResizeRail' : 'lResizeList'] || name);
+      handle.setAttribute('aria-valuemin', String(min));
+      handle.setAttribute('aria-valuemax', String(max));
+      const width = () => host.getBoundingClientRect().width;
+      const set = (px, keep = true) => {
+        const w = Math.round(Math.min(max, Math.max(min, px)));
+        root.style.setProperty(prop, `${w}px`);
+        handle.setAttribute('aria-valuenow', String(w));
+        if (keep) {
+          try {
+            localStorage.setItem(key, String(w));
+          } catch {}
+        }
+      };
+      handle.setAttribute('aria-valuenow', String(Math.round(width())));
+      handle.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        handle.setPointerCapture(event.pointerId);
+        handle.classList.add('dragging');
+        const start = event.clientX;
+        const from = width();
+        const move = (e) => set(from + e.clientX - start, false);
+        const up = (e) => {
+          set(from + e.clientX - start);
+          handle.classList.remove('dragging');
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', up);
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up);
+      });
+      handle.addEventListener('keydown', (event) => {
+        const step = event.shiftKey ? 64 : 16;
+        if (event.key === 'ArrowLeft') set(width() - step);
+        else if (event.key === 'ArrowRight') set(width() + step);
+        else return;
+        event.preventDefault();
+      });
+      handle.addEventListener('dblclick', () => {
+        root.style.removeProperty(prop);
+        try {
+          localStorage.removeItem(key);
+        } catch {}
+        handle.setAttribute('aria-valuenow', String(Math.round(width())));
+      });
+      handle.dataset.resize = name;
+      document.body.append(handle);
+    }
+  });
 })();

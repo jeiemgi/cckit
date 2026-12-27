@@ -19,6 +19,21 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 
 A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
+## Option details
+
+Any option, on the card or in an item, is a string or an object `{label, detail, pros, cons}`:
+
+| Field | Limit | Shown as |
+| --- | --- | --- |
+| `label` | 200 chars on the card, 60 in an item | the choice; the answer names it |
+| `detail` | 500 chars, optional | a line under the label: what the option does |
+| `pros` | up to 5 lines of 160 chars | one line each, after a green plus |
+| `cons` | up to 5 lines of 160 chars | one line each, after a red minus |
+
+A row (item) may also carry its own `pros`, `cons` (same limits) and `suggestion` (500 chars): they are drawn under the row's text with the same marks, then "Suggestion:" in bold. Use these instead of emoji in `body_md`.
+
+Each option takes the full width of the card. The page writes no "Pros:" label; screen readers hear "Pro" or "Con" before each line. `GET /api/cards/:id` returns `options` as labels and the details in `option_details` (`{label: {detail, pros, cons}}`, or `null`), on the card and on each item. An edit that sends a row back as it was read keeps its `option_details`; new `options` on the card replace the card's details.
+
 ## API
 
 Routes are JSON in and out, except the image routes below (image bytes, or an SVG) and the prototype upload (raw bytes in). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
@@ -26,7 +41,7 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings or option objects, see Option details), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
@@ -88,7 +103,7 @@ Anything else is a 400 that names the field. `GET /api/cards` and `GET /api/card
 
 **Notes on images.** Under every image of a card the person can open "Add a note on this image" and write what is wrong with that capture, without placing a mark. The answer carries `image_notes`, `{image_id: note}`, for the images that got a note (trimmed, at most 4 KiB each; blank ones dropped; an id that is not an image of the card is a 400). It is in `answers[]` of `GET /api/cards/:id`, of the wait route and of the callback body, and in the Langfuse comment as `image <first 8 characters of the id>: note` lines after the row notes. The note fields are part of the answer form, so a note is sent when the person leaves its field and comes back filled on any device. A note on an image alone is an answer, and it explains a row left open like any other note. The answered card lists them as "Note on image N", numbered like the images. For a point on the image, use marks.
 
-**Long cards, section by section.** Every row is a section: its heading, its text (`body_md`), its images (uploaded with `?item=`, or moved with `PATCH /api/cards/:id/images/:image_id`), its options and a note field. Nothing is sent by a change. Each section ends in its own button ("Send this section"), which sends that section alone: every other field goes as it was last sent, and pictures and marks wait (`static/attach.js` keeps what was last sent, read from the page at load). "Send all", at the foot of the form, sends everything on screen, the card's note, pictures, marks and prototype notes included, and opens the next card of the inbox. A changed section shows "Not sent" and its button turns solid until it is sent; leaving the page with something not sent asks first. Each section is numbered in a circle that turns into a check once the section is sent; a sent section shows "Sent", and the line under the form says when the answer was last sent and names the rows still open. To correct a section, change it and send it again: every send is a new answer. `items_required` does not hold back a section; the open rows are named instead. Without the script "Send all" is a plain form post, and a gap on an `items_required` card is still a 400.
+**Long cards, section by section.** Every row is a section: its heading, its text (`body_md`), its images (uploaded with `?item=`, or moved with `PATCH /api/cards/:id/images/:image_id`), its options and a note field. Nothing is sent by a change. Each section ends in its own button ("Send this section"), which sends that section alone: every other field goes as it was last sent, and pictures and marks wait (`static/attach.js` keeps what was last sent, read from the page at load). "Send all", always visible at the foot of the card (fixed to the bottom of the reading panel, 3rem tall), sends everything on screen, the card's note, pictures, marks and prototype notes included, and opens the next card of the inbox. A changed section shows "Not sent" and its button turns solid until it is sent; leaving the page with something not sent asks first. Each section is numbered in a circle that turns into a check once the section is sent; a sent section shows "Sent", and the line under the form says when the answer was last sent and names the rows still open. To correct a section, change it and send it again: every send is a new answer. `items_required` does not hold back a section; the open rows are named instead. Without the script "Send all" is a plain form post, and a gap on an `items_required` card is still a 400.
 
 **The final decision is marked.** A row with `final: true`, and every row of an `irreversible` card, has the same button as any section, solid and labelled "Send decision".
 
@@ -134,12 +149,14 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 
 | Screen | What shows |
 | --- | --- |
-| 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon (Font Awesome Free, regular style, inlined as SVG; CC BY 4.0) and a label for Inbox (with the number of pending decisions), History, Agents and Settings, and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
-| 900 px and wider, the layout | the menu, the list and the open card sit flush, split by hairlines, the card using the rest of the width. "Hide menu" at the foot of the menu folds it away and a "Menu" button at the top left brings it back; `static/theme.js` keeps the choice in localStorage and applies it before paint |
-| 641 to 899 px | one top row: the desk's name, the same four links without icons, and the Account menu |
-| 640 px and below | one top row with the page's name. A bar floats at the bottom, as in a mail app, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`): a menu button that opens Inbox, History, Agents and Settings; the search field; and a button that opens the next pending card (`GET /next`), with how many wait. An open card has no bottom bar: its top row is the back link and the ▲ ▼ arrows to the card above and below in the inbox, and "Send all" stays at the foot of the screen as you scroll |
+| 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon (Font Awesome Free, regular style, inlined as SVG; CC BY 4.0) and a label for Inbox (with the number of pending decisions), History and Settings (a gear), and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
+| 900 px and wider, the layout | the menu, the list and the open card sit flush, split by hairlines,  the card centred in the rest of the width (at most 52rem). The dividers between menu, list and card are dragged to resize them (arrow keys move a focused divider, double click resets it; menu 192–352 px, list 288–640 px, kept in localStorage and applied before paint). "Hide menu" at the foot of the menu folds it away and a "Menu" button at the top left brings it back; `static/theme.js` keeps the choice in localStorage and applies it before paint |
+| 641 to 899 px | one top row: the desk's name, the same three links without icons, and the Account menu |
+| 640 px and below | one top row with the page's name. A bar floats at the bottom, as in a mail app, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`): a menu button that opens Inbox, History and Settings; the search field; and a button that opens the next pending card (`GET /next`), with how many wait. An open card has no bottom bar: its top row is the back link and the ▲ ▼ arrows to the card above and below in the inbox, and "Send all" stays at the foot of the screen as you scroll |
 
-Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. The other open cards are linked from the foot of the inbox. A card has a back link to its list and ▲ ▼ arrows to the card above and below it in the inbox; they stop at either end.
+Settings (`GET /preferences`, also served at `/connections`) is one card per section: **Project** (the name, logo and tab icon the deployment set, below), **Appearance** (the light/dark switch), **Agents** (the agents connected over MCP as a compact list, each with its last use and an icon button to disconnect it, named for a screen reader and on hover; the steps to connect one open with one click, and stay open while nothing is connected), **Models** and **Account** (Sign out).
+
+The menu shows the project's name where it would say the desk's name, or its logo with the name as alt text, from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses; the favicon goes in the browser tab). Unset, the menu says "Review desk" and the tab keeps the desk's icon. They are deployment settings, so a project's name never sits in this code. The other open cards are linked from the foot of the inbox. A card has a back link to its list and ▲ ▼ arrows to the card above and below it in the inbox; they stop at either end.
 
 ### Language and time zone
 
@@ -165,7 +182,7 @@ Settings (`GET /preferences`) holds the light/dark switch, Models and Sign out. 
 | `GET /manifest.webmanifest`, `GET /icons/icon-180.png`, `GET /icons/icon-512.png` | the home screen manifest and icon, no auth |
 | `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
 | `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
-| `GET /connections`, `POST /connections/:id/revoke` | Agents (in the navigation): how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
+| `GET /connections`, `POST /connections/:id/revoke` | Settings, opened at its Agents section: how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
 | `GET /connect` | the same connection steps, no sign-in (see MCP) |
 | `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
 | `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
@@ -180,9 +197,9 @@ The main list holds only what asks you for a decision: open, unanswered cards of
 
 The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. The filters are one row: the chosen one shows its icon and name, the others their icon, named for a screen reader and on hover; at 320 px they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
 
-Each kind filter shows how many cards of that kind are left to answer; a kind with none left is hidden unless it is the one chosen. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
+Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. When the list is wide (36rem and up) every pill shows its icon and name and they share the width; when narrow, the chosen pill shows its name and the others their icon, named on hover. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
 
-**Priority while you answer.** A card with rows still undecided after your last send stays in the inbox, marked `Partly sent · <n> of <m>`, and comes first in its group (with a blocking one, first under "An agent is waiting"); untouched cards follow, newest first. A card sent whole stays 10 more minutes at the foot of its group (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so it can still be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows follow this order; "next" skips cards sent whole.
+**Priority while you answer.** A card whose last send chose some rows and left others stays in the inbox, marked `Partly sent · <n> of <m>`, and comes first in its group (with a blocking one, first under "An agent is waiting"); untouched cards follow, newest first. A send that chose no row (a note only) counts as sent whole. A card sent whole stays 10 more minutes at the foot of its group (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so it can still be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows follow this order; "next" skips cards sent whole.
 
 From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next pending one opens; after the last, the list says "Nothing to decide".
 
@@ -522,7 +539,7 @@ A chat app that supports MCP authorization (OAuth 2.1) connects with the endpoin
 - **What the token can do.** The same as an agent token: create, read, edit and close its own cards. It never answers a card, so a chat app cannot decide for the person. It can list the person's pending cards and draft answers (below).
 - **Lifetimes.** Access token (`dsa_`) 1 hour, refresh token (`dsr_`) 30 days, code 10 minutes and single use. Every refresh issues a new pair and ends the old one. The desk stores only SHA-256 hashes.
 - **Who may approve.** Any role but `support`. The cards the app creates carry `Grok Build (ana@example.com)` as their creator.
-- **Connect and disconnect.** `/connections` (Agents in the navigation) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once. Signing an app in again replaces the person's open connection of the same client, and any never-used connection of an app with the same name, so a retried install leaves one entry; a connection that was used stays (another machine).
+- **Connect and disconnect.** `/connections` (Settings › Agents) gives the sign-in command for Claude Code, Codex, Grok Build, Cursor and Claude custom connectors, then lists the apps the person approved; Disconnect stops the access and refresh tokens at once. Signing an app in again replaces the person's open connection of the same client, and any never-used connection of an app with the same name, so a retried install leaves one entry; a connection that was used stays (another machine).
 - **Needs** the page's sign-in to be configured (see Deploy) and migration `0010_oauth.sql`.
 
 ## Answer from a chat

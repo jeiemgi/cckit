@@ -71,12 +71,12 @@ test('after an answer comes the next card of the inbox, then "Nothing to decide"
 test('a card page shows the list beside the card, and only the list keeps itself current', async () => {
   const { d, jar, get, cards } = await desk([['One', {}], ['Two', {}]]);
   const html = await get(`/cards/${cards.One.id}`);
-  assert.ok(html.includes('<main class="split at-card"><div class="pane">'));
+  assert.ok(html.includes('<main class="split at-card" data-l-resize-rail="Menu width" data-l-resize-list="List width"><div class="pane">'));
   assert.match(html, new RegExp(`class="row [^"]*" aria-current="page" href="/cards/${cards.One.id}"`));
   assert.deepEqual(rowsOf(html), ['Two', 'One']);
   assert.ok(html.includes(`<div id="cards" hx-get="/?current=${cards.One.id}" hx-trigger="every 20s, desk-visible" data-live="20">`));
   assert.ok(!html.includes('/static/refresh.js') && !html.includes('data-l-pull'), 'no pull to reload over a draft');
-  assert.ok((await get('/')).includes('<main class="split at-list">'));
+  assert.ok((await get('/')).includes('<main class="split at-list" '));
 
   const version = /data-version="([\w-]+)"/.exec(html)[1];
   const poll = (headers) => d.handler.fetch(new Request(`https://desk.example.com/?current=${cards.One.id}&limit=20`, { headers }), d.env, d.ctx);
@@ -175,13 +175,13 @@ test('a kind filter shows what the kind is, in a note that closes once', async (
 test('the inbox filters count what is left to answer and drop a kind with nothing left', async () => {
   const { get, answer, cards } = await desk([['Plan one', { kind: 'plan_draft' }], ['Plan two', { kind: 'plan_draft' }], ['Rate it', { kind: 'judge_label' }]]);
   const before = await get('/');
-  assert.match(before, /class="all" href="\/" aria-current="true">.*?<span class="label">All kinds<\/span><span class="n" aria-label="3 to answer">3<\/span><\/a>/);
-  assert.match(before, /class="k-plan_draft only-icon"[^>]*title="Plan drafts · 2">.*?<span class="n" aria-label="2 to answer">2<\/span>/);
+  assert.match(before, /class="all" href="\/" aria-current="true">.*?<span class="label">All kinds<\/span><span class="dot" role="img" aria-label="3 to answer"><\/span><\/a>/);
+  assert.match(before, /class="k-plan_draft only-icon"[^>]*title="Plan drafts">.*?<span class="dot" role="img" aria-label="2 to answer"><\/span>/);
   assert.match(before, /class="k-judge_label only-icon"/);
   await answer(cards['Rate it']);
   const after = await get('/');
   assert.doesNotMatch(after, /class="k-judge_label/);
-  assert.match(after, /<span class="n" aria-label="2 to answer">2<\/span><\/a>/);
+  assert.match(after, /<span class="dot" role="img" aria-label="2 to answer"><\/span><\/a>/);
   // The kind chosen stays offered even with nothing left in it.
   assert.match(await get('/?kind=judge_label'), /class="k-judge_label" href="\/\?kind=judge_label" aria-current="true"/);
 });
@@ -201,6 +201,18 @@ test('a card sent in part stays in the inbox, first in its group, until every ro
   assert.deepEqual(rowsOf(await get('/?kind=plan_draft')), ['Rows', 'Newer']);
   assert.equal((await sendRows({ 'item.a': 'yes', 'item.b': 'no' })).status, 200);
   d.clock.t += 11 * 60 * 1000;
+  assert.deepEqual(rowsOf(await get('/?kind=plan_draft')), ['Newer']);
+});
+
+test('an answer with only a note, no row chosen, leaves the inbox like a whole answer', async () => {
+  const items = [{ id: 'a', label: 'Row A', options: ['yes', 'no'] }, { id: 'b', label: 'Row B', options: ['yes', 'no'] }];
+  const { d, jar, get, cards } = await desk([['Rows', { kind: 'plan_draft', options: undefined, items }], ['Newer', { kind: 'plan_draft' }]]);
+  const csrf = csrfIn(await get(`/cards/${cards.Rows.id}`));
+  const res = await send(d, 'POST', `/cards/${cards.Rows.id}/answer`, { jar, hx: true, form: { csrf, version: '1', note: 'Redo this card' } });
+  assert.equal(res.status, 200);
+  d.clock.t += 11 * 60 * 1000;
+  const page = await get('/');
+  assert.doesNotMatch(page, /Partly sent · 0 of 2/);
   assert.deepEqual(rowsOf(await get('/?kind=plan_draft')), ['Newer']);
 });
 

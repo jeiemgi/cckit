@@ -445,7 +445,7 @@ test('the places are one bar on a phone and one row on a wide screen, with the p
   const noIcons = (html) => html.replace(/<svg class="icon"[^>]*>.*?<\/svg>/g, '').replace(/<span class="label">([^<]*)<\/span>/g, '$1');
   // The phone bar, as in a mail app: a menu holding every place, the search field, and the next pending card.
   const sheet = (text) => noIcons(/<nav class="sheet" aria-label="Main">(.*?)<\/nav>/.exec(text)[1]);
-  const places = (current) => [['/', 'Inbox'], ['/?view=history', 'History'], ['/connections', 'Agents'], ['/preferences', 'Settings']]
+  const places = (current) => [['/', 'Inbox'], ['/?view=history', 'History'], ['/preferences', 'Settings']]
     .map(([href, label]) => `<a href="${href}"${label === current ? ' aria-current="page"' : ''}>${label}${href === '/' ? '<span class="count" id="count-menu"></span>' : ''}</a>`)
     .join('');
   const list = await page(d, 'GET', '/?view=history', { jar });
@@ -487,4 +487,23 @@ test('a card links on to the next pending card, and Settings holds what the acco
   const body = /<main>(.*?)<\/main>/s.exec(prefs.text)[1];
   assert.ok(body.includes('data-theme-toggle') && body.includes('href="/settings"') && body.includes('action="/logout"'));
   assert.equal((await page(d, 'GET', '/preferences')).status, 302);
+});
+
+test('the menu shows the project name or logo and the tab its icon when the deployment sets them', async () => {
+  const d = await makeDesk();
+  const { jar } = await signIn(d, 'superadmin');
+  let res = await page(d, 'GET', '/', { jar });
+  assert.match(res.text, /<a class="brand" href="\/">Review desk<\/a>/);
+  assert.equal(res.text.includes('rel="icon"'), false);
+  Object.assign(d.env, { DESK_PROJECT_NAME: 'Acme', DESK_FAVICON: 'https://cdn.example.com/f.png' });
+  res = await page(d, 'GET', '/', { jar });
+  assert.match(res.text, /<a class="brand" href="\/">Acme<\/a>/);
+  assert.ok(res.text.includes('<link rel="icon" href="https://cdn.example.com/f.png">'));
+  Object.assign(d.env, { DESK_PROJECT_LOGO: 'https://cdn.example.com/logo.svg' });
+  res = await page(d, 'GET', '/preferences', { jar });
+  assert.ok(res.text.includes('<img class="brand-logo" src="https://cdn.example.com/logo.svg" alt="Acme">'));
+  for (const id of ['project', 'look', 'agents', 'models', 'account']) assert.ok(res.text.includes(`<section class="set-card" id="${id}"`), id);
+  Object.assign(d.env, { DESK_PROJECT_LOGO: 'javascript:alert(1)' });
+  res = await page(d, 'GET', '/', { jar });
+  assert.equal(res.text.includes('javascript:'), false, 'only https addresses are used');
 });

@@ -49,6 +49,9 @@ async function seed(d) {
   // Wide captures, one on the card and one in a row, each with its note field.
   await d.upload(sections, png(2880, 1800), { token: agent });
   await d.upload(sections, png(2880, 1800), { token: agent, item: 's1' });
+  // Options with a detail and pros and cons, on the card and in a section.
+  const detailed = { label: LONG, detail: `Lo que hace la opción, con un enlace ${UNBROKEN}`, pros: ['Rápido y sin costo', `Sin cortes ${UNBROKEN}`], cons: ['Necesita una revisión más'] };
+  await make({ options: [detailed, 'No'], items: [row('p1', { body_md: 'Elige', options: [detailed, 'No'] })] });
   const extra = process.env.DESK_PHONE_CARDS ? JSON.parse(readFileSync(process.env.DESK_PHONE_CARDS, 'utf8')) : [];
   for (const card of [extra].flat()) await make(card);
   const answered = await make({ items: [row('a'), row('b')] });
