@@ -175,13 +175,13 @@ test('a kind filter shows what the kind is, in a note that closes once', async (
 test('the inbox filters count what is left to answer and drop a kind with nothing left', async () => {
   const { get, answer, cards } = await desk([['Plan one', { kind: 'plan_draft' }], ['Plan two', { kind: 'plan_draft' }], ['Rate it', { kind: 'judge_label' }]]);
   const before = await get('/');
-  assert.match(before, /class="all" href="\/" aria-current="true">.*?<span class="label">All kinds<\/span><span class="n" aria-label="3 to answer">3<\/span><\/a>/);
-  assert.match(before, /class="k-plan_draft only-icon"[^>]*title="Plan drafts · 2">.*?<span class="n" aria-label="2 to answer">2<\/span>/);
+  assert.match(before, /class="all" href="\/" aria-current="true">.*?<span class="label">All kinds<\/span><span class="dot" role="img" aria-label="3 to answer"><\/span><\/a>/);
+  assert.match(before, /class="k-plan_draft only-icon"[^>]*title="Plan drafts">.*?<span class="dot" role="img" aria-label="2 to answer"><\/span>/);
   assert.match(before, /class="k-judge_label only-icon"/);
   await answer(cards['Rate it']);
   const after = await get('/');
   assert.doesNotMatch(after, /class="k-judge_label/);
-  assert.match(after, /<span class="n" aria-label="2 to answer">2<\/span><\/a>/);
+  assert.match(after, /<span class="dot" role="img" aria-label="2 to answer"><\/span><\/a>/);
   // The kind chosen stays offered even with nothing left in it.
   assert.match(await get('/?kind=judge_label'), /class="k-judge_label" href="\/\?kind=judge_label" aria-current="true"/);
 });

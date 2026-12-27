@@ -336,6 +336,26 @@ label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var
 .opt-points .opt-sign{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-top:.05rem;border-radius:50%;color:#fff}
 .opt-points .opt-sign .icon{width:.7rem;height:.7rem;fill:currentColor}
 .opt-points .pro .opt-sign{background:var(--color-success);color:var(--color-success-content,#fff)}
+.set-cards{display:grid;gap:1rem;max-width:46rem}
+.set-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-box,.75rem);padding:1rem 1.25rem;min-width:0}
+.set-card h2{margin:0 0 .25rem;font-size:1.0625rem}
+.set-card>.meta{margin:0 0 .75rem}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3rem;border-top:1px solid var(--line);flex-wrap:wrap}
+.set-row:first-of-type{border-top:0}
+.set-value{display:flex;align-items:center;gap:.5rem;min-width:0;overflow-wrap:anywhere}
+.brand-logo{display:block;max-height:2rem;max-width:12rem;width:auto}
+.set-favicon{width:1.5rem;height:1.5rem}
+.agent-list{list-style:none;margin:0 0 .75rem;padding:0}
+.agent-row{display:flex;align-items:center;gap:.75rem;min-height:3.5rem;border-top:1px solid var(--line)}
+.agent-row:first-child{border-top:0}
+.agent-row>svg.icon{flex:none;width:1.25rem;height:1.25rem;color:var(--muted);fill:currentColor}
+.agent-text{display:flex;flex-direction:column;min-width:0;flex:1;overflow-wrap:anywhere}
+.agent-text .meta{font-size:.8125rem}
+.icon-action{width:2.75rem;height:2.75rem;min-height:2.75rem}
+.icon-action svg.icon{width:1rem;height:1rem;fill:currentColor}
+details.connect>summary{list-style:none;min-height:3rem}
+details.connect>summary::-webkit-details-marker{display:none}
+details.connect[open]>summary{margin-bottom:.75rem}
 .row-points{display:flex;flex-direction:column;gap:.5rem;margin:.25rem 0}
 .row-points .opt-points{font-size:1rem}
 .row-tip{margin:0}
@@ -410,6 +430,12 @@ html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
 nav.filters{display:flex;flex-wrap:wrap;overflow:visible;gap:.4rem;padding:0}
 nav.filters a{flex:none;gap:.45rem;padding:0 .9rem}
 nav.filters a.only-icon{min-width:44px;width:auto;padding:0 .7rem;justify-content:center}
+nav.filters a.only-icon .label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.pane{container-type:inline-size}
+@container (min-width:36rem){nav.filters{flex-wrap:nowrap}nav.filters a,nav.filters a.only-icon{flex:1 1 auto;justify-content:center;padding:0 .6rem}nav.filters a.only-icon .label{position:static;width:auto;height:auto;clip:auto;overflow:visible}}
+nav.filters a{position:relative}
+.filters .dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--wait,var(--act))}
+nav.filters a[aria-current] .dot{background:currentColor}
 .filters svg.icon{width:1rem;height:1rem}
 .kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
 .kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
@@ -583,7 +609,7 @@ async function htmlResponse(status, title, inner, { nav = null, cookies = [], an
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
-<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
+${project.favicon ? `<link rel="icon" href="${esc(project.favicon)}">` : ''}<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
 <link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
@@ -631,7 +657,6 @@ async function nav(env, session) {
 const PLACES = () => [
   ['inbox', '/', copy.viewOpen],
   ['history', '/?view=history', copy.viewHistory],
-  ['agents', '/connections', copy.agentsLink],
   ['settings', '/preferences', copy.preferences],
 ];
 
@@ -648,6 +673,8 @@ const PLACE_ICONS = {
   agents: ['0 0 576 512', '<path d="M76.2 258.7c6.1-15.2 4-32.6-5.6-45.9-14.5-20.1-22.6-43.7-22.6-68.8 0-66.8 60.5-128 144-128s144 61.2 144 128-60.5 128-144 128c-15.9 0-31.1-2.3-45.3-6.5-10.3-3.1-21.4-2.5-31.4 1.5l-50.4 20.2 11.4-28.5zM0 144c0 35.8 11.6 69.1 31.7 96.8L1.9 315.2c-1.3 3.2-1.9 6.6-1.9 10 0 14.8 12 26.8 26.8 26.8 3.4 0 6.8-.7 10-1.9l96.3-38.5c18.6 5.5 38.4 8.4 58.9 8.4 106 0 192-78.8 192-176S298-32 192-32 0 46.8 0 144zM384 512c20.6 0 40.3-3 58.9-8.4l96.3 38.5c3.2 1.3 6.6 1.9 10 1.9 14.8 0 26.8-12 26.8-26.8 0-3.4-.7-6.8-1.9-10l-29.7-74.4c20-27.8 31.7-61.1 31.7-96.8 0-82.4-61.7-151.5-145-170.7-1.6 16.3-5.1 31.9-10.1 46.9 63.9 14.8 107.2 67.3 107.2 123.9 0 25.1-8.1 48.7-22.6 68.8-9.6 13.3-11.7 30.6-5.6 45.9l11.4 28.5-50.4-20.2c-10-4-21.1-4.5-31.4-1.5-14.2 4.2-29.4 6.5-45.3 6.5-72.2 0-127.1-45.7-140.7-101.2-15.6 3.2-31.7 5-48.1 5.2 16.4 81.9 94.7 144 188.8 144z"/>'],
   settings: ['0 0 512 512', '<path d="M406.5 399.6C387.4 352.9 341.5 320 288 320l-64 0c-53.5 0-99.4 32.9-118.5 79.6-35.6-37.3-57.5-87.9-57.5-143.6 0-114.9 93.1-208 208-208s208 93.1 208 208c0 55.7-21.9 106.2-57.5 143.6zm-40.1 32.7C334.4 452.4 296.6 464 256 464s-78.4-11.6-110.5-31.7c7.3-36.7 39.7-64.3 78.5-64.3l64 0c38.8 0 71.2 27.6 78.5 64.3zM256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm0-272a40 40 0 1 1 0-80 40 40 0 1 1 0 80zm-88-40a88 88 0 1 0 176 0 88 88 0 1 0 -176 0z"/>'],
 };
+// Settings is a gear: Font Awesome Free 7.3.1 solid "gear".
+PLACE_ICONS.settings = ['0 0 512 512', '<path d="M195.1 9.5C198.1-5.3 211.2-16 226.4-16l59.8 0c15.2 0 28.3 10.7 31.3 25.5L332 79.5c14.1 6 27.3 13.7 39.3 22.8l67.8-22.5c14.4-4.8 30.2 1.2 37.8 14.4l29.9 51.8c7.6 13.2 4.9 29.8-6.5 39.9L447 233.3c.9 7.4 1.3 15 1.3 22.7s-.5 15.3-1.3 22.7l53.4 47.5c11.4 10.1 14 26.8 6.5 39.9l-29.9 51.8c-7.6 13.1-23.4 19.2-37.8 14.4l-67.8-22.5c-12.1 9.1-25.3 16.7-39.3 22.8l-14.4 69.9c-3.1 14.9-16.2 25.5-31.3 25.5l-59.8 0c-15.2 0-28.3-10.7-31.3-25.5l-14.4-69.9c-14.1-6-27.2-13.7-39.3-22.8L73.5 432.3c-14.4 4.8-30.2-1.2-37.8-14.4L5.8 366.1c-7.6-13.2-4.9-29.8 6.5-39.9l53.4-47.5c-.9-7.4-1.3-15-1.3-22.7s.5-15.3 1.3-22.7L12.3 185.8c-11.4-10.1-14-26.8-6.5-39.9L35.7 94.1c7.6-13.2 23.4-19.2 37.8-14.4l67.8 22.5c12.1-9.1 25.3-16.7 39.3-22.8L195.1 9.5zM256.3 336a80 80 0 1 0 -.6-160 80 80 0 1 0 .6 160z"/>'];
 const placeIcon = (id) => {
   const [box, paths] = PLACE_ICONS[id] ?? ['0 0 512 512', ''];
   return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
@@ -669,6 +696,7 @@ const ICONS = {
   trace_note: ['0 0 448 512', '<path d="M240 432L64 432c-8.8 0-16-7.2-16-16L48 96c0-8.8 7.2-16 16-16l320 0c8.8 0 16 7.2 16 16l0 176-88 0c-39.8 0-72 32.2-72 72l0 88zM380.1 320L288 412.1 288 344c0-13.3 10.7-24 24-24l68.1 0zM0 416c0 35.3 28.7 64 64 64l197.5 0c17 0 33.3-6.7 45.3-18.7L429.3 338.7c12-12 18.7-28.3 18.7-45.3L448 96c0-35.3-28.7-64-64-64L64 32C28.7 32 0 60.7 0 96L0 416z"/>'],
   kit_change: ['0 0 512 512', '<path d="M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"/>'],
 };
+ICONS.agent = PLACE_ICONS.agents;
 ICONS.pro = ['0 0 448 512', '<path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/>'];
 ICONS.con = ['0 0 448 512', '<path d="M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z"/>'];
 
@@ -706,9 +734,24 @@ const themeButton = () =>
 const signOutForm = (csrf) =>
   `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
 
+// The project the desk belongs to, from the deployment's vars: DESK_PROJECT_NAME (shown where the menu says
+// the desk's name), DESK_PROJECT_LOGO (an https image shown instead of the name, which stays its alt text) and
+// DESK_FAVICON (an https icon for the browser tab). Set per request in handlePage, like the clock.
+let project = { name: null, logo: null, favicon: null };
+const httpsOrNull = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
+const projectOf = (env = {}) => ({
+  name: typeof env.DESK_PROJECT_NAME === 'string' && env.DESK_PROJECT_NAME.trim() ? env.DESK_PROJECT_NAME.trim().slice(0, 60) : null,
+  logo: httpsOrNull(env.DESK_PROJECT_LOGO),
+  favicon: httpsOrNull(env.DESK_FAVICON),
+});
+const brandHtml = () => {
+  const name = project.name ?? copy.title;
+  return `<a class="brand" href="/">${project.logo ? `<img class="brand-logo" src="${esc(project.logo)}" alt="${esc(name)}">` : esc(name)}</a>`;
+};
+
 // The top row. Signed in: on a wide screen the places and the account menu, on a phone only the page's name.
 function headerBar(nav, place) {
-  const brand = `<a class="brand" href="/">${esc(copy.title)}</a>`;
+  const brand = brandHtml();
   if (!nav) return `<header class="top">${brand}<div class="actions">${themeButton()}</div></header>`;
   const [, , name = copy.title] = PLACES().find(([id]) => id === place) ?? [];
   const links = PLACES().map(placeLink(place, nav.pending, 'count-top')).join('');
@@ -732,9 +775,41 @@ const searchForm = (q = '', scope = 'open') =>
   `<form class="search" method="get" action="/" role="search"><label class="input">${icon('search')}<input type="search" name="q" value="${esc(q)}" placeholder="${esc(copy.search)}" aria-label="${esc(copy.search)}" maxlength="100" enterkeyhint="search"></label>${scope === 'all' ? '<input type="hidden" name="scope" value="all">' : ''}</form>`;
 
 // GET /preferences: what the desktop account menu holds, as a page for a phone.
-async function preferencesPage(env, session) {
+// GET /preferences (and /connections): Settings, one card per section. The project's name, logo and icon;
+// the look; the agents connected over MCP, as a compact list with icon actions and the steps to connect one
+// behind a click; the model scales; the account.
+async function preferencesPage(env, session, { revoked = false, origin = '' } = {}) {
   const data = await nav(env, session);
-  const inner = `<div class="prefs">${themeButton()}<a class="btn" href="/settings">${esc(copy.settings)}</a>${signOutForm(data.csrf)}</div>`;
+  const section = (id, title, body, intro = '') =>
+    `<section class="set-card" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h">${esc(title)}</h2>${intro ? `<p class="meta">${esc(intro)}</p>` : ''}${body}</section>`;
+  const fact = (label, value) => `<div class="set-row"><span>${esc(label)}</span><span class="set-value">${value}</span></div>`;
+  const unset = `<span class="meta">${esc(copy.projectUnset)}</span>`;
+  const projectCard = section('project', copy.projectTitle,
+    fact(copy.projectName, project.name ? esc(project.name) : `${esc(copy.title)} <span class="meta">(${esc(copy.projectDefault)})</span>`)
+    + fact(copy.projectLogo, project.logo ? `<img class="brand-logo" src="${esc(project.logo)}" alt="">` : unset)
+    + fact(copy.projectFavicon, project.favicon ? `<img class="set-favicon" src="${esc(project.favicon)}" alt="">` : unset),
+    copy.projectIntro);
+  const lookCard = section('look', copy.lookTitle, `<div class="set-row"><span>${esc(copy.lookTheme)}</span>${themeButton()}</div>`);
+  const token = await csrfToken(env, session, 'connections');
+  const agents = (await grantsOf(env, session.id))
+    .map((g) => {
+      const state = g.revoked_at ? `${copy.connectionRevoked} ${when(g.revoked_at)}` : `${copy.connectionLastUsed}: ${g.last_used_at ? when(g.last_used_at) : copy.connectionNever}`;
+      const label = `${copy.connectionRevoke}: ${g.name}`;
+      const action = g.revoked_at
+        ? ''
+        : `<form method="post" action="/connections/${esc(encodeURIComponent(g.id))}/revoke"><input type="hidden" name="csrf" value="${esc(token)}"><button type="submit" class="btn btn-ghost btn-square icon-action" aria-label="${esc(label)}" title="${esc(label)}">${icon('close')}</button></form>`;
+      return `<li class="agent-row">${icon('agent')}<div class="agent-text"><strong>${esc(g.name)}</strong><span class="meta">${esc(copy.connectionSince)} ${esc(when(g.created_at))} · ${esc(state)}</span></div>${action}</li>`;
+    })
+    .join('');
+  const notice = revoked ? `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.connectionRevokedNotice)}</p>` : '';
+  const agentsCard = section('agents', copy.agentsTitle,
+    agents
+      ? `${notice}<ul class="agent-list">${agents}</ul><details class="connect"><summary class="btn">${esc(copy.connectAddTitle)}</summary>${connectSteps(origin)}</details>`
+      : `${notice}<details class="connect" open><summary class="btn">${esc(copy.connectAddTitle)}</summary>${connectSteps(origin)}</details><p class="meta">${esc(copy.noConnections)}</p>`,
+    copy.connectionsIntro);
+  const modelsCard = section('models', copy.settings, `<a class="btn" href="/settings">${esc(copy.modelsOpen)}</a>`, copy.modelsIntro);
+  const accountCard = section('account', copy.account, signOutForm(data.csrf));
+  const inner = `<div class="set-cards">${projectCard}${lookCard}${agentsCard}${modelsCard}${accountCard}</div>`;
   return htmlResponse(200, copy.preferences, inner, { nav: data, place: 'settings' });
 }
 
@@ -1124,19 +1199,19 @@ function moreHtml(last, params, { oob = false } = {}) {
 }
 
 // The kind filters are plain links that load the page, so the address and the selected filter always agree.
-// One row that never scrolls sideways: the chosen filter shows its icon and name, the others their icon, named
-// for a screen reader and on hover.
-// In the inbox, `pending` counts what each kind still asks: each filter shows its number, and a kind with
-// nothing left is not offered (unless it is the one chosen), so the filters shrink as the person answers.
+// Pills as in Mail, one row that never scrolls sideways: in a wide list every pill shows its icon and name and
+// they share the width; in a narrow one only the chosen pill shows its name, the others their icon, named for a
+// screen reader and on hover. No numbers: in the inbox a dot marks a kind that still asks something (its count
+// is in the dot's accessible name), and a kind with nothing left is not offered unless it is the one chosen.
 function filtersHtml(kind, view = 'open', pending = null) {
   const total = pending ? [...pending.values()].reduce((a, b) => a + b, 0) : null;
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
     const on = kind === value;
     const n = pending ? (value ? pending.get(value) ?? 0 : total) : null;
-    const name = on ? `<span class="label">${esc(label)}</span>` : `<span class="sr-only">${esc(label)}</span>`;
-    const count = n ? `<span class="n" aria-label="${esc(fill(copy.pendingN, { n }))}">${esc(n)}</span>` : '';
-    const title = n ? `${label} · ${n}` : label;
+    const name = `<span class="label">${esc(label)}</span>`;
+    const count = n ? `<span class="dot" role="img" aria-label="${esc(fill(copy.pendingN, { n }))}"></span>` : '';
+    const title = label;
     return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ` title="${esc(title)}"`}>${icon(value ?? 'all')}${name}${count}</a>`;
   };
   // The inbox never holds a kind that asks nothing, so it offers no filter for one.
@@ -1889,23 +1964,6 @@ async function authorizeDecision(request, url, env, session, deps) {
 }
 
 // The clients this person approved, with a button to disconnect each.
-async function connectionsPage(env, session, saved, origin) {
-  const token = await csrfToken(env, session, 'connections');
-  const rows = (await grantsOf(env, session.id))
-    .map((g) => {
-      const state = g.revoked_at ? `${copy.connectionRevoked} ${when(g.revoked_at)}` : `${copy.connectionLastUsed}: ${g.last_used_at ? when(g.last_used_at) : copy.connectionNever}`;
-      const button = g.revoked_at
-        ? ''
-        : `<form method="post" action="/connections/${esc(encodeURIComponent(g.id))}/revoke"><input type="hidden" name="csrf" value="${esc(token)}"><button type="submit" class="btn">${esc(copy.connectionRevoke)}</button></form>`;
-      return `<div class="panel"><strong>${esc(g.name)}</strong><p class="meta">${esc(copy.connectionSince)} ${esc(when(g.created_at))} · ${esc(state)}</p>${button}</div>`;
-    })
-    .join('');
-  const connected = `<h2>${esc(copy.connectionsTitle)}</h2><p>${esc(copy.connectionsIntro)}</p>${rows || `<p>${esc(copy.noConnections)}</p>`}`;
-  const notice = saved ? `<p class="notice alert alert-success alert-soft">${esc(copy.connectionRevokedNotice)}</p>` : '';
-  // With nothing connected yet, the steps come first; otherwise the list does.
-  const inner = rows ? `${notice}${connected}${connectSteps(origin)}` : `${notice}${connectSteps(origin)}${connected}`;
-  return htmlResponse(200, copy.agentsTitle, inner, { nav: await nav(env, session), place: 'agents' });
-}
 
 async function revokeConnection(id, request, env, session, deps) {
   const form = await readForm(request);
@@ -2062,8 +2120,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
-  if (pathname === '/preferences' && method === 'GET') return preferencesPage(env, session);
-  if (pathname === '/connections' && method === 'GET') return connectionsPage(env, session, url.searchParams.get('revoked') === '1', url.origin);
+  if ((pathname === '/preferences' || pathname === '/connections') && method === 'GET') return preferencesPage(env, session, { revoked: url.searchParams.get('revoked') === '1', origin: url.origin });
   if (pathname === '/slack/link' && method === 'GET') return slackLinkPage(url, env, session, deps);
   if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
   if (revoke && method === 'POST') return revokeConnection(idOf(revoke), request, env, session, deps);
@@ -2081,6 +2138,7 @@ async function route(request, env, ctx, deps) {
 
 export async function handlePage(request, env, ctx, deps) {
   if (typeof deps?.now === 'function') clock = deps.now;
+  project = projectOf(env);
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {

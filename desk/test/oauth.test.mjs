@@ -225,9 +225,9 @@ test('the person sees their connected agents and disconnects one; its tokens sto
   const page = await send(d, 'GET', '/connections', { jar });
   assert.equal(page.status, 200);
   assert.ok(page.text.includes('Grok Build'));
-  const action = /action="(\/connections\/[^"]+\/revoke)"/.exec(page.text)[1];
+  const [, action, csrf] = /action="(\/connections\/[^"]+\/revoke)"><input type="hidden" name="csrf" value="([^"]+)"/.exec(page.text);
   assert.equal((await send(d, 'POST', action, { jar: await signIn(d, 'trainer'), form: { csrf: 'x' } })).status, 403);
-  const done = await send(d, 'POST', action, { jar, form: { csrf: csrfIn(page.text) } });
+  const done = await send(d, 'POST', action, { jar, form: { csrf } });
   assert.equal(done.status, 303);
   assert.equal((await mcp(d, tokens.json.access_token)).status, 401);
   const refresh = await raw(d, 'POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tokens.json.refresh_token, client_id: client.client_id } });
