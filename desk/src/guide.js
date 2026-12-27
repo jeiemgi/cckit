@@ -37,6 +37,8 @@ When the person asks you, in a chat signed in with their desk account, what wait
 
 Rules: agents never answer cards. While nobody has answered your card, change it with codemode.edit_card (say what changed in note) instead of closing it and posting another. Close your own card (codemode.cards_close) when its question no longer stands. When the plan changes after the person answered, post a new card instead of reusing the old one. Call \`describe_api\` to see every codemode call with its input schema.
 
+The desk's colours: when the person asks you to change how the desk looks, call \`set_theme\` with a preset (forest, ocean, grape, rose, graphite, midnight) and, if they want their own colours, custom: {light: {primary: '#1d4ed8'}, dark: {...}}. \`get_theme\` lists the presets and the colour keys. A colour with too little contrast is refused with the reason: pick another.
+
 Setting up another client: ${origin}/connections`;
 
 const json = (value) => JSON.stringify(value, null, 2);

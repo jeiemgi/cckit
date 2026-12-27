@@ -79,7 +79,8 @@
     });
   });
 
-  // A kind's note above the inbox closes once and stays closed; the list of closed ones is set before paint.
+  // The note above the inbox closes once and stays closed for every filter (so switching filters never moves
+  // the list); the list of closed ones is set before paint.
   const HINTS = 'desk-hints-closed';
   const closedHints = () => {
     try {
@@ -94,7 +95,7 @@
       button.hidden = false;
       button.addEventListener('click', () => {
         const hint = button.closest('[data-hint]');
-        const closed = [...new Set([...closedHints(), hint.dataset.hint])];
+        const closed = [...new Set([...closedHints(), 'all'])];
         try {
           localStorage.setItem(HINTS, closed.join(' '));
         } catch {}

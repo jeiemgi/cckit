@@ -21,6 +21,7 @@ import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
 import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
+import { DEFAULT_THEME, PRESET_IDS, colours, parseTheme, readTheme, themeCss, writeTheme } from './theme.js';
 import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
 import { completeLink, linkTokenUser, slackConfigured } from './slack.js';
 import {
@@ -55,7 +56,7 @@ const HTMX_CONFIG = JSON.stringify({
 
 // Page colours come from the daisyUI theme (data-theme, set by static/theme.js), so one switch covers the
 // desk's layout and the components. Unlayered rules here win over daisyUI's, which all sit in a CSS layer.
-const CSS = `
+const BASE_CSS = `
 :root{--hl-comment:#5c6068;--hl-keyword:#a0114f;--hl-string:#0a5c36;--hl-number:#0b57b0;--hl-name:#6b2fb3;--hl-type:#8a4100;--hl-add:#0a5c36;--hl-del:#a81c12;--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 62%,transparent);--line:color-mix(in oklab,var(--color-base-content) 13%,transparent);--soft:#f1f1f2;--accent:var(--color-base-content);--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
 :root[data-theme=dark]{--soft:#2a313c;--hl-comment:#9a9aa2;--hl-keyword:#ff8fb8;--hl-string:#8ee6a8;--hl-number:#8cc2ff;--hl-name:#cbb2ff;--hl-type:#ffc27a;--hl-add:#8ee6a8;--hl-del:#ffaaa3;--bg:var(--color-base-300);--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
 *{box-sizing:border-box}
@@ -336,6 +337,13 @@ label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var
 .opt-points .opt-sign{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-top:.05rem;border-radius:50%;color:#fff}
 .opt-points .opt-sign .icon{width:.7rem;height:.7rem;fill:currentColor}
 .opt-points .pro .opt-sign{background:var(--color-success);color:var(--color-success-content,#fff)}
+.theme-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem;margin:.75rem 0 .5rem}
+.theme-opt{display:flex;align-items:center;gap:.625rem;min-height:3rem;padding:.5rem .75rem;border:1px solid var(--line);border-radius:var(--radius-field,.625rem);background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.theme-opt[aria-pressed=true],.theme-opt[aria-current=true]{border-color:var(--color-primary);box-shadow:inset 0 0 0 1px var(--color-primary);font-weight:600}
+span.theme-opt{cursor:default}
+.swatch{display:inline-flex;flex:none}
+.swatch i{display:block;width:1rem;height:1rem;border-radius:50%;border:1px solid var(--line);margin-left:-.25rem}
+.swatch i:first-child{margin-left:0}
 .set-cards{display:grid;gap:1rem;max-width:46rem}
 .set-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-box,.75rem);padding:1rem 1.25rem;min-width:0}
 .set-card h2{margin:0 0 .25rem;font-size:1.0625rem}
@@ -427,20 +435,22 @@ html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
 .row.mail .title .tag{margin-right:.4rem;vertical-align:.1em}
 .row.mail .summary{color:var(--muted);font-size:.9rem;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .row.mail .meta{font-size:.8rem;margin:0}
-nav.filters{display:flex;flex-wrap:wrap;overflow:visible;gap:.4rem;padding:0}
-nav.filters a{flex:none;gap:.45rem;padding:0 .9rem}
-nav.filters a.only-icon{min-width:44px;width:auto;padding:0 .7rem;justify-content:center}
-nav.filters a.only-icon .label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+/* One row that never wraps, and every pill the same width whichever is chosen, so switching filters moves
+   nothing. Narrow: icons only (the chosen one is filled and named in the note below). Wide: every pill named. */
+nav.filters{display:flex;flex-wrap:nowrap;overflow:visible;gap:.4rem;padding:0}
+nav.filters a,nav.filters a.only-icon{flex:1 1 0;min-width:44px;gap:.45rem;padding:0 .5rem;justify-content:center}
+nav.filters a .label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .pane{container-type:inline-size}
-@container (min-width:36rem){nav.filters{flex-wrap:nowrap}nav.filters a,nav.filters a.only-icon{flex:1 1 auto;justify-content:center;padding:0 .6rem}nav.filters a.only-icon .label{position:static;width:auto;height:auto;clip:auto;overflow:visible}}
+@container (min-width:48rem){nav.filters a .label,nav.filters a.only-icon .label{position:static;width:auto;height:auto;clip:auto;overflow:visible}}
 nav.filters a{position:relative}
 .filters .dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--wait,var(--act))}
 nav.filters a[aria-current] .dot{background:currentColor}
 .filters svg.icon{width:1rem;height:1rem}
-.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;min-height:6.75rem;box-sizing:border-box;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint.k-all{--hue:var(--grey)}
 .kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
 .kind-hint [data-hint-close]{flex:none;margin:-.25rem -.25rem 0 0;width:44px;height:44px}
-html[data-hints-off~=plan_draft] .kind-hint.k-plan_draft,html[data-hints-off~=judge_label] .kind-hint.k-judge_label,html[data-hints-off~=trace_note] .kind-hint.k-trace_note,html[data-hints-off~=kit_change] .kind-hint.k-kit_change{display:none}
+html[data-hints-off~=all] .kind-hint,html[data-hints-off~=plan_draft] .kind-hint.k-plan_draft,html[data-hints-off~=judge_label] .kind-hint.k-judge_label,html[data-hints-off~=trace_note] .kind-hint.k-trace_note,html[data-hints-off~=kit_change] .kind-hint.k-kit_change{display:none}
 form.search{margin:0 0 .75rem}
 form.search .input{width:100%;min-height:44px;display:flex;align-items:center;gap:.5rem;border-radius:999px}
 form.search .input svg.icon{width:1rem;height:1rem;color:var(--muted)}
@@ -550,14 +560,28 @@ html[data-rail=closed] .resizer[data-resize=rail]{display:none}
 :is(.send-all,.section-controls) .btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:3rem;height:auto;font-size:1rem}
 `;
 
-let cssHash;
-const styleHash = () => {
-  cssHash ??= crypto.subtle.digest('SHA-256', new TextEncoder().encode(CSS)).then((d) => {
+// Each preset's swatch colours, as classes: the page's CSP allows no inline style attribute.
+const CSS =
+  BASE_CSS +
+  PRESET_IDS.map((id) => {
+    const l = colours({ preset: id, custom: {} }, 'light');
+    const d = colours({ preset: id, custom: {} }, 'dark');
+    return `.swatch.s-${id} i:nth-child(1){background:${l.primary}}.swatch.s-${id} i:nth-child(2){background:${d['base-200']}}.swatch.s-${id} i:nth-child(3){background:${d.primary}}`;
+  }).join('\n');
+
+const sha256 = (text) =>
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then((d) => {
     let bin = '';
     for (const b of new Uint8Array(d)) bin += String.fromCharCode(b);
     return btoa(bin);
   });
-  return cssHash;
+let cssHash;
+const styleHash = () => (cssHash ??= sha256(CSS));
+// The theme's own <style> changes when the theme does, so its hash is taken per text.
+const themeHashes = new Map();
+const themeHash = (text) => {
+  if (!themeHashes.has(text)) themeHashes.set(text, sha256(text));
+  return themeHashes.get(text);
 };
 
 export const esc = (value) =>
@@ -575,7 +599,7 @@ const isFragment = (request) =>
 async function securityHeaders(contentType, frame = null, formTarget = null) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'self' 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'self' 'sha256-${await styleHash()}'${deskThemeCss ? ` 'sha256-${await themeHash(deskThemeCss)}'` : ''}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
     // same-origin, not no-referrer: with no-referrer Chrome sends `Origin: null` on a plain form POST, and the
     // same-origin check in checkForm refuses every form that htmx does not send (the MCP sign-in Allow button,
@@ -612,7 +636,7 @@ async function htmlResponse(status, title, inner, { nav = null, cookies = [], an
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 ${project.favicon ? `<link rel="icon" href="${esc(project.favicon)}">` : ''}<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script><script src="/static/steps.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, hero, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style>${deskThemeCss ? `<style id="desk-theme">${deskThemeCss}</style>` : ''}<script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script><script src="/static/steps.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, hero, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -740,6 +764,9 @@ const signOutForm = (csrf) =>
 // the desk's name), DESK_PROJECT_LOGO (an https image shown instead of the name, which stays its alt text) and
 // DESK_FAVICON (an https icon for the browser tab). Set per request in handlePage, like the clock.
 let project = { name: null, logo: null, favicon: null };
+// The desk's colour theme (src/theme.js), read once per request in handlePage.
+let deskTheme = DEFAULT_THEME;
+let deskThemeCss = '';
 const httpsOrNull = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
 const projectOf = (env = {}) => ({
   name: typeof env.DESK_PROJECT_NAME === 'string' && env.DESK_PROJECT_NAME.trim() ? env.DESK_PROJECT_NAME.trim().slice(0, 60) : null,
@@ -791,7 +818,7 @@ async function preferencesPage(env, session, { revoked = false, origin = '' } = 
     + fact(copy.projectLogo, project.logo ? `<img class="brand-logo" src="${esc(project.logo)}" alt="">` : unset)
     + fact(copy.projectFavicon, project.favicon ? `<img class="set-favicon" src="${esc(project.favicon)}" alt="">` : unset),
     copy.projectIntro);
-  const lookCard = section('look', copy.lookTitle, `<div class="set-row"><span>${esc(copy.lookTheme)}</span>${themeButton()}</div>`);
+  const lookCard = section('look', copy.lookTitle, `<div class="set-row"><span>${esc(copy.lookTheme)}</span>${themeButton()}</div>${await themePicker(env, session)}`);
   const token = await csrfToken(env, session, 'connections');
   const agents = (await grantsOf(env, session.id))
     .map((g) => {
@@ -860,6 +887,42 @@ async function settingsPage(env, session, notice, wanted) {
 }
 
 // POST /settings: one form per operation. An empty select is "not set" (null).
+// Settings › Appearance: one swatch per preset, the chosen one marked. A person who may set models picks one
+// (POST /preferences/theme); everyone else sees which one is on. Custom colours come from an agent (set_theme)
+// and are kept when a person picks another preset only if they still pass the contrast check.
+async function themePicker(env, session) {
+  const may = canSetModels(session.role);
+  const swatch = (id) => {
+    const on = deskTheme.preset === id;
+    const dots = `<span class="swatch s-${id}" aria-hidden="true"><i></i><i></i><i></i></span>`;
+    const label = `${dots}<span>${esc(copy[`theme_${id}`] ?? id)}</span>`;
+    return may
+      ? `<button type="submit" name="preset" value="${id}" class="theme-opt"${on ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${label}</button>`
+      : `<span class="theme-opt"${on ? ' aria-current="true"' : ''}>${label}</span>`;
+  };
+  const custom = Object.keys(deskTheme.custom.light).length + Object.keys(deskTheme.custom.dark).length;
+  const note = custom ? `<p class="meta">${esc(copy.themeCustom)}</p>` : '';
+  const list = PRESET_IDS.map(swatch).join('');
+  if (!may) return `<div class="theme-opts" role="group" aria-label="${esc(copy.themePresets)}">${list}</div>${note}`;
+  const token = await csrfToken(env, session, 'theme');
+  return `<form method="post" action="/preferences/theme" class="theme-form"><input type="hidden" name="csrf" value="${esc(token)}"><div class="theme-opts" role="group" aria-label="${esc(copy.themePresets)}">${list}</div></form>${note}<p class="meta">${esc(copy.themeAgents)}</p>`;
+}
+
+async function saveTheme(request, env, session, deps) {
+  if (!canSetModels(session.role)) throw new HttpError(403, copy.modelsNotYours);
+  const form = await readForm(request);
+  await checkForm(request, env, session, 'theme', form);
+  const preset = String(form.get('preset') || '');
+  let theme;
+  try {
+    theme = parseTheme({ preset, custom: deskTheme.custom });
+  } catch {
+    theme = parseTheme({ preset });
+  }
+  await writeTheme(env.DB, theme, session.id, deps.now().toISOString());
+  return redirect('/preferences#look', { status: 303 });
+}
+
 async function saveSettings(request, env, session, deps) {
   if (!canSetModels(session.role)) throw new HttpError(403, copy.modelsNotYours);
   const form = await readForm(request);
@@ -1214,17 +1277,18 @@ function filtersHtml(kind, view = 'open', pending = null) {
     const name = `<span class="label">${esc(label)}</span>`;
     const count = n ? `<span class="dot" role="img" aria-label="${esc(fill(copy.pendingN, { n }))}"></span>` : '';
     const title = label;
-    return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ` title="${esc(title)}"`}>${icon(value ?? 'all')}${name}${count}</a>`;
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ''} title="${esc(title)}">${icon(value ?? 'all')}${name}${count}</a>`;
   };
   // The inbox never holds a kind that asks nothing, so it offers no filter for one.
   const kinds = (view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS).filter((k) => !pending || k === kind || pending.get(k));
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${kinds.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
-// Above a list filtered to one kind: what the kind is. Closed once, it stays closed (static/theme.js).
+// Above the inbox: what the chosen filter shows, "all" included, so the list starts at the same height whatever
+// the filter. Closed once, it stays closed for every filter (static/theme.js).
 const kindHintHtml = (kind) =>
-  kind && copy.kindHints[kind]
-    ? `<div class="kind-hint k-${esc(kind)}" data-hint="${esc(kind)}">${kindAvatar(kind)}<p><strong>${esc(copy.kinds[kind])}</strong> ${esc(copy.kindHints[kind])}</p><button type="button" class="btn btn-ghost btn-circle btn-sm" data-hint-close aria-label="${esc(copy.hintClose)}" hidden>${icon('close')}</button></div>`
+  copy.kindHints[kind ?? 'all']
+    ? `<div class="kind-hint k-${esc(kind ?? 'all')}" data-hint="${esc(kind ?? 'all')}">${kind ? kindAvatar(kind) : `<span class="avatar k-all">${icon('all')}</span>`}<p><strong>${esc(kind ? copy.kinds[kind] : copy.allKinds)}</strong> ${esc(copy.kindHints[kind ?? 'all'])}</p><button type="button" class="btn btn-ghost btn-circle btn-sm" data-hint-close aria-label="${esc(copy.hintClose)}" hidden>${icon('close')}</button></div>`
     : '';
 
 // Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
@@ -2068,7 +2132,7 @@ async function draftDecision(id, action, request, env, ctx, deps, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link', '/next'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/preferences/theme', '/slack/link', '/next'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/progress|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
@@ -2096,7 +2160,7 @@ async function route(request, env, ctx, deps) {
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
   const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/next' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
+  const known = pathname === '/' || pathname === '/next' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/preferences/theme' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -2125,6 +2189,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
+  if (pathname === '/preferences/theme' && method === 'POST') return saveTheme(request, env, session, deps);
   if ((pathname === '/preferences' || pathname === '/connections') && method === 'GET') return preferencesPage(env, session, { revoked: url.searchParams.get('revoked') === '1', origin: url.origin });
   if (pathname === '/slack/link' && method === 'GET') return slackLinkPage(url, env, session, deps);
   if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
@@ -2144,6 +2209,12 @@ async function route(request, env, ctx, deps) {
 export async function handlePage(request, env, ctx, deps) {
   if (typeof deps?.now === 'function') clock = deps.now;
   project = projectOf(env);
+  try {
+    deskTheme = await readTheme(env.DB);
+  } catch {
+    deskTheme = DEFAULT_THEME;
+  }
+  deskThemeCss = themeCss(deskTheme);
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {
