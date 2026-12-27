@@ -63,7 +63,7 @@ function answerOf(a, single) {
   return { at: a.created_at, by: a.answered_by, choices: parse(a.choices_json, {}), notes: parse(a.item_notes_json, {}), note: a.note ?? null };
 }
 
-async function cardJson(env, card, answers, reads) {
+async function cardJson(env, card, answers, reads, pre = null) {
   const single = parse(card.items_json, []).length === 0;
   const items = itemsOf(card);
   const list = answers.map((a) => answerOf(a, single));
@@ -71,8 +71,8 @@ async function cardJson(env, card, answers, reads) {
   const pending = items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id)))).length;
   const replaced = card.status === 'closed' && card.replaced_by;
   const state = card.status === 'closed' ? (replaced ? 'replaced' : 'closed') : ASKS_NOTHING.includes(card.kind) ? 'read' : pending ? 'your_turn' : 'sent';
-  const proto = await prototypeUrl(env, card.id);
-  const imgs = await listImages(env.DB, card.id);
+  const proto = pre ? pre.proto : await prototypeUrl(env, card.id);
+  const imgs = pre ? pre.images : await listImages(env.DB, card.id);
   const images = imgs.map((img, i) => ({
     id: img.id,
     src: `/cards/${encodeURIComponent(card.id)}/images/${encodeURIComponent(img.id)}`,
@@ -153,9 +153,32 @@ async function withRounds(env, list) {
     }
     wanted = results.map((c) => c.replaces).filter((id) => id && !have.has(id));
   }
-  const cards = [];
-  for (const c of rows) cards.push(await cardJson(env, c, await answersOf(env.DB, c.id), await readsByCard(env.DB, c.id)));
-  return topics(cards);
+  const ids = rows.map((c) => c.id);
+  // One query per table for every card, and the prototype checks side by side: the inbox used to
+  // make four round trips per card, one after the other.
+  const [answers, reads, images, protos] = await Promise.all([
+    groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN (%) ORDER BY created_at, rowid', ids, 'card_id'),
+    groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN (%)', ids, 'card_id'),
+    groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN (%) ORDER BY created_at, rowid', ids, 'card_id'),
+    Promise.all(ids.map((id) => prototypeUrl(env, id))),
+  ]);
+  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i] }));
+  return topics(await Promise.all(cards));
+}
+
+// Rows of `sql` for every id, grouped by `key`. `%` stands for the id placeholders; ids go in chunks
+// that stay under D1's limit of bound parameters.
+async function groupBy(db, sql, ids, key) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const { results } = await db.prepare(sql.replace('%', chunk.map(() => '?').join(', '))).bind(...chunk).all();
+    for (const r of results) {
+      if (!out.has(r[key])) out.set(r[key], []);
+      out.get(r[key]).push(r);
+    }
+  }
+  return out;
 }
 
 const HISTORY_PAGE = 30;
