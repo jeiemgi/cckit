@@ -337,17 +337,24 @@ label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var
 .opt-points .opt-sign{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-top:.05rem;border-radius:50%;color:#fff}
 .opt-points .opt-sign .icon{width:.7rem;height:.7rem;fill:currentColor}
 .opt-points .pro .opt-sign{background:var(--color-success);color:var(--color-success-content,#fff)}
-.theme-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:.5rem;margin:.75rem 0 .5rem}
-.theme-opt{display:flex;align-items:center;gap:.625rem;min-height:3rem;padding:.5rem .75rem;border:1px solid var(--line);border-radius:var(--radius-field,.625rem);background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.theme-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5rem,1fr));gap:.5rem;margin:.75rem 0 .5rem}
+.theme-opt{display:flex;align-items:center;gap:.625rem;min-height:3rem;min-width:0;padding:.5rem .875rem;border:1px solid var(--line);border-radius:var(--radius-field,.625rem);background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .theme-opt[aria-pressed=true],.theme-opt[aria-current=true]{border-color:var(--color-primary);box-shadow:inset 0 0 0 1px var(--color-primary);font-weight:600}
 span.theme-opt{cursor:default}
 .swatch{display:inline-flex;flex:none}
 .swatch i{display:block;width:1rem;height:1rem;border-radius:50%;border:1px solid var(--line);margin-left:-.25rem}
 .swatch i:first-child{margin-left:0}
-.set-cards{display:grid;gap:1rem;max-width:46rem}
-.set-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-box,.75rem);padding:1rem 1.25rem;min-width:0}
-.set-card h2{margin:0 0 .25rem;font-size:1.0625rem}
-.set-card>.meta{margin:0 0 .75rem}
+.set-cards{display:grid;gap:1.75rem;max-width:46rem}
+/* A section's title and intro sit above its card, the way the page title sits above the page; the card holds
+   only the controls. */
+.set-sec{min-width:0}
+.set-sec>h2{margin:0 0 .25rem;font-size:1.0625rem}
+.set-sec>.meta{margin:0 0 .625rem}
+.set-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-box,.75rem);padding:.25rem 1.25rem;min-width:0}
+.set-card>details,.set-card>.agent-list,.set-card>.theme-opts,.set-card>.btn,.set-card>form,.set-card>p{margin-top:.75rem;margin-bottom:.75rem}
+.set-card>.btn{display:inline-flex}
+.set-card .btn{min-height:2.75rem}
+.set-row .btn,.set-card>form .btn{border:1px solid var(--line);background:transparent}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3rem;border-top:1px solid var(--line);flex-wrap:wrap}
 .set-row:first-of-type{border-top:0}
 .set-value{display:flex;align-items:center;gap:.5rem;min-width:0;overflow-wrap:anywhere}
@@ -444,12 +451,14 @@ nav.filters a{position:relative}
 .filters .dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--wait,var(--act))}
 nav.filters a[aria-current] .dot{background:currentColor}
 .filters svg.icon{width:1rem;height:1rem}
-.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;min-height:6.75rem;box-sizing:border-box;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 .75rem;padding:.625rem .5rem .625rem .75rem;min-height:4rem;box-sizing:border-box;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
 .kind-hint.k-all{--hue:var(--grey)}
 .kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
-.kind-hint [data-hint-close]{flex:none;margin:-.25rem -.25rem 0 0;width:44px;height:44px}
+.kind-hint [data-hint-close]{flex:none;width:2.75rem;height:2.75rem;min-height:2.75rem;border:0;background:transparent;box-shadow:none}
+.kind-hint [data-hint-close]:hover,.kind-hint [data-hint-close]:focus-visible{background:color-mix(in srgb,var(--hue) 16%,transparent);border:0;box-shadow:none}
 html[data-hints-off~=all] .kind-hint,html[data-hints-off~=plan_draft] .kind-hint.k-plan_draft,html[data-hints-off~=judge_label] .kind-hint.k-judge_label,html[data-hints-off~=trace_note] .kind-hint.k-trace_note,html[data-hints-off~=kit_change] .kind-hint.k-kit_change{display:none}
 form.search{margin:0 0 .75rem}
+#more{display:flex;justify-content:center;margin:1rem 0}
 form.search .input{width:100%;min-height:44px;display:flex;align-items:center;gap:.5rem;border-radius:999px}
 form.search .input svg.icon{width:1rem;height:1rem;color:var(--muted)}
 form.search input{flex:1;min-width:0;font-size:1rem}
@@ -806,7 +815,7 @@ const searchForm = (q = '', scope = 'open') =>
 async function preferencesPage(env, session, { revoked = false, origin = '' } = {}) {
   const data = await nav(env, session);
   const section = (id, title, body, intro = '') =>
-    `<section class="set-card" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h">${esc(title)}</h2>${intro ? `<p class="meta">${esc(intro)}</p>` : ''}${body}</section>`;
+    `<section class="set-sec" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h">${esc(title)}</h2>${intro ? `<p class="meta">${esc(intro)}</p>` : ''}<div class="set-card">${body}</div></section>`;
   const fact = (label, value) => `<div class="set-row"><span>${esc(label)}</span><span class="set-value">${value}</span></div>`;
   const unset = `<span class="meta">${esc(copy.projectUnset)}</span>`;
   const projectCard = section('project', copy.projectTitle,
@@ -1053,7 +1062,7 @@ async function listCards(env, { kind = null, view, before = null, beforeId = nul
             (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by,
             (SELECT max(a.created_at) FROM answers a WHERE a.card_id = c.id) AS last_at
        FROM cards c
-      WHERE (?6 IS NOT NULL OR (?8 IS NOT NULL AND ?9 = 'all') OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
+      WHERE (?6 IS NOT NULL OR (?8 IS NOT NULL AND ?9 = 'all') OR (CASE ?5 WHEN 'history' THEN (c.status <> 'open' OR NOT ${INBOX_SQL})
                                   WHEN 'other' THEN c.status = 'open' AND NOT ${INBOX_SQL}
                                   ELSE ${INBOX_SQL} OR ${JUST_SENT_SQL} END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
@@ -1409,7 +1418,8 @@ async function listPane(env, role, params) {
   const pull = params.current ? '' : ` data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}"`;
   // The other open cards are not a place of their own: they hang off the inbox.
   const back = params.view === 'other' ? `<p class="otherlink"><a href="/"><span aria-hidden="true">←</span> ${esc(copy.viewOpen)}</a></p>` : '';
-  const other = params.view === 'open' && !params.conversation ? `<p class="otherlink"><a href="/?view=other">${esc(copy.otherLink)}</a></p>` : '';
+  // The other open cards (not decisions, or marked to ignore) are listed in Historial; the inbox no longer links them.
+  const other = '';
   return {
     version,
     body,

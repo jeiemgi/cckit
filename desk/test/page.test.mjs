@@ -502,7 +502,7 @@ test('the menu shows the project name or logo and the tab its icon when the depl
   Object.assign(d.env, { DESK_PROJECT_LOGO: 'https://cdn.example.com/logo.svg' });
   res = await page(d, 'GET', '/preferences', { jar });
   assert.ok(res.text.includes('<img class="brand-logo" src="https://cdn.example.com/logo.svg" alt="Acme">'));
-  for (const id of ['project', 'look', 'agents', 'models', 'account']) assert.ok(res.text.includes(`<section class="set-card" id="${id}"`), id);
+  for (const id of ['project', 'look', 'agents', 'models', 'account']) assert.ok(res.text.includes(`<section class="set-sec" id="${id}"`), id);
   Object.assign(d.env, { DESK_PROJECT_LOGO: 'javascript:alert(1)' });
   res = await page(d, 'GET', '/', { jar });
   assert.equal(res.text.includes('javascript:'), false, 'only https addresses are used');

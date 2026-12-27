@@ -167,9 +167,9 @@ test('a row reads like a mail: the kind square, who and when, the title, then th
 test('the note above the inbox says what the filter shows, for every filter, and closes once', async () => {
   const { get } = await desk([['A plan', { kind: 'plan_draft' }]]);
   const html = await get('/?kind=plan_draft');
-  assert.match(html, /<div class="kind-hint k-plan_draft" data-hint="plan_draft">.*?<strong>Plan drafts<\/strong> An agent drafted a plan/);
+  assert.match(html, /<div class="kind-hint k-plan_draft" data-hint="plan_draft">.*?<strong>Plan drafts<\/strong> Plans that wait for your yes/);
   assert.ok(html.includes('data-hint-close aria-label="Close this note" hidden>'));
-  assert.match(await get('/'), /<div class="kind-hint k-all" data-hint="all">.*?<strong>All kinds<\/strong> Every card that waits for you\. Pick a kind/);
+  assert.match(await get('/'), /<div class="kind-hint k-all" data-hint="all">.*?<strong>All kinds<\/strong> Everything that waits for your answer\./);
 });
 
 test('the inbox filters count what is left to answer and drop a kind with nothing left', async () => {
