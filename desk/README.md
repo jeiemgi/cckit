@@ -19,6 +19,19 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 
 A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
+## Option details
+
+Any option, on the card or in an item, is a string or an object `{label, detail, pros, cons}`:
+
+| Field | Limit | Shown as |
+| --- | --- | --- |
+| `label` | 200 chars on the card, 60 in an item | the choice; the answer names it |
+| `detail` | 500 chars, optional | a line under the label: what the option does |
+| `pros` | up to 5 lines of 160 chars | one line each, after a green plus |
+| `cons` | up to 5 lines of 160 chars | one line each, after a red minus |
+
+Each option takes the full width of the card. The page writes no "Pros:" label; screen readers hear "Pro" or "Con" before each line. `GET /api/cards/:id` returns `options` as labels and the details in `option_details` (`{label: {detail, pros, cons}}`, or `null`), on the card and on each item. An edit that sends a row back as it was read keeps its `option_details`; new `options` on the card replace the card's details.
+
 ## API
 
 Routes are JSON in and out, except the image routes below (image bytes, or an SVG) and the prototype upload (raw bytes in). Errors are `{"error": "..."}`. Every route except health needs `Authorization: Bearer <token>`.
@@ -26,7 +39,7 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings or option objects, see Option details), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |

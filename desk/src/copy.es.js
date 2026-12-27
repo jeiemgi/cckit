@@ -41,6 +41,8 @@ export default {
   agentNotRead: 'El agente aún no la lee',
   sectionSent: 'Enviado',
   sendDecision: 'Enviar decisión',
+  pro: 'A favor',
+  con: 'En contra',
   sendSection: 'Enviar esta sección',
   sendAll: 'Enviar todo',
   unsent: 'Sin enviar',

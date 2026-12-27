@@ -41,6 +41,8 @@ export default {
   agentNotRead: 'Not read by the agent yet',
   sectionSent: 'Sent',
   sendDecision: 'Send decision',
+  pro: 'Pro',
+  con: 'Con',
   sendSection: 'Send this section',
   sendAll: 'Send all',
   unsent: 'Not sent',

@@ -15,7 +15,10 @@ const MIN_ITEM_OPTIONS = 2;
 const MAX_ITEM_OPTIONS = 8;
 const MAX_ITEM_OPTION = 60;
 const ITEM_ID = /^[a-z0-9_-]{1,64}$/;
-const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final'];
+const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final', 'option_details'];
+const MAX_DETAIL = 500;
+const MAX_POINTS = 5;
+const MAX_POINT = 160;
 const MAX_ITEM_BODY_BYTES = 8 * 1024;
 const MAX_ITEMS_BODY_BYTES = 64 * 1024;
 export const EDITABLE_FIELDS = ['title', 'body_md', 'options', 'links', 'items', 'items_required'];
@@ -57,13 +60,44 @@ export function cardShape(body, items) {
   );
 }
 
+// An option is a string, or {label, detail?, pros?, cons?}: what the option does in a few sentences, and up to
+// five short pros and cons. The answer names the option by its label either way.
+function optionEntry(o, name, label) {
+  if (typeof o === 'string') return { label: label(o, name), details: null };
+  if (o === null || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !['label', 'detail', 'pros', 'cons'].includes(k))) {
+    throw new HttpError(400, `${name} must be a string or an object with label and optionally detail, pros and cons`);
+  }
+  const points = (list, what) => {
+    if (list === undefined || list === null) return [];
+    if (!Array.isArray(list) || list.length > MAX_POINTS) throw new HttpError(400, `${name}.${what} must be a list of at most ${MAX_POINTS} strings`);
+    return list.map((p, i) => plainLine(p, `${name}.${what}[${i}]`, MAX_POINT));
+  };
+  const detail = o.detail === undefined || o.detail === null || o.detail === '' ? null : text(o.detail, `${name}.detail`, { max: MAX_DETAIL });
+  const details = { detail, pros: points(o.pros, 'pros'), cons: points(o.cons, 'cons') };
+  const empty = !details.detail && details.pros.length === 0 && details.cons.length === 0;
+  return { label: label(o.label, `${name}.label`), details: empty ? null : details };
+}
+
+// [labels, {label: details} or null] from a list of options as the request sent them.
+function splitOptions(list, name, label) {
+  const entries = list.map((o, i) => optionEntry(o, `${name}[${i}]`, label));
+  const details = Object.fromEntries(entries.filter((e) => e.details).map((e) => [e.label, e.details]));
+  return [entries.map((e) => e.label), Object.keys(details).length ? details : null];
+}
+
+const cardOptionLabel = (v, name) => text(v, name, { max: 200, required: true });
+
 export function cardOptions(value) {
+  return cardOptionsWithDetails(value)[0];
+}
+
+// The card's options as labels, and what the agent said about each ({label: {detail, pros, cons}} or null).
+export function cardOptionsWithDetails(value) {
   const options = value ?? [];
   if (!Array.isArray(options) || options.length > MAX_OPTIONS) {
-    throw new HttpError(400, `options must be a list of at most ${MAX_OPTIONS} strings`);
+    throw new HttpError(400, `options must be a list of at most ${MAX_OPTIONS} strings or objects`);
   }
-  for (const o of options) text(o, 'option', { max: 200, required: true });
-  return options;
+  return splitOptions(options, 'options', cardOptionLabel);
 }
 
 export function cardLinks(value) {
@@ -94,24 +128,31 @@ export function cardItems(value) {
     if (item === null || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some((k) => !ITEM_KEYS.includes(k))) {
       throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md and final`);
     }
-    const { id, label, options, body_md, final } = item;
+    const { id, label, options: given, body_md, final } = item;
     if (typeof id !== 'string' || !ITEM_ID.test(id)) throw new HttpError(400, `${at}.id must be 1 to 64 characters of a-z, 0-9, _ or -`);
     if (ids.has(id)) throw new HttpError(400, `${at}.id "${id}" is used twice`);
     ids.add(id);
     plainLine(label, `${at}.label`, MAX_ITEM_LABEL);
-    if (!Array.isArray(options) || options.length < MIN_ITEM_OPTIONS || options.length > MAX_ITEM_OPTIONS) {
-      throw new HttpError(400, `${at}.options must be a list of ${MIN_ITEM_OPTIONS} to ${MAX_ITEM_OPTIONS} strings`);
+    if (!Array.isArray(given) || given.length < MIN_ITEM_OPTIONS || given.length > MAX_ITEM_OPTIONS) {
+      throw new HttpError(400, `${at}.options must be a list of ${MIN_ITEM_OPTIONS} to ${MAX_ITEM_OPTIONS} strings or objects`);
     }
-    for (const o of options) plainLine(o, `${at} option`, MAX_ITEM_OPTION);
+    const [options, inline] = splitOptions(given, `${at}.options`, (v, name) => plainLine(v, name, MAX_ITEM_OPTION));
     if (new Set(options).size !== options.length) throw new HttpError(400, `${at}.options repeats an option`);
+    // option_details as GET returned it (an edit that sends the row back unchanged) counts like inline objects.
+    let kept = null;
+    if (item.option_details !== undefined && item.option_details !== null) {
+      if (typeof item.option_details !== 'object' || Array.isArray(item.option_details)) throw new HttpError(400, `${at}.option_details must be an object keyed by option`);
+      kept = splitOptions(Object.entries(item.option_details).filter(([o]) => options.includes(o)).map(([o, d]) => ({ label: o, ...d })), `${at}.option_details`, (v) => v)[1];
+    }
+    const details = inline || kept ? { option_details: { ...kept, ...inline } } : {};
     // final: true is the decision itself. It is sent with its own button, never by a change elsewhere.
     if (final !== undefined && typeof final !== 'boolean') throw new HttpError(400, `${at}.final must be true or false`);
     const mark = final ? { final: true } : {};
     // A row with body_md is a section: its own text, shown above its choice.
-    if (body_md === undefined || body_md === null || body_md === '') return { id, label, options: [...options], ...mark };
+    if (body_md === undefined || body_md === null || body_md === '') return { id, label, options: [...options], ...mark, ...details };
     if (typeof body_md !== 'string') throw new HttpError(400, `${at}.body_md must be a string`);
     if (encoder.encode(body_md).length > MAX_ITEM_BODY_BYTES) throw new HttpError(400, `${at}.body_md is longer than 8 KiB`);
-    return { id, label, options: [...options], body_md, ...mark };
+    return { id, label, options: [...options], body_md, ...mark, ...details };
   });
   const total = rows.reduce((n, r) => n + (r.body_md ? encoder.encode(r.body_md).length : 0), 0);
   if (total > MAX_ITEMS_BODY_BYTES) throw new HttpError(400, 'items body_md together is longer than 64 KiB');
@@ -142,10 +183,12 @@ export async function editCard(db, card, data, who, now) {
   if (note.length > MAX_EDIT_NOTE) throw new HttpError(400, `note is longer than ${MAX_EDIT_NOTE} characters`);
 
   const given = (name) => data[name] !== undefined && data[name] !== null;
+  const [options, optionDetails] = given('options') ? cardOptionsWithDetails(data.options) : [null, null];
   const next = {
     title: given('title') ? cardTitle(data.title) : card.title,
     body_md: given('body_md') ? cardBody(data.body_md) : card.body_md,
-    options_json: given('options') ? JSON.stringify(cardOptions(data.options)) : card.options_json,
+    options_json: given('options') ? JSON.stringify(options) : card.options_json,
+    option_details_json: given('options') ? (optionDetails ? JSON.stringify(optionDetails) : null) : (card.option_details_json ?? null),
     links_json: given('links') ? JSON.stringify(cardLinks(data.links)) : card.links_json,
     items_json: given('items') ? JSON.stringify(cardItems(data.items)) : card.items_json,
   };
@@ -161,13 +204,13 @@ export async function editCard(db, card, data, who, now) {
   const [, updated] = await db.batch([
     db
       .prepare(
-        `INSERT INTO card_versions (card_id, version, title, body_md, options_json, links_json, items_json, items_required, note, edited_by, edited_at)
-         SELECT id, version, title, body_md, options_json, links_json, items_json, items_required, ?, ?, ? FROM cards WHERE ${unchanged}`,
+        `INSERT INTO card_versions (card_id, version, title, body_md, options_json, option_details_json, links_json, items_json, items_required, note, edited_by, edited_at)
+         SELECT id, version, title, body_md, options_json, option_details_json, links_json, items_json, items_required, ?, ?, ? FROM cards WHERE ${unchanged}`,
       )
       .bind(note, who.name, now.toISOString(), card.id, card.version),
     db
-      .prepare(`UPDATE cards SET title = ?, body_md = ?, options_json = ?, links_json = ?, items_json = ?, items_required = ?, version = version + 1 WHERE ${unchanged}`)
-      .bind(next.title, next.body_md, next.options_json, next.links_json, next.items_json, next.items_required, card.id, card.version),
+      .prepare(`UPDATE cards SET title = ?, body_md = ?, options_json = ?, option_details_json = ?, links_json = ?, items_json = ?, items_required = ?, version = version + 1 WHERE ${unchanged}`)
+      .bind(next.title, next.body_md, next.options_json, next.option_details_json, next.links_json, next.items_json, next.items_required, card.id, card.version),
   ]);
   if (updated.meta.changes === 0) throw new HttpError(409, 'the card was answered, closed or edited meanwhile: read it again');
 }

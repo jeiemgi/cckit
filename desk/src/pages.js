@@ -327,6 +327,16 @@ h2.waiting::before{content:"";width:.5rem;height:.5rem;border-radius:50%;backgro
 .segment:has(input:checked)::before{border:6px solid var(--act)}
 label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var(--act)}
 .segment:has(input:focus-visible),label.opt:focus-within{outline:3px solid var(--act);outline-offset:2px}
+.segment.detailed,label.opt.detailed{align-items:flex-start}
+.detailed::before,label.opt.detailed input{margin-top:.1rem}
+.opt-text{display:flex;flex-direction:column;gap:.35rem;min-width:0;flex:1}
+.opt-detail{font-weight:400;color:var(--muted);font-size:.9375rem}
+.opt-points{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.3rem;font-weight:400;font-size:.9375rem}
+.opt-points li{display:flex;align-items:flex-start;gap:.5rem;overflow-wrap:anywhere}
+.opt-points .opt-sign{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-top:.05rem;border-radius:50%;color:#fff}
+.opt-points .opt-sign .icon{width:.7rem;height:.7rem;fill:currentColor}
+.opt-points .pro .opt-sign{background:var(--color-success);color:var(--color-success-content,#fff)}
+.opt-points .con .opt-sign{background:var(--color-error);color:var(--color-error-content,#fff)}
 .tag.wait,.facts .tag{white-space:nowrap}
 @media (max-width:640px){
 nav.filters{flex-wrap:wrap;overflow:visible}
@@ -641,10 +651,22 @@ const ICONS = {
   trace_note: ['0 0 448 512', '<path d="M240 432L64 432c-8.8 0-16-7.2-16-16L48 96c0-8.8 7.2-16 16-16l320 0c8.8 0 16 7.2 16 16l0 176-88 0c-39.8 0-72 32.2-72 72l0 88zM380.1 320L288 412.1 288 344c0-13.3 10.7-24 24-24l68.1 0zM0 416c0 35.3 28.7 64 64 64l197.5 0c17 0 33.3-6.7 45.3-18.7L429.3 338.7c12-12 18.7-28.3 18.7-45.3L448 96c0-35.3-28.7-64-64-64L64 32C28.7 32 0 60.7 0 96L0 416z"/>'],
   kit_change: ['0 0 512 512', '<path d="M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"/>'],
 };
+ICONS.pro = ['0 0 448 512', '<path d="M256 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 160-160 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l160 0 0 160c0 17.7 14.3 32 32 32s32-14.3 32-32l0-160 160 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-160 0 0-160z"/>'];
+ICONS.con = ['0 0 448 512', '<path d="M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z"/>'];
+
 const icon = (name) => {
   const [box, paths] = ICONS[name] ?? ['0 0 512 512', ''];
   return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
 };
+
+// An option's own text: its label, then what the agent said about it (one sentence or two, then a pro per line
+// with a green plus and a con per line with a red minus). The words "pro" and "con" are for screen readers only.
+function optionText(label, details) {
+  if (!details) return `<span>${esc(label)}</span>`;
+  const point = (kind, text) => `<li class="${kind}"><span class="opt-sign">${icon(kind)}</span><span class="sr-only">${esc(kind === 'pro' ? copy.pro : copy.con)}: </span>${esc(text)}</li>`;
+  const points = [...(details.pros ?? []).map((t) => point('pro', t)), ...(details.cons ?? []).map((t) => point('con', t))].join('');
+  return `<span class="opt-text"><span class="opt-label">${esc(label)}</span>${details.detail ? `<span class="opt-detail">${esc(details.detail)}</span>` : ''}${points ? `<ul class="opt-points">${points}</ul>` : ''}</span>`;
+}
 
 const placeLink = (current, pending, badge) => ([id, href, label]) =>
   `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${placeIcon(id)}<span class="label">${esc(label)}</span>${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
@@ -965,8 +987,9 @@ function sectionControls(cardId, items, item, state, final = false) {
   const id = `item-${esc(item.id)}`;
   const chosen = state?.choices[item.id] ?? null;
   const note = state?.item_notes[item.id] ?? '';
+  const details = item.option_details ?? {};
   const segments = item.options
-    .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
+    .map((o) => `<label class="segment${details[o] ? ' detailed' : ''}"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}>${optionText(o, details[o])}</label>`)
     .join('');
   const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
   // Sent by its own button (static/attach.js); without the script "Send all" sends every section.
@@ -1487,8 +1510,9 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   } else {
     const token = await csrfToken(env, session, card.id);
     const action = `/cards/${esc(encodeURIComponent(card.id))}/answer`;
+    const optionDetails = card.option_details_json ? JSON.parse(card.option_details_json) : {};
     const radios = options
-      .map((o) => `<label class="opt"><input type="radio" class="radio radio-primary" name="choice" value="${esc(o)}"${progress?.choice === o ? ' checked' : ''}> <span>${esc(o)}</span></label>`)
+      .map((o) => `<label class="opt${optionDetails[o] ? ' detailed' : ''}"><input type="radio" class="radio radio-primary" name="choice" value="${esc(o)}"${progress?.choice === o ? ' checked' : ''}> ${optionText(o, optionDetails[o])}</label>`)
       .join('');
     if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
@@ -1507,7 +1531,7 @@ ${attachHtml()}
 async function cardVersion(env, card) {
   const images = await listImages(env.DB, card.id);
   return versionOf(JSON.stringify([
-    card.kind, card.title, card.body_md, card.options_json, card.links_json, card.items_json, card.items_required, images.map((img) => [img.id, img.item_id ?? null]),
+    card.kind, card.title, card.body_md, card.options_json, card.option_details_json ?? null, card.links_json, card.items_json, card.items_required, images.map((img) => [img.id, img.item_id ?? null]),
     await prototypeStamp(env, card.id),
   ]));
 }
