@@ -235,7 +235,7 @@ test('kind filters are plain links, so the selected filter follows the page you 
   const filters = /<nav class="filters"[^>]*>(.*?)<\/nav>/.exec(page.text)[1];
   assert.equal(filters.includes('hx-get'), false);
   // The chosen filter shows its name; the others only their icon, named for a screen reader and on hover.
-  assert.match(filters, /<a class="k-judge_label" href="\/\?kind=judge_label&amp;view=history" aria-current="true"><svg[^>]*>.*?<\/svg><span class="label">Judge labels<\/span><\/a>/);
+  assert.match(filters, /<a class="k-judge_label" href="\/\?kind=judge_label&amp;view=history" aria-current="true" title="Judge labels"><svg[^>]*>.*?<\/svg><span class="label">Judge labels<\/span><\/a>/);
   assert.match(filters, /<a class="all only-icon" href="\/\?view=history" title="All kinds"><svg[^>]*>.*?<\/svg><span class="label">All kinds<\/span><\/a>/);
   assert.match(page.text, /<a href="\/\?view=history" aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History<\/span><\/a>/, 'the navigation marks the place');
 });

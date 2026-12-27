@@ -154,7 +154,7 @@ People use HTML pages from the same Worker. The inbox beside the open card on a 
 | 641 to 899 px | one top row: the desk's name, the same three links without icons, and the Account menu |
 | 640 px and below | one top row with the page's name. A bar floats at the bottom, as in a mail app, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`): a menu button that opens Inbox, History and Settings; the search field; and a button that opens the next pending card (`GET /next`), with how many wait. An open card has no bottom bar: its top row is the back link and the ▲ ▼ arrows to the card above and below in the inbox, and "Send all" stays at the foot of the screen as you scroll |
 
-Settings (`GET /preferences`, also served at `/connections`) is one card per section: **Project** (the name, logo and tab icon the deployment set, below), **Appearance** (the light/dark switch), **Agents** (the agents connected over MCP as a compact list, each with its last use and an icon button to disconnect it, named for a screen reader and on hover; the steps to connect one open with one click, and stay open while nothing is connected), **Models** and **Account** (Sign out).
+Settings (`GET /preferences`, also served at `/connections`) is one card per section: **Project** (the name, logo and tab icon the deployment set, below), **Appearance** (the light/dark switch and the colour theme, see Themes), **Agents** (the agents connected over MCP as a compact list, each with its last use and an icon button to disconnect it, named for a screen reader and on hover; the steps to connect one open with one click, and stay open while nothing is connected), **Models** and **Account** (Sign out).
 
 The menu shows the project's name where it would say the desk's name, or its logo with the name as alt text, from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses; the favicon goes in the browser tab). Unset, the menu says "Review desk" and the tab keeps the desk's icon. They are deployment settings, so a project's name never sits in this code. The other open cards are linked from the foot of the inbox. A card has a back link to its list and ▲ ▼ arrows to the card above and below it in the inbox; they stop at either end.
 
@@ -197,7 +197,7 @@ The main list holds only what asks you for a decision: open, unanswered cards of
 
 The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. The filters are one row: the chosen one shows its icon and name, the others their icon, named for a screen reader and on hover; at 320 px they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
 
-Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. When the list is wide (36rem and up) every pill shows its icon and name and they share the width; when narrow, the chosen pill shows its name and the others their icon, named on hover. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
+Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. The pills sit in one row that never wraps, each the same width whichever is chosen, so switching filters moves nothing. When the list is wide (48rem and up) every pill shows its icon and name; when narrow, every pill shows its icon (named on hover and to a screen reader) and the chosen one is filled. Under the pills a note says what the chosen filter shows ("All kinds" included) and keeps the same height for every filter, so the list starts at the same place; closing it closes it for every filter. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
 
 **Priority while you answer.** A card whose last send chose some rows and left others stays in the inbox, marked `Partly sent · <n> of <m>`, and comes first in its group (with a blocking one, first under "An agent is waiting"); untouched cards follow, newest first. A send that chose no row (a note only) counts as sent whole. A card sent whole stays 10 more minutes at the foot of its group (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so it can still be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows follow this order; "next" skips cards sent whole.
 
@@ -380,6 +380,27 @@ The whole rule set is one table in `src/roles.js`.
 
 A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
 
+## Themes
+
+The desk's colours are one theme for everyone, stored in D1 (`settings`, key `theme`, with its history). A theme is a preset plus optional custom colours on top:
+
+| Preset | Look |
+| --- | --- |
+| `forest` | the default: forest green to act |
+| `ocean` | blue |
+| `grape` | purple |
+| `rose` | red-pink |
+| `graphite` | black and white |
+| `midnight` | a terminal look: teal, near-black surfaces at night |
+
+A preset changes only the primary colour (and `midnight` the surfaces); the waiting amber and the red of an irreversible card stay. Custom colours use the daisyUI colour names (`primary`, `primary-content`, `base-100` … `error-content`, listed by `GET /api/settings/theme` as `keys`), as `#rrggbb`, per mode:
+
+```json
+{ "preset": "ocean", "custom": { "light": { "primary": "#0e7490" }, "dark": { "primary": "#67e8f9", "primary-content": "#083344" } } }
+```
+
+`PUT /api/settings/theme` with that body, or the MCP tool `set_theme`, stores it; an agent token or a person whose role may set models can. A colour that leaves any text under 4.5:1 contrast (each `-content` on its colour, the page text on `base-100` and `base-200`) is refused with the pair and the ratio. Settings › Appearance shows one swatch per preset; picking one keeps the custom colours when they still pass the check. Each page carries only the colours the theme changes, in a `<style id="desk-theme">` after the desk's stylesheet.
+
 ## Model scales
 
 Which model each role of the loop runs on, set by a person on the desk and read by agents. A
@@ -467,7 +488,7 @@ Agents can drive the desk through one MCP endpoint instead of calling the JSON A
 | --- | --- |
 | Endpoint | `POST https://<desk host>/mcp`, Streamable HTTP, stateless (every request is independent; `GET` and `DELETE` answer 405), JSON responses |
 | Auth | `Authorization: Bearer dsk_...`, an agent token (see Mint an agent token), or `Bearer dsa_...` from sign-in (see Sign in from a chat app). A person's ID token, a session cookie or no header gets 401 with `WWW-Authenticate: Bearer resource_metadata="<desk>/.well-known/oauth-protected-resource"` |
-| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `get_answer_image` returns an attached image as an MCP image block; `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
+| Tools | `code` runs a function against the typed client; `describe_api` searches the client's calls and returns each one's JSON Schema; `wait_for_answer` waits for a person's answer (see Getting the answer); `get_answer_image` returns an attached image as an MCP image block; `get_theme` and `set_theme` read and set the colour theme (see Themes); `health` says whether the desk is up (see Before you call the desk); `how_to_use` returns the instructions below |
 | Instructions | `initialize` returns `instructions` (`src/guide.js`): what the desk is for, when to post a card, which fields to fill, how to wait for the answer. Clients that do not show them to the model can call `how_to_use` |
 
 **Configure an agent.** `GET /connect` (no sign-in) shows the config block for Claude Code, Codex, Grok Build and Cursor with this host's address, and how to save the token. Every block reads the token from `~/.config/cckit/desk-agent-token` or the `DESK_AGENT_TOKEN` variable; none holds it. The blocks are built in `src/guide.js`.

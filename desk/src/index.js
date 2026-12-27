@@ -20,6 +20,7 @@ import { handleOauthApi, isOauthApiPath } from './oauth.js';
 import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
 import { handleModels } from './settings.js';
+import { handleTheme } from './theme.js';
 import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
 import { handleSlack, isSlackPath, markBlocking, runSlackSync, scheduleSync } from './slack.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
@@ -343,6 +344,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/answers/unread' && method === 'GET' && mayRead(who)) return json(await listUnread(env.DB, url.origin));
   if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
+  if (pathname === '/api/settings/theme') return handleTheme(method, request, env, who, deps, readJson);
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
   if (proto) {
