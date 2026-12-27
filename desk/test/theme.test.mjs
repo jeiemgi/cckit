@@ -34,6 +34,10 @@ test('an agent sets the theme over the API and every page carries it', async () 
   const jar = await signIn(d, 'admin');
   const page = await send(d, 'GET', '/', { jar });
   assert.ok(page.text.includes('<style id="desk-theme">:root,[data-theme=light]{--color-primary:#5b21b6;--color-primary-content:#ffffff;}'));
+  // The page's CSP allows that <style> by its hash, so the browser applies it.
+  const css = /<style id="desk-theme">([^<]*)<\/style>/.exec(page.text)[1];
+  const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(css))).toString('base64');
+  assert.ok(page.res.headers.get('content-security-policy').includes(`'sha256-${hash}'`));
 });
 
 test('an admin picks a preset in Settings; the custom colours stay when they still fit', async () => {

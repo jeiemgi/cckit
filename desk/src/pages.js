@@ -56,7 +56,7 @@ const HTMX_CONFIG = JSON.stringify({
 
 // Page colours come from the daisyUI theme (data-theme, set by static/theme.js), so one switch covers the
 // desk's layout and the components. Unlayered rules here win over daisyUI's, which all sit in a CSS layer.
-const CSS = `
+const BASE_CSS = `
 :root{--hl-comment:#5c6068;--hl-keyword:#a0114f;--hl-string:#0a5c36;--hl-number:#0b57b0;--hl-name:#6b2fb3;--hl-type:#8a4100;--hl-add:#0a5c36;--hl-del:#a81c12;--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 62%,transparent);--line:color-mix(in oklab,var(--color-base-content) 13%,transparent);--soft:#f1f1f2;--accent:var(--color-base-content);--link:#2f6fea;--ok:#15803d;--bad:#b42318;--mark:#e00000;--violet:#7c3aed;--amber:#c2410c;--cyan:#0e7490;--pink:#db2777;--green:#15803d;--blue:#2563eb;--grey:#6b6b70;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
 :root[data-theme=dark]{--soft:#2a313c;--hl-comment:#9a9aa2;--hl-keyword:#ff8fb8;--hl-string:#8ee6a8;--hl-number:#8cc2ff;--hl-name:#cbb2ff;--hl-type:#ffc27a;--hl-add:#8ee6a8;--hl-del:#ffaaa3;--bg:var(--color-base-300);--link:#6f9dff;--ok:#86efac;--bad:#fca5a5;--violet:#c4b5fd;--amber:#fcd34d;--cyan:#67e8f9;--pink:#f9a8d4;--green:#86efac;--blue:#93c5fd;--grey:#a1a1aa}
 *{box-sizing:border-box}
@@ -560,14 +560,28 @@ html[data-rail=closed] .resizer[data-resize=rail]{display:none}
 :is(.send-all,.section-controls) .btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:3rem;height:auto;font-size:1rem}
 `;
 
-let cssHash;
-const styleHash = () => {
-  cssHash ??= crypto.subtle.digest('SHA-256', new TextEncoder().encode(CSS)).then((d) => {
+// Each preset's swatch colours, as classes: the page's CSP allows no inline style attribute.
+const CSS =
+  BASE_CSS +
+  PRESET_IDS.map((id) => {
+    const l = colours({ preset: id, custom: {} }, 'light');
+    const d = colours({ preset: id, custom: {} }, 'dark');
+    return `.swatch.s-${id} i:nth-child(1){background:${l.primary}}.swatch.s-${id} i:nth-child(2){background:${d['base-200']}}.swatch.s-${id} i:nth-child(3){background:${d.primary}}`;
+  }).join('\n');
+
+const sha256 = (text) =>
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then((d) => {
     let bin = '';
     for (const b of new Uint8Array(d)) bin += String.fromCharCode(b);
     return btoa(bin);
   });
-  return cssHash;
+let cssHash;
+const styleHash = () => (cssHash ??= sha256(CSS));
+// The theme's own <style> changes when the theme does, so its hash is taken per text.
+const themeHashes = new Map();
+const themeHash = (text) => {
+  if (!themeHashes.has(text)) themeHashes.set(text, sha256(text));
+  return themeHashes.get(text);
 };
 
 export const esc = (value) =>
@@ -585,7 +599,7 @@ const isFragment = (request) =>
 async function securityHeaders(contentType, frame = null, formTarget = null) {
   return new Headers({
     'content-type': contentType,
-    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'self' 'sha256-${await styleHash()}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
+    'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self'; style-src 'self' 'sha256-${await styleHash()}'${deskThemeCss ? ` 'sha256-${await themeHash(deskThemeCss)}'` : ''}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}${frame ? `; frame-src ${frame}` : ''}`,
     'x-content-type-options': 'nosniff',
     // same-origin, not no-referrer: with no-referrer Chrome sends `Origin: null` on a plain form POST, and the
     // same-origin check in checkForm refuses every form that htmx does not send (the MCP sign-in Allow button,
@@ -877,10 +891,8 @@ async function settingsPage(env, session, notice, wanted) {
 async function themePicker(env, session) {
   const may = canSetModels(session.role);
   const swatch = (id) => {
-    const l = colours({ preset: id, custom: {} }, 'light');
-    const d = colours({ preset: id, custom: {} }, 'dark');
     const on = deskTheme.preset === id;
-    const dots = `<span class="swatch" aria-hidden="true"><i style="background:${l.primary}"></i><i style="background:${d['base-200']}"></i><i style="background:${d.primary}"></i></span>`;
+    const dots = `<span class="swatch s-${id}" aria-hidden="true"><i></i><i></i><i></i></span>`;
     const label = `${dots}<span>${esc(copy[`theme_${id}`] ?? id)}</span>`;
     return may
       ? `<button type="submit" name="preset" value="${id}" class="theme-opt"${on ? ' aria-pressed="true"' : ' aria-pressed="false"'}>${label}</button>`
