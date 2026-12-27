@@ -49,8 +49,26 @@ export const inbox = () => liveCards().filter((c) => pendingOf(c).length > 0)
 // Pendientes is every card waiting for the reader. Borradores holds plans the reader already answered
 // that are still open: drafts until the agent files them as tickets or closes them.
 export const pending = inbox;
-export const drafts = () => liveCards().filter((c) => c.kind === 'plan_draft' && pendingOf(c).length === 0)
+const answeredPlans = () => liveCards().filter((c) => c.kind === 'plan_draft' && pendingOf(c).length === 0)
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
+/** A newer plan from the same place (thread) as this one, if any: it probably replaces this draft. */
+export const newerPlan = (card) => card.from
+  ? liveCards().filter((n) => n.kind === 'plan_draft' && n.id !== card.id && n.from === card.from && n.created_at > card.created_at)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+  : null;
+export const drafts = () => answeredPlans().filter((c) => !newerPlan(c));
+/** Drafts that a newer plan from the same place probably replaced; the reader confirms, nothing closes by itself. */
+export const likelyReplaced = () => answeredPlans().filter((c) => newerPlan(c));
+
+export async function markReplaced(card, newer) {
+  if (desk.proto) { card.status = 'replaced'; card.replaced_by = newer.id; return; }
+  const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/replaced`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ by: newer.id }),
+  });
+  if (res.status === 401) { location.href = '/login?next=/app'; return; }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  Object.assign(card, await res.json());
+}
 /** Every card the app holds: the live ones and the History pages loaded so far. */
 export const allCards = () => {
   const ids = new Set(desk.cards.map((c) => c.id));

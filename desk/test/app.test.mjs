@@ -148,3 +148,22 @@ test('history lists what waits for nothing, folds replaced rounds, searches and 
   const none = (await get('/app/api/history?q=%25')).body.cards;
   assert.equal(none.length, 0, 'a % in the search is literal');
 });
+
+test('the person confirms that a newer plan replaces an older one', async () => {
+  const { create, post, d } = await desk();
+  const old = await create({ kind: 'plan_draft', title: 'Plan v1', requested_from: 'Thread A' });
+  await post(old.id, { choices: { _: old.options?.[0] ?? 'x' }, version: 1 }).catch(() => {});
+  const newer = await create({ kind: 'plan_draft', title: 'Plan v2', requested_from: 'Thread A' });
+  const send = async (id, body) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/cards/${id}/replaced`, {
+      method: 'POST', headers: { cookie: cookie(await signIn(d, 'admin')), 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify(body),
+    }), d.env, d.ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  assert.equal((await send(newer.id, { by: old.id })).status, 400, 'only a newer card replaces');
+  const r = await send(old.id, { by: newer.id });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, 'replaced');
+  assert.equal(r.body.replaced_by, newer.id);
+  assert.equal((await send(old.id, { by: newer.id })).status, 409);
+});

@@ -5,7 +5,8 @@ import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } f
 import { HttpError } from './http.js';
 import { renderMarkdown } from './markdown.js';
 import { readsByCard } from './reads.js';
-import { KINDS, canAnswer } from './roles.js';
+import { KINDS, canAnswer, canClose } from './roles.js';
+import { scheduleSync } from './slack.js';
 import { prototypeUrl } from './prototype.js';
 import { csrfToken } from './session.js';
 
@@ -168,6 +169,29 @@ async function oneCard(env, id) {
   return cardJson(env, card, await answersOf(env.DB, id), await readsByCard(env.DB, id));
 }
 
+// The person confirms that a newer card replaces an older one (Borradores suggests it when a newer plan
+// came from the same place). The older card closes and points at the newer one, as `replaces` does.
+async function markReplaced(request, env, ctx, session, deps, id) {
+  sameOrigin(request);
+  let data;
+  try {
+    data = JSON.parse(await request.text());
+  } catch {
+    throw new HttpError(400, 'body must be JSON');
+  }
+  const by = typeof data.by === 'string' ? data.by : '';
+  const db = env.DB;
+  const [card, newer] = await Promise.all([db.prepare('SELECT rowid AS seq, * FROM cards WHERE id = ?').bind(id).first(), db.prepare('SELECT rowid AS seq, * FROM cards WHERE id = ?').bind(by).first()]);
+  if (!card || !newer) throw new HttpError(404, 'no such card');
+  if (!canClose(session.role, card.kind)) throw new HttpError(403, 'you may not close this card');
+  if (card.status === 'closed') throw new HttpError(409, 'card is already closed');
+  if (newer.created_at < card.created_at || (newer.created_at === card.created_at && newer.seq <= card.seq)) throw new HttpError(400, 'by must be a newer card');
+  await db.prepare("UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = ?2, closed_by = ?3 WHERE id = ?4")
+    .bind(newer.id, (deps?.now?.() ?? new Date()).toISOString(), session.id, card.id).run();
+  scheduleSync(env, ctx, deps, card.id);
+  return json(await oneCard(env, card.id));
+}
+
 // JSON from this desk's own page only: a cross-site form cannot send application/json without a
 // preflight the desk never allows, and a browser's same-origin fetch says so in Sec-Fetch-Site.
 function sameOrigin(request) {
@@ -236,13 +260,15 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const method = request.method;
   if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash);
   if (pathname === '/app/api/inbox' && method === 'GET') return json(await inbox(env, session));
-  // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
+  // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
     return json({ project: env.DESK_PROJECT_NAME || '', role: session.role, logout_csrf: await csrfToken(env, session, 'logout') });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1])));
+  const old = /^\/app\/api\/cards\/([^/]+)\/replaced$/.exec(pathname);
+  if (old && method === 'POST') return markReplaced(request, env, ctx, session, deps, decodeURIComponent(old[1]));
   const sent = /^\/app\/api\/cards\/([^/]+)\/answer$/.exec(pathname);
   if (sent && method === 'POST') return answer(request, env, ctx, session, deps, decodeURIComponent(sent[1]));
   throw new HttpError(404, 'not found');

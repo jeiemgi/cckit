@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import { getItem, setItem } from './lib/storage.js';
@@ -123,6 +123,24 @@
           {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
         {/each}
       </ul>
+      {#if listView === 'borradores' && likelyReplaced().length}
+        <section class="replaced-box" aria-labelledby="replaced-h">
+          <h2 id="replaced-h">Parecen reemplazados</h2>
+          <p class="lede">Llegó un plan más nuevo del mismo hilo. Confirma y el viejo pasa a Historial con un enlace al nuevo. Nada se cierra solo.</p>
+          <ul class="rows">
+            {#each likelyReplaced() as c (c.id)}
+              {@const newer = newerPlan(c)}
+              <li class="replaced-row">
+                <a href="#/c/{c.id}"><strong class="row-title">{c.title}</strong><span class="row-meta">Lo reemplaza: {newer.title}</span></a>
+                <span class="replaced-actions">
+                  <button class="btn btn-sm btn-primary" onclick={() => markReplaced(c, newer).catch((e) => (desk.error = e.message))}>Sí, ya no aplica</button>
+                  <a class="btn btn-sm" href="#/c/{newer.id}">Ver el nuevo</a>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
       {#if listView === 'historial' && desk.history.next}
         <p class="more"><button class="btn" disabled={desk.history.loading} onclick={() => loadHistory(true)}>{desk.history.loading ? 'Cargando…' : 'Cargar más'}</button></p>
       {/if}
