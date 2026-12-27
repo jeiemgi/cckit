@@ -15,7 +15,7 @@ const MIN_ITEM_OPTIONS = 2;
 const MAX_ITEM_OPTIONS = 8;
 const MAX_ITEM_OPTION = 60;
 const ITEM_ID = /^[a-z0-9_-]{1,64}$/;
-const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final', 'option_details'];
+const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final', 'option_details', 'pros', 'cons', 'suggestion'];
 const MAX_DETAIL = 500;
 const MAX_POINTS = 5;
 const MAX_POINT = 160;
@@ -62,16 +62,18 @@ export function cardShape(body, items) {
 
 // An option is a string, or {label, detail?, pros?, cons?}: what the option does in a few sentences, and up to
 // five short pros and cons. The answer names the option by its label either way.
+function pointList(list, name) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list) || list.length > MAX_POINTS) throw new HttpError(400, `${name} must be a list of at most ${MAX_POINTS} strings`);
+  return list.map((p, i) => plainLine(p, `${name}[${i}]`, MAX_POINT));
+}
+
 function optionEntry(o, name, label) {
   if (typeof o === 'string') return { label: label(o, name), details: null };
   if (o === null || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !['label', 'detail', 'pros', 'cons'].includes(k))) {
     throw new HttpError(400, `${name} must be a string or an object with label and optionally detail, pros and cons`);
   }
-  const points = (list, what) => {
-    if (list === undefined || list === null) return [];
-    if (!Array.isArray(list) || list.length > MAX_POINTS) throw new HttpError(400, `${name}.${what} must be a list of at most ${MAX_POINTS} strings`);
-    return list.map((p, i) => plainLine(p, `${name}.${what}[${i}]`, MAX_POINT));
-  };
+  const points = (list, what) => pointList(list, `${name}.${what}`);
   const detail = o.detail === undefined || o.detail === null || o.detail === '' ? null : text(o.detail, `${name}.detail`, { max: MAX_DETAIL });
   const details = { detail, pros: points(o.pros, 'pros'), cons: points(o.cons, 'cons') };
   const empty = !details.detail && details.pros.length === 0 && details.cons.length === 0;
@@ -126,7 +128,7 @@ export function cardItems(value) {
   const rows = items.map((item, i) => {
     const at = `items[${i}]`;
     if (item === null || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some((k) => !ITEM_KEYS.includes(k))) {
-      throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md and final`);
+      throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md, final, pros, cons and suggestion`);
     }
     const { id, label, options: given, body_md, final } = item;
     if (typeof id !== 'string' || !ITEM_ID.test(id)) throw new HttpError(400, `${at}.id must be 1 to 64 characters of a-z, 0-9, _ or -`);
@@ -145,6 +147,12 @@ export function cardItems(value) {
       kept = splitOptions(Object.entries(item.option_details).filter(([o]) => options.includes(o)).map(([o, d]) => ({ label: o, ...d })), `${at}.option_details`, (v) => v)[1];
     }
     const details = inline || kept ? { option_details: { ...kept, ...inline } } : {};
+    // A row's own pros, cons and suggestion: drawn under its text with the same green plus and red minus.
+    const pros = pointList(item.pros, `${at}.pros`);
+    const cons = pointList(item.cons, `${at}.cons`);
+    if (pros.length) details.pros = pros;
+    if (cons.length) details.cons = cons;
+    if (item.suggestion !== undefined && item.suggestion !== null && item.suggestion !== '') details.suggestion = text(item.suggestion, `${at}.suggestion`, { max: MAX_DETAIL });
     // final: true is the decision itself. It is sent with its own button, never by a change elsewhere.
     if (final !== undefined && typeof final !== 'boolean') throw new HttpError(400, `${at}.final must be true or false`);
     const mark = final ? { final: true } : {};

@@ -73,3 +73,17 @@ test('the page draws the detail and a marked line per pro and con, with no "Pros
   assert.equal(/Pros:/i.test(page), false);
   assert.ok(page.includes('<span>Wait a week</span>'), 'a plain option stays as it was');
 });
+
+test('a row carries its own pros, cons and suggestion, drawn under its text with the same marks', async () => {
+  const row = { ...ITEM, options: ['Yes', 'No'], pros: ['Fast'], cons: ['Costs a review'], suggestion: 'Start with the operator.' };
+  const { d, made, create } = await desk({ items: [row] });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.deepEqual([made.body.items[0].pros, made.body.items[0].cons, made.body.items[0].suggestion], [['Fast'], ['Costs a review'], 'Start with the operator.']);
+  assert.equal((await create({ items: [{ ...row, pros: ['x'.repeat(161)] }] })).status, 400);
+  assert.equal((await create({ items: [{ ...row, suggestion: 'x'.repeat(501) }] })).status, 400);
+  const jar = await signIn(d, 'admin');
+  const page = (await send(d, 'GET', `/cards/${made.body.id}`, { jar })).text;
+  assert.ok(page.includes('<div class="row-points"><ul class="opt-points"><li class="pro"><span class="opt-sign"><svg'));
+  assert.ok(page.includes('</span>Costs a review</li>'));
+  assert.ok(page.includes('<p class="row-tip"><strong>Suggestion:</strong> Start with the operator.</p>'));
+});

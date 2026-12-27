@@ -336,6 +336,9 @@ label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var
 .opt-points .opt-sign{flex:none;display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-top:.05rem;border-radius:50%;color:#fff}
 .opt-points .opt-sign .icon{width:.7rem;height:.7rem;fill:currentColor}
 .opt-points .pro .opt-sign{background:var(--color-success);color:var(--color-success-content,#fff)}
+.row-points{display:flex;flex-direction:column;gap:.5rem;margin:.25rem 0}
+.row-points .opt-points{font-size:1rem}
+.row-tip{margin:0}
 .opt-points .con .opt-sign{background:var(--color-error);color:var(--color-error-content,#fff)}
 .tag.wait,.facts .tag{white-space:nowrap}
 @media (max-width:640px){
@@ -351,8 +354,8 @@ nav.filters a{padding:0 .85rem;font-size:.9rem}
 }
 @media (min-width:641px) and (max-width:899px){.places svg.icon{display:none}}
 @media (min-width:900px){
-body.signed-in{padding-left:15rem}
-.signed-in .top{position:fixed;inset:0 auto 0 0;width:15rem;flex-direction:column;align-items:stretch;gap:.25rem;padding:1.25rem .75rem;border-bottom:0;border-right:1px solid var(--line);background:var(--surface);overflow-y:auto}
+body.signed-in{padding-left:var(--rail-w,15rem)}
+.signed-in .top{position:fixed;inset:0 auto 0 0;width:var(--rail-w,15rem);flex-direction:column;align-items:stretch;gap:.25rem;padding:1.25rem .75rem;border-bottom:0;border-right:1px solid var(--line);background:var(--surface);overflow-y:auto}
 .signed-in .top .brand{padding:0 .75rem .75rem}
 .signed-in .places{flex-direction:column;gap:.25rem}
 .signed-in .places a{width:100%;justify-content:flex-start;gap:.75rem;padding:0 .75rem;border-radius:var(--radius-field)}
@@ -382,7 +385,7 @@ main.split>.pane{position:sticky;top:0;height:100vh;max-height:none;padding:1rem
 main.split>.pane>:not(.row){margin-inline:1rem}
 main.split>.pane .row.card{margin-inline:0;padding-inline:1rem}
 main.split>.detail{padding:1.25rem 2rem 4rem}
-.signed-in .rail-toggle{display:inline-flex;position:fixed;z-index:30;bottom:4.5rem;left:.75rem;width:13.5rem;justify-content:flex-start;gap:.75rem;padding:0 .75rem;color:var(--muted);font-weight:500;font-size:.95rem}
+.signed-in .rail-toggle{display:inline-flex;position:fixed;z-index:30;bottom:4.5rem;left:.75rem;width:calc(var(--rail-w,15rem) - 1.5rem);justify-content:flex-start;gap:.75rem;padding:0 .75rem;color:var(--muted);font-weight:500;font-size:.95rem}
 .signed-in .rail-toggle[hidden]{display:none}
 html[data-rail=closed] body.signed-in{padding-left:0}
 html[data-rail=closed] .signed-in .top{display:none}
@@ -406,7 +409,7 @@ html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
 .row.mail .meta{font-size:.8rem;margin:0}
 nav.filters{display:flex;flex-wrap:wrap;overflow:visible;gap:.4rem;padding:0}
 nav.filters a{flex:none;gap:.45rem;padding:0 .9rem}
-nav.filters a.only-icon{width:44px;padding:0;justify-content:center}
+nav.filters a.only-icon{min-width:44px;width:auto;padding:0 .7rem;justify-content:center}
 .filters svg.icon{width:1rem;height:1rem}
 .kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
 .kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
@@ -450,6 +453,7 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 .mailbar .sheet .count{position:static;margin-left:auto}
 .has-back .tabbar.mailbar{display:none}
 .has-back .send-all{position:sticky;bottom:calc(.75rem + env(safe-area-inset-bottom));z-index:5}
+@media (max-width:899px){.has-back .send-all{position:fixed;left:max(.75rem,env(safe-area-inset-left));right:max(.75rem,env(safe-area-inset-right));margin:0}.has-back main{padding-bottom:6rem}}
 .has-back .send-all .btn{box-shadow:0 6px 22px rgb(0 0 0/.25)}
 }
 @media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
@@ -487,7 +491,7 @@ html.proto-open-full{overflow:hidden}
 .pane h3.conversation{display:flex;justify-content:space-between;gap:.5rem}
 /* Desktop: the phone's large targets give way to a denser layout, like a dashboard at 100 %. */
 @media (min-width:900px){
-main.split{grid-template-columns:minmax(22rem,28rem) minmax(0,1fr)}
+main.split{grid-template-columns:var(--list-w,26rem) minmax(0,1fr)}
 .signed-in .places a{min-height:2.5rem}
 .row.card{padding:.7rem 1rem}
 .row .title{font-size:.9375rem;line-height:1.35}
@@ -498,12 +502,26 @@ main.split{grid-template-columns:minmax(22rem,28rem) minmax(0,1fr)}
 .avatar svg.icon{width:1.05rem;height:1.05rem}
 main.split>.pane form.search .input,.filters a,nav.filters a{min-height:2.25rem;height:2.25rem;font-size:.8125rem}
 main.split>.detail{padding:1.25rem 2.5rem 4rem}
-main.split>.detail>*{max-width:52rem}
+main.split>.detail>*{max-width:52rem;margin-inline:auto}
+main.split>.detail{padding-bottom:7rem}
+.has-back .send-all{position:fixed;left:calc(var(--rail-on,var(--rail-w,15rem)) + var(--list-w,26rem));right:0;bottom:0;margin:0;padding:.75rem 2.5rem calc(.75rem + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 60%,transparent)}
+.has-back .send-all .btn{display:flex;width:100%;max-width:52rem;margin-inline:auto}
+html[data-rail=closed]{--rail-on:0rem}
+/* The dividers between menu, list and card: drag, arrow keys, double click to reset (static/theme.js). */
+.resizer{position:fixed;top:0;bottom:0;width:8px;z-index:31;cursor:col-resize;touch-action:none}
+.resizer[data-resize=rail]{left:calc(var(--rail-w,15rem) - 4px)}
+.resizer[data-resize=list]{left:calc(var(--rail-on,var(--rail-w,15rem)) + var(--list-w,26rem) - 4px)}
+html[data-rail=closed] .resizer[data-resize=rail]{display:none}
+.resizer::after{content:"";position:absolute;inset:0 3px;background:transparent;transition:background .15s}
+.resizer:hover::after,.resizer:focus-visible::after,.resizer.dragging::after{background:var(--act)}
+.resizer:focus-visible{outline:none}
 .detail h1{font-size:1.5rem}
 .segment,label.opt{min-height:2.5rem;padding:.5rem .85rem;font-size:.9375rem}
 .btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:2.25rem;height:auto;font-size:.875rem}
 .panel.md,.md{font-size:.9375rem}
 }
+/* The main actions are never under 3rem (48 px) tall, on any screen. */
+:is(.send-all,.section-controls) .btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:3rem;height:auto;font-size:1rem}
 `;
 
 let cssHash;
@@ -558,7 +576,7 @@ function mainHtml(title, inner, { pane, ...column }) {
   const { back } = column;
   if (pane === null) return `<main>${columnHtml(title, inner, column)}</main>`;
   const open = back ? columnHtml(title, inner, column) : inner;
-  return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
+  return `<main class="split ${back ? 'at-card' : 'at-list'}" data-l-resize-rail="${esc(copy.resizeRail)}" data-l-resize-list="${esc(copy.resizeList)}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
 async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, pins = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '' } = {}) {
@@ -661,10 +679,21 @@ const icon = (name) => {
 
 // An option's own text: its label, then what the agent said about it (one sentence or two, then a pro per line
 // with a green plus and a con per line with a red minus). The words "pro" and "con" are for screen readers only.
+function pointsHtml(pros = [], cons = []) {
+  const point = (kind, text) => `<li class="${kind}"><span class="opt-sign">${icon(kind)}</span><span class="sr-only">${esc(kind === 'pro' ? copy.pro : copy.con)}: </span>${esc(text)}</li>`;
+  return [...pros.map((t) => point('pro', t)), ...cons.map((t) => point('con', t))].join('');
+}
+
+// A row's own pros, cons and suggestion, under its text.
+const rowPoints = (item) => {
+  const points = pointsHtml(item.pros, item.cons);
+  const tip = item.suggestion ? `<p class="row-tip"><strong>${esc(copy.suggestion)}</strong> ${esc(item.suggestion)}</p>` : '';
+  return points || tip ? `<div class="row-points">${points ? `<ul class="opt-points">${points}</ul>` : ''}${tip}</div>` : '';
+};
+
 function optionText(label, details) {
   if (!details) return `<span>${esc(label)}</span>`;
-  const point = (kind, text) => `<li class="${kind}"><span class="opt-sign">${icon(kind)}</span><span class="sr-only">${esc(kind === 'pro' ? copy.pro : copy.con)}: </span>${esc(text)}</li>`;
-  const points = [...(details.pros ?? []).map((t) => point('pro', t)), ...(details.cons ?? []).map((t) => point('con', t))].join('');
+  const points = pointsHtml(details.pros, details.cons);
   return `<span class="opt-text"><span class="opt-label">${esc(label)}</span>${details.detail ? `<span class="opt-detail">${esc(details.detail)}</span>` : ''}${points ? `<ul class="opt-points">${points}</ul>` : ''}</span>`;
 }
 
@@ -808,16 +837,21 @@ function rowsDecided(c) {
   const chosen = c.last_choices ? Object.keys(JSON.parse(c.last_choices)).length : 0;
   return { total: items.length, chosen };
 }
-const isPartial = (c) => c.status === 'answered' && rowsDecided(c).total > rowsDecided(c).chosen;
+// An answer that chose no row (a note only, often on a card a newer one replaced) counts as sent whole.
+const isPartial = (c) => {
+  const { total, chosen } = rowsDecided(c);
+  return c.status === 'answered' && chosen > 0 && total > chosen;
+};
 const isPending = (c) => c.status === 'open' || isPartial(c);
 
 const decisionKinds = (role) => KINDS.filter((kind) => !ASKS_NOTHING.includes(kind) && canAnswer(role, kind));
 const inInbox = (card, role) =>
   card.status === 'open' && decisionKinds(role).includes(card.kind) && !IGNORE_MARKS.some((mark) => card.title.toLowerCase().includes(mark));
 // The same rule in SQL, for cards as `c` and the decision kinds as JSON in ?7.
-// Answered, but the person's last answer leaves rows undecided: sent in part, so still to finish.
-const PARTIAL_SQL = `(c.status = 'answered' AND json_array_length(c.items_json) > coalesce((SELECT count(*) FROM json_each(
-  (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1))), 0))`;
+// Answered, but the person's last answer chose some rows and left others: sent in part, so still to finish.
+const LAST_CHOSEN_SQL = `coalesce((SELECT count(*) FROM json_each(
+  (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1))), 0)`;
+const PARTIAL_SQL = `(c.status = 'answered' AND ${LAST_CHOSEN_SQL} > 0 AND json_array_length(c.items_json) > ${LAST_CHOSEN_SQL})`;
 const INBOX_SQL = `((c.status = 'open' OR ${PARTIAL_SQL}) AND c.kind IN (SELECT value FROM json_each(?7))
   AND ${IGNORE_MARKS.map((mark) => `instr(lower(c.title), '${mark}') = 0`).join(' AND ')})`;
 // Sent whole within the grace window (?10 is its start): still shown in the inbox, not counted as pending.
@@ -1004,7 +1038,7 @@ function itemsFieldHtml(items, required, { cardId = '', progress = null, figures
   if (items.length === 0) return '';
   const rows = items
     .map((item, n) => {
-      const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
+      const body = (item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '') + rowPoints(item);
       // Every row is sent by its own button; the final decision (or every row of an irreversible card) is marked.
       const final = Boolean(item.final) || irreversible;
       return `<li id="section-${esc(item.id)}" data-section${final ? ' class="final"' : ''}><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, final)}</li>`;
