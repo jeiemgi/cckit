@@ -1,13 +1,13 @@
 <script>
   import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, send, sendAll, simulateNewRound, inbox, go } from './lib/store.svelte.js';
-  import { md, ago, plural } from './lib/text.js';
+  import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
   const sent = $derived(sentOn(card));
   const left = $derived(pendingOf(card));
   const dirty = $derived(card.items.filter((it) => isDirty(card, it.id)));
   const steps = $derived(card.items.length + 1); // every question, then "Revisa y envía"
-  const firstPending = card.items.findIndex((it) => !sentOn(card)[it.id]?.choice);
+  const firstPending = card.items.findIndex((it) => !sentOn(card)[it.id]?.choice && !sentOn(card)[it.id]?.note);
   let step = $state(firstPending < 0 ? card.items.length : firstPending);
   let error = $state('');
   $effect(() => { step; document.querySelector('.read')?.scrollTo(0, 0); scrollTo(0, 0); });
@@ -16,7 +16,7 @@
   const queue = $derived(inbox());
   const at = $derived(queue.findIndex((c) => c.id === card.id));
   const sending = (id) => desk.sending[`${card.id}/${id}`];
-  const mark = (it) => (isDirty(card, it.id) ? 'draft' : sent[it.id]?.choice ? 'done' : 'todo');
+  const mark = (it) => (isDirty(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note ? 'done' : 'todo');
 
   async function sendOne(id) {
     error = '';
@@ -35,7 +35,7 @@
    <div class="hero-in">
     <div class="hero-bar">
       <a class="icon-btn back" href="#/" aria-label="Volver a la bandeja" title="Volver a la bandeja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
-      <span class="hero-from">{card.from} · {ago(card.created_at)}</span>
+      <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
       {#if at >= 0}
         <span class="hero-nav">
           <button class="icon-btn" disabled={at <= 0} aria-label="Tarjeta anterior" title="Tarjeta anterior" onclick={() => go('c', queue[at - 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
@@ -62,9 +62,10 @@
     {/if}
 
     <p class="ask">
-      {#if left.length}<strong>Te {left.length === 1 ? 'falta' : 'faltan'} {left.length} de {card.items.length}.</strong>{:else}<strong>Ya contestaste todo.</strong>{/if}
-      {card.why}
+      {#if left.length}<strong>{card.items.length === 1 ? 'Te toca contestar.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length}.`}</strong>{:else}<strong>Ya contestaste todo.</strong>{/if}
     </p>
+    {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+    {#if card.prototype}<p><a class="btn ghost" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
 
     {#if item}
       {@const d = draftOf(card, item.id)}
@@ -75,7 +76,7 @@
           {#if isDirty(card, item.id)}<span class="draft">· Sin enviar</span>{/if}
         </p>
         <h3 id="q-{item.id}">{item.label}</h3>
-        {#if item.body}<div class="body">{@html md(item.body)}</div>{/if}
+        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
         <fieldset class="opts">
           <legend class="sr">Elige una opción</legend>
           {#each item.options as o}

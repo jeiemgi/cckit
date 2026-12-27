@@ -13,6 +13,8 @@ export const desk = $state({
   sending: {}, // { `${cardId}/${item}`: true } while a send is in flight
   arrived: null, // { from, to } when a newer round replaced the card that is open
   route: { view: 'inbox', id: null },
+  loaded: false,
+  error: '',
   proto: import.meta.env.MODE === 'proto',
 });
 
@@ -32,9 +34,10 @@ export function sentOn(card) {
   return out;
 }
 
+// A row counts as answered once a choice or a note for it was sent, as on the server.
+export const answered = (card, id) => Boolean(sentOn(card)[id]?.choice || sentOn(card)[id]?.note);
 export function pendingOf(card) {
-  const sent = sentOn(card);
-  return card.items.filter((it) => !sent[it.id]?.choice);
+  return card.items.filter((it) => !answered(card, it.id));
 }
 
 export const liveCards = () => desk.cards.filter((c) => c.status === 'open');
@@ -71,10 +74,17 @@ async function post(card, items) {
     await new Promise((r) => setTimeout(r, 350));
     card.answers = [...(card.answers || []), { at: new Date().toISOString(), choices, notes }];
   } else {
-    const res = await fetch(`/app/api/cards/${card.id}/answer`, {
+    const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/answer`, {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ choices, notes }),
+      body: JSON.stringify({ choices, notes, version: card.version }),
     });
+    if (res.status === 401) { location.href = '/login?next=/app'; throw new Error('sesión vencida'); }
+    if (res.status === 409) {
+      // The agent changed the card after it was loaded: show the new version, keep the drafts.
+      const body = await res.json().catch(() => ({}));
+      if (body.card) Object.assign(card, body.card);
+      throw new Error('la tarjeta cambió; revisa y vuelve a enviar');
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     Object.assign(card, await res.json());
   }
@@ -108,12 +118,31 @@ export function receive(card) {
 }
 export const simulateNewRound = (card) => receive(nextRound(card));
 
-export async function start() {
-  if (desk.proto) desk.cards = structuredClone(sampleCards);
-  else {
-    const res = await fetch('/app/api/inbox', { credentials: 'same-origin' });
-    desk.cards = (await res.json()).cards;
+// Reads the cards again. A card that is open here and was replaced on the server moves the reader to
+// the new round; drafts are kept by topic and question, so they carry over.
+export async function refresh() {
+  const res = await fetch('/app/api/inbox', { credentials: 'same-origin' });
+  if (res.status === 401) { location.href = '/login?next=/app'; return; }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const fresh = (await res.json()).cards;
+  const open = desk.route.view === 'c' ? desk.cards.find((c) => c.id === desk.route.id) : null;
+  desk.cards = fresh;
+  desk.loaded = true;
+  if (open) {
+    const newer = fresh.find((c) => c.replaces === open.id);
+    if (newer) {
+      desk.arrived = { from: open.round, to: newer.round };
+      go('c', newer.id);
+    }
   }
+}
+
+export async function start() {
   readHash();
   addEventListener('hashchange', readHash);
+  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.loaded = true; return; }
+  try { await refresh(); } catch (e) { desk.error = e.message; }
+  // New cards and new rounds: every 30 seconds while the tab is visible, and when it comes back.
+  setInterval(() => { if (document.visibilityState === 'visible') refresh().catch(() => {}); }, 30000);
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => {}); });
 }

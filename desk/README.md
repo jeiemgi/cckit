@@ -280,6 +280,25 @@ The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the
 
 The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
+## The app
+
+`/app` is the desk rebuilt as a small client app (Svelte 5, built with Vite from `app/`), served by the same Worker beside the pages above. It signs in with the same session and reads and answers the same cards.
+
+- **Inbox:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`) and how many earlier rounds it replaces. A card whose rows are all sent leaves the inbox.
+- **Card:** one question per screen with a progress bar, then a review of every answer. Each question has its own send button; "Enviar todo" sends every row with an unsent draft. The content is one centred column.
+- **Drafts:** kept in the browser per topic and question, so they survive moving between questions, a reload, and a new round of the same topic. A topic is a chain of cards joined by `replaces`.
+- **New rounds:** the app reads the cards again every 30 seconds while visible. When the open card was replaced, it moves to the new round and says so.
+
+JSON, same-origin only (session cookie; `content-type: application/json`; a cross-site `Origin` or `Sec-Fetch-Site` is refused):
+
+| Path | What it does |
+| --- | --- |
+| `GET /app/api/inbox` | `{cards}`: live cards the person can answer and the earlier rounds they replaced, each with `topic`, `round`, `state` (`your_turn`, `sent`, `read`, `replaced`, `closed`), `pending`, `items` (a card without rows is one row with id `_`), `why_html`, `answers` |
+| `GET /app/api/cards/:id` | one card in the same shape |
+| `POST /app/api/cards/:id/answer` | `{choices, notes, version}` for the rows sent now; the rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
+
+`static/app.js` and `static/app.css` are the build output and are committed, so a deploy needs no build step. After changing `app/src`, run `pnpm build` in `app/` and commit both files. `pnpm build:proto` builds a standalone copy with sample data into `app/dist-proto/`, for a card's prototype. The deploy config's `rules` must list `**/static/app.css` as Text.
+
 ## Images and marks
 
 An agent attaches images to a card; a person marks points and boxes on them and writes a note on each mark; the agent that reads the answer knows where the problem is.

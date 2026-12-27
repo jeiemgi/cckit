@@ -1,5 +1,5 @@
 /* Desk app: plain CSS on the desk's theme variables. Phone first; three flush panels from 64rem. */
-:root{--bg:#f4f5f3;--surface:#fff;--text:#16201a;--muted:#5d6861;--line:#dde2de;--soft:#eef1ee;--primary:#1f6b47;--on-primary:#fff;--ok:#15803d;--bad:#b42318;--warn:#b45309;--focus:#2f6fea;color-scheme:light dark;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
+:root{--bg:#f4f5f3;--surface:#fff;--text:#16201a;--muted:#5d6861;--line:#dde2de;--soft:#eef1ee;--primary:var(--color-primary,#1f6b47);--on-primary:var(--color-primary-content,#fff);--ok:#15803d;--bad:#b42318;--warn:#b45309;--focus:#2f6fea;color-scheme:light dark;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1411;--surface:#161d19;--text:#e7ece8;--muted:#9aa6a0;--line:#2a332e;--soft:#1e2722;--primary:#5fbf8d;--on-primary:#0b1a12;--ok:#86efac;--bad:#fca5a5;--warn:#fcd34d;--focus:#8cb4ff}}
 *{box-sizing:border-box}body{margin:0;-webkit-text-size-adjust:100%}
 h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}

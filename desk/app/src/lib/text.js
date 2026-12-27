@@ -9,3 +9,10 @@ export function ago(iso) {
   return 'ahora';
 }
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Where a card was asked from: the text as given, or the host of an https link. */
+export function place(c) {
+  const from = c.from || '';
+  if (/^https:\/\//.test(from)) { try { return `${c.author} · ${new URL(from).host}`; } catch { return c.author; } }
+  return from ? `${c.author} · ${from}` : c.author;
+}

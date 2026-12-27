@@ -1,0 +1,215 @@
+// The desk app at /app: one page that loads static/app.js (Svelte, built from app/) and the JSON it reads.
+// It sits beside the server-rendered pages and uses the same session, cards and answers. A card's state
+// (your turn, sent, replaced) comes from the stored answers, as on the card page.
+import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } from './answers.js';
+import { HttpError } from './http.js';
+import { renderMarkdown } from './markdown.js';
+import { readsByCard } from './reads.js';
+import { KINDS, canAnswer } from './roles.js';
+import { prototypeUrl } from './prototype.js';
+
+// A card without rows asks one choice: the app shows it as one question with this id.
+const ONE = '_';
+const ASKS_NOTHING = ['trace_note'];
+const MAX_CARDS = 200;
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+
+export const isAppPath = (pathname) => pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/api/');
+
+const parse = (text, fallback) => {
+  try {
+    return text ? JSON.parse(text) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+function option(label, details) {
+  const d = details?.[label] ?? {};
+  return { label, detail: d.detail ?? null, pros: d.pros ?? [], cons: d.cons ?? [] };
+}
+
+// The rows the app asks, one per screen. A card with options and no rows is one row.
+function itemsOf(card) {
+  const items = parse(card.items_json, []);
+  if (items.length) {
+    return items.map((i) => ({
+      id: i.id,
+      label: i.label,
+      body_html: i.body_md ? renderMarkdown(i.body_md) : '',
+      options: i.options.map((o) => option(o, i.option_details)),
+      final: Boolean(i.final),
+    }));
+  }
+  const options = parse(card.options_json, []);
+  const details = parse(card.option_details_json, {});
+  return [{ id: ONE, label: card.title, body_html: '', options: options.map((o) => option(o, details)), final: false }];
+}
+
+function answerOf(a, single) {
+  if (single) {
+    return { at: a.created_at, by: a.answered_by, choices: a.choice ? { [ONE]: a.choice } : {}, notes: a.note ? { [ONE]: a.note } : {} };
+  }
+  return { at: a.created_at, by: a.answered_by, choices: parse(a.choices_json, {}), notes: parse(a.item_notes_json, {}), note: a.note ?? null };
+}
+
+async function cardJson(env, card, answers, reads) {
+  const single = parse(card.items_json, []).length === 0;
+  const items = itemsOf(card);
+  const list = answers.map((a) => answerOf(a, single));
+  const last = list.at(-1);
+  const pending = items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id)))).length;
+  const replaced = card.status === 'closed' && card.replaced_by;
+  const state = card.status === 'closed' ? (replaced ? 'replaced' : 'closed') : ASKS_NOTHING.includes(card.kind) ? 'read' : pending ? 'your_turn' : 'sent';
+  const proto = await prototypeUrl(env, card.id);
+  return {
+    id: card.id,
+    kind: card.kind,
+    title: card.title,
+    author: card.author ?? card.created_by,
+    from: card.requested_from ?? null,
+    created_at: card.created_at,
+    version: card.version,
+    status: replaced ? 'replaced' : card.status === 'closed' ? 'closed' : 'open',
+    state,
+    pending,
+    agent_read: last ? reads.has(answers.at(-1).id) : false,
+    why_html: card.body_md ? renderMarkdown(card.body_md) : '',
+    prototype: proto ?? null,
+    replaces: card.replaces ?? null,
+    replaced_by: card.replaced_by ?? null,
+    blocking: card.blocking === 1,
+    irreversible: card.irreversible === 1,
+    items,
+    answers: list,
+  };
+}
+
+async function answersOf(db, id) {
+  const { results } = await db.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid').bind(id).all();
+  return results;
+}
+
+// A topic is a chain of cards joined by `replaces`: its root is the first round.
+function topics(cards) {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const rootOf = (c) => {
+    let at = c;
+    let round = 1;
+    const seen = new Set([at.id]);
+    while (at.replaces && byId.has(at.replaces) && !seen.has(at.replaces)) {
+      at = byId.get(at.replaces);
+      seen.add(at.id);
+      round += 1;
+    }
+    return { topic: at.id, round };
+  };
+  return cards.map((c) => ({ ...c, ...rootOf(c) }));
+}
+
+// Every live card the person can answer, newest first, with the earlier rounds of each topic.
+async function inbox(env, session) {
+  const kinds = KINDS.filter((k) => canAnswer(session.role, k));
+  if (!kinds.length) return { cards: [] };
+  const marks = kinds.map(() => '?').join(', ');
+  const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
+    .bind(...kinds)
+    .all();
+  const rows = [...live];
+  const have = new Set(rows.map((c) => c.id));
+  // Walk back each chain so a live card can show the rounds it replaced.
+  let wanted = live.map((c) => c.replaces).filter((id) => id && !have.has(id));
+  for (let depth = 0; wanted.length && depth < 20; depth += 1) {
+    const ids = [...new Set(wanted)];
+    const { results } = await env.DB.prepare(`SELECT * FROM cards WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids).all();
+    for (const c of results) {
+      if (!have.has(c.id)) rows.push(c), have.add(c.id);
+    }
+    wanted = results.map((c) => c.replaces).filter((id) => id && !have.has(id));
+  }
+  const cards = [];
+  for (const c of rows) cards.push(await cardJson(env, c, await answersOf(env.DB, c.id), await readsByCard(env.DB, c.id)));
+  return { cards: topics(cards), me: session.id };
+}
+
+async function oneCard(env, id) {
+  const card = await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
+  if (!card) throw new HttpError(404, 'no such card');
+  return cardJson(env, card, await answersOf(env.DB, id), await readsByCard(env.DB, id));
+}
+
+// JSON from this desk's own page only: a cross-site form cannot send application/json without a
+// preflight the desk never allows, and a browser's same-origin fetch says so in Sec-Fetch-Site.
+function sameOrigin(request) {
+  const type = request.headers.get('content-type') ?? '';
+  if (!type.startsWith('application/json')) throw new HttpError(415, 'send application/json');
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin') throw new HttpError(403, 'cross-site request');
+  const origin = request.headers.get('origin');
+  if (origin && origin !== new URL(request.url).origin) throw new HttpError(403, 'cross-site request');
+}
+
+// Sends some rows. The stored answer is the person's whole answer at that moment, so the rows sent
+// before are kept and these replace theirs.
+async function answer(request, env, ctx, session, deps, id) {
+  sameOrigin(request);
+  let data;
+  try {
+    data = JSON.parse(await request.text());
+  } catch {
+    throw new HttpError(400, 'body must be JSON');
+  }
+  const who = { type: 'person', id: session.id, role: session.role };
+  const card = await loadAnswerableCard(id, env, who);
+  const single = parse(card.items_json, []).length === 0;
+  const answers = await answersOf(env.DB, id);
+  const own = answers.filter((a) => a.answered_by === session.id).at(-1);
+  const sentChoices = data.choices && typeof data.choices === 'object' ? data.choices : {};
+  const sentNotes = data.notes && typeof data.notes === 'object' ? data.notes : {};
+  const version = data.version ?? card.version;
+  const body = single
+    ? { choice: sentChoices[ONE] ?? own?.choice ?? null, note: sentNotes[ONE] ?? own?.note ?? null, version }
+    : {
+        choices: { ...parse(own?.choices_json, {}), ...sentChoices },
+        item_notes: { ...parse(own?.item_notes_json, {}), ...sentNotes },
+        note: own?.note ?? null,
+        version,
+      };
+  try {
+    await insertAnswer(card, body, env, ctx, who, deps, [], { partial: true });
+  } catch (e) {
+    if (e instanceof StaleCardError) return json({ error: 'stale', card: await oneCard(env, id) }, 409);
+    if (e instanceof MissingItemsError) throw new HttpError(400, e.message);
+    throw e;
+  }
+  return json(await oneCard(env, id));
+}
+
+function appPage(env, themeCss, themeHash) {
+  const title = env.DESK_PROJECT_NAME || 'Desk';
+  const theme = themeCss ? `<style>${themeCss}</style>` : '';
+  return new Response(
+    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
+    {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self'${themeHash ? ` 'sha256-${themeHash}'` : ''}; frame-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+      },
+    },
+  );
+}
+
+export async function handleApp(request, env, ctx, deps, session, { themeCss = '', themeHash = '' } = {}) {
+  const { pathname } = new URL(request.url);
+  const method = request.method;
+  if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash);
+  if (pathname === '/app/api/inbox' && method === 'GET') return json(await inbox(env, session));
+  const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
+  if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1])));
+  const sent = /^\/app\/api\/cards\/([^/]+)\/answer$/.exec(pathname);
+  if (sent && method === 'POST') return answer(request, env, ctx, session, deps, decodeURIComponent(sent[1]));
+  throw new HttpError(404, 'not found');
+}

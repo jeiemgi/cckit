@@ -1,0 +1,106 @@
+// The desk app at /app: its page, the JSON it reads, and sending rows from it.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { makeDesk } from './helpers.mjs';
+import { ORIGIN, send, signIn } from './session-helpers.mjs';
+
+const ITEMS = [
+  { id: 'a', label: 'First row', options: ['yes', 'no'] },
+  { id: 'b', label: 'Second row', body_md: 'Some **text**.', options: [{ label: 'yes', detail: 'Do it.', pros: ['Fast.'] }, 'no'] },
+];
+const cookie = (jar) => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+
+async function desk() {
+  const d = await makeDesk();
+  const token = await d.agentToken();
+  const create = async (extra) => (await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title: 'A card', ...extra } })).body;
+  const jar = await signIn(d, 'trainer');
+  const get = async (path) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, { headers: { cookie: cookie(jar) } }), d.env, d.ctx);
+    return { status: res.status, res, body: res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text() };
+  };
+  const post = async (id, body, headers = {}) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/cards/${id}/answer`, {
+      method: 'POST', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN, ...headers }, body: JSON.stringify(body),
+    }), d.env, d.ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  return { d, token, create, get, post, jar };
+}
+
+test('the page loads the app script and stylesheet; signed out, it goes to sign-in', async () => {
+  const { d, get } = await desk();
+  const page = await get('/app');
+  assert.equal(page.status, 200);
+  assert.ok(page.body.includes('<script type="module" src="/static/app.js"></script>'));
+  assert.ok(page.body.includes('href="/static/app.css"'));
+  assert.match(page.res.headers.get('content-security-policy'), /script-src 'self'/);
+  const out = await send(d, 'GET', '/app');
+  assert.equal(out.status, 302);
+  assert.equal(out.res.headers.get('location'), '/login?next=/app');
+  const api = await send(d, 'GET', '/app/api/inbox');
+  assert.equal(api.status, 401);
+  const js = await send(d, 'GET', '/static/app.js');
+  assert.equal(js.status, 200);
+  assert.equal(js.res.headers.get('content-type'), 'text/javascript');
+  const css = await send(d, 'GET', '/static/app.css');
+  assert.equal(css.res.headers.get('content-type'), 'text/css; charset=utf-8');
+});
+
+test('the inbox lists live cards with their rows, state and the rounds they replaced', async () => {
+  const { create, get, post } = await desk();
+  const one = await create({ title: 'Round one', items: ITEMS });
+  await post(one.id, { choices: { a: 'yes' } });
+  const two = await create({ title: 'Round two', items: ITEMS, replaces: one.id });
+  const single = await create({ title: 'One choice', options: ['pass', 'fail'] });
+  const { body } = await get('/app/api/inbox');
+  const byId = Object.fromEntries(body.cards.map((c) => [c.id, c]));
+  assert.equal(byId[two.id].status, 'open');
+  assert.equal(byId[two.id].state, 'your_turn');
+  assert.equal(byId[two.id].pending, 2);
+  assert.equal(byId[two.id].topic, one.id);
+  assert.equal(byId[two.id].round, 2);
+  assert.equal(byId[one.id].status, 'replaced');
+  assert.equal(byId[one.id].answers.length, 1);
+  const b = byId[two.id].items[1];
+  assert.equal(b.body_html.includes('<strong>text</strong>'), true);
+  assert.deepEqual(b.options[0], { label: 'yes', detail: 'Do it.', pros: ['Fast.'], cons: [] });
+  // A card without rows is one question.
+  assert.deepEqual(byId[single.id].items.map((i) => i.id), ['_']);
+});
+
+test('sending one row keeps the rows sent before; the card reports what is left', async () => {
+  const { create, post, token, d } = await desk();
+  const card = await create({ items: ITEMS });
+  let r = await post(card.id, { choices: { a: 'yes' }, version: 1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.pending, 1);
+  r = await post(card.id, { notes: { b: 'Not sure' }, version: 1 });
+  assert.equal(r.body.pending, 0);
+  assert.equal(r.body.state, 'sent');
+  const api = (await d.call('GET', `/api/cards/${card.id}`, { token })).body;
+  const last = api.answers.at(-1);
+  assert.deepEqual(last.choices, { a: 'yes' });
+  assert.deepEqual(last.item_notes, { b: 'Not sure' });
+});
+
+test('a one-choice card is answered through its single row', async () => {
+  const { create, post, token, d } = await desk();
+  const card = await create({ options: ['pass', 'fail'] });
+  const r = await post(card.id, { choices: { _: 'pass' }, version: 1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.state, 'sent');
+  assert.equal((await d.call('GET', `/api/cards/${card.id}`, { token })).body.answers.at(-1).choice, 'pass');
+});
+
+test('a stale version is 409 with the fresh card; a cross-site or non-JSON post is refused', async () => {
+  const { create, post, d, token } = await desk();
+  const card = await create({ items: ITEMS });
+  await d.call('PATCH', `/api/cards/${card.id}`, { token, body: { title: 'Changed', note: 'renamed' } });
+  const stale = await post(card.id, { choices: { a: 'yes' }, version: 1 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.card.title, 'Changed');
+  assert.equal((await post(card.id, { choices: { a: 'yes' } }, { origin: 'https://evil.example.com' })).status, 403);
+  assert.equal((await post(card.id, { choices: { a: 'yes' } }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post(card.id, { choices: { a: 'yes' } }, { 'content-type': 'text/plain' })).status, 415);
+});

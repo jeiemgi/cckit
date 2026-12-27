@@ -12,6 +12,7 @@ import { HttpError, redirect } from './http.js';
 import { MANIFEST_PATH, THEME_COLORS, iconPath } from './install.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
+import { handleApp, isAppPath } from './app.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy, zone } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
@@ -2179,6 +2180,7 @@ async function draftDecision(id, action, request, env, ctx, deps, session) {
 }
 
 export const isPagePath = (pathname) =>
+  isAppPath(pathname) ||
   ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/preferences/theme', '/slack/link', '/next'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
@@ -2197,6 +2199,16 @@ async function route(request, env, ctx, deps) {
 
   const session = await getSession(request, env, deps);
   if (pathname === '/logout' && method === 'POST') return logout(request, env, session, deps);
+
+  // The app at /app: its page signs in like the others; its JSON answers 401 instead of redirecting.
+  if (isAppPath(pathname)) {
+    if (!session) {
+      if (pathname.startsWith('/app/api/')) throw new HttpError(401, copy.signInExpired);
+      return redirect('/login?next=/app');
+    }
+    if (!canRead(session.role)) throw new HttpError(403, copy.noAccessTitle);
+    return handleApp(request, env, ctx, deps, session, { themeCss: deskThemeCss, themeHash: deskThemeCss ? await themeHash(deskThemeCss) : '' });
+  }
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
@@ -2265,6 +2277,10 @@ export async function handlePage(request, env, ctx, deps) {
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {
+    // The app's JSON answers errors in JSON.
+    if (e instanceof HttpError && new URL(request.url).pathname.startsWith('/app/api/')) {
+      return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     if (e instanceof HttpError) return isFragment(request) ? errorFragment(e.status, e.message) : errorPage(e.status, e.message, e.cookies);
     console.error(e);
     return isFragment(request) ? errorFragment(500, copy.errorTitle) : errorPage(500, 'internal error');

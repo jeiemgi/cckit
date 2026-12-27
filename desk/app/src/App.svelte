@@ -1,6 +1,6 @@
 <script>
   import { desk, inbox, done, pendingOf, roundsBefore, go } from './lib/store.svelte.js';
-  import { ago, plural } from './lib/text.js';
+  import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import { getItem, setItem } from './lib/storage.js';
 
@@ -39,6 +39,10 @@
         {#if p.view === 'inbox' && inbox().length}<em class="dot" aria-label="{inbox().length} esperan">{inbox().length}</em>{/if}
       </a>
     {/each}
+    <a href="/" title="Mesa actual" class="classic">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      <span>Mesa actual</span>
+    </a>
   </nav>
 
   <section class="list" aria-label={listView === 'historial' ? 'Historial' : 'Bandeja'}>
@@ -47,30 +51,31 @@
       {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu respuesta.` : 'Nada espera tu respuesta.'}</p>{/if}
     </header>
     {#if listView === 'ajustes'}
-      <p class="empty">Ajustes se pasa a la app en la siguiente etapa. Mientras, sigue en la mesa actual.</p>
+      <p class="empty">Ajustes pasa a la app en la siguiente etapa. Mientras, está en la <a href="/preferences">mesa actual</a>.</p>
     {:else}
       <div class="filters" role="group" aria-label="Filtrar">
         <button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>Todos</button>
         <button aria-pressed={filter === 'review'} onclick={() => (filter = 'review')}>Revisión</button>
         {#each tags as t}<button class="tag" aria-pressed={filter === t} onclick={() => (filter = t)}>{t}</button>{/each}
       </div>
+      {#if !desk.loaded && !desk.proto}<p class="empty" role="status">{desk.error ? `No se pudo cargar (${desk.error}).` : 'Cargando…'}</p>{/if}
       <ul class="rows">
         {#each list as c (c.id)}
           {@const left = pendingOf(c).length}
           {@const older = roundsBefore(c).length}
           <li>
             <a href="#/c/{c.id}" aria-current={open?.id === c.id ? 'true' : undefined}>
-              <span class="row-top"><span class="who">{c.from}</span><time datetime={c.created_at}>{ago(c.created_at)}</time></span>
+              <span class="row-top"><span class="who">{place(c)}</span><time datetime={c.created_at}>{ago(c.created_at)}</time></span>
               <strong class="row-title">{c.title}</strong>
               <span class="row-meta">
-                {#if left}<span class="need">Te {left === 1 ? 'falta' : 'faltan'} {left} de {c.items.length}</span>{:else}<span class="ok">Contestada</span>{/if}
+                {#if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
                 <span class="tag-chip">{c.author}</span>
               </span>
             </a>
           </li>
         {:else}
-          <li class="empty">{listView === 'historial' ? 'Aún no hay tarjetas contestadas.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>
+          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? 'Aún no hay tarjetas contestadas.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
         {/each}
       </ul>
     {/if}

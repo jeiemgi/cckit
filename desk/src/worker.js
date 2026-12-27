@@ -12,6 +12,8 @@ import copyScript from '../static/copy.js';
 import attach from '../static/attach.js';
 import offline from '../static/offline.js';
 import protoNotes from '../static/proto-notes.js';
+import appJs from '../static/app.js';
+import appCss from '../static/app.css';
 import protoPins from '../static/proto-pins.js';
 import icon180 from '../static/icons/icon-180.png';
 import icon512 from '../static/icons/icon-512.png';
@@ -51,6 +53,8 @@ export default createHandler({
   annotateCore,
   protoNotes,
   protoPins,
+  appJs,
+  appCss,
   theme,
   refresh,
   live,
