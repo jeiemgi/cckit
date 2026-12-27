@@ -1,7 +1,7 @@
 // The desk's own daisyUI themes: every colour, radius and size the components read. They load after
 // daisyUI's themes.css (see src/worker.js), so a value changed here wins over daisyUI's. The look is the
-// phone-first redesign (cckit #820): neutral surfaces, one colour to act (`primary`) and `warning` only for
-// "an agent is waiting". Text on every surface keeps 4.5:1 contrast.
+// phone-first redesign (cckit #820): neutral surfaces, one colour to act (`primary`, the forest green the
+// maintainer picked) and `warning` only for "an agent is waiting". Text on every surface keeps 4.5:1 contrast.
 // `:root` makes the light theme the default when JavaScript is off and no data-theme is set.
 export const DESK_THEMES = `:root,[data-theme=light]{
   color-scheme:light;
@@ -9,7 +9,7 @@ export const DESK_THEMES = `:root,[data-theme=light]{
   --color-base-200:#f6f7f9;
   --color-base-300:#e4e7ec;
   --color-base-content:#16202e;
-  --color-primary:#18181b;
+  --color-primary:#166534;
   --color-primary-content:#ffffff;
   --color-secondary:#556070;
   --color-secondary-content:#ffffff;
@@ -40,8 +40,8 @@ export const DESK_THEMES = `:root,[data-theme=light]{
   --color-base-200:#0d1117;
   --color-base-300:#2a313c;
   --color-base-content:#e7ebf0;
-  --color-primary:#f4f4f5;
-  --color-primary-content:#18181b;
+  --color-primary:#4ade80;
+  --color-primary-content:#052e16;
   --color-secondary:#9aa5b4;
   --color-secondary-content:#0d1117;
   --color-accent:#fbbf24;

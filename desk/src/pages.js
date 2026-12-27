@@ -291,7 +291,7 @@ code{overflow-wrap:anywhere}
 .send-section{margin-top:.75rem;min-height:2.5rem}
 .send-all{margin-top:1rem}
 .send-all .btn{min-height:3rem;font-size:1rem}
-li[data-dirty] .send-section{background:var(--act);color:var(--act-ink,#fff);border-color:var(--act)}
+li[data-dirty] .send-section{background:var(--act);color:var(--color-primary-content);border-color:var(--act)}
 li[data-dirty] .section-status::after{content:attr(data-unsent);font-size:.75rem;font-weight:600;color:var(--wait)}
 @media (max-width:640px){p>.btn:only-child,form>.btn:only-of-type{width:100%;padding-inline:.75rem}}
 pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
