@@ -95,7 +95,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:1.1rem 1.35rem}
 .panel+.panel{margin-top:.75rem}.panel+.md{margin-top:2rem}
 .meta{display:block;font-size:.85rem;color:var(--muted)}
-.meta .unread{color:var(--color-warning-content,#92400e);font-weight:600}
+.tag.unread{--hue:var(--grey)}
 .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 1.25rem;font-size:.85rem;color:var(--muted);align-items:center}
 .tag,.filters a,.choice{--hue:var(--grey)}
 .tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
@@ -449,13 +449,46 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 /* Prototype: notes under the frame, and full screen on the card. */
 .proto-wrap{position:relative}
 .proto-close{display:none}
-.proto-full{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg);padding:max(.5rem,env(safe-area-inset-top)) .5rem max(.5rem,env(safe-area-inset-bottom))}
+.proto-full,main.split>.detail>.proto-full{position:fixed;inset:0;z-index:50;max-width:none;width:auto;display:flex;flex-direction:column;background:var(--bg);padding:max(.5rem,env(safe-area-inset-top)) .5rem max(.5rem,env(safe-area-inset-bottom))}
 .proto-full .proto-close{display:inline-flex;align-self:flex-end;margin:0 0 .5rem}
 .proto-full .proto{flex:1;height:auto;margin:0}
 html.proto-open-full{overflow:hidden}
 .proto-notes{margin:0 0 1rem;padding-left:1.5rem}
 .proto-notes li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.25rem 0;border-bottom:1px solid var(--line)}
 .proto-notes li span{overflow-wrap:break-word;min-width:0}
+/* Tags. A state is a tag: one shape and size everywhere, sentence case, one meaning per colour (amber an
+   agent waits, red cannot be undone, blue sent, grey closed). A chosen answer is a value, not a state: a pill.
+   Each kind keeps its own colour, which no state uses: plan violet, rating green, note cyan, kit pink. */
+.k-judge_label{--hue:var(--green)}
+.tag,.row .tag,.row.mail .title .tag,.facts .tag,.row .tag.badge{display:inline-flex;align-items:center;height:1.375rem;padding:0 .5rem;border-radius:.375rem;font-size:.75rem;font-weight:600;line-height:1;letter-spacing:0;text-transform:none;white-space:nowrap;vertical-align:.1em;color:var(--hue);background:color-mix(in srgb,var(--hue) 12%,transparent);border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.row .tag,.row.mail .title .tag{margin:0 .375rem 0 0}
+.facts .tag{margin:0}
+.tag.wait{--hue:var(--wait)}.tag.warn{--hue:var(--bad)}.tag.s-answered{--hue:var(--blue)}.tag.s-closed{--hue:var(--grey)}.tag.s-open{--hue:var(--green)}
+.choice{--hue:var(--text);border-radius:999px;font-size:.8125rem;font-weight:600;padding:.125rem .625rem;line-height:1.35;color:var(--text);background:var(--soft)}
+/* Filters: the number still to answer on each. */
+.filters .n{margin-left:.35rem;font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums}
+/* List headings: the group (uppercase label), then the kind or conversation in plain text. */
+.pane h3{font-size:.875rem;font-weight:600;margin:1.25rem 0 .5rem;color:var(--text)}
+.pane h3.conversation{display:flex;justify-content:space-between;gap:.5rem}
+/* Desktop: the phone's large targets give way to a denser layout, like a dashboard at 100 %. */
+@media (min-width:900px){
+main.split{grid-template-columns:minmax(22rem,28rem) minmax(0,1fr)}
+.signed-in .places a{min-height:2.5rem}
+.row.card{padding:.7rem 1rem}
+.row .title{font-size:.9375rem;line-height:1.35}
+.row .summary{font-size:.875rem}
+.row .line1{font-size:.8125rem}
+.row .mail-body>.meta:last-child{font-size:.75rem}
+.avatar{width:2.25rem;height:2.25rem;border-radius:.55rem}
+.avatar svg.icon{width:1.05rem;height:1.05rem}
+main.split>.pane form.search .input,.filters a,nav.filters a{min-height:2.25rem;height:2.25rem;font-size:.8125rem}
+main.split>.detail{padding:1.25rem 2.5rem 4rem}
+main.split>.detail>*{max-width:52rem}
+.detail h1{font-size:1.5rem}
+.segment,label.opt{min-height:2.5rem;padding:.5rem .85rem;font-size:.9375rem}
+.btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:2.25rem;height:auto;font-size:.875rem}
+.panel.md,.md{font-size:.9375rem}
+}
 `;
 
 let cssHash;
@@ -735,6 +768,12 @@ async function saveSettings(request, env, session, deps) {
 
 // The three lists: the inbox, the other open cards, and the history of answered and closed ones.
 const VIEWS = ['open', 'other', 'history'];
+// A card the person answered stays in the inbox this long, in its place and marked Sent, so it does not jump
+// away while they correct it over several saves. After that it moves to the history.
+export const GRACE_MS = 10 * 60 * 1000;
+// The page handler sets this from deps.now on every request (tests move the clock).
+let clock = () => new Date();
+const graceSince = () => new Date(clock().getTime() - GRACE_MS).toISOString();
 
 const decisionKinds = (role) => KINDS.filter((kind) => !ASKS_NOTHING.includes(kind) && canAnswer(role, kind));
 const inInbox = (card, role) =>
@@ -742,6 +781,17 @@ const inInbox = (card, role) =>
 // The same rule in SQL, for cards as `c` and the decision kinds as JSON in ?7.
 const INBOX_SQL = `(c.status = 'open' AND c.kind IN (SELECT value FROM json_each(?7))
   AND ${IGNORE_MARKS.map((mark) => `instr(lower(c.title), '${mark}') = 0`).join(' AND ')})`;
+// Answered within the grace window (?10 is its start): still shown in the inbox, not counted as pending.
+const JUST_SENT_SQL = `(c.status = 'answered' AND c.kind IN (SELECT value FROM json_each(?7))
+  AND (SELECT max(a.created_at) FROM answers a WHERE a.card_id = c.id) >= ?10)`;
+
+// How many cards of each kind the inbox still asks about, for its filters.
+async function pendingByKind(env, role) {
+  const { results } = await env.DB.prepare(`SELECT c.kind, count(*) AS n FROM cards c WHERE ${INBOX_SQL.replace('?7', '?1')} GROUP BY c.kind`)
+    .bind(JSON.stringify(decisionKinds(role)))
+    .all();
+  return new Map(results.map((r) => [r.kind, r.n]));
+}
 
 async function pendingCount(env, role) {
   const row = await env.DB.prepare(`SELECT count(*) AS n FROM cards c WHERE ${INBOX_SQL.replace('?7', '?1')}`)
@@ -791,17 +841,18 @@ async function listCards(env, { kind = null, view, before = null, beforeId = nul
             substr(c.body_md, 1, 600) AS body_head,
             (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choices,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
-            (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
+            (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by,
+            (SELECT max(a.created_at) FROM answers a WHERE a.card_id = c.id) AS last_at
        FROM cards c
       WHERE (?6 IS NOT NULL OR (?8 IS NOT NULL AND ?9 = 'all') OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
                                   WHEN 'other' THEN c.status = 'open' AND NOT ${INBOX_SQL}
-                                  ELSE ${INBOX_SQL} END)) AND (?1 IS NULL OR kind = ?1)
+                                  ELSE ${INBOX_SQL} OR ${JUST_SENT_SQL} END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
         AND (?6 IS NULL OR c.conversation_id = ?6)
         AND (?8 IS NULL OR c.title LIKE ?8 ESCAPE '\\' OR c.body_md LIKE ?8 ESCAPE '\\')
       ORDER BY (?8 IS NOT NULL AND c.title LIKE ?8 ESCAPE '\\') DESC, created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)), q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null, scope)
+    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)), q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null, scope, graceSince())
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
@@ -818,8 +869,8 @@ function httpsOf(value) {
 
 // Who asked and from where on a list row: "author · model · where". The row is itself a link, so an https
 // address shows as its host.
-function provenanceHtml(card) {
-  const parts = [card.author, card.model].filter(Boolean).map(esc);
+function provenanceHtml(card, { withAuthor = true } = {}) {
+  const parts = [withAuthor ? card.author : null, card.model].filter(Boolean).map(esc);
   if (card.requested_from) {
     const url = httpsOf(card.requested_from);
     parts.push(esc(url ? url.host : card.requested_from));
@@ -827,8 +878,8 @@ function provenanceHtml(card) {
   return parts.join(' · ');
 }
 
-const provenanceLine = (card, tag) => {
-  const inner = provenanceHtml(card);
+const provenanceLine = (card, tag, options) => {
+  const inner = provenanceHtml(card, options);
   return inner ? `<${tag} class="meta provenance">${inner}</${tag}>` : '';
 };
 
@@ -954,32 +1005,36 @@ function shortTime(iso, now = new Date()) {
   return new Intl.DateTimeFormat(copy.lang, { ...opts, day: 'numeric', month: 'short' }).format(at);
 }
 
+// A card's state as a tag. In the inbox a sent card also says how long ago, so the reader sees why it stayed.
+const statusTagHtml = (status, at = null) =>
+  `<span class="tag s-${esc(status)}">${esc(copy.statuses[status] ?? status)}${at ? ` · ${esc(ago(at, clock(), copy))}` : ''}</span>`;
+
 // The square at the start of a row: the kind's colour and icon, its name for a screen reader.
 const kindAvatar = (kind) =>
   `<span class="avatar k-${esc(kind)}">${icon(kind)}<span class="sr-only">${esc(copy.kinds[kind] ?? kind)}</span></span>`;
 
-// One row of a list, laid out like a mail: the kind's square, who asked and when, the full title, then two
+// One row of a list, laid out like a mail: the kind's square, who asked (the author, else the agent's token) and when, the full title, then two
 // lines of the card's text. A history row shows what was decided instead of the text.
 function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) {
   const readOnly = canAnswer(role, c.kind) ? '' : copy.readOnlyTag;
   const open = `<a class="row card mail k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}">${kindAvatar(c.kind)}<span class="mail-body">`;
-  const line1 = `<span class="line1"><span class="from">${esc(c.created_by)}</span><time class="time" datetime="${esc(c.created_at)}" title="${esc(when(c.created_at))}">${esc(shortTime(c.created_at))}</time></span>`;
-  const statusTag = c.status !== 'open' ? `<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>` : '';
+  const line1 = `<span class="line1"><span class="from">${esc(c.author || c.created_by)}</span><time class="time" datetime="${esc(c.created_at)}" title="${esc(when(c.created_at))}">${esc(shortTime(c.created_at))}</time></span>`;
+  const statusTag = c.status !== 'open' ? statusTagHtml(c.status, view === 'open' ? c.last_at : null) : '';
   const wait = c.blocking && c.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
   const title = `<span class="title">${wait}${statusTag}${esc(c.title)}</span>`;
   if (view === 'history') {
     const items = JSON.parse(c.items_json);
     const chip = c.last_choice ? `<span class="choice">${esc(c.last_choice)}</span>` : '';
-    const decided = c.last_by && (chip || items.length)
+    const decided = c.last_by
       ? `${chip}<span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
     const picks = c.last_by ? rowPicksHtml(items, JSON.parse(c.last_choices)) : '';
     const closed = c.status === 'closed' && c.closed_by ? `${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${open}${line1}${title}<span class="decided">${decided}</span>${picks}${closed ? `<span class="meta">${esc(closed)}</span>` : ''}${provenanceLine(c, 'span')}</span></a>`;
+    return `${open}${line1}${title}<span class="decided">${decided}</span>${picks}${closed ? `<span class="meta">${esc(closed)}</span>` : ''}${provenanceLine(c, 'span', { withAuthor: false })}</span></a>`;
   }
   const summary = summaryOf(c.body_head);
   const tag = [flat && view !== 'history' ? copy.kinds[c.kind] ?? c.kind : '', readOnly && (flat || view === 'other') ? readOnly : ''].filter(Boolean).join(' · ');
-  return `${open}${line1}${title}${summary ? `<span class="summary">${esc(summary)}</span>` : ''}${tag ? `<span class="meta">${esc(tag)}</span>` : ''}${provenanceLine(c, 'span')}</span></a>`;
+  return `${open}${line1}${title}${summary ? `<span class="summary">${esc(summary)}</span>` : ''}${tag ? `<span class="meta">${esc(tag)}</span>` : ''}${provenanceLine(c, 'span', { withAuthor: false })}</span></a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -996,15 +1051,21 @@ function moreHtml(last, params, { oob = false } = {}) {
 // The kind filters are plain links that load the page, so the address and the selected filter always agree.
 // One row that never scrolls sideways: the chosen filter shows its icon and name, the others their icon, named
 // for a screen reader and on hover.
-function filtersHtml(kind, view = 'open') {
+// In the inbox, `pending` counts what each kind still asks: each filter shows its number, and a kind with
+// nothing left is not offered (unless it is the one chosen), so the filters shrink as the person answers.
+function filtersHtml(kind, view = 'open', pending = null) {
+  const total = pending ? [...pending.values()].reduce((a, b) => a + b, 0) : null;
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
     const on = kind === value;
+    const n = pending ? (value ? pending.get(value) ?? 0 : total) : null;
     const name = on ? `<span class="label">${esc(label)}</span>` : `<span class="sr-only">${esc(label)}</span>`;
-    return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ` title="${esc(label)}"`}>${icon(value ?? 'all')}${name}</a>`;
+    const count = n ? `<span class="n" aria-label="${esc(fill(copy.pendingN, { n }))}">${esc(n)}</span>` : '';
+    const title = n ? `${label} · ${n}` : label;
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ` title="${esc(title)}"`}>${icon(value ?? 'all')}${name}${count}</a>`;
   };
   // The inbox never holds a kind that asks nothing, so it offers no filter for one.
-  const kinds = view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS;
+  const kinds = (view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS).filter((k) => !pending || k === kind || pending.get(k));
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${kinds.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
 
@@ -1021,15 +1082,15 @@ const conversationHeading = (card, id) =>
 // The inbox in the order it is shown: a conversation's cards together, newest conversation first, then the
 // rest by kind.
 function inboxGroups(cards) {
-  const waiting = cards.filter((c) => c.blocking);
+  const waiting = cards.filter((c) => c.blocking && c.status === 'open');
   const byConversation = new Map();
   for (const c of cards) {
-    if (c.blocking) continue;
+    if (c.blocking && c.status === 'open') continue;
     if (!c.conversation_id) continue;
     if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
     byConversation.get(c.conversation_id).push(c);
   }
-  const rest = cards.filter((c) => !c.conversation_id && !c.blocking);
+  const rest = cards.filter((c) => !c.conversation_id && !(c.blocking && c.status === 'open'));
   return {
     waiting,
     conversations: [...byConversation],
@@ -1064,6 +1125,8 @@ function cardsHtml(cards, more, role, params) {
     return `<h2>${esc(copy.otherHeading)}</h2>${empty}${list}${tail}`;
   }
   if (cards.length === 0) return `<p class="empty nothing">${esc(copy.nothingToAnswer)}</p>${tail}`;
+  // Everything left was just sent: nothing to decide, and the sent cards stay below for a correction.
+  if (cards.every((c) => c.status !== 'open')) return `<p class="empty nothing">${esc(copy.nothingToAnswer)}</p><h2>${esc(copy.justSent)}</h2>${rows(cards)}${tail}`;
   const groups = inboxGroups(cards);
   let inner = groups.waiting.length
     ? `<h2 class="waiting">${esc(copy.waitingHeading)}</h2>${rows(groups.waiting)}${groups.waiting.length < cards.length ? `<h2>${esc(copy.whenYouCan)}</h2>` : ''}`
@@ -1078,17 +1141,21 @@ function cardsHtml(cards, more, role, params) {
 }
 
 // The inbox's card ids in the order it shows them.
-async function inboxOrder(env, role) {
+// With `pendingOnly`, the cards still to answer: what "next" moves to. Without it, every row the inbox shows,
+// sent ones included, for the arrows.
+async function inboxOrder(env, role, { pendingOnly = false } = {}) {
   const { cards } = await listCards(env, { view: 'open', limit: MAX_PAGE_SIZE }, role);
   const groups = inboxGroups(cards);
-  return [...groups.waiting.map((c) => c.id), ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id))];
+  const order = [...groups.waiting, ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group)];
+  return order.filter((c) => !pendingOnly || c.status === 'open').map((c) => c.id);
 }
 
 // The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
 async function nextInInbox(env, role, card) {
   const order = await inboxOrder(env, role);
+  const pending = new Set(await inboxOrder(env, role, { pendingOnly: true }));
   const at = order.indexOf(card.id);
-  return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id) ?? null;
+  return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id && pending.has(id)) ?? null;
 }
 
 // The cards above and below `card` in the inbox, for the arrows on an open card. They stop at either end; a
@@ -1102,7 +1169,7 @@ async function inboxNeighbours(env, role, card) {
 
 // GET /next: the phone bar's action, the first card the inbox shows, or the inbox when nothing waits.
 async function nextPending(env, session) {
-  const [first] = await inboxOrder(env, session.role);
+  const [first] = await inboxOrder(env, session.role, { pendingOnly: true });
   return redirect(first ? `/cards/${encodeURIComponent(first)}` : '/', { status: 303 });
 }
 
@@ -1129,7 +1196,7 @@ async function listPane(env, role, params) {
     body,
     // What a live update swaps in: the list, and the badges beside it.
     update: `${body}${countHtml('count-top', pending, true)}${countHtml('count-bar', pending, true)}`,
-    html: `${searchForm(params.q ?? '', params.scope)}${back}${params.q ? '' : filtersHtml(params.kind, params.view)}${params.view === 'open' && !params.q ? kindHintHtml(params.kind) : ''}<div id="cards"${live}${pull}>${body}</div>${params.q ? '' : other}`,
+    html: `${searchForm(params.q ?? '', params.scope)}${back}${params.q ? '' : filtersHtml(params.kind, params.view, params.view === 'open' ? await pendingByKind(env, role) : null)}${params.view === 'open' && !params.q ? kindHintHtml(params.kind) : ''}<div id="cards"${live}${pull}>${body}</div>${params.q ? '' : other}`,
   };
 }
 
@@ -1191,7 +1258,7 @@ function headerHtml(card, env, now, { oob = false } = {}) {
     `<span class="tag k-${esc(card.kind)}">${esc(copy.needs[card.kind] ?? card.kind)}</span>`,
     card.irreversible ? `<span class="tag warn">${esc(copy.irreversible)}</span>` : '',
     card.blocking && card.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '',
-    card.status === 'open' ? '' : `<span class="tag s-${esc(card.status)}">${esc(copy.statuses[card.status] ?? card.status)}</span>`,
+    card.status === 'open' ? '' : statusTagHtml(card.status),
   ].join('');
   const details = [
     [copy.detailModel, card.model],
@@ -1367,7 +1434,7 @@ async function answersSection(card, env, session, { saved = false, note: typed =
     const n = (count.get(a.answered_by) ?? 0) + 1;
     count.set(a.answered_by, n);
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
-    const read = reads.has(a.id) ? '' : ` · <span class="unread">${esc(copy.agentNotRead)}</span>`;
+    const read = reads.has(a.id) ? '' : ` <span class="tag unread">${esc(copy.agentNotRead)}</span>`;
     const corrected = n > 1 ? ` · ${esc(fill(copy.correctedTimes, { n: n - 1 }))}` : '';
     const version = card.version > 1 ? ` · v${esc(a.card_version)}` : '';
     const withdraw = withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null;
@@ -1486,8 +1553,16 @@ async function earlierVersion(card, env, asked) {
 }
 
 // The list beside an open card, and where "back" leads from it.
+// A card answered moments ago still sits in the inbox (GRACE_MS), so it keeps the inbox beside it.
+async function justSent(env, role, card) {
+  if (card.status !== 'answered' || !decisionKinds(role).includes(card.kind)) return false;
+  const row = await env.DB.prepare('SELECT max(created_at) AS at FROM answers WHERE card_id = ?').bind(card.id).first();
+  return Boolean(row?.at && row.at >= graceSince());
+}
+
 async function besideCard(env, session, card) {
-  const view = inInbox(card, session.role) ? 'open' : card.status === 'open' ? 'other' : 'history';
+  const inbox = inInbox(card, session.role) || (await justSent(env, session.role, card));
+  const view = inbox ? 'open' : card.status === 'open' ? 'other' : 'history';
   const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
   return {
     pane: pane.html,
@@ -1915,6 +1990,7 @@ async function route(request, env, ctx, deps) {
 }
 
 export async function handlePage(request, env, ctx, deps) {
+  if (typeof deps?.now === 'function') clock = deps.now;
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {

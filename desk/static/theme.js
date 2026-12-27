@@ -109,4 +109,45 @@
       }
     });
   });
+
+  // Where the reader was, kept across pages: the window's scroll for each address (back and forward land
+  // where they left), and the list's own scroll (on a wide screen the list beside a card is a page of its
+  // own each time, so without this it would jump to the top on every card).
+  const SCROLL = 'desk-scroll:';
+  const here = () => location.pathname + location.search;
+  const paneOf = () => document.querySelector('main.split>.pane');
+  const paneKey = (pane) => {
+    const live = pane.querySelector('[data-live][hx-get]')?.getAttribute('hx-get') ?? 'list';
+    return `${SCROLL}pane:${live.replace(/([?&])current=[^&]*&?/, '$1').replace(/[?&]$/, '')}`;
+  };
+  const save = () => {
+    try {
+      sessionStorage.setItem(SCROLL + here(), String(Math.round(window.scrollY)));
+      const pane = paneOf();
+      if (pane && pane.scrollHeight > pane.clientHeight) sessionStorage.setItem(paneKey(pane), String(Math.round(pane.scrollTop)));
+    } catch {}
+  };
+  addEventListener('pagehide', save);
+  document.addEventListener('click', (event) => {
+    if (event.target.closest?.('a[href]')) save();
+  }, true);
+  document.addEventListener('DOMContentLoaded', () => {
+    let nav = 'navigate';
+    try {
+      nav = performance.getEntriesByType('navigation')[0]?.type ?? 'navigate';
+    } catch {}
+    try {
+      const pane = paneOf();
+      if (pane) {
+        const top = Number(sessionStorage.getItem(paneKey(pane)));
+        if (top > 0) pane.scrollTop = top;
+        // The open card's row stays in sight.
+        pane.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+      }
+      if (nav === 'back_forward' || nav === 'reload') {
+        const y = Number(sessionStorage.getItem(SCROLL + here()));
+        if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
+      }
+    } catch {}
+  });
 })();

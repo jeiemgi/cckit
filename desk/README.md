@@ -122,7 +122,7 @@ The response is the card with its new `version`, one higher than before. A new c
 | 409 | the card is closed |
 | 409 `answered: post a new card` | the card has an answer: an edit never changes what was answered |
 
-**What the reader sees.** An edited card shows `Edited · v<N> · <note>` and a list of earlier versions. `GET /cards/:id?v=<n>` shows one of them, read-only. `GET /api/cards/:id` lists them as `versions`: each entry is a replaced version with the `note` and `edited_at` of the edit that replaced it. Images and prototype files are not versioned.
+**What the reader sees.** An edited card shows `Edited · v<N> · <note>` and a link to its Timeline: one list, oldest first, of the card's creation, every edit with its note, and every answer, a corrected answer included (marked `corrected n×` and, on an edited card, the version it answered). `GET /cards/:id?v=<n>` shows one of them, read-only. `GET /api/cards/:id` lists them as `versions`: each entry is a replaced version with the `note` and `edited_at` of the edit that replaced it. Images and prototype files are not versioned.
 
 **Answers are tied to a version.** The page form and `POST /api/cards/:id/answers` carry `version`, the one that was read; without it the desk assumes 1. When the card has moved on, nothing is saved: the API returns 409 with the current `version`, and the page shows the card as it is now with the typed note still in the form (marks drawn on images and attached images are not kept). A saved answer records `card_version`.
 
@@ -180,7 +180,13 @@ The main list holds only what asks you for a decision: open, unanswered cards of
 
 The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. The filters are one row: the chosen one shows its icon and name, the others their icon, named for a screen reader and on hover; at 320 px they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
 
-From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next one opens; after the last, the list says "Nothing to decide".
+Each kind filter shows how many cards of that kind are left to answer; a kind with none left is hidden unless it is the one chosen. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
+
+**While you answer.** A card you answered stays in the inbox for 10 minutes (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so a card answered in several saves does not jump away and can be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows and "next" skip sent cards.
+
+From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next pending one opens; after the last, the list says "Nothing to decide".
+
+**Scroll.** Back and forward in the browser return to where you were: the page's scroll is kept per address, and the list's scroll per view, in `sessionStorage` (`static/theme.js`); the open card's row stays in view.
 
 ### Styles
 
@@ -303,7 +309,9 @@ The MCP client has the same upload: `upload_prototype({card_id, path, content, e
 | size | 1 MB a file, 5 MB and 60 files a card (413, 413, 409) |
 | served types | by extension: `html css js mjs json svg png jpg webp woff2 txt`, else `application/octet-stream` |
 
-The card shows an "Open the prototype" button under its header, before the text, and the frame below the text with a link that opens it full screen, once `index.html` exists; and `GET /api/cards/:id` then returns `prototype: {url, files}`. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
+The card shows an "Open the prototype" button under its header, before the text, and the frame below the text with a link that opens it full screen, once `index.html` exists; and `GET /api/cards/:id` then returns `prototype: {url, files}`. The frame's button opens it over the whole page (Esc or "Close the prototype" closes it).
+
+**Notes on a prototype.** The prototype host adds one hosted script, `/_desk/pins.js`, to every whole HTML page it serves (not to fragments htmx swaps in). It runs only inside the card's frame: an "Annotate" button, then a click on the prototype places a numbered pin with a note box. The frame talks to the card with `postMessage`, checked by the frame's window, not its origin (the sandbox makes the origin `null`). Each note is sent with the answer, like a choice, as `proto_notes`: up to 50 of `{n, id, page, x, y, target, note}`, with `x` and `y` fractions of the page, `target` the text of what was clicked, `note` up to 1,000 characters. `GET /api/cards/:id` returns them on each answer, and the Timeline lists them. Migration `0018_proto_notes.sql` adds the column. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
 
 ### Turning it on
 

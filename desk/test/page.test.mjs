@@ -417,6 +417,8 @@ test('History lists answered and closed cards with the decision and who closed t
   const csrf = csrfIn((await page(d, 'GET', `/cards/${answered.id}`, { jar })).text);
   await page(d, 'POST', `/cards/${answered.id}/answer`, { jar, form: { csrf, choice: 'pass' } });
   await d.call('POST', `/api/cards/${closed.id}/close`, { token: await d.personToken('admin') });
+  // Past the few minutes a just-answered card stays in the inbox.
+  d.clock.t += 11 * 60 * 1000;
 
   const waiting = await page(d, 'GET', '/', { jar });
   assert.ok(waiting.text.includes('Still open') && !waiting.text.includes('Was answered') && !waiting.text.includes('Was closed'));

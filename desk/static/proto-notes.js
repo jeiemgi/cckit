@@ -74,6 +74,8 @@
       const note = { id: String(n.id), page: data.page, x: Number(n.x), y: Number(n.y), target: String(n.target ?? '').slice(0, 120), note: String(n.note ?? '').slice(0, 1000) };
       const notes = read();
       const at = notes.findIndex((x) => x.id === note.id);
+      // "Done" repeats what the note's own change already sent: nothing new, nothing to send.
+      if (at >= 0 && notes[at].note === note.note && notes[at].x === note.x && notes[at].y === note.y) return;
       if (at >= 0) notes[at] = note;
       else notes.push(note);
       write(notes);
