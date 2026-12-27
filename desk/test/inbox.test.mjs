@@ -169,7 +169,7 @@ test('the note above the inbox says what the filter shows, for every filter, and
   const html = await get('/?kind=plan_draft');
   assert.match(html, /<div class="kind-hint k-plan_draft" data-hint="plan_draft">.*?<strong>Plan drafts<\/strong> An agent drafted a plan/);
   assert.ok(html.includes('data-hint-close aria-label="Close this note" hidden>'));
-  assert.match(await get('/'), /<div class="kind-hint k-all" data-hint="all">.*?<strong>All kinds<\/strong> Every card that waits for you/);
+  assert.match(await get('/'), /<div class="kind-hint k-all" data-hint="all">.*?<strong>All kinds<\/strong> Every card that waits for you\. Pick a kind/);
 });
 
 test('the inbox filters count what is left to answer and drop a kind with nothing left', async () => {

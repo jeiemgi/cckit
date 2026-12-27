@@ -446,7 +446,8 @@ nav.filters a{position:relative}
 .filters .dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--wait,var(--act))}
 nav.filters a[aria-current] .dot{background:currentColor}
 .filters svg.icon{width:1rem;height:1rem}
-.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;min-height:5.5rem;box-sizing:border-box;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;min-height:6.75rem;box-sizing:border-box;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint.k-all{--hue:var(--grey)}
 .kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
 .kind-hint [data-hint-close]{flex:none;margin:-.25rem -.25rem 0 0;width:44px;height:44px}
 html[data-hints-off~=all] .kind-hint,html[data-hints-off~=plan_draft] .kind-hint.k-plan_draft,html[data-hints-off~=judge_label] .kind-hint.k-judge_label,html[data-hints-off~=trace_note] .kind-hint.k-trace_note,html[data-hints-off~=kit_change] .kind-hint.k-kit_change{display:none}

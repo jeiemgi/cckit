@@ -103,7 +103,7 @@ export default {
   prevCard: 'Tarjeta anterior',
   hintClose: 'Cerrar este aviso',
   kindHints: {
-    all: 'Todas las tarjetas que esperan tu respuesta, de todos los tipos. Elige un tipo arriba para ver solo esos.',
+    all: 'Todo lo que espera tu respuesta. Elige un tipo arriba para ver solo ese.',
     plan_draft: 'Un agente escribió un plan y espera tu sí, tus cambios o un no antes de construir.',
     judge_label: 'Califica lo que respondió un modelo, para que las siguientes corridas aprendan de tu veredicto.',
     trace_note: 'Notas que un agente dejó sobre una corrida. No preguntan nada; léelas cuando quieras.',

@@ -103,7 +103,7 @@ export default {
   prevCard: 'Previous card',
   hintClose: 'Close this note',
   kindHints: {
-    all: 'Every card that waits for you, of every kind. Pick a kind above to see only those.',
+    all: 'Every card that waits for you. Pick a kind above to see only that kind.',
     plan_draft: 'An agent drafted a plan and waits for your yes, your changes or a no before it builds.',
     judge_label: 'Grade what a model answered, so the next runs learn from your verdict.',
     trace_note: 'Notes an agent left on a run. They ask nothing; read them when you want.',
