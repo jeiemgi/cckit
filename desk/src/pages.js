@@ -493,7 +493,7 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 @media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
 /* Timeline of the card: versions and answers, oldest first, on one line. */
 .state-line{margin:0 0 1rem;padding:.75rem 1rem;border-radius:.5rem;border-left:4px solid var(--color-primary);background:color-mix(in oklab,var(--color-primary) 10%,transparent);overflow-wrap:anywhere}
-.state-line.s-answered{border-color:var(--color-success);background:color-mix(in oklab,var(--color-success) 10%,transparent)}
+.state-line.s-answered{border-color:var(--color-success);background:color-mix(in oklab,var(--color-base-content) 5%,transparent)}
 .state-line.s-closed,.state-line.s-read{border-color:var(--line);background:color-mix(in oklab,var(--color-base-content) 5%,transparent)}
 .replaces{margin:0 0 .5rem;overflow-wrap:anywhere}
 details.history{margin:2rem 0 1rem;border-top:1px solid var(--line);padding-top:.75rem}
@@ -1483,7 +1483,8 @@ function headerHtml(card, env, now, { oob = false } = {}) {
     `<span class="tag k-${esc(card.kind)}">${esc(copy.needs[card.kind] ?? card.kind)}</span>`,
     card.irreversible ? `<span class="tag warn">${esc(copy.irreversible)}</span>` : '',
     card.blocking && card.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '',
-    card.status === 'open' ? '' : statusTagHtml(card.status),
+    // An answered card's state is the line under the header (your turn or sent), so only a closed card gets a chip.
+    card.status === 'open' || card.status === 'answered' ? '' : statusTagHtml(card.status),
   ].join('');
   const details = [
     [copy.detailModel, card.model],
@@ -1631,6 +1632,12 @@ const protoNotesValue = (own) => (own?.proto_notes?.length ? JSON.stringify(own.
 // - Enviada: everything is answered; the agent has it. Says whether the agent has read it.
 // - Reemplazada: a newer proposal took its place; links to it. Cerrada: nothing to do.
 // A card that replaced an earlier round says so, so the reader knows this is the newest proposal.
+async function stateBlock(env, card, session, { oob = false } = {}) {
+  const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid').bind(card.id).all();
+  const html = await stateLine(env, card, answers, JSON.parse(card.items_json), JSON.parse(card.options_json), await readsByCard(env.DB, card.id), session);
+  return `<div id="state"${oob ? ' hx-swap-oob="true"' : ''}>${html}</div>`;
+}
+
 async function stateLine(env, card, answers, items, options, reads, session) {
   const link = async (id) => {
     const row = id ? await env.DB.prepare('SELECT id, title FROM cards WHERE id = ?').bind(id).first() : null;
@@ -1644,7 +1651,8 @@ async function stateLine(env, card, answers, items, options, reads, session) {
   }
   if (card.status === 'closed') {
     const newer = await link(card.replaced_by);
-    return html + (newer ? line('s-closed', copy.stateReplacedBy, newer) : line('s-closed', copy.stateClosed));
+    const by = card.closed_by ? esc(`${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.`) : '';
+    return html + (newer ? line('s-closed', copy.stateReplacedBy, newer) : line('s-closed', copy.stateClosed, by));
   }
   if (ASKS_NOTHING.includes(card.kind)) return html + line('s-read', copy.stateReadOnly);
   if (!canAnswer(session.role, card.kind)) return html;
@@ -1709,10 +1717,10 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   // Same moment: the stable sort keeps the card before its answers.
   events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
   // What the card asks of the reader now, from the stored answers: never from an agent remembering to close it.
-  let inner = await stateLine(env, card, answers, items, options, reads, session);
+  let inner = '';
   // Earlier answers and versions stay out of the way of the questions: one folded history at the end.
   const history_ = answers.length || events.length > 1
-    ? `<details class="history"><summary>${esc(fill(copy.historySummary, { n: answers.length, v: card.version }))}</summary><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol></details>`
+    ? `<details class="history"><summary>${esc(fill(answers.length === 1 ? copy.historySummaryOne : copy.historySummary, { n: answers.length, v: card.version }))}</summary><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol></details>`
     : '';
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
@@ -1720,8 +1728,7 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   if (!interactive && answers.length === 0) inner += itemsListHtml(items);
 
   if (card.status === 'closed') {
-    const by = card.closed_by ? ` ${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.` : '';
-    inner += `<p>${esc(copy.closedCard)}${esc(by)}</p>`;
+    // The state line on top says it is closed, by whom, or which card replaced it.
   } else if (!canAnswer(session.role, card.kind)) {
     inner += `<p>${esc(copy.cannotAnswer)}</p>`;
   } else {
@@ -1789,7 +1796,7 @@ function editedHtml(card, versions) {
 async function currentCard(card, env, session, { now, saved = false, note = '', editing = null }) {
   const proto = await prototypeUrl(env, card.id);
   // A card with a prototype opens it from the top, before the reader scrolls past the text.
-  let inner = headerHtml(card, env, now) + (proto ? protoButton(proto) : '');
+  let inner = headerHtml(card, env, now) + (await stateBlock(env, card, session)) + (proto ? protoButton(proto) : '');
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
@@ -1945,7 +1952,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
-    const header = headerHtml(fresh, env, deps.now(), { oob: true });
+    const header = headerHtml(fresh, env, deps.now(), { oob: true }) + (await stateBlock(env, fresh, session, { oob: true }));
     // Marks and images belong to the answer they came with: redraw the section so they are not sent again.
     if (marks?.length || images.length) {
       const section = (await answersSection(fresh, env, session, { next })).html;
@@ -1955,7 +1962,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
     const state = latestOwn(results, session.id);
     const items = JSON.parse(fresh.items_json);
     const statuses = items.map((item) => sectionStatus(item, sentRow(state, item)).replace('<span class="section-status"', '<span class="section-status" hx-swap-oob="true"')).join('');
-    return fragmentResponse(200, `<p class="meta send-status" id="send-status" role="status" aria-live="polite" hx-swap-oob="true">${sendLine(state, items, next)}</p><div id="feedback" aria-live="polite" hx-swap-oob="true"></div>${statuses}${header}`);
+    return fragmentResponse(200, `<p class="meta send-status" id="send-status" role="status" aria-live="polite" hx-swap-oob="true">${sendLine(state, items, next)}</p><div id="feedback" aria-live="polite" hx-swap-oob="true"></div>${statuses}${header}${header}`);
   }
   if (decided) {
     const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';

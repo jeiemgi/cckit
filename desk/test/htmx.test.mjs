@@ -103,7 +103,7 @@ test('with htmx each change is sent and stays on the card; a correction is a new
   assert.ok(!first.text.includes('<html') && !first.text.includes('<section id="answers">'));
   assert.match(first.text, /id="send-status" role="status" aria-live="polite" hx-swap-oob="true"><b>Sent to the agent · /);
   assert.ok(first.text.includes('<div id="feedback" aria-live="polite" hx-swap-oob="true"></div>'));
-  assert.ok(first.text.includes('id="card-meta" hx-swap-oob="true"') && first.text.includes('>Sent</span>'));
+  assert.ok(first.text.includes('id="card-meta" hx-swap-oob="true"') && first.text.includes('Sent. Nothing to do.'));
   assert.equal(first.res.headers.get('vary'), 'HX-Request');
   d.clock.t += 1000;
   const second = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'fail', note: 'fine <b>' } });

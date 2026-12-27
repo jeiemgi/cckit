@@ -207,6 +207,7 @@ export default {
   detailUtc: 'UTC time',
   detailVersion: 'Card version',
   links: 'Links',
+  historySummaryOne: "History: 1 answer · version {v}",
   historySummary: "History: {n} answers · version {v}",
   stateReplaces: "This is the newest proposal. It replaces:",
   stateReplacedBy: "No need to answer this one: it was replaced by",

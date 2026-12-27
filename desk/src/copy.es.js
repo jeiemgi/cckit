@@ -206,6 +206,7 @@ export default {
   detailUtc: 'Hora UTC',
   detailVersion: 'Versión de la tarjeta',
   links: 'Enlaces',
+  historySummaryOne: "Historial: 1 respuesta · versión {v}",
   historySummary: "Historial: {n} respuestas · versión {v}",
   stateReplaces: "Esta es la propuesta más reciente. Reemplaza a:",
   stateReplacedBy: "Ya no tienes que contestar esta: la reemplazó",
