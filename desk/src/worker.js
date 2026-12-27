@@ -10,6 +10,7 @@ import refresh from '../static/refresh.js';
 import live from '../static/live.js';
 import copyScript from '../static/copy.js';
 import attach from '../static/attach.js';
+import steps from '../static/steps.js';
 import offline from '../static/offline.js';
 import protoNotes from '../static/proto-notes.js';
 import protoPins from '../static/proto-pins.js';
@@ -57,6 +58,7 @@ export default createHandler({
   copyScript,
   daisyui: [themesCss, DESK_THEMES, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss, navbarCss, dockCss, menuCss, collapseCss, listCss, fieldsetCss, labelCss, inputCss, selectCss, checkboxCss, toggleCss, loadingCss, dividerCss, statusCss, linkCss, skeletonCss, dropdownCss].join('\n'),
   attach,
+  steps,
   offline,
   icons: { 180: icon180, 512: icon512 },
   makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),

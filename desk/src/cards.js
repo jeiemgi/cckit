@@ -228,3 +228,22 @@ export async function listVersions(db, cardId) {
   const { results } = await db.prepare('SELECT * FROM card_versions WHERE card_id = ? ORDER BY version').bind(cardId).all();
   return results;
 }
+
+// Words a card's reader should not need to know: the names of the tools and steps behind the work.
+// Matched as whole words, case ignored.
+export const INTERNAL_WORDS = ['PR', 'pull request', 'gate', 'staging', 'Storybook', 'juez', 'judge', 'worktree', 'branch', 'rama', 'merge', 'CI', 'commit', 'lint', 'MCP', 'D1', 'wrangler'];
+const internalRe = new RegExp(`(^|[^\\p{L}\\p{N}])(${INTERNAL_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=$|[^\\p{L}\\p{N}])`, 'iu');
+
+// The card writing rules (README, "Writing a card"): one question per row, in plain words, with a line
+// on why it matters. A card that breaks them is still created; each warning names the row to fix.
+export function cardWarnings(items) {
+  const warnings = [];
+  for (const item of items) {
+    const where = { item: item.id };
+    const found = internalRe.exec(`${item.label}\n${item.body_md ?? ''}`);
+    if (found) warnings.push({ ...where, rule: 'plain_words', message: `row ${item.id} uses "${found[2]}": say what it means for the reader instead of its internal name` });
+    if ((item.label.match(/\?/g) ?? []).length > 1) warnings.push({ ...where, rule: 'one_question', message: `row ${item.id} asks more than one question in its label: split it into rows` });
+    if (!item.body_md?.trim()) warnings.push({ ...where, rule: 'why', message: `row ${item.id} has no body_md: add a line on why this decision matters` });
+  }
+  return warnings;
+}

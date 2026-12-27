@@ -586,13 +586,15 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
 }
 
 // One column: the way back, the arrows to the card above and below it in the inbox, the title and the content.
-function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, prev = null, place = false }) {
+function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, prev = null, place = false, hero = '' }) {
   const arrow = (id, name, label) => id
     ? `<a class="btn btn-ghost btn-square" href="/cards/${esc(encodeURIComponent(id))}" aria-label="${esc(label)}" title="${esc(label)}">${icon(name)}</a>`
     : `<span class="btn btn-ghost btn-square btn-disabled" aria-disabled="true" aria-label="${esc(label)}">${icon(name)}</span>`;
   const arrows = prev || next ? `<span class="updown">${arrow(prev, 'up', copy.prevCard)}${arrow(next, 'down', copy.nextCard)}</span>` : '';
   const bar = back ? `<nav class="cardnav"><a class="backlink" href="${esc(backTo)}">${icon('back')} ${esc(backLabel)}</a>${arrows}</nav>` : '';
   const feedback = inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>';
+  // An open card keeps its way back, its arrows, its title and who asks fixed at the top while it scrolls.
+  if (back) return `<header class="hero">${bar}<h1>${esc(title)}</h1>${hero}</header>${feedback}${inner}`;
   return `${bar}<h1${place ? ' class="page"' : ''}>${esc(title)}</h1>${feedback}${inner}`;
 }
 
@@ -605,12 +607,12 @@ function mainHtml(title, inner, { pane, ...column }) {
   return `<main class="split ${back ? 'at-card' : 'at-list'}" data-l-resize-rail="${esc(copy.resizeRail)}" data-l-resize-list="${esc(copy.resizeList)}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
-async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, pins = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '' } = {}) {
+async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, pins = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '', hero = '' } = {}) {
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 ${project.favicon ? `<link rel="icon" href="${esc(project.favicon)}">` : ''}<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script><script src="/static/steps.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, hero, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -1604,8 +1606,11 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   }
   // Same moment: the stable sort keeps the card before its answers.
   events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
-  let inner = `<h2>${esc(copy.timeline)}</h2><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol>`;
-  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
+  // Links, the latest edit and the timeline close the card, folded: the reader starts with what is asked.
+  const versions = await listVersions(env.DB, card.id);
+  const more = `${linksHtml(JSON.parse(card.links_json))}${editedHtml(card, versions)}<h2 id="timeline">${esc(copy.timeline)}</h2><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol>${answers.length === 0 ? `<p class="empty">${esc(copy.noAnswers)}</p>` : ''}`;
+  const moreHtml = `<details class="card-more"><summary>${esc(copy.cardMore)}</summary>${more}</details>`;
+  let inner = '';
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
   // Without a form, the rows of an unanswered card are still readable.
@@ -1626,13 +1631,14 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
     if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <p class="meta">${esc(copy.autoSendHint)}</p>
-<form class="answer-form" id="answer-form" data-l-unsent="${esc(copy.unsent)}" method="post" action="${action}" hx-post="${action}" hx-trigger="submit, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
+<form class="answer-form" id="answer-form" data-l-unsent="${esc(copy.unsent)}" data-card="${esc(card.id)}" data-l-intro="${esc(copy.stepIntro)}" data-l-review="${esc(copy.stepReview)}" data-l-back="${esc(copy.stepBack)}" data-l-next="${esc(copy.stepNext)}" data-l-start="${esc(copy.stepStart)}" data-l-of="${esc(copy.stepOf)}" data-l-change="${esc(copy.stepChange)}" data-l-none="${esc(copy.stepNone)}" data-l-questions="${esc(copy.stepQuestions)}" data-l-steps="${esc(copy.stepsNav)}" method="post" action="${action}" hx-post="${action}" hx-trigger="submit, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
 <input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${proto ? `<input type="hidden" name="proto_notes" id="proto-notes-field" value="${esc(protoNotesValue(own))}">` : ''}${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
 <p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>${esc(items.length ? copy.sendAll : copy.submit)}</button></div><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
+  inner += moreHtml;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
 }
 
@@ -1673,23 +1679,22 @@ const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id)
 // The latest edit's note. Every version is a line of the timeline (answersSection).
 function editedHtml(card, versions) {
   if (card.version <= 1 || versions.length === 0) return '';
-  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)} · <a href="#answers">${esc(copy.timelineLink)}</a></p>`;
+  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)} · <a href="#timeline">${esc(copy.timelineLink)}</a></p>`;
 }
 
 // The card as it is now, with the answer form. `note` refills the form after a refused answer.
 async function currentCard(card, env, session, { now, saved = false, note = '', editing = null }) {
   const proto = await prototypeUrl(env, card.id);
   // A card with a prototype opens it from the top, before the reader scrolls past the text.
-  let inner = headerHtml(card, env, now) + (proto ? protoButton(proto) : '');
+  const head = headerHtml(card, env, now);
+  let inner = proto ? protoButton(proto) : '';
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
-  inner += linksHtml(JSON.parse(card.links_json));
-  inner += editedHtml(card, await listVersions(env.DB, card.id));
   const pins = Boolean(proto) && card.status !== 'closed' && canAnswer(session.role, card.kind);
   if (proto) inner += prototypeHtml(proto, { pins });
   const section = await answersSection(card, env, session, { saved, note, editing, proto: pins });
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
   const poller = `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
-  return { inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, pins, frame: proto && new URL(proto).origin };
+  return { head, inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, pins, frame: proto && new URL(proto).origin };
 }
 
 // An earlier version, read-only: what it said and offered. Images and prototype files are not versioned.
@@ -1734,7 +1739,7 @@ async function besideCard(env, session, card) {
 }
 
 async function cardResponse(status, env, session, card, shown) {
-  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, pins: Boolean(shown.pins), back: true, live: true, frame: shown.frame });
+  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), hero: shown.head ?? '', nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, pins: Boolean(shown.pins), back: true, live: true, frame: shown.frame });
 }
 
 async function cardPage(id, env, session, { now, saved, version, done, editing = null }) {
@@ -1754,7 +1759,7 @@ async function staleCardPage(request, id, env, session, { now, note, hadMarks, h
   const warning = `<p class="error alert alert-error alert-soft" role="alert">${esc(copy.staleCard)}${hadMarks ? ` ${esc(copy.staleMarks)}` : ''}${hadImages ? ` ${esc(copy.staleImages)}` : ''}</p>`;
   if (isFragment(request)) {
     const beside = await besideCard(env, session, card);
-    return fragmentResponse(409, columnHtml(card.title, warning + shown.inner, { ...beside, back: true }), { 'hx-retarget': '.detail', 'hx-reswap': 'innerHTML show:window:top' });
+    return fragmentResponse(409, columnHtml(card.title, warning + shown.inner, { ...beside, back: true, hero: shown.head }), { 'hx-retarget': '.detail', 'hx-reswap': 'innerHTML show:window:top' });
   }
   return cardResponse(409, env, session, card, { ...shown, title: card.title, inner: warning + shown.inner });
 }

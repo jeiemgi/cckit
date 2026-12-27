@@ -8,6 +8,7 @@ import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import {
   EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
+  cardWarnings,
 } from './cards.js';
 import { expireImages, listImages, markedSvg, serializeImages, deleteImage, replaceImage, serveImage, setImageItem, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
@@ -49,6 +50,7 @@ const STATIC = {
   '/static/live.js': 'live',
   '/static/copy.js': 'copyScript',
   '/static/attach.js': 'attach',
+  '/static/steps.js': 'steps',
   '/static/offline.js': 'offline',
   '/static/proto-notes.js': 'protoNotes',
 };
@@ -143,7 +145,8 @@ async function createCard(request, env, ctx, who, deps) {
     )
     .run();
   if (blocking) scheduleSync(env, ctx, deps, id);
-  return json(serializeCard(await loadCard(env.DB, id)), 201);
+  const warnings = cardWarnings(items);
+  return json({ ...serializeCard(await loadCard(env.DB, id)), ...(warnings.length ? { warnings } : {}) }, 201);
 }
 
 async function listCards(url, env) {
@@ -264,7 +267,9 @@ async function patchCard(id, request, env, ctx, who, deps) {
     await editCard(env.DB, await loadCard(env.DB, id), data, who, deps.now());
     scheduleSync(env, ctx, deps, id);
   }
-  return json(serializeCard(await loadCard(env.DB, id)));
+  const edited = await loadCard(env.DB, id);
+  const warnings = cardWarnings(JSON.parse(edited.items_json));
+  return json({ ...serializeCard(edited), ...(warnings.length ? { warnings } : {}) });
 }
 
 async function closeCard(id, env, ctx, who, deps) {
