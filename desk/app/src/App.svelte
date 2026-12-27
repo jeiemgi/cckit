@@ -74,7 +74,7 @@
     </div>
   </nav>
 
-  <section class="list" aria-label={titles[listView]}>
+  <section class="inbox" aria-label={titles[listView]}>
     <header class="list-head">
       <h1>{titles[listView]}</h1>
       {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu decisión.` : 'Nada espera tu decisión.'}</p>{/if}

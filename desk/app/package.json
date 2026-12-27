@@ -9,7 +9,10 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tailwindcss/vite": "4.3.5",
+    "daisyui": "5.8.3",
     "svelte": "5.63.0",
+    "tailwindcss": "4.3.5",
     "vite": "8.4.6"
   }
 }

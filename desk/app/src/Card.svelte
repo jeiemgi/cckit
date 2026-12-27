@@ -35,8 +35,8 @@
   }
 </script>
 
-<article class="card" aria-labelledby="card-title">
-  <header class="hero">
+<article class="card-view" aria-labelledby="card-title">
+  <header class="card-head">
    <div class="hero-in">
     <div class="hero-bar">
       <a class="icon-btn back" href="#/" aria-label="Volver a la bandeja" title="Volver a la bandeja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
@@ -50,7 +50,7 @@
       {/if}
     </div>
     <h2 id="card-title">{card.title}</h2>
-    <ol class="progress" aria-label="Avance">
+    <ol class="qbar" aria-label="Avance">
       <li><button class="seg summary" aria-current={step === 0 ? 'step' : undefined} aria-label="Resumen" title="Resumen" onclick={() => (step = 0)}></button></li>
       {#each card.items as it, i}
         <li><button class="seg {mark(it)}" aria-current={i + 1 === step ? 'step' : undefined} aria-label="Pregunta {i + 1}: {it.label} ({mark(it) === 'done' ? 'enviada' : mark(it) === 'draft' ? 'guardada, sin enviar' : 'pendiente'})" title={it.label} onclick={() => (step = i + 1)}></button></li>
@@ -64,7 +64,7 @@
     {#if desk.arrived}
       <div class="banner" role="status">
         <p><strong>Llegó la ronda {desk.arrived.to}.</strong> Reemplaza a la {desk.arrived.from}, que ya no necesitas contestar. Tus borradores pasaron a esta ronda donde la pregunta sigue igual.</p>
-        <button class="btn ghost" onclick={() => (desk.arrived = null)}>Entendido</button>
+        <button class="btn btn-ghost btn-sm" onclick={() => (desk.arrived = null)}>Entendido</button>
       </div>
     {/if}
 
@@ -76,21 +76,21 @@
           {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
         </p>
         {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
-        {#if card.prototype}<p><a class="btn ghost" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
+        {#if card.prototype}<p><a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
         <ol class="review">
           {#each card.items as it, i}
             {@const c = current(it)}
             <li class={mark(it)}>
               <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : mark(it) === 'draft' ? '•' : i + 1}</span>
               <span class="r-text"><strong>{it.label}</strong>
-                <span>{#if c.choice}{c.choice}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'} · sin enviar{/if}{:else}Recomendado: {recommended(it) ?? '—'}{/if}</span>
+                <span>{#if c.choice}{c.choice}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'}{' · sin enviar'}{/if}{:else}Recomendado: {recommended(it) ?? '—'}{/if}</span>
               </span>
-              <button class="btn ghost" onclick={() => (step = i + 1)}>Ver</button>
+              <button class="btn btn-sm" onclick={() => (step = i + 1)}>Ver</button>
             </li>
           {/each}
         </ol>
         {#if left.length}
-          <button class="btn approve" onclick={approveAll}>Aprobar todo lo recomendado</button>
+          <button class="btn btn-outline btn-primary btn-lg approve" onclick={approveAll}>Aprobar todo lo recomendado</button>
           <p class="hint">Elige la opción recomendada en cada pregunta sin contestar y te lleva a enviar. Puedes cambiar cualquiera antes.</p>
         {/if}
       </section>
@@ -138,9 +138,9 @@
             <li class={mark(it)}>
               <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : mark(it) === 'draft' ? '•' : '○'}</span>
               <span class="r-text"><strong>{it.label}</strong>
-                <span>{c.choice ?? 'Sin contestar'}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'} · sin enviar{:else if mark(it) === 'done'} · enviada{/if}</span>
+                <span>{c.choice ?? 'Sin contestar'}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'}{' · sin enviar'}{:else if mark(it) === 'done'}{' · enviada'}{/if}</span>
               </span>
-              <button class="btn ghost" onclick={() => (step = i + 1)}>Cambiar</button>
+              <button class="btn btn-sm" onclick={() => (step = i + 1)}>Cambiar</button>
             </li>
           {/each}
         </ul>
@@ -166,17 +166,19 @@
     {/if}
 
     {#if desk.proto && card.topic === 'game'}
-      <p class="proto-test"><button class="btn ghost" onclick={() => simulateNewRound(card)}>Prueba: llega una ronda nueva mientras contestas</button></p>
+      <p class="proto-test"><button class="btn btn-ghost btn-sm" onclick={() => simulateNewRound(card)}>Prueba: llega una ronda nueva mientras contestas</button></p>
     {/if}
   </div>
 
   <footer class="bar">
     <div class="bar-in">
-      <button class="btn" disabled={step === 0} onclick={() => (step -= 1)}>Atrás</button>
+      <button class="btn btn-lg" disabled={step === 0} onclick={() => (step -= 1)}>Atrás</button>
       {#if step < last}
-        <button class="btn primary grow" onclick={() => (step += 1)}>Siguiente</button>
+        <button class="btn grow btn-primary btn-lg" onclick={() => (step += 1)}>Siguiente</button>
+      {:else if !dirty.length && !left.length}
+        <a class="btn grow btn-lg" href="#/">Volver a Pendientes</a>
       {:else}
-        <button class="btn primary grow" disabled={!dirty.length || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${dirty.length})`}</button>
+        <button class="btn grow btn-primary btn-lg" disabled={!dirty.length || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${dirty.length})`}</button>
       {/if}
     </div>
   </footer>

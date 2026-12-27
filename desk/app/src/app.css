@@ -1,17 +1,79 @@
-/* Desk app: plain CSS on the desk's theme variables. Phone first; three flush panels from 64rem. */
-:root{--bg:#f4f5f3;--surface:#fff;--text:#16201a;--muted:#5d6861;--line:#dde2de;--soft:#eef1ee;--primary:var(--color-primary,#1f6b47);--on-primary:var(--color-primary-content,#fff);--ok:#15803d;--bad:#b42318;--warn:#b45309;--focus:#2f6fea;color-scheme:light dark;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1411;--surface:#161d19;--text:#e7ece8;--muted:#9aa6a0;--line:#2a332e;--soft:#1e2722;--primary:#5fbf8d;--on-primary:#0b1a12;--ok:#86efac;--bad:#fca5a5;--warn:#fcd34d;--focus:#8cb4ff}}
-*{box-sizing:border-box}body{margin:0;-webkit-text-size-adjust:100%}
-h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
-button{font:inherit;color:inherit}
+/* Desk app: Tailwind 4 + daisyUI 5 on the desk's own theme (src/desk-theme.js), phone first; three flush panels from 64rem.
+   The app's short names (--bg, --surface, …) point at daisyUI's variables, so a theme the person picks in Settings recolours both. */
+@import "tailwindcss";
+@plugin "daisyui" { themes: false; }
+:root{
+  color-scheme:light;
+  --color-base-100:#ffffff;
+  --color-base-200:#f6f7f9;
+  --color-base-300:#e4e7ec;
+  --color-base-content:#16202e;
+  --color-primary:#166534;
+  --color-primary-content:#ffffff;
+  --color-secondary:#556070;
+  --color-secondary-content:#ffffff;
+  --color-accent:#b45309;
+  --color-accent-content:#ffffff;
+  --color-neutral:#18181b;
+  --color-neutral-content:#f4f4f5;
+  --color-info:#1d4ed8;
+  --color-info-content:#ffffff;
+  --color-success:#15803d;
+  --color-success-content:#ffffff;
+  --color-warning:#b45309;
+  --color-warning-content:#ffffff;
+  --color-error:#b91c1c;
+  --color-error-content:#ffffff;
+  --radius-selector:999px;
+  --radius-field:.625rem;
+  --radius-box:.875rem;
+  --size-selector:.25rem;
+  --size-field:.25rem;
+  --border:1px;
+  --depth:0;
+  --noise:0;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --color-base-100:#161b22;
+  --color-base-200:#0d1117;
+  --color-base-300:#2a313c;
+  --color-base-content:#e7ebf0;
+  --color-primary:#4ade80;
+  --color-primary-content:#052e16;
+  --color-secondary:#9aa5b4;
+  --color-secondary-content:#0d1117;
+  --color-accent:#fbbf24;
+  --color-accent-content:#1c1404;
+  --color-neutral:#e7ebf0;
+  --color-neutral-content:#0d1117;
+  --color-info:#60a5fa;
+  --color-info-content:#0b1b3a;
+  --color-success:#4ade80;
+  --color-success-content:#052e16;
+  --color-warning:#fbbf24;
+  --color-warning-content:#1c1404;
+  --color-error:#f87171;
+  --color-error-content:#2a0606;
+  --radius-selector:999px;
+  --radius-field:.625rem;
+  --radius-box:.875rem;
+  --size-selector:.25rem;
+  --size-field:.25rem;
+  --border:1px;
+  --depth:0;
+  --noise:0;
+}}
+:root{--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 64%,var(--color-base-100));--line:var(--color-base-300);--soft:color-mix(in oklab,var(--color-base-300) 45%,var(--color-base-100));--primary:var(--color-primary);--on-primary:var(--color-primary-content);--ok:var(--color-success);--bad:var(--color-error);--warn:var(--color-warning);--focus:var(--color-info);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
+@layer base{
+body{-webkit-text-size-adjust:100%}
+h1,h2,h3{font-weight:700}a{color:inherit;text-decoration:none}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:3rem;padding:0 1.25rem;border-radius:.75rem;border:1px solid var(--line);background:var(--surface);font-weight:600;cursor:pointer}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
-.btn.ghost{min-height:2.5rem;padding:0 .875rem;background:transparent}
+.btn.btn-lg{min-height:3rem}
 .icon-btn{display:inline-grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:.625rem;border:0;background:transparent;cursor:pointer}
 .icon-btn:hover:not(:disabled){background:var(--soft)}.icon-btn:disabled{opacity:.35}
 
@@ -28,10 +90,10 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .account-menu a:hover,.account-menu button:hover{background:var(--soft)}
 .who-am-i{padding:.375rem .75rem;font-size:.8125rem;color:var(--muted)}
 .dot{position:absolute;top:.125rem;right:calc(50% - 1.5rem);min-width:1.125rem;height:1.125rem;padding:0 .3rem;border-radius:1rem;background:var(--warn);color:#fff;font:600 .6875rem/1.125rem inherit;font-style:normal;text-align:center}
-.reading .list{display:none}
+.reading .inbox{display:none}
 .read{display:none}.reading .read{display:block}.reading .side{display:none}.reading.shell{padding-bottom:0}
 
-.list{background:var(--surface);min-height:100dvh}
+.inbox{background:var(--surface);min-height:100dvh}
 .list-head{padding:1.25rem 1rem .5rem}
 .list-head h1{font-size:1.5rem;letter-spacing:-.01em}
 .lede{color:var(--muted);margin-top:.25rem}
@@ -52,14 +114,14 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .empty{padding:1.5rem 1rem;color:var(--muted)}
 
 /* Card */
-.card{min-height:100dvh;display:flex;flex-direction:column;background:var(--surface)}
-.hero{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);padding:.25rem 1rem .75rem}
+.card-view{min-height:100dvh;display:flex;flex-direction:column;background:var(--surface)}
+.card-head{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);padding:.25rem 1rem .75rem}
 .hero-bar{display:flex;align-items:center;gap:.25rem;margin-left:-.5rem}
 .hero-from{flex:1;min-width:0;font-size:.8125rem;color:var(--muted)}
 .hero-nav{display:flex}
-.hero h2{font-size:1.125rem;line-height:1.3;margin:.125rem 0 .625rem}
-.progress{list-style:none;display:flex;gap:.25rem;margin:0;padding:0}
-.progress li{flex:1}
+.card-head h2{font-size:1.125rem;line-height:1.3;margin:.125rem 0 .625rem}
+.qbar{list-style:none;display:flex;gap:.25rem;margin:0;padding:0}
+.qbar li{flex:1}
 .seg{display:block;width:100%;height:.625rem;padding:0;border:0;border-radius:1rem;background:var(--line);cursor:pointer}
 .seg.done{background:var(--ok)}.seg.draft{background:var(--warn)}.seg.review{background:transparent;border:1.5px dashed var(--muted)}
 .seg.summary{background:var(--text);opacity:.35}
@@ -97,7 +159,6 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .link-btn:disabled{color:var(--muted);cursor:default}
 .rec{margin-left:.5rem;padding:.0625rem .5rem;border-radius:1rem;font-size:.75rem;font-weight:600;color:var(--ok);background:color-mix(in oklab,var(--ok) 14%,var(--surface))}
 .hint{font-size:.875rem;color:var(--muted)}
-.q>.approve{justify-self:stretch;min-height:3rem;border:1px solid var(--primary);color:var(--primary);background:color-mix(in oklab,var(--primary) 7%,var(--surface));font-weight:600}
 .unsent{color:var(--warn);font-weight:600}
 .older{border-top:1px solid var(--line);padding-top:1rem;color:var(--muted)}
 .older summary{cursor:pointer;min-height:2.75rem;display:flex;align-items:center;font-weight:600}
@@ -126,10 +187,10 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .side-closed .side .brand strong,.side-closed .side a span{display:none}
   .side-closed .side a{justify-content:center;padding:0}
   .side-closed .dot{position:absolute;top:.125rem;right:.125rem}
-  .reading .side{display:flex}.reading .list,.list{display:block;overflow:auto;border-right:1px solid var(--line);min-height:0}
+  .reading .side{display:flex}.reading .inbox,.inbox{display:block;overflow:auto;border-right:1px solid var(--line);min-height:0}
   .read{display:block;overflow:auto;min-height:0}
-  .card{min-height:100%}
-  .hero{padding:.25rem 0 .75rem}.hero-in{max-width:44rem;margin:0 auto;padding:0 1rem}
+  .card-view{min-height:100%}
+  .card-head{padding:.25rem 0 .75rem}.hero-in{max-width:44rem;margin:0 auto;padding:0 1rem}
   .hero-bar{margin-left:auto}.back{display:none}
-  .hero h2{font-size:1.375rem}
+  .card-head h2{font-size:1.375rem}
 }

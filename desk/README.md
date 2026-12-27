@@ -282,7 +282,7 @@ The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
 ## The app
 
-`/app` is the desk rebuilt as a small client app (Svelte 5, built with Vite from `app/`), served by the same Worker beside the pages above. It signs in with the same session and reads and answers the same cards.
+`/app` is the desk rebuilt as a small client app (Svelte 5 with Tailwind 4 and daisyUI 5, built with Vite from `app/`; the colours are the desk theme in `src/desk-theme.js`), served by the same Worker beside the pages above. It signs in with the same session and reads and answers the same cards.
 
 - **Side bar:** "Tickets" (Board), then the project's name (Pendientes, Borradores, Historial), a separator, Ajustes and the account menu (role, link to the server-rendered desk, sign out). On a phone it is one labelled bottom bar.
 - **Pendientes:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`), how many decisions are saved in the browser and not sent, and how many earlier rounds it replaces. A card whose rows are all sent leaves Pendientes.
