@@ -164,18 +164,18 @@ test('a row reads like a mail: the kind square, who and when, the title, then th
   assert.match(html, /<a class="row card mail k-plan_draft" href="\/cards\/[^"]+"><span class="avatar k-plan_draft"><svg class="icon"[^>]*>.*?<\/svg><span class="sr-only">Plan drafts<\/span><\/span><span class="mail-body"><span class="line1"><span class="from">[^<]+<\/span><time class="time" datetime="[^"]+" title="[^"]+">[^<]+<\/time><\/span><span class="title">A plan<\/span><span class="summary">Heading See the doc and code.<\/span>/);
 });
 
-test('a kind filter shows what the kind is, in a note that closes once', async () => {
+test('the note above the inbox says what the filter shows, for every filter, and closes once', async () => {
   const { get } = await desk([['A plan', { kind: 'plan_draft' }]]);
   const html = await get('/?kind=plan_draft');
   assert.match(html, /<div class="kind-hint k-plan_draft" data-hint="plan_draft">.*?<strong>Plan drafts<\/strong> An agent drafted a plan/);
   assert.ok(html.includes('data-hint-close aria-label="Close this note" hidden>'));
-  assert.equal((await get('/')).includes('class="kind-hint'), false);
+  assert.match(await get('/'), /<div class="kind-hint k-all" data-hint="all">.*?<strong>All kinds<\/strong> Every card that waits for you/);
 });
 
 test('the inbox filters count what is left to answer and drop a kind with nothing left', async () => {
   const { get, answer, cards } = await desk([['Plan one', { kind: 'plan_draft' }], ['Plan two', { kind: 'plan_draft' }], ['Rate it', { kind: 'judge_label' }]]);
   const before = await get('/');
-  assert.match(before, /class="all" href="\/" aria-current="true">.*?<span class="label">All kinds<\/span><span class="dot" role="img" aria-label="3 to answer"><\/span><\/a>/);
+  assert.match(before, /class="all" href="\/" aria-current="true" title="All kinds">.*?<span class="label">All kinds<\/span><span class="dot" role="img" aria-label="3 to answer"><\/span><\/a>/);
   assert.match(before, /class="k-plan_draft only-icon"[^>]*title="Plan drafts">.*?<span class="dot" role="img" aria-label="2 to answer"><\/span>/);
   assert.match(before, /class="k-judge_label only-icon"/);
   await answer(cards['Rate it']);

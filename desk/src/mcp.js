@@ -1,5 +1,5 @@
 // MCP server for agents, in Code Mode. POST /mcp speaks stateless Streamable HTTP and exposes one `code`
-// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_answer_image`, `get_models_scale`, `list_scales`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
+// tool (the SDK's) plus `describe_api`, `wait_for_answer`, `get_answer_image`, `get_models_scale`, `list_scales`, `get_theme`, `set_theme`, `health` and `how_to_use`, and sends `instructions` (src/guide.js) at initialize. The model writes an async arrow function; it runs in a Dynamic Worker
 // with no network, and its only way out is the typed `codemode` client below. Each client call is turned into
 // a request to the desk's own API, carrying the caller's bearer token, so roles.js stays the only place that
 // decides what an agent may do.
@@ -7,6 +7,7 @@
 // This module imports nothing that needs the Workers runtime, so tests run it in Node with a stand-in
 // executor. src/worker.js builds the real DynamicWorkerExecutor from `sandboxOptions`.
 
+import { PRESET_IDS } from './theme.js';
 import { codeMcpServer } from '@cloudflare/codemode/mcp';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -215,6 +216,23 @@ export function deskTools(call) {
       run: async () => read(await call('GET', '/api/settings/models')),
     },
     {
+      name: 'get_theme',
+      description:
+        "The desk's colour theme: {preset, custom: {light: {key: '#rrggbb'}, dark: {...}}, presets, keys}. A preset changes only the colours it names; custom colours go on top of it.",
+      shape: {},
+      run: async () => read(await call('GET', '/api/settings/theme')),
+    },
+    {
+      name: 'set_theme',
+      description:
+        "Set the desk's colour theme for everyone. preset is one of forest (default), ocean, grape, rose, graphite, midnight. custom is optional: {light: {primary: '#1d4ed8', ...}, dark: {...}} with keys from get_theme's keys; each colour #rrggbb. A colour that leaves text under 4.5:1 contrast is refused with the pair and the ratio. Returns the stored theme.",
+      shape: {
+        preset: z.enum(PRESET_IDS),
+        custom: z.object({ light: z.record(z.string(), z.string()).optional(), dark: z.record(z.string(), z.string()).optional() }).optional(),
+      },
+      run: async ({ preset, custom }) => read(await call('PUT', '/api/settings/theme', jsonBody({ preset, custom }))),
+    },
+    {
       name: 'images_upload',
       description:
         'Attach an image to a card from base64 (no data: prefix). content_type is image/png, image/jpeg or image/webp; at most 5 MB decoded, 20 images per card. item_id puts the image in that row of the card (shown between the row text and its options); leave it out for an image about the whole card. Returns the image with id, item_id, width, height, bytes and path.',
@@ -333,7 +351,7 @@ export async function buildServer(call, executor, origin = ORIGIN) {
     async () => ({ content: [{ type: 'text', text: instructions }] }),
   );
   // Also tools of their own, so waiting, reading the model scales and answering from a chat need no code.
-  for (const name of ['wait_for_answer', 'get_models_scale', 'list_scales', 'my_pending', 'propose_answer']) {
+  for (const name of ['wait_for_answer', 'get_models_scale', 'list_scales', 'my_pending', 'propose_answer', 'get_theme', 'set_theme']) {
     const t = tools.find((x) => x.name === name);
     server.registerTool(t.name, { description: t.description, inputSchema: t.shape }, async (args) => ({
       content: [{ type: 'text', text: JSON.stringify(await t.run(args)) }],
