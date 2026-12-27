@@ -349,7 +349,7 @@ label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var
 .agent-row{display:flex;align-items:center;gap:.75rem;min-height:3.5rem;border-top:1px solid var(--line)}
 .agent-row:first-child{border-top:0}
 .agent-row>svg.icon{flex:none;width:1.25rem;height:1.25rem;color:var(--muted);fill:currentColor}
-.agent-text{display:flex;flex-direction:column;min-width:0;flex:1;overflow-wrap:anywhere}
+.agent-text{display:flex;flex-direction:column;min-width:0;flex:1;overflow-wrap:break-word}
 .agent-text .meta{font-size:.8125rem}
 .icon-action{width:2.75rem;height:2.75rem;min-height:2.75rem}
 .icon-action svg.icon{width:1rem;height:1rem;fill:currentColor}
