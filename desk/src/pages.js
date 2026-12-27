@@ -535,7 +535,7 @@ main.split{grid-template-columns:var(--list-w,26rem) minmax(0,1fr)}
 .avatar{width:2.25rem;height:2.25rem;border-radius:.55rem}
 .avatar svg.icon{width:1.05rem;height:1.05rem}
 main.split>.pane form.search .input,.filters a,nav.filters a{min-height:2.25rem;height:2.25rem;font-size:.8125rem}
-main.split>.detail{padding:1.25rem 2.5rem 4rem}
+main.split>.detail{padding:1.25rem 2.5rem 4rem;max-width:none}
 main.split>.detail>*{max-width:52rem;margin-inline:auto}
 main.split>.detail{padding-bottom:7rem}
 .has-back .send-all{position:fixed;left:calc(var(--rail-on,var(--rail-w,15rem)) + var(--list-w,26rem));right:0;bottom:0;margin:0;padding:.75rem 2.5rem calc(.75rem + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 60%,transparent)}
