@@ -42,7 +42,7 @@ export default {
   sectionSent: 'Enviado',
   sendDecision: 'Enviar decisión',
   projectTitle: 'Proyecto',
-  projectIntro: 'Los pone el despliegue: DESK_PROJECT_NAME, DESK_PROJECT_LOGO y DESK_FAVICON (direcciones https).',
+  projectIntro: 'El nombre, el logo y el ícono de la pestaña. Se cambian en Ajustes de la app (/app).',
   projectName: 'Nombre',
   projectDefault: 'predeterminado',
   projectLogo: 'Logo',

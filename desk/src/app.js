@@ -5,9 +5,13 @@ import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } f
 import { HttpError } from './http.js';
 import { renderMarkdown } from './markdown.js';
 import { readsByCard } from './reads.js';
-import { KINDS, canAnswer, canClose } from './roles.js';
+import { KINDS, canAnswer, canClose, canSetModels } from './roles.js';
 import { scheduleSync } from './slack.js';
 import { cardTags } from './cards.js';
+import { readProject, parseProject, writeProject } from './project.js';
+import { handleTheme, readTheme, PRESETS } from './theme.js';
+import { handleModels, clients, idsFor } from './settings.js';
+import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
 import { csrfToken } from './session.js';
 
@@ -243,6 +247,47 @@ async function setColor(request, env, session, deps) {
   return json({ tag_colors: colors });
 }
 
+// The person's connected agents (clients approved over MCP): one row per client, its newest grant, so a
+// client approved several times shows once. Revoked ones are left out.
+async function agentsOf(env, session) {
+  const seen = new Set();
+  return (await grantsOf(env, session.id))
+    .filter((g) => !g.revoked_at && !seen.has(g.name) && seen.add(g.name))
+    .map((g) => ({ id: g.id, name: g.name, since: g.created_at, last_used_at: g.last_used_at }));
+}
+
+// Settings for the app: one read with every section, and a write per section. The theme and the model
+// scales go through the same handlers as /api/settings/*, as this person.
+async function settingsRoute(pathname, request, env, session, deps) {
+  const method = request.method;
+  const who = { type: 'person', id: session.id, role: session.role };
+  const readJson = async () => readBody(request);
+  if (pathname === '/app/api/settings' && method === 'GET') {
+    return json({
+      editable: canSetModels(session.role),
+      project: await readProject(env),
+      theme: { ...(await readTheme(env.DB)), presets: Object.keys(PRESETS), colors: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, v.light.primary ?? '#166534'])) },
+      agents: await agentsOf(env, session),
+      connect_url: '/connect',
+      model_choices: { usage: Object.fromEntries(clients(env).map((c) => [c.id, idsFor(env, 'usage', c.id)])), api: idsFor(env, 'api') },
+    });
+  }
+  if (pathname === '/app/api/settings/project' && method === 'PUT') {
+    if (!canSetModels(session.role)) throw new HttpError(403, 'only an admin may change the project');
+    const changes = parseProject(await readBody(request));
+    return json(await writeProject(env, changes, session.id, (deps?.now?.() ?? new Date()).toISOString()));
+  }
+  if (pathname === '/app/api/settings/theme') {
+    if (method !== 'GET') sameOrigin(request);
+    return handleTheme(method, request, env, who, deps, readJson);
+  }
+  if (pathname === '/app/api/settings/models') {
+    if (method !== 'GET') sameOrigin(request);
+    return handleModels(method, request, env, who, deps, readJson);
+  }
+  throw new HttpError(404, 'not found');
+}
+
 // JSON from this desk's own page only: a cross-site form cannot send application/json without a
 // preflight the desk never allows, and a browser's same-origin fetch says so in Sec-Fetch-Site.
 function sameOrigin(request) {
@@ -290,17 +335,18 @@ async function answer(request, env, ctx, session, deps, id) {
   return json(await oneCard(env, id));
 }
 
-function appPage(env, themeCss, themeHash) {
-  const title = env.DESK_PROJECT_NAME || 'Desk';
+function appPage(env, themeCss, themeHash, project) {
+  const title = project.name || 'Desk';
+  const icon = project.favicon ? `<link rel="icon" href="${project.favicon.replace(/[<&"]/g, '')}">` : '';
   const theme = themeCss ? `<style>${themeCss}</style>` : '';
   return new Response(
-    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
+    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title>${icon}<link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
     {
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-store',
         'x-content-type-options': 'nosniff',
-        'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self' data:; style-src 'self'${themeHash ? ` 'sha256-${themeHash}'` : ''}; frame-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+        'content-security-policy': `default-src 'self'; script-src 'self'; img-src 'self' data: https:; style-src 'self'${themeHash ? ` 'sha256-${themeHash}'` : ''}; frame-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
       },
     },
   );
@@ -309,12 +355,13 @@ function appPage(env, themeCss, themeHash) {
 export async function handleApp(request, env, ctx, deps, session, { themeCss = '', themeHash = '' } = {}) {
   const { pathname } = new URL(request.url);
   const method = request.method;
-  if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash);
+  if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env));
   if (pathname === '/app/api/inbox' && method === 'GET') return json(await inbox(env, session));
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
-    return json({ project: env.DESK_PROJECT_NAME || '', role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
+    const p = await readProject(env);
+    return json({ project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1])));
@@ -323,6 +370,13 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
+  if (pathname.startsWith('/app/api/settings')) return settingsRoute(pathname, request, env, session, deps);
+  const revoke = /^\/app\/api\/agents\/([^/]+)\/revoke$/.exec(pathname);
+  if (revoke && method === 'POST') {
+    sameOrigin(request);
+    if (!(await revokeGrant(env, deps, session.id, decodeURIComponent(revoke[1])))) throw new HttpError(404, 'not found');
+    return json({ agents: await agentsOf(env, session) });
+  }
   const sent = /^\/app\/api\/cards\/([^/]+)\/answer$/.exec(pathname);
   if (sent && method === 'POST') return answer(request, env, ctx, session, deps, decodeURIComponent(sent[1]));
   throw new HttpError(404, 'not found');

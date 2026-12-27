@@ -302,7 +302,11 @@ JSON, same-origin only (session cookie; `content-type: application/json`; a cros
 | `POST /app/api/cards/:id/replaced` | `{by}`: the person confirms that the newer card `by` replaces this one; it closes with `replaced_by`. 400 when `by` is not newer, 409 when already closed |
 | `PUT /app/api/cards/:id/tags` | `{tags}`: the person replaces the card's tags (same limits as `tags` on create) |
 | `PUT /app/api/tag-colors` | `{tag, color}`: one tag's colour (`gray`, `blue`, `green`, `amber`, `red`, `purple`, `teal`, `pink`), or `color: null` for grey again. `GET /app/api/me` returns them as `tag_colors` |
-| `GET /app/api/me` | `{project, role, logout_csrf}`: the deployment's project name (`DESK_PROJECT_NAME`), the session's role, and the token the sign-out form posts |
+| `GET /app/api/me` | `{project, logo, role, logout_csrf, tag_colors}`: the project name and logo (Ajustes › Proyecto, else `DESK_PROJECT_NAME` / `DESK_PROJECT_LOGO`), the session's role, and the token the sign-out form posts |
+| `GET /app/api/settings` | `{editable, project, theme, agents, connect_url, model_choices}`: everything Ajustes shows. `agents` lists one row per connected client |
+| `PUT /app/api/settings/project` | `{name, logo, favicon}`: the project name (one line, ≤60), logo and tab icon (`https://` or empty). Stored in the desk's settings with history; overrides the environment values |
+| `/app/api/settings/theme`, `/app/api/settings/models` | the same handlers as `/api/settings/theme` and `/api/settings/models`, under the app's session |
+| `POST /app/api/agents/:id/revoke` | disconnects one connected agent |
 | `GET /app/api/cards/:id` | one card in the same shape |
 | `POST /app/api/cards/:id/answer` | `{choices, notes, version}` for the rows sent now; the rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
 

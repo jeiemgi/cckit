@@ -191,3 +191,36 @@ test('agents tag a card, the person changes its tags and picks each tag colour',
   assert.deepEqual((await get('/app/api/me')).body.tag_colors, { Claude: 'purple' });
   assert.deepEqual((await put('/app/api/tag-colors', { tag: 'Claude', color: null })).body.tag_colors, {});
 });
+
+test('settings in the app: project, theme and model scales, each saved by an admin', async () => {
+  const { d } = await desk();
+  d.env.DESK_PROJECT_NAME = 'From the deployment';
+  const jar = await signIn(d, 'admin');
+  const call = async (method, path, body) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, {
+      method, headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN }, body: body ? JSON.stringify(body) : undefined,
+    }), d.env, d.ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  const s = await call('GET', '/app/api/settings');
+  assert.equal(s.status, 200);
+  assert.equal(s.body.editable, true);
+  assert.equal(s.body.project.name, 'From the deployment');
+  assert.ok(s.body.theme.presets.includes('forest'));
+  assert.equal((await call('PUT', '/app/api/settings/project', { logo: 'http://x.example/logo.png' })).status, 400);
+  const p = await call('PUT', '/app/api/settings/project', { name: 'Acme', favicon: 'https://x.example/f.png' });
+  assert.deepEqual(p.body, { name: 'Acme', logo: null, favicon: 'https://x.example/f.png' });
+  assert.equal((await call('GET', '/app/api/me')).body.project, 'Acme');
+  assert.equal((await call('PUT', '/app/api/settings/project', { name: null })).body.name, null, 'cleared, the desk shows its own name');
+  assert.equal((await call('PUT', '/app/api/settings/theme', { preset: 'ocean' })).body.preset, 'ocean');
+  const models = (await call('GET', '/app/api/settings/models')).body;
+  assert.ok(models.active && models.scales[models.active]);
+  assert.equal((await call('PUT', '/app/api/settings/models', { active: models.active, scales: models.scales })).status, 200);
+  const page = await d.handler.fetch(new Request(`${ORIGIN}/app`, { headers: { cookie: cookie(jar) } }), d.env, d.ctx);
+  assert.doesNotMatch(await page.text(), /DESK_/);
+  const trainer = await signIn(d, 'trainer');
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/settings/project`, {
+    method: 'PUT', headers: { cookie: cookie(trainer), 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ name: 'x' }),
+  }), d.env, d.ctx);
+  assert.equal(res.status, 403);
+});

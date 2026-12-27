@@ -19,6 +19,7 @@ import { prototypeUrl, prototypeStamp } from './prototype.js';
 import { parseProtoNotes } from './proto-notes.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
+import { readProject } from './project.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
 import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
@@ -763,19 +764,11 @@ const themeButton = () =>
 const signOutForm = (csrf) =>
   `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
 
-// The project the desk belongs to, from the deployment's vars: DESK_PROJECT_NAME (shown where the menu says
-// the desk's name), DESK_PROJECT_LOGO (an https image shown instead of the name, which stays its alt text) and
-// DESK_FAVICON (an https icon for the browser tab). Set per request in handlePage, like the clock.
+// The project the desk belongs to (src/project.js). Set per request in handlePage, like the clock.
 let project = { name: null, logo: null, favicon: null };
 // The desk's colour theme (src/theme.js), read once per request in handlePage.
 let deskTheme = DEFAULT_THEME;
 let deskThemeCss = '';
-const httpsOrNull = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
-const projectOf = (env = {}) => ({
-  name: typeof env.DESK_PROJECT_NAME === 'string' && env.DESK_PROJECT_NAME.trim() ? env.DESK_PROJECT_NAME.trim().slice(0, 60) : null,
-  logo: httpsOrNull(env.DESK_PROJECT_LOGO),
-  favicon: httpsOrNull(env.DESK_FAVICON),
-});
 const brandHtml = () => {
   const name = project.name ?? copy.title;
   return `<a class="brand" href="/">${project.logo ? `<img class="brand-logo" src="${esc(project.logo)}" alt="${esc(name)}">` : esc(name)}</a>`;
@@ -2267,7 +2260,7 @@ async function route(request, env, ctx, deps) {
 
 export async function handlePage(request, env, ctx, deps) {
   if (typeof deps?.now === 'function') clock = deps.now;
-  project = projectOf(env);
+  project = await readProject(env);
   try {
     deskTheme = await readTheme(env.DB);
   } catch {

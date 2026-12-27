@@ -42,7 +42,7 @@ export default {
   sectionSent: 'Sent',
   sendDecision: 'Send decision',
   projectTitle: 'Project',
-  projectIntro: 'Set by the deployment: DESK_PROJECT_NAME, DESK_PROJECT_LOGO and DESK_FAVICON (https addresses).',
+  projectIntro: 'The name, the logo and the tab icon. Change them in Settings in the app (/app).',
   projectName: 'Name',
   projectDefault: 'default',
   projectLogo: 'Logo',

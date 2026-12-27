@@ -1,7 +1,8 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, colorOf, allTags, setColor, TAG_COLORS } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, colorOf } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
+  import Settings from './Settings.svelte';
   import { getItem, setItem } from './lib/storage.js';
 
   let filter = $state('all');
@@ -57,7 +58,7 @@
     {#each groups as g}
       <p class="group">{g.label}</p>
       {#each g.places as p}
-        <a href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
+        <a class="nav-{p.view}" href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
           <span>{p.label}</span>
           {#if p.count}<em class="dot" aria-label="{p.count} esperan">{p.count}</em>{/if}
@@ -96,23 +97,7 @@
     {#if listView === 'board'}
       <p class="empty">El Board mostrará los issues del proyecto en GitHub, como tablero y como lista. Falta conectar la mesa a GitHub para leerlos.</p>
     {:else if listView === 'ajustes'}
-      <div class="settings">
-        <h2 class="set-title">Etiquetas</h2>
-        <p class="lede">El color de cada etiqueta, en los filtros y en cada tarjeta. Los agentes ponen etiquetas al crear una tarjeta; tú las cambias desde la tarjeta.</p>
-        <div class="set-card">
-          {#each allTags() as t}
-            <fieldset class="tag-color">
-              <legend><span class="tag-chip" data-color={colorOf(t)}>{t}</span></legend>
-              {#each TAG_COLORS as col}
-                <label class="swatch" data-color={col} title={colorNames[col]}><input type="radio" name="color-{t}" value={col} checked={colorOf(t) === col} onchange={() => setColor(t, col)} /><span class="sr-only">{colorNames[col]}</span></label>
-              {/each}
-            </fieldset>
-          {:else}
-            <p class="empty">Todavía ninguna tarjeta tiene etiquetas.</p>
-          {/each}
-        </div>
-        <p class="lede">El resto de Ajustes pasa a la app en la siguiente etapa. Mientras, está en la <a href="/preferences">mesa actual</a>.</p>
-      </div>
+      <Settings />
     {:else}
       <div class="filters" role="group" aria-label="Filtrar">
         <button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>Todos</button>
