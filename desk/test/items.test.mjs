@@ -173,7 +173,7 @@ test('the page renders a radio group per row and stores what the form sends', as
   assert.equal(res.status, 200);
   assert.deepEqual((await read()).answers[0].choices, { 'issue-102': 'grok' });
   // The row that was sent says so; the status line names the row still open.
-  assert.match(res.text, /hx-swap-oob="true" id="status-issue-102"><span class="badge badge-success badge-soft badge-sm">Sent<\/span>/);
+  assert.match(res.text, /hx-swap-oob="true" id="status-issue-102"><span class="tag s-answered">Sent<\/span>/);
   assert.match(res.text, /hx-swap-oob="true" id="status-issue-101"><\/span>/);
   assert.match(res.text, /Still open: #101 Fix the login redirect/);
   // The answered card shows every row, the one left empty too, and no "no option" chip.

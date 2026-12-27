@@ -39,19 +39,23 @@ test('a row may be marked final; the API keeps the mark and checks it', async ()
   assert.deepEqual(off.body.items, [ITEMS[0]]);
 });
 
-test('the page draws a send button only in the final row, and in every row of an irreversible card', async () => {
+test('every section has its own send button, the final one says so, and the foot sends all', async () => {
   const { d, id } = await desk();
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.ok(page.includes('<li id="section-ship" class="final" data-final data-sent-choice="" data-sent-note="">'));
-  assert.ok(page.includes('<li id="section-look">'));
-  assert.equal(page.match(/data-send-decision/g).length, 1);
+  assert.ok(page.includes('<li id="section-ship" data-section class="final">'));
+  assert.ok(page.includes('<li id="section-look" data-section>'));
+  assert.equal(page.match(/data-send-section/g).length, 2);
+  assert.equal(page.match(/>Send decision</g).length, 1);
+  assert.equal(page.match(/>Send this section</g).length, 1);
+  assert.match(page, /<button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>Send all<\/button>/);
+  assert.match(page, /hx-trigger="submit, desk-send"/);
   const other = await desk({ irreversible: true });
   const all = (await send(other.d, 'GET', `/cards/${other.id}`, { jar: await signIn(other.d, 'admin') })).text;
-  assert.equal(all.match(/data-send-decision/g).length, 2);
+  assert.equal(all.match(/>Send decision</g).length, 2);
 });
 
-test('in the browser the final row waits for its button, and later sends keep what it sent', { skip: chromium || REQUIRED ? false : 'playwright is not installed' }, async (t) => {
+test('in the browser nothing is sent until a section button or Send all is pressed', { skip: chromium || REQUIRED ? false : 'playwright is not installed' }, async (t) => {
   assert.ok(chromium, 'DESK_PHONE_REQUIRED=1 but playwright is not installed');
   let browser;
   try {
@@ -77,26 +81,30 @@ test('in the browser the final row waits for its button, and later sends keep wh
     const answers = async () => (await d.call('GET', `/api/cards/${id}`, { token: agent })).body.answers;
     const settle = (n) => page.waitForFunction(() => !document.querySelector('form.htmx-request'), null, { timeout: 5000 }).then(() => page.waitForTimeout(n));
 
-    await page.click('label.segment:has(input[name="item.ship"][value="Ship"])');
-    await settle(900);
-    assert.equal((await answers()).length, 0, 'a change in the final row sends nothing');
-
     await page.click('label.segment:has(input[name="item.look"][value="Good"])');
     await settle(900);
+    assert.equal((await answers()).length, 0, 'a change sends nothing');
+    assert.equal(await page.getAttribute('#section-look', 'data-dirty'), '1', 'the section shows it is not sent');
+
+    await page.click('#section-look [data-send-section]');
+    await settle(600);
     let list = await answers();
     assert.equal(list.length, 1);
-    assert.deepEqual(list.at(-1).choices, { look: 'Good' }, 'a send from another row leaves the final row out');
+    assert.deepEqual(list.at(-1).choices, { look: 'Good' }, 'a section sends itself alone');
 
-    await page.click('[data-send-decision]');
+    await page.click('label.segment:has(input[name="item.look"][value="Change"])');
+    await page.click('label.segment:has(input[name="item.ship"][value="Ship"])');
+    await page.click('#section-ship [data-send-section]');
     await settle(600);
     list = await answers();
-    assert.deepEqual(list.at(-1).choices, { look: 'Good', ship: 'Ship' }, 'the button sends the decision');
+    assert.deepEqual(list.at(-1).choices, { look: 'Good', ship: 'Ship' }, 'another section keeps what was last sent');
 
-    await page.click('label.segment:has(input[name="item.ship"][value="Wait"])');
-    await page.click('label.segment:has(input[name="item.look"][value="Change"])');
-    await settle(900);
+    await page.fill('#note', 'All of it');
+    await page.click('[data-send-all]');
+    await page.waitForURL((u) => u.search.includes('done=1'), { timeout: 5000 });
     list = await answers();
-    assert.deepEqual(list.at(-1).choices, { look: 'Change', ship: 'Ship' }, 'later sends carry what the button sent');
+    assert.deepEqual(list.at(-1).choices, { look: 'Change', ship: 'Ship' }, 'Send all sends everything on screen');
+    assert.equal(list.at(-1).note, 'All of it');
     await context.close();
   } finally {
     await browser.close();

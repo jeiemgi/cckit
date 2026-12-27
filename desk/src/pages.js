@@ -288,7 +288,11 @@ button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9re
 :root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
 .btn,.filters a,.tabbar a,.places a,.account summary,.backlink,.nextlink{white-space:nowrap}
 code{overflow-wrap:anywhere}
-.send-decision{margin-top:.75rem;min-height:3rem;font-size:1rem}
+.send-section{margin-top:.75rem;min-height:2.5rem}
+.send-all{margin-top:1rem}
+.send-all .btn{min-height:3rem;font-size:1rem}
+li[data-dirty] .send-section{background:var(--act);color:var(--act-ink,#fff);border-color:var(--act)}
+li[data-dirty] .section-status::after{content:attr(data-unsent);font-size:.75rem;font-weight:600;color:var(--wait)}
 @media (max-width:640px){p>.btn:only-child,form>.btn:only-of-type{width:100%;padding-inline:.75rem}}
 pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 svg.icon{width:1.15rem;height:1.15rem;flex:none;fill:currentColor}
@@ -435,7 +439,8 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 .mailbar .sheet a[aria-current]{background:color-mix(in oklab,var(--act) 12%,transparent);color:var(--text)}
 .mailbar .sheet .count{position:static;margin-left:auto}
 .has-back .tabbar.mailbar{display:none}
-.has-back .send-decision{position:fixed;z-index:5;left:max(1rem,env(safe-area-inset-left));right:max(1rem,env(safe-area-inset-right));bottom:calc(.75rem + env(safe-area-inset-bottom));width:auto;margin:0;box-shadow:0 6px 22px rgb(0 0 0/.25)}
+.has-back .send-all{position:sticky;bottom:calc(.75rem + env(safe-area-inset-bottom));z-index:5}
+.has-back .send-all .btn{box-shadow:0 6px 22px rgb(0 0 0/.25)}
 }
 @media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
 /* Timeline of the card: versions and answers, oldest first, on one line. */
@@ -775,13 +780,25 @@ export const GRACE_MS = 10 * 60 * 1000;
 let clock = () => new Date();
 const graceSince = () => new Date(clock().getTime() - GRACE_MS).toISOString();
 
+// How many rows a listed card has and how many the last answer decided; partial while some are left.
+function rowsDecided(c) {
+  const items = JSON.parse(c.items_json || '[]');
+  const chosen = c.last_choices ? Object.keys(JSON.parse(c.last_choices)).length : 0;
+  return { total: items.length, chosen };
+}
+const isPartial = (c) => c.status === 'answered' && rowsDecided(c).total > rowsDecided(c).chosen;
+const isPending = (c) => c.status === 'open' || isPartial(c);
+
 const decisionKinds = (role) => KINDS.filter((kind) => !ASKS_NOTHING.includes(kind) && canAnswer(role, kind));
 const inInbox = (card, role) =>
   card.status === 'open' && decisionKinds(role).includes(card.kind) && !IGNORE_MARKS.some((mark) => card.title.toLowerCase().includes(mark));
 // The same rule in SQL, for cards as `c` and the decision kinds as JSON in ?7.
-const INBOX_SQL = `(c.status = 'open' AND c.kind IN (SELECT value FROM json_each(?7))
+// Answered, but the person's last answer leaves rows undecided: sent in part, so still to finish.
+const PARTIAL_SQL = `(c.status = 'answered' AND json_array_length(c.items_json) > coalesce((SELECT count(*) FROM json_each(
+  (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1))), 0))`;
+const INBOX_SQL = `((c.status = 'open' OR ${PARTIAL_SQL}) AND c.kind IN (SELECT value FROM json_each(?7))
   AND ${IGNORE_MARKS.map((mark) => `instr(lower(c.title), '${mark}') = 0`).join(' AND ')})`;
-// Answered within the grace window (?10 is its start): still shown in the inbox, not counted as pending.
+// Sent whole within the grace window (?10 is its start): still shown in the inbox, not counted as pending.
 const JUST_SENT_SQL = `(c.status = 'answered' AND c.kind IN (SELECT value FROM json_each(?7))
   AND (SELECT max(a.created_at) FROM answers a WHERE a.card_id = c.id) >= ?10)`;
 
@@ -937,10 +954,10 @@ function sendLine(state, items, next = null) {
 }
 
 
-// A section's controls: its options, a note, and whether it was sent. Nothing to press: a change sends the
-// whole answer (see the answer form), and the person corrects a section by changing it again.
+// A section's controls: its options, a note, whether it was sent, and its own send button. Nothing is sent by a
+// change: the section's button sends that section alone, "Send all" at the foot sends everything.
 const sectionStatus = (item, sent) =>
-  `<span class="section-status" id="status-${esc(item.id)}">${sent ? `<span class="badge badge-success badge-soft badge-sm">${esc(copy.sectionSent)}</span>` : ''}</span>`;
+  `<span class="section-status" id="status-${esc(item.id)}">${sent ? `<span class="tag s-answered">${esc(copy.sectionSent)}</span>` : ''}</span>`;
 
 const sentRow = (state, item) => Boolean(state?.sent) && (Object.hasOwn(state.choices, item.id) || Object.hasOwn(state.item_notes, item.id));
 
@@ -952,8 +969,8 @@ function sectionControls(cardId, items, item, state, final = false) {
     .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
     .join('');
   const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
-  // The final decision waits for its own button (static/attach.js); without the script the form's one button sends it.
-  const send = final ? `<button type="button" class="btn btn-primary btn-block send-decision" data-send-decision hidden>${esc(copy.sendDecision)}</button>` : '';
+  // Sent by its own button (static/attach.js); without the script "Send all" sends every section.
+  const send = `<button type="button" class="btn send-section${final ? ' btn-primary' : ''}" data-send-section hidden>${esc(final ? copy.sendDecision : copy.sendSection)}</button>`;
   return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}${send}</div>`;
 }
 
@@ -965,11 +982,9 @@ function itemsFieldHtml(items, required, { cardId = '', progress = null, figures
   const rows = items
     .map((item, n) => {
       const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
-      // A final row (or every row of an irreversible card) keeps what was last sent, so other rows' sends carry it unchanged.
+      // Every row is sent by its own button; the final decision (or every row of an irreversible card) is marked.
       const final = Boolean(item.final) || irreversible;
-      const sent = final && progress?.sent ? { choice: progress.choices[item.id] ?? '', note: progress.item_notes[item.id] ?? '' } : { choice: '', note: '' };
-      const finalAttrs = final ? ` class="final" data-final data-sent-choice="${esc(sent.choice)}" data-sent-note="${esc(sent.note)}"` : '';
-      return `<li id="section-${esc(item.id)}"${finalAttrs}><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, final)}</li>`;
+      return `<li id="section-${esc(item.id)}" data-section${final ? ' class="final"' : ''}><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, final)}</li>`;
     })
     .join('');
   const intro = required ? esc(copy.itemsRequired) : '';
@@ -1019,8 +1034,11 @@ function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) 
   const readOnly = canAnswer(role, c.kind) ? '' : copy.readOnlyTag;
   const open = `<a class="row card mail k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}">${kindAvatar(c.kind)}<span class="mail-body">`;
   const line1 = `<span class="line1"><span class="from">${esc(c.author || c.created_by)}</span><time class="time" datetime="${esc(c.created_at)}" title="${esc(when(c.created_at))}">${esc(shortTime(c.created_at))}</time></span>`;
-  const statusTag = c.status !== 'open' ? statusTagHtml(c.status, view === 'open' ? c.last_at : null) : '';
-  const wait = c.blocking && c.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
+  const rows = rowsDecided(c);
+  const statusTag = isPartial(c) && view === 'open'
+    ? `<span class="tag s-answered">${esc(fill(copy.partlySent, { n: rows.chosen, m: rows.total }))}</span>`
+    : c.status !== 'open' ? statusTagHtml(c.status, view === 'open' ? c.last_at : null) : '';
+  const wait = c.blocking && isPending(c) ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
   const title = `<span class="title">${wait}${statusTag}${esc(c.title)}</span>`;
   if (view === 'history') {
     const items = JSON.parse(c.items_json);
@@ -1081,20 +1099,27 @@ const conversationHeading = (card, id) =>
 
 // The inbox in the order it is shown: a conversation's cards together, newest conversation first, then the
 // rest by kind.
+// The order inside a group of the inbox: a card sent in part first (you started it), then the untouched ones,
+// then cards sent whole, which wait at the foot while you can still correct them; newest first within each, as
+// the pages that follow are.
+const priority = (c) => (isPartial(c) ? 0 : c.status === 'open' ? 1 : 2);
+const byPriority = (list) => [...list].sort((a, b) => priority(a) - priority(b) || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+
 function inboxGroups(cards) {
-  const waiting = cards.filter((c) => c.blocking && c.status === 'open');
+  const waits = (c) => c.blocking && isPending(c);
+  const waiting = byPriority(cards.filter(waits));
   const byConversation = new Map();
   for (const c of cards) {
-    if (c.blocking && c.status === 'open') continue;
+    if (waits(c)) continue;
     if (!c.conversation_id) continue;
     if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
     byConversation.get(c.conversation_id).push(c);
   }
-  const rest = cards.filter((c) => !c.conversation_id && !(c.blocking && c.status === 'open'));
+  const rest = cards.filter((c) => !c.conversation_id && !waits(c));
   return {
     waiting,
-    conversations: [...byConversation],
-    kinds: KINDS.map((kind) => [kind, rest.filter((c) => c.kind === kind)]).filter(([, group]) => group.length),
+    conversations: [...byConversation].map(([id, group]) => [id, byPriority(group)]),
+    kinds: KINDS.map((kind) => [kind, byPriority(rest.filter((c) => c.kind === kind))]).filter(([, group]) => group.length),
   };
 }
 
@@ -1147,7 +1172,7 @@ async function inboxOrder(env, role, { pendingOnly = false } = {}) {
   const { cards } = await listCards(env, { view: 'open', limit: MAX_PAGE_SIZE }, role);
   const groups = inboxGroups(cards);
   const order = [...groups.waiting, ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group)];
-  return order.filter((c) => !pendingOnly || c.status === 'open').map((c) => c.id);
+  return order.filter((c) => !pendingOnly || isPending(c)).map((c) => c.id);
 }
 
 // The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
@@ -1468,11 +1493,11 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
     if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <p class="meta">${esc(copy.autoSendHint)}</p>
-<form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-trigger="change delay:400ms, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
+<form class="answer-form" id="answer-form" data-l-unsent="${esc(copy.unsent)}" method="post" action="${action}" hx-post="${action}" hx-trigger="submit, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
 <input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${proto ? `<input type="hidden" name="proto_notes" id="proto-notes-field" value="${esc(protoNotesValue(own))}">` : ''}${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
-<p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><noscript><div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button></div></noscript><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
+<p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>${esc(items.length ? copy.sendAll : copy.submit)}</button></div><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
@@ -1554,14 +1579,16 @@ async function earlierVersion(card, env, asked) {
 
 // The list beside an open card, and where "back" leads from it.
 // A card answered moments ago still sits in the inbox (GRACE_MS), so it keeps the inbox beside it.
-async function justSent(env, role, card) {
-  if (card.status !== 'answered' || !decisionKinds(role).includes(card.kind)) return false;
-  const row = await env.DB.prepare('SELECT max(created_at) AS at FROM answers WHERE card_id = ?').bind(card.id).first();
-  return Boolean(row?.at && row.at >= graceSince());
+// Whether the inbox lists `card`: pending, or (with `sent`) also sent whole moments ago.
+async function inInboxList(env, role, card, { sent = true } = {}) {
+  const row = await env.DB.prepare(`SELECT 1 AS yes FROM cards c WHERE c.id = ?1 AND (${INBOX_SQL} OR (?4 AND ${JUST_SENT_SQL}))`.replace(/\?7/g, '?2').replace(/\?10/g, '?3'))
+    .bind(card.id, JSON.stringify(decisionKinds(role)), graceSince(), sent ? 1 : 0)
+    .first();
+  return Boolean(row);
 }
 
 async function besideCard(env, session, card) {
-  const inbox = inInbox(card, session.role) || (await justSent(env, session.role, card));
+  const inbox = await inInboxList(env, session.role, card);
   const view = inbox ? 'open' : card.status === 'open' ? 'other' : 'history';
   const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
   return {
@@ -1658,8 +1685,10 @@ async function answerCard(id, request, env, ctx, session, deps) {
     }
   }
   // Answering a card of the inbox moves on to the next one; the order is read while this card is still in it.
-  const decided = inInbox(card, session.role);
-  const next = decided ? await nextInInbox(env, session.role, card) : null;
+  const decided = await inInboxList(env, session.role, card, { sent: false });
+  const listed = decided || (await inInboxList(env, session.role, card));
+  const sendAll = field('send_all') === '1';
+  const next = listed ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
     await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, proto_notes: protoNotes, version: field('version') }, env, ctx, who, deps, images, { partial: isFragment(request) });
@@ -1668,7 +1697,10 @@ async function answerCard(id, request, env, ctx, session, deps) {
     if (!(e instanceof StaleCardError)) throw e;
     return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }
-  // The page sends on every change, so it stays on the card: the status line links the next card of the inbox.
+  // "Send all" moves on to the next card of the inbox; a section sent alone stays on the card.
+  if (isFragment(request) && sendAll && listed) {
+    return fragmentResponse(200, '', { 'hx-redirect': next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1' });
+  }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     const header = headerHtml(fresh, env, deps.now(), { oob: true });

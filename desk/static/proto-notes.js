@@ -23,14 +23,13 @@
     }
   };
 
-  let timer = null;
   function write(notes) {
     const f = field();
     if (!f) return;
     f.value = notes.length ? JSON.stringify(notes.map(({ id, page, x, y, target, note }) => ({ id, page, x, y, target, note }))) : '';
     render(notes);
-    clearTimeout(timer);
-    timer = setTimeout(() => f.form?.dispatchEvent(new CustomEvent('desk-send')), 300);
+    // Sent with "Send all", like the card's note; nothing goes on its own.
+    if (f.form) f.form.dataset.dirty = '1';
   }
 
   function tell(page) {

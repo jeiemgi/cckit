@@ -80,16 +80,15 @@ test('pages load htmx from the desk, configure it, and the CSP allows no inline 
   assert.deepEqual(error.res.headers.get('content-security-policy'), csp);
 });
 
-test('the answer form sends itself on a change with htmx and still posts without it', async () => {
+test('the answer form sends only on a button, with htmx or without it', async () => {
   const d = await makeDesk();
   const card = await seedCard(d);
   const jar = await signIn(d, 'trainer');
   const { text } = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(text.includes(`<form class="answer-form" id="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-trigger="change delay:400ms, desk-send" hx-swap="none"`));
+  assert.ok(text.includes(`<form class="answer-form" id="answer-form" data-l-unsent="Not sent" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-trigger="submit, desk-send" hx-swap="none"`));
   assert.ok(text.includes('<section id="answers">'));
-  // Nothing to press with the script on; the button is there only without it.
-  assert.match(text, /<noscript><div class="status"><button type="submit" class="btn btn-primary">Send answer<\/button><\/div><\/noscript>/);
-  assert.doesNotMatch(text.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), /type="submit"[^>]*>Send answer/);
+  // One button sends it, with the script or without.
+  assert.match(text, /<div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>Send answer<\/button><\/div>/);
 });
 
 test('with htmx each change is sent and stays on the card; a correction is a new answer; both are stored and noticed', async () => {

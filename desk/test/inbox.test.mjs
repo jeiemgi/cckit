@@ -185,3 +185,31 @@ test('the inbox filters count what is left to answer and drop a kind with nothin
   // The kind chosen stays offered even with nothing left in it.
   assert.match(await get('/?kind=judge_label'), /class="k-judge_label" href="\/\?kind=judge_label" aria-current="true"/);
 });
+
+test('a card sent in part stays in the inbox, first in its group, until every row is decided', async () => {
+  const items = [{ id: 'a', label: 'Row A', options: ['yes', 'no'] }, { id: 'b', label: 'Row B', options: ['yes', 'no'] }];
+  const { d, jar, get, cards } = await desk([['Rows', { kind: 'plan_draft', options: undefined, items }], ['Newer', { kind: 'plan_draft' }]]);
+  const sendRows = async (form) => {
+    const csrf = csrfIn(await get(`/cards/${cards.Rows.id}`));
+    return send(d, 'POST', `/cards/${cards.Rows.id}/answer`, { jar, hx: true, form: { csrf, version: '1', ...form } });
+  };
+  assert.deepEqual(rowsOf(await get('/?kind=plan_draft')), ['Newer', 'Rows']);
+  assert.equal((await sendRows({ 'item.a': 'yes' })).status, 200);
+  d.clock.t += 11 * 60 * 1000;
+  const partly = await get('/');
+  assert.match(partly, /<span class="tag s-answered">Partly sent · 1 of 2<\/span>Rows/);
+  assert.deepEqual(rowsOf(await get('/?kind=plan_draft')), ['Rows', 'Newer']);
+  assert.equal((await sendRows({ 'item.a': 'yes', 'item.b': 'no' })).status, 200);
+  d.clock.t += 11 * 60 * 1000;
+  assert.deepEqual(rowsOf(await get('/?kind=plan_draft')), ['Newer']);
+});
+
+test('Send all moves on to the next card; a section sent alone stays on the card', async () => {
+  const items = [{ id: 'a', label: 'Row A', options: ['yes', 'no'] }, { id: 'b', label: 'Row B', options: ['yes', 'no'] }];
+  const { d, jar, get, cards } = await desk([['Other', { kind: 'plan_draft' }], ['Rows', { kind: 'plan_draft', options: undefined, items }]]);
+  const csrf = csrfIn(await get(`/cards/${cards.Rows.id}`));
+  const one = await send(d, 'POST', `/cards/${cards.Rows.id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.a': 'yes' } });
+  assert.equal(one.res.headers.get('hx-redirect'), null);
+  const all = await send(d, 'POST', `/cards/${cards.Rows.id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.a': 'yes', 'item.b': 'no', send_all: '1' } });
+  assert.equal(all.res.headers.get('hx-redirect'), `/cards/${cards.Other.id}?done=1`);
+});
