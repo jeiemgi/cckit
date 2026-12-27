@@ -435,13 +435,11 @@ html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
 .row.mail .title .tag{margin-right:.4rem;vertical-align:.1em}
 .row.mail .summary{color:var(--muted);font-size:.9rem;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
 .row.mail .meta{font-size:.8rem;margin:0}
-/* One row that never wraps, and every pill the same width whichever is chosen, so switching filters moves
-   nothing. Narrow: icons only (the chosen one is filled and named in the note below). Wide: every pill named. */
-nav.filters{display:flex;flex-wrap:nowrap;overflow:visible;gap:.4rem;padding:0}
-nav.filters a,nav.filters a.only-icon{flex:1 1 0;min-width:44px;gap:.45rem;padding:0 .5rem;justify-content:center}
-nav.filters a .label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-.pane{container-type:inline-size}
-@container (min-width:48rem){nav.filters a .label,nav.filters a.only-icon .label{position:static;width:auto;height:auto;clip:auto;overflow:visible}}
+/* Every pill shows its icon and its name, at every width. A pill's width does not depend on which one is
+   chosen, so switching filters moves nothing; a narrow list wraps them onto a second line. */
+nav.filters{display:flex;flex-wrap:wrap;overflow:visible;gap:.4rem;padding:0}
+nav.filters a,nav.filters a.only-icon{flex:none;min-width:44px;min-height:2.25rem;height:2.25rem;gap:.35rem;padding:0 .6rem;font-size:.8125rem;justify-content:center}
+nav.filters a .label,nav.filters a.only-icon .label{position:static;width:auto;height:auto;clip:auto;overflow:visible}
 nav.filters a{position:relative}
 .filters .dot{flex:none;width:.5rem;height:.5rem;border-radius:50%;background:var(--wait,var(--act))}
 nav.filters a[aria-current] .dot{background:currentColor}
