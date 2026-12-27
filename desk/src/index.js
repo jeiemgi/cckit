@@ -123,6 +123,15 @@ async function createCard(request, env, ctx, who, deps) {
   const blocking = flag('blocking');
   const irreversible = flag('irreversible');
 
+  // A newer proposal on the same topic: the card it replaces closes and points at it.
+  const replacesId = text(data.replaces, 'replaces', { max: 100 });
+  const replaced = replacesId ? await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(replacesId).first() : null;
+  if (replacesId && !replaced) throw new HttpError(400, 'no such card to replace');
+  if (replaced) {
+    const own = who.type === 'agent' && replaced.created_by_kind === 'agent' && replaced.created_by === who.name;
+    if (who.type === 'agent' ? !own : !canClose(who.role, replaced.kind)) throw new HttpError(403, 'you may not replace this card');
+  }
+
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
     throw new HttpError(400, 'no such lap');
@@ -133,16 +142,23 @@ async function createCard(request, env, ctx, who, deps) {
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
                         model, requested_from, author, conversation_id, conversation_title, blocking, irreversible,
-                        items_json, items_required, option_details_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        items_json, items_required, option_details_json, replaces)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
       model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
-      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null,
+      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId,
     )
     .run();
+  if (replaced) {
+    const by = who.type === 'agent' ? who.name : who.id;
+    await env.DB.prepare(
+      "UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = coalesce(closed_at, ?2), closed_by = coalesce(closed_by, ?3) WHERE id = ?4",
+    ).bind(id, nowIso(deps), by, replaced.id).run();
+    scheduleSync(env, ctx, deps, replaced.id);
+  }
   if (blocking) scheduleSync(env, ctx, deps, id);
   return json(serializeCard(await loadCard(env.DB, id)), 201);
 }

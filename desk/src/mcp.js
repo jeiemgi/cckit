@@ -119,6 +119,7 @@ export function deskTools(call) {
         conversation_title: z.string().max(200).optional(),
         blocking: z.boolean().optional(),
         irreversible: z.boolean().optional(),
+        replaces: z.string().max(100).optional(),
       },
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },

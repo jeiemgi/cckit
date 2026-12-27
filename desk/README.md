@@ -41,7 +41,7 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings or option objects, see Option details), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings or option objects, see Option details), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible`, `replaces` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
@@ -76,8 +76,23 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 | `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
 | `irreversible` | `true` or `false` (default) | the decision cannot be undone. Slack shows such a card only as a link to the desk |
+| `replaces` | a card id | this card is a newer proposal on the same topic. The earlier card is closed with `replaced_by` set to this card, and each page links the other. The agent may name only a card it may close (its own); a person needs the close permission for the card's kind. 400 when no such card, 403 otherwise. Cards carry `replaces` and `replaced_by` in every response |
 
 Under the title, a card page says in one sentence who asks (`author`, else the token's name) and from where, with `conversation_title` once and linked (to `requested_from` when it is https, else to the conversation's page); a part that repeats another is left out. Below it: what answer the card needs, `irreversible` and `blocking` chips, the status once it is not open, and how long ago it was asked (the exact time on hover). "Details" holds the rest: model, the raw `author` and `requested_from`, token name, `origin`, local and UTC time, version. Each card of the list shows `author`, `model` and `requested_from` in one line (an https URL as its host). These are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it (in its sentence, or under Details).
+
+## Card state
+
+The top of a card page says what it asks of the reader now, worked out from the stored answers on every load, never from an agent closing the card:
+
+| State | When | Line |
+| --- | --- | --- |
+| Your turn | the newest answer leaves rows unanswered, or nobody answered yet | `Your turn: N of M left.`, or `Your turn to answer.` for a card with one choice |
+| Sent | the newest answer covers every row | `Sent. Nothing to do.` and whether the agent has read it |
+| Replaced | the card was closed by a newer card's `replaces` | a link to the newer card |
+| Closed | closed any other way | `Closed. Nothing to do.` |
+| Read only | a kind that asks nothing (`trace_note`) | `Read only. Nothing to answer.` |
+
+A card that replaced an earlier one says it is the newest proposal and links that card. Earlier answers and versions sit in one folded History after the form, so the questions come first.
 
 ## Items: one choice per row
 

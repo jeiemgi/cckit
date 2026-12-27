@@ -492,6 +492,12 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 }
 @media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
 /* Timeline of the card: versions and answers, oldest first, on one line. */
+.state-line{margin:0 0 1rem;padding:.75rem 1rem;border-radius:.5rem;border-left:4px solid var(--color-primary);background:color-mix(in oklab,var(--color-primary) 10%,transparent);overflow-wrap:anywhere}
+.state-line.s-answered{border-color:var(--color-success);background:color-mix(in oklab,var(--color-success) 10%,transparent)}
+.state-line.s-closed,.state-line.s-read{border-color:var(--line);background:color-mix(in oklab,var(--color-base-content) 5%,transparent)}
+.replaces{margin:0 0 .5rem;overflow-wrap:anywhere}
+details.history{margin:2rem 0 1rem;border-top:1px solid var(--line);padding-top:.75rem}
+details.history>summary{cursor:pointer;font-weight:600;min-height:3rem;display:flex;align-items:center}
 .timeline-list{list-style:none;margin:.5rem 0 1rem;padding:0 0 0 1.25rem;border-left:2px solid var(--line)}
 .timeline-list>li{position:relative;margin:0 0 .75rem}
 .timeline-list>li::before{content:"";position:absolute;left:calc(-1.25rem - 6px);top:1rem;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--muted)}
@@ -1620,6 +1626,42 @@ function protoNotesHtml(notes) {
 // The hidden field's value: the person's last pinned notes, which the next answer carries again.
 const protoNotesValue = (own) => (own?.proto_notes?.length ? JSON.stringify(own.proto_notes) : '');
 
+// The card's state, one line on top: what is asked of the reader now.
+// - Te toca: the newest answer leaves rows (or the choice) unanswered. Only these cards wait in the inbox.
+// - Enviada: everything is answered; the agent has it. Says whether the agent has read it.
+// - Reemplazada: a newer proposal took its place; links to it. Cerrada: nothing to do.
+// A card that replaced an earlier round says so, so the reader knows this is the newest proposal.
+async function stateLine(env, card, answers, items, options, reads, session) {
+  const link = async (id) => {
+    const row = id ? await env.DB.prepare('SELECT id, title FROM cards WHERE id = ?').bind(id).first() : null;
+    return row ? `<a href="/cards/${esc(encodeURIComponent(row.id))}">${esc(row.title)}</a>` : '';
+  };
+  const line = (cls, text, extra = '') => `<p class="state-line ${cls}" role="status"><strong>${esc(text)}</strong>${extra ? ` ${extra}` : ''}</p>`;
+  let html = '';
+  if (card.replaces) {
+    const earlier = await link(card.replaces);
+    if (earlier) html += `<p class="meta replaces">${esc(copy.stateReplaces)} ${earlier}</p>`;
+  }
+  if (card.status === 'closed') {
+    const newer = await link(card.replaced_by);
+    return html + (newer ? line('s-closed', copy.stateReplacedBy, newer) : line('s-closed', copy.stateClosed));
+  }
+  if (ASKS_NOTHING.includes(card.kind)) return html + line('s-read', copy.stateReadOnly);
+  if (!canAnswer(session.role, card.kind)) return html;
+  const last = answers.at(-1);
+  const choices = last ? JSON.parse(last.choices_json) : {};
+  const notes = last ? JSON.parse(last.item_notes_json ?? '{}') : {};
+  const open = items.filter((i) => !Object.hasOwn(choices, i.id) && !Object.hasOwn(notes, i.id)).length;
+  const total = items.length || (options.length ? 1 : 0);
+  const pending = items.length ? open : last ? 0 : total;
+  if (!last || pending > 0) {
+    const text = total > 1 ? fill(copy.stateYourTurnOf, { n: pending, m: total }) : copy.stateYourTurn;
+    return html + line('s-open', text);
+  }
+  const read = reads.has(last.id) ? copy.stateAgentRead : copy.stateAgentNotRead;
+  return html + line('s-answered', copy.stateSent, esc(read));
+}
+
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
 async function answersSection(card, env, session, { saved = false, note: typed = '', next = null, proto = null } = {}) {
@@ -1666,8 +1708,12 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   }
   // Same moment: the stable sort keeps the card before its answers.
   events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
-  let inner = `<h2>${esc(copy.timeline)}</h2><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol>`;
-  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
+  // What the card asks of the reader now, from the stored answers: never from an agent remembering to close it.
+  let inner = await stateLine(env, card, answers, items, options, reads, session);
+  // Earlier answers and versions stay out of the way of the questions: one folded history at the end.
+  const history_ = answers.length || events.length > 1
+    ? `<details class="history"><summary>${esc(fill(copy.historySummary, { n: answers.length, v: card.version }))}</summary><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol></details>`
+    : '';
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
   // Without a form, the rows of an unanswered card are still readable.
@@ -1695,6 +1741,7 @@ ${attachHtml()}
 <p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>${esc(items.length ? copy.sendAll : copy.submit)}</button></div><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
+  inner += history_;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
 }
 
