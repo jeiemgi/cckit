@@ -123,3 +123,28 @@ test('several rows go in one answer', async () => {
   assert.equal(body.pending, 0);
   assert.equal(body.state, 'sent');
 });
+
+test('history lists what waits for nothing, folds replaced rounds, searches and pages', async () => {
+  const { create, get, post, d, token } = await desk();
+  const half = await create({ title: 'Half answered', items: ITEMS });
+  await post(half.id, { choices: { a: 'yes' }, version: 1 });
+  const full = await create({ title: 'Fully answered', items: ITEMS });
+  await post(full.id, { choices: { a: 'yes', b: 'no' }, version: 1 });
+  const one = await create({ title: 'Round one', items: ITEMS });
+  const two = await create({ title: 'Round two', items: ITEMS, replaces: one.id });
+  await post(two.id, { choices: { a: 'no', b: 'no' }, version: 1 });
+  const untouched = await create({ title: 'Nobody answered' });
+  const closed = await create({ title: 'Closed by its agent' });
+  await d.call('POST', `/api/cards/${closed.id}/close`, { token });
+  const { status, body } = await get('/app/api/history');
+  assert.equal(status, 200);
+  const titles = body.cards.filter((c) => c.status !== 'replaced').map((c) => c.title);
+  assert.deepEqual(titles.sort(), ['Closed by its agent', 'Fully answered', 'Round two'].sort());
+  assert.ok(body.cards.some((c) => c.id === one.id && c.status === 'replaced'), 'the replaced round comes with its successor');
+  assert.ok(!titles.includes(untouched.title) && !titles.includes(half.title));
+  assert.equal(body.next, null);
+  const found = (await get('/app/api/history?q=round')).body.cards.filter((c) => c.status !== 'replaced');
+  assert.deepEqual(found.map((c) => c.title), ['Round two']);
+  const none = (await get('/app/api/history?q=%25')).body.cards;
+  assert.equal(none.length, 0, 'a % in the search is literal');
+});

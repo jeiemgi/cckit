@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import { getItem, setItem } from './lib/storage.js';
@@ -8,14 +8,15 @@
   let collapsed = $state(getItem('desk:side') === 'closed');
   $effect(() => setItem('desk:side', collapsed ? 'closed' : 'open'));
 
-  const tags = $derived([...new Set(inbox().map((c) => c.author))]);
+  const base = $derived(listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox());
+  const tags = $derived([...new Set(base.map((c) => c.author))]);
   const list = $derived.by(() => {
-    const all = listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox();
+    const all = base;
     if (filter === 'all') return all;
     if (filter === 'review') return all.filter((c) => c.kind !== 'judge_label');
     return all.filter((c) => c.author === filter);
   });
-  const open = $derived(desk.route.view === 'c' ? desk.cards.find((c) => c.id === desk.route.id) : null);
+  const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
   const icons = {
     board: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z',
     inbox: 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z',
@@ -33,7 +34,15 @@
   ]);
   const titles = { inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
   let menu = $state(false);
-  const listView = $derived(desk.route.view === 'c' ? 'inbox' : desk.route.view);
+  const listView = $derived(desk.route.view === 'c' ? desk.list : desk.route.view);
+  $effect(() => { if (listView === 'historial' && !desk.history.loaded && !desk.history.loading) loadHistory().catch(() => {}); });
+  let searchTimer;
+  function search(e) {
+    desk.history.q = e.currentTarget.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadHistory().catch(() => {}), 300);
+  }
+  const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
 
 <div class="shell" class:side-closed={collapsed} class:reading={!!open}>
@@ -78,6 +87,9 @@
     <header class="list-head">
       <h1>{titles[listView]}</h1>
       {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu decisión.` : 'Nada espera tu decisión.'}</p>{/if}
+      {#if listView === 'historial'}
+        <label class="input input-bordered w-full mt-3"><span class="sr">Buscar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar por título" value={desk.history.q} oninput={search} /></label>
+      {/if}
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
     {#if listView === 'board'}
@@ -100,7 +112,7 @@
               <span class="row-top"><span class="who">{place(c)}</span><time datetime={c.created_at}>{ago(c.created_at)}</time></span>
               <strong class="row-title">{c.title}</strong>
               <span class="row-meta">
-                {#if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
+                {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
                 {#if c.items.some((it) => isDirty(c, it.id))}<span class="unsent">{plural(c.items.filter((it) => isDirty(c, it.id)).length, 'guardada', 'guardadas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
                 <span class="tag-chip">{c.author}</span>
@@ -108,9 +120,12 @@
             </a>
           </li>
         {:else}
-          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? 'Aún no hay tarjetas contestadas.' : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
+          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
         {/each}
       </ul>
+      {#if listView === 'historial' && desk.history.next}
+        <p class="more"><button class="btn" disabled={desk.history.loading} onclick={() => loadHistory(true)}>{desk.history.loading ? 'Cargando…' : 'Cargar más'}</button></p>
+      {/if}
     {/if}
   </section>
 
@@ -118,7 +133,7 @@
     {#if open}
       {#key open.id}<Card card={open} />{/key}
     {:else}
-      <div class="placeholder"><p>Elige una tarjeta de la bandeja.</p></div>
+      <div class="placeholder"><p>Elige una tarjeta de la lista.</p></div>
     {/if}
   </main>
 </div>

@@ -13,6 +13,8 @@ export const desk = $state({
   sending: {}, // { `${cardId}/${item}`: true } while a send is in flight
   arrived: null, // { from, to } when a newer round replaced the card that is open
   route: { view: 'inbox', id: null },
+  list: 'inbox', // the list the open card was picked from
+  history: { cards: [], next: null, q: '', loading: false, loaded: false },
   loaded: false,
   me: { project: '', role: '', logout_csrf: '' },
   error: '',
@@ -49,10 +51,35 @@ export const inbox = () => liveCards().filter((c) => pendingOf(c).length > 0)
 export const pending = inbox;
 export const drafts = () => liveCards().filter((c) => c.kind === 'plan_draft' && pendingOf(c).length === 0)
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
-export const done = () => desk.cards.filter((c) => c.status === 'open' && pendingOf(c).length === 0);
+/** Every card the app holds: the live ones and the History pages loaded so far. */
+export const allCards = () => {
+  const ids = new Set(desk.cards.map((c) => c.id));
+  return [...desk.cards, ...desk.history.cards.filter((c) => !ids.has(c.id))];
+};
+/** History: cards that wait for nothing, newest first; a replaced round is read inside its successor. */
+export const done = () => (desk.proto ? desk.cards.filter((c) => c.status !== 'replaced' && pendingOf(c).length === 0) : desk.history.cards.filter((c) => c.status !== 'replaced'))
+  .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+export async function loadHistory(more = false) {
+  if (desk.proto) { desk.history.loaded = true; return; }
+  const h = desk.history;
+  h.loading = true;
+  const params = new URLSearchParams();
+  if (h.q) params.set('q', h.q);
+  if (more && h.next) params.set('before', h.next);
+  try {
+    const res = await fetch(`/app/api/history?${params}`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const page = await res.json();
+    const have = new Set(more ? h.cards.map((c) => c.id) : []);
+    h.cards = [...(more ? h.cards : []), ...page.cards.filter((c) => !have.has(c.id))];
+    h.next = page.next;
+    h.loaded = true;
+  } finally { h.loading = false; }
+}
 
 /** Older rounds of the same topic, newest first. */
-export const roundsBefore = (card) => desk.cards
+export const roundsBefore = (card) => allCards()
   .filter((c) => c.topic === card.topic && c.round < card.round)
   .sort((a, b) => b.round - a.round);
 
@@ -110,6 +137,8 @@ export function go(view, id = null) {
 function readHash() {
   const [, view = '', id = null] = location.hash.split('/');
   desk.route = { view: view || 'inbox', id };
+  if (view && view !== 'c') desk.list = view;
+  if (!view) desk.list = 'inbox';
 }
 
 /** A newer round of an open card arrived (from the server, or the prototype's test button). */

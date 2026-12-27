@@ -117,10 +117,15 @@ async function inbox(env, session) {
   const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
     .bind(...kinds)
     .all();
-  const rows = [...live];
+  return { cards: await withRounds(env, live), me: session.id };
+}
+
+// The cards as the app reads them, with the earlier rounds of each chain so a card can show the
+// rounds it replaced.
+async function withRounds(env, list) {
+  const rows = [...list];
   const have = new Set(rows.map((c) => c.id));
-  // Walk back each chain so a live card can show the rounds it replaced.
-  let wanted = live.map((c) => c.replaces).filter((id) => id && !have.has(id));
+  let wanted = list.map((c) => c.replaces).filter((id) => id && !have.has(id));
   for (let depth = 0; wanted.length && depth < 20; depth += 1) {
     const ids = [...new Set(wanted)];
     const { results } = await env.DB.prepare(`SELECT * FROM cards WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids).all();
@@ -131,7 +136,30 @@ async function inbox(env, session) {
   }
   const cards = [];
   for (const c of rows) cards.push(await cardJson(env, c, await answersOf(env.DB, c.id), await readsByCard(env.DB, c.id)));
-  return { cards: topics(cards), me: session.id };
+  return topics(cards);
+}
+
+const HISTORY_PAGE = 30;
+
+// History: every card that no longer waits for the person, newest first. A replaced round is not a
+// row of its own; it is read inside the round that replaced it. `q` matches the title; `before` is
+// the created_at of the last row of the previous page.
+async function history(env, session, url) {
+  const kinds = KINDS.filter((k) => canAnswer(session.role, k));
+  if (!kinds.length) return { cards: [], next: null };
+  const where = [`kind IN (${kinds.map(() => '?').join(', ')})`, 'replaced_by IS NULL', "(status = 'closed' OR EXISTS (SELECT 1 FROM answers a WHERE a.card_id = cards.id))"];
+  const args = [...kinds];
+  const before = url.searchParams.get('before');
+  if (before) where.push('created_at < ?'), args.push(before);
+  const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+  if (q) where.push("title LIKE ? ESCAPE '\\'"), args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
+  const { results } = await env.DB.prepare(`SELECT * FROM cards WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ${HISTORY_PAGE + 1}`).bind(...args).all();
+  const page = results.slice(0, HISTORY_PAGE);
+  const next = results.length > HISTORY_PAGE ? page.at(-1).created_at : null;
+  const cards = await withRounds(env, page);
+  const ids = new Set(page.map((c) => c.id));
+  // An open card that still waits for a row stays in Pendientes, not here.
+  return { cards: cards.filter((c) => !ids.has(c.id) || c.state !== 'your_turn'), next };
 }
 
 async function oneCard(env, id) {
@@ -209,6 +237,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash);
   if (pathname === '/app/api/inbox' && method === 'GET') return json(await inbox(env, session));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
+  if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   if (pathname === '/app/api/me' && method === 'GET') {
     return json({ project: env.DESK_PROJECT_NAME || '', role: session.role, logout_csrf: await csrfToken(env, session, 'logout') });
   }

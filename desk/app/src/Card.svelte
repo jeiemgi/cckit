@@ -39,7 +39,7 @@
   <header class="card-head">
    <div class="hero-in">
     <div class="hero-bar">
-      <a class="icon-btn back" href="#/" aria-label="Volver a la bandeja" title="Volver a la bandeja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+      <a class="icon-btn back" href={desk.list === 'inbox' ? '#/' : `#/${desk.list}`} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
       <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
       <button class="link-btn" disabled={step === 0} onclick={() => (step = 0)}>Resumen</button>
       {#if at >= 0}
