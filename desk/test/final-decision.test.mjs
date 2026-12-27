@@ -80,7 +80,10 @@ test('in the browser nothing is sent until a section button or Send all is press
     await page.goto(`${ORIGIN}/cards/${id}`, { waitUntil: 'load' });
     const answers = async () => (await d.call('GET', `/api/cards/${id}`, { token: agent })).body.answers;
     const settle = (n) => page.waitForFunction(() => !document.querySelector('form.htmx-request'), null, { timeout: 5000 }).then(() => page.waitForTimeout(n));
+    const go = (n) => page.click(n === 'last' ? '.steps-progress [data-go]:last-child' : `.steps-progress [data-go="${n}"]`);
 
+    // The card opens as a review in steps: step 1 is the first row.
+    await go(1);
     await page.click('label.segment:has(input[name="item.look"][value="Good"])');
     await settle(900);
     assert.equal((await answers()).length, 0, 'a change sends nothing');
@@ -93,12 +96,14 @@ test('in the browser nothing is sent until a section button or Send all is press
     assert.deepEqual(list.at(-1).choices, { look: 'Good' }, 'a section sends itself alone');
 
     await page.click('label.segment:has(input[name="item.look"][value="Change"])');
+    await go(2);
     await page.click('label.segment:has(input[name="item.ship"][value="Ship"])');
     await page.click('#section-ship [data-send-section]');
     await settle(600);
     list = await answers();
     assert.deepEqual(list.at(-1).choices, { look: 'Good', ship: 'Ship' }, 'another section keeps what was last sent');
 
+    await go('last');
     await page.fill('#note', 'All of it');
     await page.click('[data-send-all]');
     await page.waitForURL((u) => u.search.includes('done=1'), { timeout: 5000 });

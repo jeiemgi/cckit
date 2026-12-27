@@ -143,7 +143,7 @@ test('the card page shows the edit, and an earlier version is read-only', async 
   const now = await send(d, 'GET', `/cards/${card.id}`, { jar });
   assert.match(now.text, /Edited · v2 · new &lt;options&gt;/);
   // Both versions are lines of the timeline: the first links to its read-only page, the second is on screen.
-  assert.match(now.text, /<h2>Timeline<\/h2>/);
+  assert.match(now.text, /<h2 id="timeline">Timeline<\/h2>/);
   assert.match(now.text, new RegExp(`href="/cards/${card.id}\\?v=1">v1 · Card created</a>`));
   assert.match(now.text, /v2 · new &lt;options&gt;<\/div>/);
 

@@ -51,14 +51,19 @@ test('a section send carries the marks on its image and keeps the other rows as 
     await page.goto(`${ORIGIN}/cards/${id}`, { waitUntil: 'load' });
     const settle = (n) => page.waitForFunction(() => !document.querySelector('form.htmx-request'), null, { timeout: 5000 }).then(() => page.waitForTimeout(n));
 
+
+    const go = (n) => page.click(n === 'last' ? '.steps-progress [data-go]:last-child' : `.steps-progress [data-go="${n}"]`);
+    await go(1);
     await page.waitForSelector('#section-a figure[data-ready]');
     await page.locator('#section-a .tools button').first().click();
     const box = await page.locator('#section-a .stage img').boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + Math.min(40, box.height / 2));
     assert.notEqual(await page.inputValue('input[name="marks"]'), '', 'the mark is drawn');
+    await go(2);
     await page.click('label.segment:has(input[name="item.b"][value="Change"])');
     await page.locator('#section-b .item-note-field summary').click();
     await page.fill('textarea[name="item_note.b"]', 'not sent yet');
+    await go(1);
     await page.click('label.segment:has(input[name="item.a"][value="Change"])');
     await page.click('#section-a [data-send-section]');
     await settle(600);
