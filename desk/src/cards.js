@@ -15,7 +15,7 @@ const MIN_ITEM_OPTIONS = 2;
 const MAX_ITEM_OPTIONS = 8;
 const MAX_ITEM_OPTION = 60;
 const ITEM_ID = /^[a-z0-9_-]{1,64}$/;
-const ITEM_KEYS = ['id', 'label', 'options', 'body_md'];
+const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final'];
 const MAX_ITEM_BODY_BYTES = 8 * 1024;
 const MAX_ITEMS_BODY_BYTES = 64 * 1024;
 export const EDITABLE_FIELDS = ['title', 'body_md', 'options', 'links', 'items', 'items_required'];
@@ -92,9 +92,9 @@ export function cardItems(value) {
   const rows = items.map((item, i) => {
     const at = `items[${i}]`;
     if (item === null || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some((k) => !ITEM_KEYS.includes(k))) {
-      throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md`);
+      throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md and final`);
     }
-    const { id, label, options, body_md } = item;
+    const { id, label, options, body_md, final } = item;
     if (typeof id !== 'string' || !ITEM_ID.test(id)) throw new HttpError(400, `${at}.id must be 1 to 64 characters of a-z, 0-9, _ or -`);
     if (ids.has(id)) throw new HttpError(400, `${at}.id "${id}" is used twice`);
     ids.add(id);
@@ -104,11 +104,14 @@ export function cardItems(value) {
     }
     for (const o of options) plainLine(o, `${at} option`, MAX_ITEM_OPTION);
     if (new Set(options).size !== options.length) throw new HttpError(400, `${at}.options repeats an option`);
+    // final: true is the decision itself. It is sent with its own button, never by a change elsewhere.
+    if (final !== undefined && typeof final !== 'boolean') throw new HttpError(400, `${at}.final must be true or false`);
+    const mark = final ? { final: true } : {};
     // A row with body_md is a section: its own text, shown above its choice.
-    if (body_md === undefined || body_md === null || body_md === '') return { id, label, options: [...options] };
+    if (body_md === undefined || body_md === null || body_md === '') return { id, label, options: [...options], ...mark };
     if (typeof body_md !== 'string') throw new HttpError(400, `${at}.body_md must be a string`);
     if (encoder.encode(body_md).length > MAX_ITEM_BODY_BYTES) throw new HttpError(400, `${at}.body_md is longer than 8 KiB`);
-    return { id, label, options: [...options], body_md };
+    return { id, label, options: [...options], body_md, ...mark };
   });
   const total = rows.reduce((n, r) => n + (r.body_md ? encoder.encode(r.body_md).length : 0), 0);
   if (total > MAX_ITEMS_BODY_BYTES) throw new HttpError(400, 'items body_md together is longer than 64 KiB');

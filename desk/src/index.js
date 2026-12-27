@@ -50,6 +50,7 @@ const STATIC = {
   '/static/copy.js': 'copyScript',
   '/static/attach.js': 'attach',
   '/static/offline.js': 'offline',
+  '/static/proto-notes.js': 'protoNotes',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -298,7 +299,7 @@ async function route(request, env, ctx, deps) {
   const { pathname } = url;
   const method = request.method;
   // First, so that nothing of the desk answers on the prototype host.
-  if (isProtoRequest(url, env)) return serveProto(request, url, env);
+  if (isProtoRequest(url, env)) return serveProto(request, url, env, deps);
   if (method === 'GET' && pathname === '/static/daisyui.css' && typeof deps.daisyui === 'string') {
     return new Response(deps.daisyui, {
       headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': FIRST_PARTY_CACHE, 'x-content-type-options': 'nosniff' },

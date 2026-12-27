@@ -24,7 +24,7 @@ test('an answer stays unread until an agent reads its card, and the unread list 
   // A person reading the card, by API or on the page, marks nothing; the page says the agent has not read it.
   await d.call('GET', `/api/cards/${card.id}`, { token: person });
   const jar = await signIn(d, 'admin');
-  assert.match((await send(d, 'GET', `/cards/${card.id}`, { jar })).text, /the agent has not read it yet/);
+  assert.match((await send(d, 'GET', `/cards/${card.id}`, { jar })).text, /Not read by the agent yet/);
   assert.equal((await d.call('GET', '/api/answers/unread', { token: agent })).body.answers.length, 1);
 
   // An agent reading the card marks it, and the list itself marked nothing before that.
@@ -32,7 +32,7 @@ test('an answer stays unread until an agent reads its card, and the unread list 
   assert.ok(read.answers[0].read_by_agent_at);
   unread = (await d.call('GET', '/api/answers/unread', { token: agent })).body;
   assert.equal(unread.answers.length, 0);
-  assert.doesNotMatch((await send(d, 'GET', `/cards/${card.id}`, { jar })).text, /the agent has not read it yet/);
+  assert.doesNotMatch((await send(d, 'GET', `/cards/${card.id}`, { jar })).text, /Not read by the agent yet/);
 });
 
 test('the wait route marks the answer it returns as read', async () => {

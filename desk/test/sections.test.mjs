@@ -69,7 +69,8 @@ test('the page shows each row as a section with its text and a note, and nothing
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
   assert.ok(page.includes('<ul class="items sections">'));
-  assert.ok(page.includes('<h3 class="item-label" id="item-prep">1. Preparation marks itself</h3>'));
+  assert.ok(page.includes('<h3 class="item-label" id="item-prep"><span class="step" aria-hidden="true"><b>1</b>'));
+  assert.ok(page.includes('</span><span>Preparation marks itself</span></h3>'), 'the step circle carries the number the label had');
   assert.ok(page.includes('<strong>0 of 20 done</strong>'));
   assert.ok(page.includes('name="item_note.prep"'));
   assert.ok(page.includes('<span class="section-status" id="status-prep"></span>'));
@@ -78,7 +79,7 @@ test('the page shows each row as a section with its text and a note, and nothing
   assert.equal(page.includes(`/cards/${id}/progress`), false);
 });
 
-test('each change sends the whole answer; a section shows it was sent and is corrected in place', async () => {
+test('a section sent alone shows it was sent and is corrected by sending it again', async () => {
   const { d, id, read } = await desk({ items_required: true }, { DESK_LANG: 'es' });
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
@@ -94,7 +95,7 @@ test('each change sends the whole answer; a section shows it was sent and is cor
   // One row chosen on a required card: it goes to the agent at once, and the other row is named as open.
   const first = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf, version: '1', 'item.prep': 'Later', 'item_note.prep': 'after january' } });
   assert.equal(first.status, 200, first.text);
-  assert.match(first.text, new RegExp(`id="status-prep"><span class="badge badge-success badge-soft badge-sm">${es.sectionSent}</span>`));
+  assert.match(first.text, new RegExp(`id="status-prep"><span class="tag s-answered">${es.sectionSent}</span>`));
   assert.match(first.text, /id="status-store"><\/span>/);
   assert.ok(first.text.includes('Faltan: 2. The store says it started'));
   assert.equal((await read()).answers.length, 1);
@@ -114,7 +115,7 @@ test('each change sends the whole answer; a section shows it was sent and is cor
   const again = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
   assert.ok(again.includes('name="item.prep" value="Build it" checked>'));
   assert.ok(again.includes('>not now</textarea>'));
-  assert.equal((again.match(new RegExp(`badge-sm">${es.sectionSent}<`, 'g')) ?? []).length, 2);
+  assert.equal((again.match(new RegExp(`s-answered">${es.sectionSent}<`, 'g')) ?? []).length, 2);
   assert.ok(again.includes(es.correctedTimes.replace('{n}', '1')));
 
   // Another person starts from an empty form.
@@ -166,7 +167,7 @@ test('an image may belong to one row: it shows in that section, and the agent ca
 
   const jar = await signIn(d, 'admin');
   const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  const section = (rowId) => page.slice(page.indexOf(`<li id="section-${rowId}">`), page.indexOf('</li>', page.indexOf(`<li id="section-${rowId}">`)));
+  const section = (rowId) => page.slice(page.indexOf(`<li id="section-${rowId}" data-section>`), page.indexOf('</li>', page.indexOf(`<li id="section-${rowId}" data-section>`)));
   assert.ok(section('store').includes(inRow.body.id), 'the row image sits in its section');
   assert.equal(section('prep').includes(inRow.body.id), false);
   assert.ok(section('store').indexOf(inRow.body.id) < section('store').indexOf('class="section-controls'), 'between the text and the options');

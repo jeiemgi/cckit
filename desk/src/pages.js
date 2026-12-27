@@ -15,6 +15,7 @@ import { renderMarkdown } from './markdown.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy, zone } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
+import { parseProtoNotes } from './proto-notes.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
@@ -94,7 +95,7 @@ h3{font-size:1rem;margin:1.25rem 0 .5rem}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:.9rem;padding:1.1rem 1.35rem}
 .panel+.panel{margin-top:.75rem}.panel+.md{margin-top:2rem}
 .meta{display:block;font-size:.85rem;color:var(--muted)}
-.meta .unread{color:var(--color-warning-content,#92400e);font-weight:600}
+.tag.unread{--hue:var(--grey)}
 .tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 1.25rem;font-size:.85rem;color:var(--muted);align-items:center}
 .tag,.filters a,.choice{--hue:var(--grey)}
 .tag{color:var(--hue);background:color-mix(in srgb,var(--hue) 15%,transparent);border:1px solid color-mix(in srgb,var(--hue) 32%,transparent)}
@@ -282,6 +283,217 @@ input[type=file]{font:inherit;min-height:44px;max-width:100%}
 .marklist li{margin:.25rem 0}.marklist li>span{margin-right:.5rem}
 .withdraw{display:inline}
 button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:.6rem;background:color-mix(in srgb,var(--bad) 8%,transparent);color:var(--bad);font-weight:600;white-space:nowrap}
+/* Phone-first redesign (cckit #820). Later rules win over the ones above. */
+:root{--bg:var(--color-base-200);--act:var(--color-primary);--wait:var(--color-warning);--soft:color-mix(in oklab,var(--color-base-content) 6%,var(--color-base-100));font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
+.btn,.filters a,.tabbar a,.places a,.account summary,.backlink,.nextlink{white-space:nowrap}
+code{overflow-wrap:anywhere}
+.send-section{margin-top:.75rem;min-height:2.5rem}
+.send-all{margin-top:1rem}
+.send-all .btn{min-height:3rem;font-size:1rem}
+li[data-dirty] .send-section{background:var(--act);color:var(--color-primary-content);border-color:var(--act)}
+li[data-dirty] .section-status::after{content:attr(data-unsent);font-size:.75rem;font-weight:600;color:var(--wait)}
+@media (max-width:640px){p>.btn:only-child,form>.btn:only-of-type{width:100%;padding-inline:.75rem}}
+pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+svg.icon{width:1.15rem;height:1.15rem;flex:none;fill:currentColor}
+.count{background:var(--wait);color:var(--color-warning-content)}
+h2.waiting{display:flex;align-items:center;gap:.5rem;color:var(--wait)}
+h2.waiting::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:currentColor}
+.row.card{display:flex;flex-flow:row wrap;align-items:center;gap:.35rem .5rem;padding:.9rem 1rem;margin:.5rem 0;border:1px solid var(--line);border-radius:var(--radius-box);font-weight:400}
+.row[class*=k-]{border-left-width:1px;border-left-color:var(--line)}
+.row>.tag{align-self:center;margin:0}
+.row .title{flex:1 0 100%;margin:.15rem 0 .1rem;font-weight:700;font-size:1.06rem;line-height:1.35}
+.row>.meta,.row>.decided,.row>.picks{flex:1 0 100%;margin:0}
+.row:hover{border-color:color-mix(in oklab,var(--act) 35%,var(--line))}
+.row[aria-current]{background:color-mix(in oklab,var(--act) 6%,var(--surface));box-shadow:0 0 0 2px var(--act);border-color:transparent}
+.tag.wait{--hue:var(--wait)}
+.filters a{min-height:44px;padding:0 .9rem}
+.filters a[aria-current]{background:var(--act);border-color:var(--act);color:var(--color-primary-content)}
+.sections{display:grid;gap:.75rem;background:none;border:0;border-radius:0}
+.sections>li{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-box);padding:1rem}
+.sections>li+li{border-top:1px solid var(--line)}
+.sections>li:has(.section-status .badge){border-color:color-mix(in oklab,var(--color-success) 45%,var(--line))}
+.sections h3.item-label{display:flex;align-items:flex-start;gap:.75rem;padding-right:0;font-size:1.06rem;line-height:1.4}
+.step{flex:none;display:inline-grid;place-items:center;width:1.75rem;height:1.75rem;margin-top:-.1rem;border-radius:50%;background:var(--soft);font-size:.85rem;font-weight:800;line-height:1}
+.step svg{display:none;width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.sections>li:has(.section-status .badge) .step{background:var(--color-success);color:var(--color-success-content)}
+.sections>li:has(.section-status .badge) .step b{display:none}
+.sections>li:has(.section-status .badge) .step svg{display:block}
+.section-status{position:static}
+.segments{flex-direction:column;flex-wrap:nowrap;gap:.5rem}
+.segment,label.opt{justify-content:flex-start;align-items:center;gap:.75rem;min-height:3rem;padding:.7rem .9rem;text-align:left;font-size:1rem;font-weight:600;line-height:1.35;border:1.5px solid var(--line);border-radius:var(--radius-field);background:var(--surface)}
+.segment::before{content:"";flex:none;box-sizing:border-box;width:1.25rem;height:1.25rem;border-radius:50%;border:2px solid var(--muted)}
+.segment:has(input:checked),label.opt:has(input:checked){background:color-mix(in oklab,var(--act) 7%,var(--surface));color:var(--text);border-color:var(--act);box-shadow:none;font-weight:650}
+.segment:has(input:checked)::before{border:6px solid var(--act)}
+label.opt input{flex:none;width:1.25rem;height:1.25rem;margin:0;accent-color:var(--act)}
+.segment:has(input:focus-visible),label.opt:focus-within{outline:3px solid var(--act);outline-offset:2px}
+.tag.wait,.facts .tag{white-space:nowrap}
+@media (max-width:640px){
+nav.filters{flex-wrap:wrap;overflow:visible}
+nav.filters a{padding:0 .85rem;font-size:.9rem}
+:root{--tabbar:62px}
+.tabbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 .25rem env(safe-area-inset-bottom);background:var(--surface)}
+.tabbar a{flex-direction:column;justify-content:center;gap:.15rem;font-size:.75rem}
+.tabbar a[aria-current]{color:var(--act)}
+.tabbar a[aria-current]::after{display:none}
+.tabbar .count{position:absolute;top:.4rem;left:calc(50% + .3rem)}
+.row .title{font-size:1.02rem}
+}
+@media (min-width:641px) and (max-width:899px){.places svg.icon{display:none}}
+@media (min-width:900px){
+body.signed-in{padding-left:15rem}
+.signed-in .top{position:fixed;inset:0 auto 0 0;width:15rem;flex-direction:column;align-items:stretch;gap:.25rem;padding:1.25rem .75rem;border-bottom:0;border-right:1px solid var(--line);background:var(--surface);overflow-y:auto}
+.signed-in .top .brand{padding:0 .75rem .75rem}
+.signed-in .places{flex-direction:column;gap:.25rem}
+.signed-in .places a{width:100%;justify-content:flex-start;gap:.75rem;padding:0 .75rem;border-radius:var(--radius-field)}
+.signed-in .places a:hover{background:var(--soft);color:var(--text)}
+.signed-in .places a[aria-current]{background:color-mix(in oklab,var(--act) 9%,transparent);color:var(--text)}
+.signed-in .places a[aria-current]::after{display:none}
+.signed-in .places .count{margin-left:auto}
+.signed-in .account{margin:auto 0 0}
+.signed-in .account summary{width:100%;justify-content:space-between}
+.signed-in .account .menu-items{top:auto;bottom:calc(100% + .35rem);left:0;right:auto;width:100%}
+.pane{top:1.5rem;max-height:calc(100vh - 3rem)}
+}
+/* Inbox as a mail client: flush rows split by hairlines, no boxes. */
+.row.card{border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:.85rem .75rem;background:transparent;box-shadow:none;gap:.25rem .5rem}
+:is(h2,h3,p)+.row.card,.row.card:first-child{border-top:1px solid var(--line)}
+.row.card:hover{background:color-mix(in oklab,var(--act) 4%,transparent);border-color:var(--line)}
+.row[aria-current]{background:color-mix(in oklab,var(--act) 7%,var(--surface));box-shadow:inset 3px 0 0 var(--act);border-color:var(--line)}
+.row .title{font-size:1rem;font-weight:600;margin:.1rem 0 0}
+.row>.meta{font-size:.85rem}
+.row .tag.badge{font-size:.72rem;height:auto;padding:.05rem .45rem}
+@media (max-width:640px){.row.card{margin-inline:calc(-1 * max(1.25rem,env(safe-area-inset-left)));padding-inline:max(1.25rem,env(safe-area-inset-left))}}
+/* Desktop: menu, list and card sit flush, split by hairlines; the menu folds away. */
+.rail-toggle{display:none}
+@media (min-width:900px){
+main.split{max-width:none;margin:0;padding:0;gap:0;grid-template-columns:minmax(20rem,26rem) minmax(0,1fr);min-height:100vh}
+main.split>.pane{position:sticky;top:0;height:100vh;max-height:none;padding:1rem 0 2rem;border-right:1px solid var(--line);background:var(--surface)}
+main.split>.pane>:not(.row){margin-inline:1rem}
+main.split>.pane .row.card{margin-inline:0;padding-inline:1rem}
+main.split>.detail{padding:1.25rem 2rem 4rem}
+.signed-in .rail-toggle{display:inline-flex;position:fixed;z-index:30;bottom:4.5rem;left:.75rem;width:13.5rem;justify-content:flex-start;gap:.75rem;padding:0 .75rem;color:var(--muted);font-weight:500;font-size:.95rem}
+.signed-in .rail-toggle[hidden]{display:none}
+html[data-rail=closed] body.signed-in{padding-left:0}
+html[data-rail=closed] .signed-in .top{display:none}
+html[data-rail=closed] .signed-in .rail-toggle{top:.75rem;bottom:auto;width:auto;background:var(--surface);border:1px solid var(--line);color:var(--text)}
+html[data-rail=closed] main.split>.pane{padding-top:3.5rem}
+}
+/* Mail-style inbox (grill answers, cckit #820): the kind's square on each row, icon filters in one row, a
+   note per kind, search, and on a phone a floating bar with the menu, the search field and the next card. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.row.card.mail{display:flex;flex-flow:row nowrap;align-items:flex-start;gap:.75rem}
+.avatar{flex:none;width:2.5rem;height:2.5rem;border-radius:.65rem;display:grid;place-items:center;color:var(--hue);background:color-mix(in srgb,var(--hue) 16%,transparent)}
+.avatar svg.icon{width:1.15rem;height:1.15rem}
+.mail-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1rem}
+.mail-body>*{flex:none}
+.line1{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;font-size:.85rem;color:var(--muted)}
+.line1 .from{font-weight:650;color:var(--text);overflow-wrap:anywhere}
+.line1 .time{flex:none;white-space:nowrap}
+.row.mail .title{display:block;margin:0;overflow-wrap:break-word}
+.row.mail .title .tag{margin-right:.4rem;vertical-align:.1em}
+.row.mail .summary{color:var(--muted);font-size:.9rem;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.row.mail .meta{font-size:.8rem;margin:0}
+nav.filters{display:flex;flex-wrap:wrap;overflow:visible;gap:.4rem;padding:0}
+nav.filters a{flex:none;gap:.45rem;padding:0 .9rem}
+nav.filters a.only-icon{width:44px;padding:0;justify-content:center}
+.filters svg.icon{width:1rem;height:1rem}
+.kind-hint{display:flex;align-items:flex-start;gap:.75rem;margin:.25rem 0 .75rem;padding:.75rem;border-radius:var(--radius-box);background:color-mix(in srgb,var(--hue) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.kind-hint p{flex:1;margin:0;font-size:.9rem;line-height:1.45}
+.kind-hint [data-hint-close]{flex:none;margin:-.25rem -.25rem 0 0;width:44px;height:44px}
+html[data-hints-off~=plan_draft] .kind-hint.k-plan_draft,html[data-hints-off~=judge_label] .kind-hint.k-judge_label,html[data-hints-off~=trace_note] .kind-hint.k-trace_note,html[data-hints-off~=kit_change] .kind-hint.k-kit_change{display:none}
+form.search{margin:0 0 .75rem}
+form.search .input{width:100%;min-height:44px;display:flex;align-items:center;gap:.5rem;border-radius:999px}
+form.search .input svg.icon{width:1rem;height:1rem;color:var(--muted)}
+form.search input{flex:1;min-width:0;font-size:1rem}
+nav.scope{margin:0 0 .75rem}
+nav.scope{display:flex;gap:.4rem}
+nav.scope .btn{min-height:44px}
+nav.scope .btn[aria-current]{background:var(--act);border-color:var(--act);color:var(--color-primary-content)}
+.cardnav .updown{display:inline-flex;gap:.25rem;margin-left:auto}
+.cardnav .updown .btn{width:44px;height:44px;min-height:44px}
+.cardnav svg.icon{width:1rem;height:1rem}
+.cardnav .updown .btn{color:var(--text)}
+.cardnav .updown .btn-disabled{color:var(--muted);opacity:.45;background:transparent}
+.tabbar.mailbar{display:none}
+.proto-open{margin:.25rem 0 1rem}
+@media (max-width:640px){.proto-open .btn{width:100%}}
+@media (max-width:640px){
+.pane>form.search{display:none}
+main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+.tabbar.mailbar{display:flex;align-items:center;gap:.5rem;position:fixed;z-index:4;left:max(.75rem,env(safe-area-inset-left));right:max(.75rem,env(safe-area-inset-right));bottom:calc(.6rem + env(safe-area-inset-bottom));padding:0;border:0;background:transparent;grid-template-columns:none}
+.mailbar .btn-circle{flex:none;width:3rem;height:3rem;min-height:3rem;padding:0;background:var(--surface);border:1px solid var(--line);color:var(--text);box-shadow:0 4px 18px rgb(0 0 0/.18)}
+.mailbar summary{list-style:none}.mailbar summary::-webkit-details-marker{display:none}
+.mailbar a.act{position:relative;height:3rem;flex-direction:row;background:var(--act);border-color:var(--act);color:var(--color-primary-content)}
+.mailbar a.act .count{position:absolute;top:-.3rem;right:-.3rem;left:auto;min-width:1.3rem;height:1.3rem;font-size:.72rem;background:var(--wait);color:#fff;border:2px solid var(--bg)}
+.mailbar a.act .count:empty{display:none}
+.mailbar a::after{display:none}
+.mailbar form.search{flex:1;min-width:0;margin:0}
+.mailbar form.search .input{height:3rem;background:var(--surface);border:1px solid var(--line);box-shadow:0 4px 18px rgb(0 0 0/.18)}
+.mailbar .menu{position:relative}
+.mailbar .sheet{position:absolute;bottom:calc(100% + .5rem);left:0;min-width:15rem;display:flex;flex-direction:column;padding:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:1rem;box-shadow:0 10px 30px rgb(0 0 0/.22)}
+.tabbar.mailbar::before{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(5rem + env(safe-area-inset-bottom));z-index:-1;pointer-events:none;background:linear-gradient(to top,var(--bg) 45%,transparent)}
+.tabbar.mailbar{transform:none}
+.tabbar.mailbar .sheet a,.tabbar.mailbar .sheet .label{color:var(--text)}
+.mailbar .sheet a{flex-direction:row;justify-content:flex-start;gap:.75rem;height:auto;min-height:48px;padding:0 .85rem;border-radius:.65rem;color:var(--text);font-size:1rem;font-weight:600}
+.mailbar .sheet a[aria-current]{background:color-mix(in oklab,var(--act) 12%,transparent);color:var(--text)}
+.mailbar .sheet .count{position:static;margin-left:auto}
+.has-back .tabbar.mailbar{display:none}
+.has-back .send-all{position:sticky;bottom:calc(.75rem + env(safe-area-inset-bottom));z-index:5}
+.has-back .send-all .btn{box-shadow:0 6px 22px rgb(0 0 0/.25)}
+}
+@media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
+/* Timeline of the card: versions and answers, oldest first, on one line. */
+.timeline-list{list-style:none;margin:.5rem 0 1rem;padding:0 0 0 1.25rem;border-left:2px solid var(--line)}
+.timeline-list>li{position:relative;margin:0 0 .75rem}
+.timeline-list>li::before{content:"";position:absolute;left:calc(-1.25rem - 6px);top:1rem;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--muted)}
+.timeline-list>li:has(.answer)::before{border-color:var(--blue);background:var(--blue)}
+.timeline-list .answer{margin:0}
+.version-event{padding:.5rem 0}
+.proto-notes-done{margin-top:.35rem}.proto-notes-done ol{margin:.25rem 0 0;padding-left:1.25rem}
+/* Prototype: notes under the frame, and full screen on the card. */
+.proto-wrap{position:relative}
+.proto-close{display:none}
+.proto-full,main.split>.detail>.proto-full{position:fixed;inset:0;z-index:50;max-width:none;width:auto;display:flex;flex-direction:column;background:var(--bg);padding:max(.5rem,env(safe-area-inset-top)) .5rem max(.5rem,env(safe-area-inset-bottom))}
+.proto-full .proto-close{display:inline-flex;align-self:flex-end;margin:0 0 .5rem}
+.proto-full .proto{flex:1;height:auto;margin:0}
+html.proto-open-full{overflow:hidden}
+.proto-notes{margin:0 0 1rem;padding-left:1.5rem}
+.proto-notes li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.25rem 0;border-bottom:1px solid var(--line)}
+.proto-notes li span{overflow-wrap:break-word;min-width:0}
+/* Tags. A state is a tag: one shape and size everywhere, sentence case, one meaning per colour (amber an
+   agent waits, red cannot be undone, blue sent, grey closed). A chosen answer is a value, not a state: a pill.
+   Each kind keeps its own colour, which no state uses: plan violet, rating green, note cyan, kit pink. */
+.k-judge_label{--hue:var(--green)}
+.tag,.row .tag,.row.mail .title .tag,.facts .tag,.row .tag.badge{display:inline-flex;align-items:center;height:1.375rem;padding:0 .5rem;border-radius:.375rem;font-size:.75rem;font-weight:600;line-height:1;letter-spacing:0;text-transform:none;white-space:nowrap;vertical-align:.1em;color:var(--hue);background:color-mix(in srgb,var(--hue) 12%,transparent);border:1px solid color-mix(in srgb,var(--hue) 30%,transparent)}
+.row .tag,.row.mail .title .tag{margin:0 .375rem 0 0}
+.facts .tag{margin:0}
+.tag.wait{--hue:var(--wait)}.tag.warn{--hue:var(--bad)}.tag.s-answered{--hue:var(--blue)}.tag.s-closed{--hue:var(--grey)}.tag.s-open{--hue:var(--green)}
+.choice{--hue:var(--text);border-radius:999px;font-size:.8125rem;font-weight:600;padding:.125rem .625rem;line-height:1.35;color:var(--text);background:var(--soft)}
+/* Filters: the number still to answer on each. */
+.filters .n{margin-left:.35rem;font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums}
+/* List headings: the group (uppercase label), then the kind or conversation in plain text. */
+.pane h3{font-size:.875rem;font-weight:600;margin:1.25rem 0 .5rem;color:var(--text)}
+.pane h3.conversation{display:flex;justify-content:space-between;gap:.5rem}
+/* Desktop: the phone's large targets give way to a denser layout, like a dashboard at 100 %. */
+@media (min-width:900px){
+main.split{grid-template-columns:minmax(22rem,28rem) minmax(0,1fr)}
+.signed-in .places a{min-height:2.5rem}
+.row.card{padding:.7rem 1rem}
+.row .title{font-size:.9375rem;line-height:1.35}
+.row .summary{font-size:.875rem}
+.row .line1{font-size:.8125rem}
+.row .mail-body>.meta:last-child{font-size:.75rem}
+.avatar{width:2.25rem;height:2.25rem;border-radius:.55rem}
+.avatar svg.icon{width:1.05rem;height:1.05rem}
+main.split>.pane form.search .input,.filters a,nav.filters a{min-height:2.25rem;height:2.25rem;font-size:.8125rem}
+main.split>.detail{padding:1.25rem 2.5rem 4rem}
+main.split>.detail>*{max-width:52rem}
+.detail h1{font-size:1.5rem}
+.segment,label.opt{min-height:2.5rem;padding:.5rem .85rem;font-size:.9375rem}
+.btn:not(.btn-sm):not(.btn-xs):not(.btn-circle):not(.btn-square){min-height:2.25rem;height:auto;font-size:.875rem}
+.panel.md,.md{font-size:.9375rem}
+}
 `;
 
 let cssHash;
@@ -319,10 +531,13 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
   });
 }
 
-// One column: the way back (and on to the next pending card), the title and the content.
-function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, place = false }) {
-  const nextLink = next ? `<a class="nextlink" href="/cards/${esc(encodeURIComponent(next))}">${esc(copy.next)} <span aria-hidden="true">→</span></a>` : '';
-  const bar = back ? `<nav class="cardnav"><a class="backlink" href="${esc(backTo)}"><span aria-hidden="true">←</span> ${esc(backLabel)}</a>${nextLink}</nav>` : '';
+// One column: the way back, the arrows to the card above and below it in the inbox, the title and the content.
+function columnHtml(title, inner, { back, backTo, backLabel = copy.viewOpen, next = null, prev = null, place = false }) {
+  const arrow = (id, name, label) => id
+    ? `<a class="btn btn-ghost btn-square" href="/cards/${esc(encodeURIComponent(id))}" aria-label="${esc(label)}" title="${esc(label)}">${icon(name)}</a>`
+    : `<span class="btn btn-ghost btn-square btn-disabled" aria-disabled="true" aria-label="${esc(label)}">${icon(name)}</span>`;
+  const arrows = prev || next ? `<span class="updown">${arrow(prev, 'up', copy.prevCard)}${arrow(next, 'down', copy.nextCard)}</span>` : '';
+  const bar = back ? `<nav class="cardnav"><a class="backlink" href="${esc(backTo)}">${icon('back')} ${esc(backLabel)}</a>${arrows}</nav>` : '';
   const feedback = inner.includes('id="feedback"') ? '' : '<div id="feedback" aria-live="polite"></div>';
   return `${bar}<h1${place ? ' class="page"' : ''}>${esc(title)}</h1>${feedback}${inner}`;
 }
@@ -336,12 +551,12 @@ function mainHtml(title, inner, { pane, ...column }) {
   return `<main class="split ${back ? 'at-card' : 'at-list'}"><div class="pane">${pane}</div><div class="detail">${open}</div></main>`;
 }
 
-async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, formTarget = null } = {}) {
+async function htmlResponse(status, title, inner, { nav = null, cookies = [], annotate = false, attach = false, pins = false, back = false, place = null, refresh = false, live = false, frame = null, pane = null, backTo = '/', backLabel, next = null, prev = null, formTarget = null, q = '' } = {}) {
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)} - ${esc(copy.title)}</title>
 <meta name="htmx-config" content='${HTMX_CONFIG}'>
 <link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><meta name="theme-color" content="${THEME_COLORS.light}" data-light="${THEME_COLORS.light}" data-dark="${THEME_COLORS.dark}">
-<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
+<link rel="stylesheet" href="/static/daisyui.css"><style>${CSS}</style><script src="/static/theme.js"></script><script src="/static/htmx.min.js" defer></script><script src="/static/offline.js" defer></script><script src="/static/copy.js" defer></script>${refresh ? '<script src="/static/refresh.js" defer></script>' : ''}${live ? '<script src="/static/live.js" defer></script>' : ''}${annotate ? '<script type="module" src="/static/annotate.js"></script>' : ''}${attach ? '<script src="/static/attach.js" defer></script>' : ''}${pins ? '<script src="/static/proto-notes.js" defer></script>' : ''}</head><body class="${[nav && 'signed-in', back && 'has-back', !back && place && 'at-place'].filter(Boolean).join(' ')}">${headerBar(nav, place)}${mainHtml(title, inner, { back, backTo, backLabel, next, prev, pane, place: !back && Boolean(place) })}${nav ? tabbarHtml(nav, place, q) : ''}<p id="offline" class="offline" role="status" hidden>${esc(copy.offline)}</p></body></html>`;
   const headers = await securityHeaders('text/html; charset=utf-8', frame, formTarget);
   for (const c of cookies) headers.append('set-cookie', c);
   return new Response(page, { status, headers });
@@ -396,8 +611,43 @@ const PLACES = () => [
 const countHtml = (id, pending, oob = false) =>
   `<span class="count" id="${id}"${oob ? ' hx-swap-oob="true"' : ''}>${pending || ''}</span>`;
 
+// Each place's icon, drawn beside its name, never alone.
+// Font Awesome Free 7.3.1, regular style (icons CC BY 4.0, https://fontawesome.com/license/free): envelope, clock,
+// comments and circle-user, inlined so the page loads no font or file for them.
+const PLACE_ICONS = {
+  inbox: ['0 0 512 512', '<path d="M61.4 64C27.5 64 0 91.5 0 125.4 0 126.3 0 127.1 .1 128L0 128 0 384c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256-.1 0c0-.9 .1-1.7 .1-2.6 0-33.9-27.5-61.4-61.4-61.4L61.4 64zM464 192.3L464 384c0 8.8-7.2 16-16 16L64 400c-8.8 0-16-7.2-16-16l0-191.7 154.8 117.4c31.4 23.9 74.9 23.9 106.4 0L464 192.3zM48 125.4C48 118 54 112 61.4 112l389.2 0c7.4 0 13.4 6 13.4 13.4 0 4.2-2 8.2-5.3 10.7L280.2 271.5c-14.3 10.8-34.1 10.8-48.4 0L53.3 136.1c-3.3-2.5-5.3-6.5-5.3-10.7z"/>'],
+  history: ['0 0 512 512', '<path d="M464 256a208 208 0 1 1 -416 0 208 208 0 1 1 416 0zM0 256a256 256 0 1 0 512 0 256 256 0 1 0 -512 0zM232 120l0 136c0 8 4 15.5 10.7 20l96 64c11 7.4 25.9 4.4 33.3-6.7s4.4-25.9-6.7-33.3L280 243.2 280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24z"/>'],
+  agents: ['0 0 576 512', '<path d="M76.2 258.7c6.1-15.2 4-32.6-5.6-45.9-14.5-20.1-22.6-43.7-22.6-68.8 0-66.8 60.5-128 144-128s144 61.2 144 128-60.5 128-144 128c-15.9 0-31.1-2.3-45.3-6.5-10.3-3.1-21.4-2.5-31.4 1.5l-50.4 20.2 11.4-28.5zM0 144c0 35.8 11.6 69.1 31.7 96.8L1.9 315.2c-1.3 3.2-1.9 6.6-1.9 10 0 14.8 12 26.8 26.8 26.8 3.4 0 6.8-.7 10-1.9l96.3-38.5c18.6 5.5 38.4 8.4 58.9 8.4 106 0 192-78.8 192-176S298-32 192-32 0 46.8 0 144zM384 512c20.6 0 40.3-3 58.9-8.4l96.3 38.5c3.2 1.3 6.6 1.9 10 1.9 14.8 0 26.8-12 26.8-26.8 0-3.4-.7-6.8-1.9-10l-29.7-74.4c20-27.8 31.7-61.1 31.7-96.8 0-82.4-61.7-151.5-145-170.7-1.6 16.3-5.1 31.9-10.1 46.9 63.9 14.8 107.2 67.3 107.2 123.9 0 25.1-8.1 48.7-22.6 68.8-9.6 13.3-11.7 30.6-5.6 45.9l11.4 28.5-50.4-20.2c-10-4-21.1-4.5-31.4-1.5-14.2 4.2-29.4 6.5-45.3 6.5-72.2 0-127.1-45.7-140.7-101.2-15.6 3.2-31.7 5-48.1 5.2 16.4 81.9 94.7 144 188.8 144z"/>'],
+  settings: ['0 0 512 512', '<path d="M406.5 399.6C387.4 352.9 341.5 320 288 320l-64 0c-53.5 0-99.4 32.9-118.5 79.6-35.6-37.3-57.5-87.9-57.5-143.6 0-114.9 93.1-208 208-208s208 93.1 208 208c0 55.7-21.9 106.2-57.5 143.6zm-40.1 32.7C334.4 452.4 296.6 464 256 464s-78.4-11.6-110.5-31.7c7.3-36.7 39.7-64.3 78.5-64.3l64 0c38.8 0 71.2 27.6 78.5 64.3zM256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zm0-272a40 40 0 1 1 0-80 40 40 0 1 1 0 80zm-88-40a88 88 0 1 0 176 0 88 88 0 1 0 -176 0z"/>'],
+};
+const placeIcon = (id) => {
+  const [box, paths] = PLACE_ICONS[id] ?? ['0 0 512 512', ''];
+  return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
+};
+
+// Icons for the inbox rows, the filters and the phone bars. Font Awesome Free 7.3.1 like PLACE_ICONS: solid for
+// the controls (bars, magnifying-glass, chevrons, xmark, layer-group), regular for the kinds (file-lines, star,
+// note-sticky, pen-to-square). An icon alone always carries a label for screen readers beside it.
+const ICONS = {
+  bars: ['0 0 448 512', '<path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/>'],
+  search: ['0 0 512 512', '<path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"/>'],
+  up: ['0 0 448 512', '<path d="M201.4 105.4c12.5-12.5 32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L224 173.3 54.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l192-192z"/>'],
+  down: ['0 0 448 512', '<path d="M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/>'],
+  back: ['0 0 320 512', '<path d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"/>'],
+  close: ['0 0 384 512', '<path d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/>'],
+  all: ['0 0 512 512', '<path d="M232.5 5.2c14.9-6.9 32.1-6.9 47 0l218.6 101c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L13.9 149.8C5.4 145.8 0 137.3 0 128s5.4-17.9 13.9-21.8L232.5 5.2zM48.1 218.4l164.3 75.9c27.7 12.8 59.6 12.8 87.3 0l164.3-75.9 34.1 15.8c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L13.9 277.8C5.4 273.8 0 265.3 0 256s5.4-17.9 13.9-21.8l34.1-15.8zM13.9 362.2l34.1-15.8 164.3 75.9c27.7 12.8 59.6 12.8 87.3 0l164.3-75.9 34.1 15.8c8.5 3.9 13.9 12.4 13.9 21.8s-5.4 17.9-13.9 21.8l-218.6 101c-14.9 6.9-32.1 6.9-47 0L13.9 405.8C5.4 401.8 0 393.3 0 384s5.4-17.9 13.9-21.8z"/>'],
+  plan_draft: ['0 0 384 512', '<path d="M64 48l112 0 0 88c0 39.8 32.2 72 72 72l88 0 0 240c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16L48 64c0-8.8 7.2-16 16-16zM224 67.9l92.1 92.1-68.1 0c-13.3 0-24-10.7-24-24l0-68.1zM64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-261.5c0-17-6.7-33.3-18.7-45.3L242.7 18.7C230.7 6.7 214.5 0 197.5 0L64 0zm56 256c-13.3 0-24 10.7-24 24s10.7 24 24 24l144 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-144 0zm0 96c-13.3 0-24 10.7-24 24s10.7 24 24 24l144 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-144 0z"/>'],
+  judge_label: ['0 0 576 512', '<path d="M288.1-32c9 0 17.3 5.1 21.4 13.1L383 125.3 542.9 150.7c8.9 1.4 16.3 7.7 19.1 16.3s.5 18-5.8 24.4L441.7 305.9 467 465.8c1.4 8.9-2.3 17.9-9.6 23.2s-17 6.1-25 2L288.1 417.6 143.8 491c-8 4.1-17.7 3.3-25-2s-11-14.2-9.6-23.2L134.4 305.9 20 191.4c-6.4-6.4-8.6-15.8-5.8-24.4s10.1-14.9 19.1-16.3l159.9-25.4 73.6-144.2c4.1-8 12.4-13.1 21.4-13.1zm0 76.8L230.3 158c-3.5 6.8-10 11.6-17.6 12.8l-125.5 20 89.8 89.9c5.4 5.4 7.9 13.1 6.7 20.7l-19.8 125.5 113.3-57.6c6.8-3.5 14.9-3.5 21.8 0l113.3 57.6-19.8-125.5c-1.2-7.6 1.3-15.3 6.7-20.7l89.8-89.9-125.5-20c-7.6-1.2-14.1-6-17.6-12.8L288.1 44.8z"/>'],
+  trace_note: ['0 0 448 512', '<path d="M240 432L64 432c-8.8 0-16-7.2-16-16L48 96c0-8.8 7.2-16 16-16l320 0c8.8 0 16 7.2 16 16l0 176-88 0c-39.8 0-72 32.2-72 72l0 88zM380.1 320L288 412.1 288 344c0-13.3 10.7-24 24-24l68.1 0zM0 416c0 35.3 28.7 64 64 64l197.5 0c17 0 33.3-6.7 45.3-18.7L429.3 338.7c12-12 18.7-28.3 18.7-45.3L448 96c0-35.3-28.7-64-64-64L64 32C28.7 32 0 60.7 0 96L0 416z"/>'],
+  kit_change: ['0 0 512 512', '<path d="M441 58.9L453.1 71c9.4 9.4 9.4 24.6 0 33.9L424 134.1 377.9 88 407 58.9c9.4-9.4 24.6-9.4 33.9 0zM209.8 256.2L344 121.9 390.1 168 255.8 302.2c-2.9 2.9-6.5 5-10.4 6.1l-58.5 16.7 16.7-58.5c1.1-3.9 3.2-7.5 6.1-10.4zM373.1 25L175.8 222.2c-8.7 8.7-15 19.4-18.3 31.1l-28.6 100c-2.4 8.4-.1 17.4 6.1 23.6s15.2 8.5 23.6 6.1l100-28.6c11.8-3.4 22.5-9.7 31.1-18.3L487 138.9c28.1-28.1 28.1-73.7 0-101.8L474.9 25C446.8-3.1 401.2-3.1 373.1 25zM88 64C39.4 64 0 103.4 0 152L0 424c0 48.6 39.4 88 88 88l272 0c48.6 0 88-39.4 88-88l0-112c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 112c0 22.1-17.9 40-40 40L88 464c-22.1 0-40-17.9-40-40l0-272c0-22.1 17.9-40 40-40l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L88 64z"/>'],
+};
+const icon = (name) => {
+  const [box, paths] = ICONS[name] ?? ['0 0 512 512', ''];
+  return `<svg class="icon" viewBox="${box}" aria-hidden="true">${paths}</svg>`;
+};
+
 const placeLink = (current, pending, badge) => ([id, href, label]) =>
-  `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${esc(label)}${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
+  `<a href="${href}"${current === id ? ' aria-current="page"' : ''}>${placeIcon(id)}<span class="label">${esc(label)}</span>${id === 'inbox' ? countHtml(badge, pending) : ''}</a>`;
 
 const themeButton = () =>
   `<button type="button" data-theme-toggle class="btn btn-ghost" hidden data-l-dark="${esc(copy.darkMode)}" data-l-light="${esc(copy.lightMode)}">${esc(copy.darkMode)}</button>`;
@@ -410,15 +660,25 @@ function headerBar(nav, place) {
   const brand = `<a class="brand" href="/">${esc(copy.title)}</a>`;
   if (!nav) return `<header class="top">${brand}<div class="actions">${themeButton()}</div></header>`;
   const [, , name = copy.title] = PLACES().find(([id]) => id === place) ?? [];
-  const links = PLACES().slice(0, 3).map(placeLink(place, nav.pending, 'count-top')).join('');
+  const links = PLACES().map(placeLink(place, nav.pending, 'count-top')).join('');
   const menu = `${themeButton()}<a class="btn btn-ghost" href="/settings">${esc(copy.settings)}</a><a class="btn btn-ghost" href="/preferences">${esc(copy.preferences)}</a>${signOutForm(nav.csrf)}`;
-  return `<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
+  const bars = icon('bars');
+  // From 900 px the left menu folds away (static/theme.js keeps the choice); the button names what it does.
+  const toggle = `<button type="button" class="rail-toggle btn btn-ghost btn-sm" data-rail-toggle hidden aria-expanded="true" data-l-hide="${esc(copy.railHide)}" data-l-show="${esc(copy.railShow)}">${bars}<span class="label">${esc(copy.railHide)}</span></button>`;
+  return `${toggle}<header class="top">${brand}<span class="where" aria-hidden="true">${esc(name)}</span><nav class="places" aria-label="${esc(copy.places)}">${links}</nav><details class="account"><summary class="btn btn-ghost">${esc(copy.account)} <span aria-hidden="true">▾</span></summary><div class="menu-items">${menu}</div></details></header>`;
 }
 
-// The same places as a bar fixed to the bottom of a phone screen. Hidden on wider screens.
-function tabbarHtml(nav, place) {
-  return `<nav class="tabbar" aria-label="${esc(copy.places)}">${PLACES().map(placeLink(place, nav.pending, 'count-bar')).join('')}</nav>`;
+// The phone's bottom bar, as in a mail app: a menu with every place, the search field and one action that opens
+// the next card waiting for a decision, with how many wait. Hidden on wider screens and on an open card.
+function tabbarHtml(nav, place, q = '') {
+  const menu = `<details class="menu"><summary class="btn btn-circle" aria-label="${esc(copy.menu)}">${icon('bars')}</summary><nav class="sheet" aria-label="${esc(copy.places)}">${PLACES().map(placeLink(place, 0, 'count-menu')).join('')}</nav></details>`;
+  const act = `<a class="act btn btn-circle btn-primary" href="/next" aria-label="${esc(copy.nextPending)}">${placeIcon('inbox')}${countHtml('count-bar', nav.pending)}</a>`;
+  return `<div class="tabbar mailbar">${menu}${searchForm(q)}${act}</div>`;
 }
+
+// The search field: a plain GET form on the list, so a result list has an address like any other.
+const searchForm = (q = '', scope = 'open') =>
+  `<form class="search" method="get" action="/" role="search"><label class="input">${icon('search')}<input type="search" name="q" value="${esc(q)}" placeholder="${esc(copy.search)}" aria-label="${esc(copy.search)}" maxlength="100" enterkeyhint="search"></label>${scope === 'all' ? '<input type="hidden" name="scope" value="all">' : ''}</form>`;
 
 // GET /preferences: what the desktop account menu holds, as a page for a phone.
 async function preferencesPage(env, session) {
@@ -513,13 +773,42 @@ async function saveSettings(request, env, session, deps) {
 
 // The three lists: the inbox, the other open cards, and the history of answered and closed ones.
 const VIEWS = ['open', 'other', 'history'];
+// A card the person answered stays in the inbox this long, in its place and marked Sent, so it does not jump
+// away while they correct it over several saves. After that it moves to the history.
+export const GRACE_MS = 10 * 60 * 1000;
+// The page handler sets this from deps.now on every request (tests move the clock).
+let clock = () => new Date();
+const graceSince = () => new Date(clock().getTime() - GRACE_MS).toISOString();
+
+// How many rows a listed card has and how many the last answer decided; partial while some are left.
+function rowsDecided(c) {
+  const items = JSON.parse(c.items_json || '[]');
+  const chosen = c.last_choices ? Object.keys(JSON.parse(c.last_choices)).length : 0;
+  return { total: items.length, chosen };
+}
+const isPartial = (c) => c.status === 'answered' && rowsDecided(c).total > rowsDecided(c).chosen;
+const isPending = (c) => c.status === 'open' || isPartial(c);
 
 const decisionKinds = (role) => KINDS.filter((kind) => !ASKS_NOTHING.includes(kind) && canAnswer(role, kind));
 const inInbox = (card, role) =>
   card.status === 'open' && decisionKinds(role).includes(card.kind) && !IGNORE_MARKS.some((mark) => card.title.toLowerCase().includes(mark));
 // The same rule in SQL, for cards as `c` and the decision kinds as JSON in ?7.
-const INBOX_SQL = `(c.status = 'open' AND c.kind IN (SELECT value FROM json_each(?7))
+// Answered, but the person's last answer leaves rows undecided: sent in part, so still to finish.
+const PARTIAL_SQL = `(c.status = 'answered' AND json_array_length(c.items_json) > coalesce((SELECT count(*) FROM json_each(
+  (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1))), 0))`;
+const INBOX_SQL = `((c.status = 'open' OR ${PARTIAL_SQL}) AND c.kind IN (SELECT value FROM json_each(?7))
   AND ${IGNORE_MARKS.map((mark) => `instr(lower(c.title), '${mark}') = 0`).join(' AND ')})`;
+// Sent whole within the grace window (?10 is its start): still shown in the inbox, not counted as pending.
+const JUST_SENT_SQL = `(c.status = 'answered' AND c.kind IN (SELECT value FROM json_each(?7))
+  AND (SELECT max(a.created_at) FROM answers a WHERE a.card_id = c.id) >= ?10)`;
+
+// How many cards of each kind the inbox still asks about, for its filters.
+async function pendingByKind(env, role) {
+  const { results } = await env.DB.prepare(`SELECT c.kind, count(*) AS n FROM cards c WHERE ${INBOX_SQL.replace('?7', '?1')} GROUP BY c.kind`)
+    .bind(JSON.stringify(decisionKinds(role)))
+    .all();
+  return new Map(results.map((r) => [r.kind, r.n]));
+}
 
 async function pendingCount(env, role) {
   const row = await env.DB.prepare(`SELECT count(*) AS n FROM cards c WHERE ${INBOX_SQL.replace('?7', '?1')}`)
@@ -552,29 +841,35 @@ function listParams(url) {
   if (conversation && conversation.length > 200) throw new HttpError(400, copy.badConversation);
   // The card open beside the list, so its row is marked.
   const current = url.searchParams.get('current')?.slice(0, 100) || null;
-  return { kind, view, before, beforeId, limit, conversation, current };
+  // A search: words matched in the title and the text, among the pending cards or all of them.
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 100) || null;
+  const scope = url.searchParams.get('scope') === 'all' ? 'all' : 'open';
+  return { kind, view, before, beforeId, limit, conversation, current, q, scope };
 }
 
 // D1 refuses an undefined binding, so every optional filter defaults to null (the card page's side list
 // passes none of the cursor or conversation filters).
-async function listCards(env, { kind = null, view, before = null, beforeId = null, limit, conversation = null }, role) {
+async function listCards(env, { kind = null, view, before = null, beforeId = null, limit, conversation = null, q = null, scope = 'open' }, role) {
   // Newest first, ties broken by id; the cursor is the last row of the page before. The history rows also
   // carry the latest answer, so a reader sees what was decided without opening the card.
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.kind, c.title, c.status, c.created_by, c.created_at, c.closed_by, c.closed_at,
-            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title, c.items_json,
+            c.author, c.model, c.requested_from, c.conversation_id, c.conversation_title, c.items_json, c.blocking,
+            substr(c.body_md, 1, 600) AS body_head,
             (SELECT a.choices_json FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choices,
             (SELECT a.choice FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_choice,
-            (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by
+            (SELECT a.answered_by FROM answers a WHERE a.card_id = c.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1) AS last_by,
+            (SELECT max(a.created_at) FROM answers a WHERE a.card_id = c.id) AS last_at
        FROM cards c
-      WHERE (?6 IS NOT NULL OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
+      WHERE (?6 IS NOT NULL OR (?8 IS NOT NULL AND ?9 = 'all') OR (CASE ?5 WHEN 'history' THEN c.status <> 'open'
                                   WHEN 'other' THEN c.status = 'open' AND NOT ${INBOX_SQL}
-                                  ELSE ${INBOX_SQL} END)) AND (?1 IS NULL OR kind = ?1)
+                                  ELSE ${INBOX_SQL} OR ${JUST_SENT_SQL} END)) AND (?1 IS NULL OR kind = ?1)
         AND (?2 IS NULL OR created_at < ?2 OR (?3 IS NOT NULL AND created_at = ?2 AND id > ?3))
         AND (?6 IS NULL OR c.conversation_id = ?6)
-      ORDER BY created_at DESC, id LIMIT ?4`,
+        AND (?8 IS NULL OR c.title LIKE ?8 ESCAPE '\\' OR c.body_md LIKE ?8 ESCAPE '\\')
+      ORDER BY (?8 IS NOT NULL AND c.title LIKE ?8 ESCAPE '\\') DESC, created_at DESC, id LIMIT ?4`,
   )
-    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)))
+    .bind(kind, before, beforeId, limit + 1, view, conversation, JSON.stringify(decisionKinds(role)), q ? `%${q.replace(/[\\%_]/g, '\\$&')}%` : null, scope, graceSince())
     .all();
   return { cards: results.slice(0, limit), more: results.length > limit };
 }
@@ -591,8 +886,8 @@ function httpsOf(value) {
 
 // Who asked and from where on a list row: "author · model · where". The row is itself a link, so an https
 // address shows as its host.
-function provenanceHtml(card) {
-  const parts = [card.author, card.model].filter(Boolean).map(esc);
+function provenanceHtml(card, { withAuthor = true } = {}) {
+  const parts = [withAuthor ? card.author : null, card.model].filter(Boolean).map(esc);
   if (card.requested_from) {
     const url = httpsOf(card.requested_from);
     parts.push(esc(url ? url.host : card.requested_from));
@@ -600,8 +895,8 @@ function provenanceHtml(card) {
   return parts.join(' · ');
 }
 
-const provenanceLine = (card, tag) => {
-  const inner = provenanceHtml(card);
+const provenanceLine = (card, tag, options) => {
+  const inner = provenanceHtml(card, options);
   return inner ? `<${tag} class="meta provenance">${inner}</${tag}>` : '';
 };
 
@@ -641,6 +936,7 @@ function latestOwn(answers, personId) {
     choices: JSON.parse(a.choices_json),
     item_notes: JSON.parse(a.item_notes_json ?? '{}'),
     image_notes: JSON.parse(a.image_notes_json ?? '{}'),
+    proto_notes: parseProtoNotes(a.proto_notes_json),
     note: a.note,
     updated_at: a.created_at,
     sent: true,
@@ -658,14 +954,14 @@ function sendLine(state, items, next = null) {
 }
 
 
-// A section's controls: its options, a note, and whether it was sent. Nothing to press: a change sends the
-// whole answer (see the answer form), and the person corrects a section by changing it again.
+// A section's controls: its options, a note, whether it was sent, and its own send button. Nothing is sent by a
+// change: the section's button sends that section alone, "Send all" at the foot sends everything.
 const sectionStatus = (item, sent) =>
-  `<span class="section-status" id="status-${esc(item.id)}">${sent ? `<span class="badge badge-success badge-soft badge-sm">${esc(copy.sectionSent)}</span>` : ''}</span>`;
+  `<span class="section-status" id="status-${esc(item.id)}">${sent ? `<span class="tag s-answered">${esc(copy.sectionSent)}</span>` : ''}</span>`;
 
 const sentRow = (state, item) => Boolean(state?.sent) && (Object.hasOwn(state.choices, item.id) || Object.hasOwn(state.item_notes, item.id));
 
-function sectionControls(cardId, items, item, state) {
+function sectionControls(cardId, items, item, state, final = false) {
   const id = `item-${esc(item.id)}`;
   const chosen = state?.choices[item.id] ?? null;
   const note = state?.item_notes[item.id] ?? '';
@@ -673,15 +969,22 @@ function sectionControls(cardId, items, item, state) {
     .map((o) => `<label class="segment"><input type="radio" name="item.${esc(item.id)}" value="${esc(o)}"${o === chosen ? ' checked' : ''}><span>${esc(o)}</span></label>`)
     .join('');
   const noteField = `<details class="item-note-field"${note ? ' open' : ''}><summary>${esc(note ? copy.itemNote : copy.addItemNote)}</summary><textarea class="textarea" name="item_note.${esc(item.id)}" aria-label="${esc(fill(copy.itemNoteFor, { label: item.label }))}">${esc(note)}</textarea></details>`;
-  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}</div>`;
+  // Sent by its own button (static/attach.js); without the script "Send all" sends every section.
+  const send = `<button type="button" class="btn send-section${final ? ' btn-primary' : ''}" data-send-section hidden>${esc(final ? copy.sendDecision : copy.sendSection)}</button>`;
+  return `<div class="section-controls" id="controls-${esc(item.id)}">${sectionStatus(item, sentRow(state, item))}<div class="segments" role="radiogroup" aria-labelledby="${id}">${segments}</div>${noteField}${send}</div>`;
 }
 
-function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '' } = {}) {
+// A label that numbers itself ("1. Preparation") loses that number: the step circle beside it already shows it.
+const stepLabel = (label, n) => label.replace(new RegExp(`^${n}[.)]\\s+`), '');
+
+function itemsFieldHtml(items, required, { cardId = '', progress = null, figuresOf = () => '', irreversible = false } = {}) {
   if (items.length === 0) return '';
   const rows = items
-    .map((item) => {
+    .map((item, n) => {
       const body = item.body_md ? `<div class="md">${renderMarkdown(item.body_md)}</div>` : '';
-      return `<li id="section-${esc(item.id)}"><h3 class="item-label" id="item-${esc(item.id)}">${esc(item.label)}</h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress)}</li>`;
+      // Every row is sent by its own button; the final decision (or every row of an irreversible card) is marked.
+      const final = Boolean(item.final) || irreversible;
+      return `<li id="section-${esc(item.id)}" data-section${final ? ' class="final"' : ''}><h3 class="item-label" id="item-${esc(item.id)}"><span class="step" aria-hidden="true"><b>${n + 1}</b><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><span>${esc(stepLabel(item.label, n + 1))}</span></h3>${body}${figuresOf(item)}${sectionControls(cardId, items, item, progress, final)}</li>`;
     })
     .join('');
   const intro = required ? esc(copy.itemsRequired) : '';
@@ -695,21 +998,61 @@ function itemsListHtml(items) {
   return `<h2>${esc(copy.itemsHeading)}</h2><ul>${rows}</ul>`;
 }
 
+// A card's text as one plain line for the row's summary: markdown marks, links and code blocks left out.
+function summaryOf(md) {
+  if (!md) return '';
+  return md
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/[*_`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The time on a row: the hour for today, else the day, in the desk's zone. The exact time is its title.
+function shortTime(iso, now = new Date()) {
+  const opts = { timeZone: zone };
+  const day = (d) => new Intl.DateTimeFormat('en-CA', { ...opts, dateStyle: 'short' }).format(d);
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  if (day(at) === day(now)) return new Intl.DateTimeFormat(copy.lang, { ...opts, hour: '2-digit', minute: '2-digit' }).format(at);
+  return new Intl.DateTimeFormat(copy.lang, { ...opts, day: 'numeric', month: 'short' }).format(at);
+}
+
+// A card's state as a tag. In the inbox a sent card also says how long ago, so the reader sees why it stayed.
+const statusTagHtml = (status, at = null) =>
+  `<span class="tag s-${esc(status)}">${esc(copy.statuses[status] ?? status)}${at ? ` · ${esc(ago(at, clock(), copy))}` : ''}</span>`;
+
+// The square at the start of a row: the kind's colour and icon, its name for a screen reader.
+const kindAvatar = (kind) =>
+  `<span class="avatar k-${esc(kind)}">${icon(kind)}<span class="sr-only">${esc(copy.kinds[kind] ?? kind)}</span></span>`;
+
+// One row of a list, laid out like a mail: the kind's square, who asked (the author, else the agent's token) and when, the full title, then two
+// lines of the card's text. A history row shows what was decided instead of the text.
 function cardRow(c, role, { flat = false, view = 'open', current = null } = {}) {
-  const readOnly = canAnswer(role, c.kind) ? '' : ` · ${copy.readOnlyTag}`;
-  const tag = flat && view !== 'history' ? ` · ${copy.kinds[c.kind] ?? c.kind}${readOnly}` : view === 'other' ? readOnly : '';
-  const head = `<a class="row card card-border k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}"><span class="tag badge k-${esc(c.kind)}">${esc(copy.kinds[c.kind] ?? c.kind)}</span>`;
+  const readOnly = canAnswer(role, c.kind) ? '' : copy.readOnlyTag;
+  const open = `<a class="row card mail k-${esc(c.kind)}"${c.id === current ? ' aria-current="page"' : ''} href="/cards/${esc(encodeURIComponent(c.id))}">${kindAvatar(c.kind)}<span class="mail-body">`;
+  const line1 = `<span class="line1"><span class="from">${esc(c.author || c.created_by)}</span><time class="time" datetime="${esc(c.created_at)}" title="${esc(when(c.created_at))}">${esc(shortTime(c.created_at))}</time></span>`;
+  const rows = rowsDecided(c);
+  const statusTag = isPartial(c) && view === 'open'
+    ? `<span class="tag s-answered">${esc(fill(copy.partlySent, { n: rows.chosen, m: rows.total }))}</span>`
+    : c.status !== 'open' ? statusTagHtml(c.status, view === 'open' ? c.last_at : null) : '';
+  const wait = c.blocking && isPending(c) ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '';
+  const title = `<span class="title">${wait}${statusTag}${esc(c.title)}</span>`;
   if (view === 'history') {
     const items = JSON.parse(c.items_json);
     const chip = c.last_choice ? `<span class="choice">${esc(c.last_choice)}</span>` : '';
-    const decided = c.last_by && (chip || items.length)
+    const decided = c.last_by
       ? `${chip}<span class="meta">${esc(c.last_by)}</span>`
       : `<span class="meta">${esc(copy.noAnswers)}</span>`;
     const picks = c.last_by ? rowPicksHtml(items, JSON.parse(c.last_choices)) : '';
-    const closed = c.status === 'closed' && c.closed_by ? ` · ${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
-    return `${head}<span class="tag badge s-${esc(c.status)}">${esc(copy.statuses[c.status] ?? c.status)}</span>${esc(c.title)}<span class="decided">${decided}</span>${picks}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(closed)}</span>${provenanceLine(c, 'span')}</a>`;
+    const closed = c.status === 'closed' && c.closed_by ? `${copy.closedBy} ${c.closed_by} · ${when(c.closed_at)}` : '';
+    return `${open}${line1}${title}<span class="decided">${decided}</span>${picks}${closed ? `<span class="meta">${esc(closed)}</span>` : ''}${provenanceLine(c, 'span', { withAuthor: false })}</span></a>`;
   }
-  return `${head}${esc(c.title)}<span class="meta">${esc(c.created_by)} · ${esc(when(c.created_at))}${esc(tag)}</span>${provenanceLine(c, 'span')}</a>`;
+  const summary = summaryOf(c.body_head);
+  const tag = [flat && view !== 'history' ? copy.kinds[c.kind] ?? c.kind : '', readOnly && (flat || view === 'other') ? readOnly : ''].filter(Boolean).join(' · ');
+  return `${open}${line1}${title}${summary ? `<span class="summary">${esc(summary)}</span>` : ''}${tag ? `<span class="meta">${esc(tag)}</span>` : ''}${provenanceLine(c, 'span', { withAuthor: false })}</span></a>`;
 }
 
 // The "Load more" link: a plain link that works without JavaScript, upgraded by htmx to append rows.
@@ -724,15 +1067,31 @@ function moreHtml(last, params, { oob = false } = {}) {
 }
 
 // The kind filters are plain links that load the page, so the address and the selected filter always agree.
-function filtersHtml(kind, view = 'open') {
+// One row that never scrolls sideways: the chosen filter shows its icon and name, the others their icon, named
+// for a screen reader and on hover.
+// In the inbox, `pending` counts what each kind still asks: each filter shows its number, and a kind with
+// nothing left is not offered (unless it is the one chosen), so the filters shrink as the person answers.
+function filtersHtml(kind, view = 'open', pending = null) {
+  const total = pending ? [...pending.values()].reduce((a, b) => a + b, 0) : null;
   const link = (value, label) => {
     const href = esc(listUrl(value, { view }));
-    return `<a class="${value ? `k-${esc(value)}` : 'all'}" href="${href}"${kind === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+    const on = kind === value;
+    const n = pending ? (value ? pending.get(value) ?? 0 : total) : null;
+    const name = on ? `<span class="label">${esc(label)}</span>` : `<span class="sr-only">${esc(label)}</span>`;
+    const count = n ? `<span class="n" aria-label="${esc(fill(copy.pendingN, { n }))}">${esc(n)}</span>` : '';
+    const title = n ? `${label} · ${n}` : label;
+    return `<a class="${value ? `k-${esc(value)}` : 'all'}${on ? '' : ' only-icon'}" href="${href}"${on ? ' aria-current="true"' : ` title="${esc(title)}"`}>${icon(value ?? 'all')}${name}${count}</a>`;
   };
   // The inbox never holds a kind that asks nothing, so it offers no filter for one.
-  const kinds = view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS;
+  const kinds = (view === 'open' ? KINDS.filter((k) => !ASKS_NOTHING.includes(k)) : KINDS).filter((k) => !pending || k === kind || pending.get(k));
   return `<nav class="filters" aria-label="${esc(copy.filterLabel)}">${link(null, copy.allKinds)}${kinds.map((k) => link(k, copy.kinds[k])).join('')}</nav>`;
 }
+
+// Above a list filtered to one kind: what the kind is. Closed once, it stays closed (static/theme.js).
+const kindHintHtml = (kind) =>
+  kind && copy.kindHints[kind]
+    ? `<div class="kind-hint k-${esc(kind)}" data-hint="${esc(kind)}">${kindAvatar(kind)}<p><strong>${esc(copy.kinds[kind])}</strong> ${esc(copy.kindHints[kind])}</p><button type="button" class="btn btn-ghost btn-circle btn-sm" data-hint-close aria-label="${esc(copy.hintClose)}" hidden>${icon('close')}</button></div>`
+    : '';
 
 // Above a list filtered to one conversation: its title (from a card, else the id) and a link back to all cards.
 const conversationHeading = (card, id) =>
@@ -740,17 +1099,27 @@ const conversationHeading = (card, id) =>
 
 // The inbox in the order it is shown: a conversation's cards together, newest conversation first, then the
 // rest by kind.
+// The order inside a group of the inbox: a card sent in part first (you started it), then the untouched ones,
+// then cards sent whole, which wait at the foot while you can still correct them; newest first within each, as
+// the pages that follow are.
+const priority = (c) => (isPartial(c) ? 0 : c.status === 'open' ? 1 : 2);
+const byPriority = (list) => [...list].sort((a, b) => priority(a) - priority(b) || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
+
 function inboxGroups(cards) {
+  const waits = (c) => c.blocking && isPending(c);
+  const waiting = byPriority(cards.filter(waits));
   const byConversation = new Map();
   for (const c of cards) {
+    if (waits(c)) continue;
     if (!c.conversation_id) continue;
     if (!byConversation.has(c.conversation_id)) byConversation.set(c.conversation_id, []);
     byConversation.get(c.conversation_id).push(c);
   }
-  const rest = cards.filter((c) => !c.conversation_id);
+  const rest = cards.filter((c) => !c.conversation_id && !waits(c));
   return {
-    conversations: [...byConversation],
-    kinds: KINDS.map((kind) => [kind, rest.filter((c) => c.kind === kind)]).filter(([, group]) => group.length),
+    waiting,
+    conversations: [...byConversation].map(([id, group]) => [id, byPriority(group)]),
+    kinds: KINDS.map((kind) => [kind, byPriority(rest.filter((c) => c.kind === kind))]).filter(([, group]) => group.length),
   };
 }
 
@@ -759,6 +1128,13 @@ function cardsHtml(cards, more, role, params) {
   const { current } = params;
   const tail = `<div id="rows"></div>${moreHtml(more ? cards.at(-1) : null, params)}`;
   const rows = (list, view) => list.map((c) => cardRow(c, role, { view, current })).join('');
+  if (params.q) {
+    // A search: the best matches first (a title match before a text match), then the newest.
+    const scope = (value, label) => `<a class="btn btn-sm${params.scope === value ? ' btn-active' : ''}" href="${esc(listUrl(null, { q: params.q, ...(value === 'all' ? { scope: 'all' } : {}) }))}"${params.scope === value ? ' aria-current="true"' : ''}>${esc(label)}</a>`;
+    const head = `<h2>${esc(copy.searchResults.replace('{q}', params.q))}</h2><nav class="scope join" aria-label="${esc(copy.scopeLabel)}">${scope('open', copy.scopeOpen)}${scope('all', copy.scopeAll)}</nav>`;
+    const found = cards.map((c) => cardRow(c, role, { flat: true, view: c.status === 'open' ? 'open' : 'history', current })).join('');
+    return `${head}${cards.length === 0 ? `<p>${esc(copy.noResults)}</p>` : found}<div id="rows"></div><p id="more"></p>`;
+  }
   if (params.conversation) {
     // One conversation: every card of it, open or not, newest first, each with its status.
     const empty = cards.length === 0 ? `<p>${esc(copy.noCardsAtAll)}</p>` : '';
@@ -774,8 +1150,12 @@ function cardsHtml(cards, more, role, params) {
     return `<h2>${esc(copy.otherHeading)}</h2>${empty}${list}${tail}`;
   }
   if (cards.length === 0) return `<p class="empty nothing">${esc(copy.nothingToAnswer)}</p>${tail}`;
+  // Everything left was just sent: nothing to decide, and the sent cards stay below for a correction.
+  if (cards.every((c) => c.status !== 'open')) return `<p class="empty nothing">${esc(copy.nothingToAnswer)}</p><h2>${esc(copy.justSent)}</h2>${rows(cards)}${tail}`;
   const groups = inboxGroups(cards);
-  let inner = `<h2>${esc(copy.toAnswer)}</h2>`;
+  let inner = groups.waiting.length
+    ? `<h2 class="waiting">${esc(copy.waitingHeading)}</h2>${rows(groups.waiting)}${groups.waiting.length < cards.length ? `<h2>${esc(copy.whenYouCan)}</h2>` : ''}`
+    : `<h2>${esc(copy.toAnswer)}</h2>`;
   for (const [conversationId, group] of groups.conversations) {
     const title = group.find((c) => c.conversation_title)?.conversation_title || conversationId;
     const href = listUrl(null, { conversation: conversationId });
@@ -785,19 +1165,43 @@ function cardsHtml(cards, more, role, params) {
   return `${inner}${tail}`;
 }
 
-// The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
-async function nextInInbox(env, role, card) {
+// The inbox's card ids in the order it shows them.
+// With `pendingOnly`, the cards still to answer: what "next" moves to. Without it, every row the inbox shows,
+// sent ones included, for the arrows.
+async function inboxOrder(env, role, { pendingOnly = false } = {}) {
   const { cards } = await listCards(env, { view: 'open', limit: MAX_PAGE_SIZE }, role);
   const groups = inboxGroups(cards);
-  const order = [...groups.conversations, ...groups.kinds].flatMap(([, group]) => group.map((c) => c.id));
+  const order = [...groups.waiting, ...[...groups.conversations, ...groups.kinds].flatMap(([, group]) => group)];
+  return order.filter((c) => !pendingOnly || isPending(c)).map((c) => c.id);
+}
+
+// The id of the card that follows `card` in the inbox, from the top when it was the last; null when no other.
+async function nextInInbox(env, role, card) {
+  const order = await inboxOrder(env, role);
+  const pending = new Set(await inboxOrder(env, role, { pendingOnly: true }));
   const at = order.indexOf(card.id);
-  return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id) ?? null;
+  return [...order.slice(at + 1), ...order.slice(0, Math.max(at, 0))].find((id) => id !== card.id && pending.has(id)) ?? null;
+}
+
+// The cards above and below `card` in the inbox, for the arrows on an open card. They stop at either end; a
+// card outside the inbox gets only a way down, to its first card.
+async function inboxNeighbours(env, role, card) {
+  const order = await inboxOrder(env, role);
+  const at = order.indexOf(card.id);
+  if (at === -1) return { prev: null, next: order[0] ?? null };
+  return { prev: order[at - 1] ?? null, next: order[at + 1] ?? null };
+}
+
+// GET /next: the phone bar's action, the first card the inbox shows, or the inbox when nothing waits.
+async function nextPending(env, session) {
+  const [first] = await inboxOrder(env, session.role, { pendingOnly: true });
+  return redirect(first ? `/cards/${encodeURIComponent(first)}` : '/', { status: 303 });
 }
 
 // The list pane: tabs, kind filters and #cards. It alone keeps itself current; on a later page, reached by a
 // plain "Load more" link, not even that.
 async function listPane(env, role, params) {
-  const { cards, more } = await listCards(env, params, role);
+  const { cards, more } = await listCards(env, params.q ? { ...params, limit: 50, before: null, beforeId: null } : params, role);
   const html = cardsHtml(cards, more, role, params);
   const pending = await pendingCount(env, role);
   const version = await versionOf(`${pending}${html}`);
@@ -807,7 +1211,7 @@ async function listPane(env, role, params) {
     ...(params.conversation ? { conversation: params.conversation } : {}),
     ...(params.current ? { current: params.current } : {}),
   });
-  const live = params.before ? '' : ` hx-get="${esc(href)}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
+  const live = params.before || params.q ? '' : ` hx-get="${esc(href)}" hx-trigger="${LIVE_TRIGGER}" data-live="${params.limit}"`;
   const pull = params.current ? '' : ` data-l-pull="${esc(copy.pullToRefresh)}" data-l-release="${esc(copy.releaseToRefresh)}" data-l-refreshing="${esc(copy.refreshing)}"`;
   // The other open cards are not a place of their own: they hang off the inbox.
   const back = params.view === 'other' ? `<p class="otherlink"><a href="/"><span aria-hidden="true">←</span> ${esc(copy.viewOpen)}</a></p>` : '';
@@ -817,7 +1221,7 @@ async function listPane(env, role, params) {
     body,
     // What a live update swaps in: the list, and the badges beside it.
     update: `${body}${countHtml('count-top', pending, true)}${countHtml('count-bar', pending, true)}`,
-    html: `${back}${filtersHtml(params.kind, params.view)}<div id="cards"${live}${pull}>${body}</div>${other}`,
+    html: `${searchForm(params.q ?? '', params.scope)}${back}${params.q ? '' : filtersHtml(params.kind, params.view, params.view === 'open' ? await pendingByKind(env, role) : null)}${params.view === 'open' && !params.q ? kindHintHtml(params.kind) : ''}<div id="cards"${live}${pull}>${body}</div>${params.q ? '' : other}`,
   };
 }
 
@@ -838,9 +1242,9 @@ async function listPage(request, url, env, session) {
   }
   const done = url.searchParams.get('done') === '1' ? savedNotice() : '';
   const pick = `<div class="pick"><p class="choose">${esc(copy.pickCard)}</p><p class="none">${esc(copy.nothingToAnswer)}</p></div>`;
-  const title = { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[params.view];
+  const title = params.q ? copy.search : { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[params.view];
   return htmlResponse(200, title, pick, {
-    nav: await nav(env, session), place: params.view === 'history' ? 'history' : 'inbox', refresh: true, live: true,
+    nav: await nav(env, session), place: params.view === 'history' ? 'history' : 'inbox', refresh: true, live: true, q: params.q ?? '',
     pane: `<h1 class="page">${esc(title)}</h1><div id="feedback" aria-live="polite">${done}</div>${pane.html}`,
   });
 }
@@ -879,7 +1283,7 @@ function headerHtml(card, env, now, { oob = false } = {}) {
     `<span class="tag k-${esc(card.kind)}">${esc(copy.needs[card.kind] ?? card.kind)}</span>`,
     card.irreversible ? `<span class="tag warn">${esc(copy.irreversible)}</span>` : '',
     card.blocking && card.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '',
-    card.status === 'open' ? '' : `<span class="tag s-${esc(card.status)}">${esc(copy.statuses[card.status] ?? card.status)}</span>`,
+    card.status === 'open' ? '' : statusTagHtml(card.status),
   ].join('');
   const details = [
     [copy.detailModel, card.model],
@@ -1002,9 +1406,29 @@ function earlierMarksHtml(marks, images, withdraw = null) {
   return `<ol class="marklist" aria-label="${esc(copy.earlierMarks)}">${items}</ol>`;
 }
 
+// A line of the timeline for a version of the card: a link to it, or plain for the version on screen.
+function versionEvent(card, version, label, at) {
+  const tag = card.version > 1 ? `v${esc(version)} · ` : '';
+  const body = version === card.version ? `${tag}${esc(label)}` : `<a href="${versionHref(card, version)}">${tag}${esc(label)}</a>`;
+  return `<div class="version-event"><span class="meta">${esc(copy.timelineVersion)} · ${esc(when(at))}</span> ${body}</div>`;
+}
+
+// The notes an answer pinned on the prototype, numbered as the pins are.
+function protoNotesHtml(notes) {
+  if (!notes.length) return '';
+  const pages = new Set(notes.map((n) => n.page));
+  const items = notes
+    .map((n) => `<li>${pages.size > 1 ? `<span class="meta">${esc(n.page)}</span> ` : ''}${n.target ? `<q>${esc(n.target)}</q> ` : ''}${esc(n.note)}</li>`)
+    .join('');
+  return `<div class="proto-notes-done"><span class="meta">${esc(copy.protoNotesHeading)}</span><ol>${items}</ol></div>`;
+}
+
+// The hidden field's value: the person's last pinned notes, which the next answer carries again.
+const protoNotesValue = (own) => (own?.proto_notes?.length ? JSON.stringify(own.proto_notes) : '');
+
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
-async function answersSection(card, env, session, { saved = false, note: typed = '', next = null } = {}) {
+async function answersSection(card, env, session, { saved = false, note: typed = '', next = null, proto = null } = {}) {
   let note = typed;
   const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid')
     .bind(card.id)
@@ -1025,22 +1449,31 @@ async function answersSection(card, env, session, { saved = false, note: typed =
   const withdrawAction = `/cards/${esc(encodeURIComponent(card.id))}/marks/withdraw`;
   const withdrawToken = card.status !== 'closed' && answers.some((a) => a.answered_by === session.id) ? await csrfToken(env, session, card.id) : null;
 
-  let inner = `<h2>${esc(copy.earlierAnswers)}</h2>`;
-  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   const reads = await readsByCard(env.DB, card.id);
-  // One entry per person: their last answer, which corrects the earlier ones; earlier marks and images stay listed.
-  const shown = new Map();
-  for (const a of answers) shown.set(a.answered_by, [...(shown.get(a.answered_by) ?? []), a]);
-  for (const group of shown.values()) {
-    const a = group.at(-1);
+  // One timeline, oldest first: when the card was made, each edit that made a new version, and every answer.
+  // Each answer is the person's whole answer at that moment, so the timeline shows every iteration.
+  const events = [{ at: card.created_at, html: versionEvent(card, 1, copy.timelineCreated, card.created_at) }];
+  for (const v of await listVersions(env.DB, card.id)) events.push({ at: v.edited_at, html: versionEvent(card, v.version + 1, v.note, v.edited_at) });
+  const count = new Map();
+  for (const a of answers) {
+    const n = (count.get(a.answered_by) ?? 0) + 1;
+    count.set(a.answered_by, n);
     const drafted = a.drafted_by ? ` · ${esc(fill(copy.draftedIn, { client: a.drafted_by }))}` : '';
-    const read = reads.has(a.id) ? '' : ` · <span class="unread">${esc(copy.agentNotRead)}</span>`;
-    const corrected = group.length > 1 ? ` · ${esc(fill(copy.correctedTimes, { n: group.length - 1 }))}` : '';
+    const read = reads.has(a.id) ? '' : ` <span class="tag unread">${esc(copy.agentNotRead)}</span>`;
+    const corrected = n > 1 ? ` · ${esc(fill(copy.correctedTimes, { n: n - 1 }))}` : '';
+    const version = card.version > 1 ? ` · v${esc(a.card_version)}` : '';
     const withdraw = withdrawToken && a.answered_by === session.id ? { action: withdrawAction, token: withdrawToken } : null;
-    const earlier = group.map((g) => `${attachedHtml(card.id, g.id, attached.get(g.id))}${earlierMarksHtml(marksOf.get(g.id), images, withdraw)}`).join('');
-    inner += `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${corrected}${drafted}${read}</span>
-${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${earlier}</div>`;
+    const extra = `${attachedHtml(card.id, a.id, attached.get(a.id))}${earlierMarksHtml(marksOf.get(a.id), images, withdraw)}`;
+    events.push({
+      at: a.created_at,
+      html: `<div class="answer"><span class="meta">${esc(a.answered_by)} (${esc(a.answered_by_role)}) · ${esc(when(a.created_at))}${version}${corrected}${drafted}${read}</span>
+${a.choice === null && items.length && !options.length ? '' : `<span class="choice">${esc(a.choice ?? copy.noChoice)}</span>`}${picksHtml(items, JSON.parse(a.choices_json), JSON.parse(a.item_notes_json ?? '{}'))}${imageNotesHtml(images, JSON.parse(a.image_notes_json ?? '{}'))}${protoNotesHtml(parseProtoNotes(a.proto_notes_json))}${a.note ? `<div class="md">${renderMarkdown(a.note)}</div>` : ''}${extra}</div>`,
+    });
   }
+  // Same moment: the stable sort keeps the card before its answers.
+  events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
+  let inner = `<h2>${esc(copy.timeline)}</h2><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol>`;
+  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
   // Without a form, the rows of an unanswered card are still readable.
@@ -1060,11 +1493,11 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
     if (!note && progress?.note) note = progress.note;
     inner += `<h2>${esc(copy.answerHeading)}</h2>
 <p class="meta">${esc(copy.autoSendHint)}</p>
-<form class="answer-form" id="answer-form" method="post" action="${action}" hx-post="${action}" hx-trigger="change delay:400ms, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
-<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes) })}<div id="send"></div>${radios}
+<form class="answer-form" id="answer-form" data-l-unsent="${esc(copy.unsent)}" method="post" action="${action}" hx-post="${action}" hx-trigger="submit, desk-send" hx-swap="none" hx-sync="this:queue last" enctype="multipart/form-data" hx-encoding="multipart/form-data">
+<input type="hidden" name="csrf" value="${esc(token)}"><input type="hidden" name="version" value="${esc(card.version)}"><input type="hidden" name="marks" id="marks-field" value="">${proto ? `<input type="hidden" name="proto_notes" id="proto-notes-field" value="${esc(protoNotesValue(own))}">` : ''}${itemsFieldHtml(items, card.items_required === 1, { cardId: card.id, progress, figuresOf: rowFigures(card, images, history, true, imageNotes), irreversible: card.irreversible === 1 })}<div id="send"></div>${radios}
 <div class="field"><label for="note">${esc(copy.note)}</label><textarea class="textarea" id="note" name="note">${esc(note)}</textarea></div>
 ${attachHtml()}
-<p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><noscript><div class="status"><button type="submit" class="btn btn-primary">${esc(copy.submit)}</button></div></noscript><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
+<p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>${esc(items.length ? copy.sendAll : copy.submit)}</button></div><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
@@ -1089,34 +1522,41 @@ async function cardEdited(id, url, env) {
 }
 
 // The card's prototype in a sandboxed frame. Never add allow-same-origin or allow-top-navigation.
-const prototypeHtml = (url) =>
-  `<h2>${esc(copy.prototypeHeading)}</h2><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
-<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeFullScreen)}</a></p>`;
+// With `pins`, the hosted pin script inside the frame reports notes to static/proto-notes.js.
+function prototypeHtml(url, { pins = false } = {}) {
+  const labels = pins
+    ? ` data-pins data-l-pin="${esc(copy.pinStart)}" data-l-armed="${esc(copy.pinArmed)}" data-l-note="${esc(copy.pinNote)}" data-l-remove="${esc(copy.pinRemove)}" data-l-done="${esc(copy.pinDone)}"`
+    : '';
+  return `<h2 id="prototype">${esc(copy.prototypeHeading)}</h2>${pins ? `<p class="meta">${esc(copy.pinHint)}</p>` : ''}<div class="proto-wrap"><button type="button" class="btn proto-close">${esc(copy.protoClose)}</button><iframe class="proto" src="${esc(url)}" title="${esc(copy.prototypeHeading)}" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"${labels}></iframe></div>
+${pins ? `<ol class="proto-notes" id="proto-notes-list" aria-label="${esc(copy.protoNotesHeading)}" hidden></ol>` : ''}<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(copy.prototypeNewTab)}</a></p>`;
+}
+
+// Opens the frame full screen on the card (static/proto-notes.js); without the script, a new tab.
+const protoButton = (url) =>
+  `<p class="proto-open"><a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-proto-expand>${esc(copy.prototypeOpen)}</a></p>`;
 
 const versionHref = (card, version) => `/cards/${esc(encodeURIComponent(card.id))}?v=${esc(version)}`;
 
-// The latest edit's note, and a link to each version it and the edits before it replaced.
+// The latest edit's note. Every version is a line of the timeline (answersSection).
 function editedHtml(card, versions) {
   if (card.version <= 1 || versions.length === 0) return '';
-  const items = versions
-    .map((v) => `<li><a href="${versionHref(card, v.version)}">v${esc(v.version)}</a> <span class="meta">${esc(copy.replacedAt)} ${esc(when(v.edited_at))} · ${esc(v.note)}</span></li>`)
-    .reverse()
-    .join('');
-  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)}</p><h2>${esc(copy.earlierVersions)}</h2><ul>${items}</ul>`;
+  return `<p class="meta">${esc(copy.edited)} · v${esc(card.version)} · ${esc(versions.at(-1).note)} · <a href="#answers">${esc(copy.timelineLink)}</a></p>`;
 }
 
 // The card as it is now, with the answer form. `note` refills the form after a refused answer.
 async function currentCard(card, env, session, { now, saved = false, note = '', editing = null }) {
-  let inner = headerHtml(card, env, now);
+  const proto = await prototypeUrl(env, card.id);
+  // A card with a prototype opens it from the top, before the reader scrolls past the text.
+  let inner = headerHtml(card, env, now) + (proto ? protoButton(proto) : '');
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
-  const proto = await prototypeUrl(env, card.id);
-  if (proto) inner += prototypeHtml(proto);
-  const section = await answersSection(card, env, session, { saved, note, editing });
+  const pins = Boolean(proto) && card.status !== 'closed' && canAnswer(session.role, card.kind);
+  if (proto) inner += prototypeHtml(proto, { pins });
+  const section = await answersSection(card, env, session, { saved, note, editing, proto: pins });
   const poll = `/cards/${encodeURIComponent(card.id)}/version?v=${await cardVersion(env, card)}`;
   const poller = `<div hx-get="${esc(poll)}" hx-trigger="${LIVE_TRIGGER}" hx-swap="outerHTML" data-live></div>`;
-  return { inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, frame: proto && new URL(proto).origin };
+  return { inner: inner + section.html + poller, hasImages: section.hasImages, hasForm: section.hasForm, pins, frame: proto && new URL(proto).origin };
 }
 
 // An earlier version, read-only: what it said and offered. Images and prototype files are not versioned.
@@ -1138,20 +1578,30 @@ async function earlierVersion(card, env, asked) {
 }
 
 // The list beside an open card, and where "back" leads from it.
+// A card answered moments ago still sits in the inbox (GRACE_MS), so it keeps the inbox beside it.
+// Whether the inbox lists `card`: pending, or (with `sent`) also sent whole moments ago.
+async function inInboxList(env, role, card, { sent = true } = {}) {
+  const row = await env.DB.prepare(`SELECT 1 AS yes FROM cards c WHERE c.id = ?1 AND (${INBOX_SQL} OR (?4 AND ${JUST_SENT_SQL}))`.replace(/\?7/g, '?2').replace(/\?10/g, '?3'))
+    .bind(card.id, JSON.stringify(decisionKinds(role)), graceSince(), sent ? 1 : 0)
+    .first();
+  return Boolean(row);
+}
+
 async function besideCard(env, session, card) {
-  const view = inInbox(card, session.role) ? 'open' : card.status === 'open' ? 'other' : 'history';
+  const inbox = await inInboxList(env, session.role, card);
+  const view = inbox ? 'open' : card.status === 'open' ? 'other' : 'history';
   const pane = await listPane(env, session.role, { view, kind: null, limit: PAGE_SIZE, current: card.id });
   return {
     pane: pane.html,
     place: view === 'history' ? 'history' : 'inbox',
     backTo: listUrl(null, { view }),
     backLabel: { open: copy.viewOpen, other: copy.viewOther, history: copy.viewHistory }[view],
-    next: await nextInInbox(env, session.role, card),
+    ...(await inboxNeighbours(env, session.role, card)),
   };
 }
 
 async function cardResponse(status, env, session, card, shown) {
-  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, back: true, live: true, frame: shown.frame });
+  return htmlResponse(status, shown.title, shown.inner, { ...(await besideCard(env, session, card)), nav: await nav(env, session), annotate: shown.hasImages, attach: shown.hasForm, pins: Boolean(shown.pins), back: true, live: true, frame: shown.frame });
 }
 
 async function cardPage(id, env, session, { now, saved, version, done, editing = null }) {
@@ -1224,18 +1674,33 @@ async function answerCard(id, request, env, ctx, session, deps) {
       throw new HttpError(400, copy.badMarks);
     }
   }
+  // static/proto-notes.js fills `proto_notes` with the notes pinned on the prototype.
+  let protoNotes = null;
+  const rawProto = field('proto_notes').trim();
+  if (rawProto) {
+    try {
+      protoNotes = JSON.parse(rawProto);
+    } catch {
+      throw new HttpError(400, copy.badMarks);
+    }
+  }
   // Answering a card of the inbox moves on to the next one; the order is read while this card is still in it.
-  const decided = inInbox(card, session.role);
-  const next = decided ? await nextInInbox(env, session.role, card) : null;
+  const decided = await inInboxList(env, session.role, card, { sent: false });
+  const listed = decided || (await inInboxList(env, session.role, card));
+  const sendAll = field('send_all') === '1';
+  const next = listed ? await nextInInbox(env, session.role, card) : null;
   const images = await readAnswerImages(form.getAll('images'));
   try {
-    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, version: field('version') }, env, ctx, who, deps, images, { partial: isFragment(request) });
+    await insertAnswer(card, { choice: choice || null, choices, item_notes, image_notes: imageNotesOf(form, field), note: note || null, marks, proto_notes: protoNotes, version: field('version') }, env, ctx, who, deps, images, { partial: isFragment(request) });
   } catch (e) {
     if (e instanceof MissingItemsError) throw new HttpError(400, fill(copy.itemsMissing, { rows: e.labels.join(' · ') }));
     if (!(e instanceof StaleCardError)) throw e;
     return staleCardPage(request, id, env, session, { now: deps.now(), note: field('note'), hadMarks: Boolean(marks?.length), hadImages: images.length > 0 });
   }
-  // The page sends on every change, so it stays on the card: the status line links the next card of the inbox.
+  // "Send all" moves on to the next card of the inbox; a section sent alone stays on the card.
+  if (isFragment(request) && sendAll && listed) {
+    return fragmentResponse(200, '', { 'hx-redirect': next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1' });
+  }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
     const header = headerHtml(fresh, env, deps.now(), { oob: true });
@@ -1482,7 +1947,7 @@ async function draftDecision(id, action, request, env, ctx, deps, session) {
 }
 
 export const isPagePath = (pathname) =>
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link', '/next'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
   /^\/cards\/[^/]+(\/answer|\/progress|\/version|\/marks\/withdraw|\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
@@ -1510,7 +1975,7 @@ async function route(request, env, ctx, deps) {
   const version = /^\/cards\/([^/]+)\/version$/.exec(pathname);
   const revoke = /^\/connections\/([^/]+)\/revoke$/.exec(pathname);
   const draft = /^\/drafts\/([^/]+)(?:\/(confirm|discard))?$/.exec(pathname);
-  const known = pathname === '/' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
+  const known = pathname === '/' || pathname === '/next' || pathname === '/oauth/authorize' || pathname === '/connections' || pathname === '/settings' || pathname === '/preferences' || pathname === '/slack/link' || card || answer || progress || image || withdraw || version || revoke || draft || attachment;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // A card page may hold a half-written answer: its background polls must not send it to sign-in.
@@ -1533,6 +1998,7 @@ async function route(request, env, ctx, deps) {
     }
   };
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
+  if (pathname === '/next' && method === 'GET') return nextPending(env, session);
   if (version && method === 'GET') return cardEdited(idOf(version), url, env);
   if (pathname === '/settings' && method === 'GET') return settingsPage(env, session, url.searchParams.get('notice'), url.searchParams.get('scale'));
   if (pathname === '/settings' && method === 'POST') return saveSettings(request, env, session, deps);
@@ -1556,6 +2022,7 @@ async function route(request, env, ctx, deps) {
 }
 
 export async function handlePage(request, env, ctx, deps) {
+  if (typeof deps?.now === 'function') clock = deps.now;
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {

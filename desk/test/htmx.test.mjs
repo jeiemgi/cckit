@@ -44,7 +44,7 @@ async function seedCard(d, over = {}) {
 
 const csrfIn = (html) => [...html.matchAll(/name="csrf" value="([^"]+)"/g)].at(-1)[1];
 const hrefsOf = (html) => [...html.matchAll(/ href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
-const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*><span class="tag[^"]*">[^<]*<\/span>([^<]*)</g)].map((m) => m[1]);
+const titlesIn = (html) => [...html.matchAll(/class="row[^"]*"[^>]*>[\s\S]*?<span class="title">(?:<span class="tag[^"]*">[^<]*<\/span>)*([^<]*)</g)].map((m) => m[1]);
 
 test('/static/htmx.min.js is served with its type, a long cache and the bytes the vendor README names', async () => {
   const d = await makeDesk();
@@ -80,16 +80,15 @@ test('pages load htmx from the desk, configure it, and the CSP allows no inline 
   assert.deepEqual(error.res.headers.get('content-security-policy'), csp);
 });
 
-test('the answer form sends itself on a change with htmx and still posts without it', async () => {
+test('the answer form sends only on a button, with htmx or without it', async () => {
   const d = await makeDesk();
   const card = await seedCard(d);
   const jar = await signIn(d, 'trainer');
   const { text } = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(text.includes(`<form class="answer-form" id="answer-form" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-trigger="change delay:400ms, desk-send" hx-swap="none"`));
+  assert.ok(text.includes(`<form class="answer-form" id="answer-form" data-l-unsent="Not sent" method="post" action="/cards/${card.id}/answer" hx-post="/cards/${card.id}/answer" hx-trigger="submit, desk-send" hx-swap="none"`));
   assert.ok(text.includes('<section id="answers">'));
-  // Nothing to press with the script on; the button is there only without it.
-  assert.match(text, /<noscript><div class="status"><button type="submit" class="btn btn-primary">Send answer<\/button><\/div><\/noscript>/);
-  assert.doesNotMatch(text.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), /type="submit"[^>]*>Send answer/);
+  // One button sends it, with the script or without.
+  assert.match(text, /<div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>Send answer<\/button><\/div>/);
 });
 
 test('with htmx each change is sent and stays on the card; a correction is a new answer; both are stored and noticed', async () => {
@@ -104,7 +103,7 @@ test('with htmx each change is sent and stays on the card; a correction is a new
   assert.ok(!first.text.includes('<html') && !first.text.includes('<section id="answers">'));
   assert.match(first.text, /id="send-status" role="status" aria-live="polite" hx-swap-oob="true"><b>Sent to the agent · /);
   assert.ok(first.text.includes('<div id="feedback" aria-live="polite" hx-swap-oob="true"></div>'));
-  assert.ok(first.text.includes('id="card-meta" hx-swap-oob="true"') && first.text.includes('>answered</span>'));
+  assert.ok(first.text.includes('id="card-meta" hx-swap-oob="true"') && first.text.includes('>Sent</span>'));
   assert.equal(first.res.headers.get('vary'), 'HX-Request');
   d.clock.t += 1000;
   const second = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf, choice: 'fail', note: 'fine <b>' } });
@@ -115,10 +114,12 @@ test('with htmx each change is sent and stays on the card; a correction is a new
   assert.deepEqual(rows.map((r) => [r.choice, r.note]), [['pass', 'fine <b>'], ['fail', 'fine <b>']]);
   assert.equal(d.calls.filter((c) => c.url === 'https://hooks.example.com/desk').length, 2);
 
-  // The page shows the last answer once, marked corrected, and fills the form from it.
+  // The timeline shows both answers in order, the second marked corrected, and the form fills from the last.
   const page = (await send(d, 'GET', `/cards/${card.id}`, { jar })).text;
   assert.ok(page.includes('corrected 1×'));
-  assert.equal((page.match(/<div class="answer">/g) ?? []).length, 1);
+  assert.equal((page.match(/<div class="answer">/g) ?? []).length, 2);
+  const timeline = page.slice(page.indexOf('class="timeline-list"'));
+  assert.ok(timeline.indexOf('class="choice">pass<') < timeline.indexOf('class="choice">fail<'));
   assert.match(page, /name="choice" value="fail" checked/);
 });
 
@@ -222,7 +223,7 @@ test('the filter and load-more controls are plain links that work without htmx',
   // Trace notes ask nothing, so only Other offers a filter for them.
   assert.ok(!text.includes('k-trace_note" href='));
   const other = await send(d, 'GET', '/?view=other', { jar });
-  assert.ok(other.text.includes('<a class="k-trace_note" href="/?kind=trace_note&amp;view=other">'));
+  assert.ok(other.text.includes('<a class="k-trace_note only-icon" href="/?kind=trace_note&amp;view=other" title="Trace notes">'));
   assert.ok(hrefsOf(text).some((h) => h.startsWith('/?before=')));
 });
 
@@ -233,7 +234,8 @@ test('kind filters are plain links, so the selected filter follows the page you 
   const page = await send(d, 'GET', '/?kind=judge_label&view=history', { jar });
   const filters = /<nav class="filters"[^>]*>(.*?)<\/nav>/.exec(page.text)[1];
   assert.equal(filters.includes('hx-get'), false);
-  assert.ok(filters.includes('<a class="k-judge_label" href="/?kind=judge_label&amp;view=history" aria-current="true">'));
-  assert.ok(filters.includes('<a class="all" href="/?view=history">'));
-  assert.ok(page.text.includes('<a href="/?view=history" aria-current="page">History</a>'), 'the navigation marks the place');
+  // The chosen filter shows its name; the others only their icon, named for a screen reader and on hover.
+  assert.match(filters, /<a class="k-judge_label" href="\/\?kind=judge_label&amp;view=history" aria-current="true"><svg[^>]*>.*?<\/svg><span class="label">Judge labels<\/span><\/a>/);
+  assert.match(filters, /<a class="all only-icon" href="\/\?view=history" title="All kinds"><svg[^>]*>.*?<\/svg><span class="sr-only">All kinds<\/span><\/a>/);
+  assert.match(page.text, /<a href="\/\?view=history" aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History<\/span><\/a>/, 'the navigation marks the place');
 });

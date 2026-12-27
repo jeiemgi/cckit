@@ -80,12 +80,12 @@ test('flags become chips, and a status shows only once the card is not open', as
   // Outside the inbox, so the answer swaps in place instead of moving on to the next card.
   const card = await create({ title: 'Try it (ignore)', blocking: true, irreversible: true, options: ['yes'] });
   const open = await page(card);
-  assert.ok(visible(open).includes('>Irreversible<') && visible(open).includes('>Blocking an agent<'));
+  assert.ok(visible(open).includes('>Can&#39;t be undone<') && visible(open).includes('>An agent is waiting<'));
   assert.equal(visible(open).includes('s-open'), false);
   const answered = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf: csrfIn(open), version: '1', choice: 'yes' } });
   assert.ok(answered.text.includes('id="card-meta" hx-swap-oob="true"'));
-  assert.ok(answered.text.includes('>answered</span>'));
-  assert.equal(answered.text.includes('Blocking an agent'), false);
+  assert.ok(answered.text.includes('>Sent</span>'));
+  assert.equal(answered.text.includes('An agent is waiting'), false);
 });
 
 test('the time is relative, with the exact local time of DESK_TIMEZONE', async () => {

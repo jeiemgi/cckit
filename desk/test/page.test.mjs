@@ -417,6 +417,8 @@ test('History lists answered and closed cards with the decision and who closed t
   const csrf = csrfIn((await page(d, 'GET', `/cards/${answered.id}`, { jar })).text);
   await page(d, 'POST', `/cards/${answered.id}/answer`, { jar, form: { csrf, choice: 'pass' } });
   await d.call('POST', `/api/cards/${closed.id}/close`, { token: await d.personToken('admin') });
+  // Past the few minutes a just-answered card stays in the inbox.
+  d.clock.t += 11 * 60 * 1000;
 
   const waiting = await page(d, 'GET', '/', { jar });
   assert.ok(waiting.text.includes('Still open') && !waiting.text.includes('Was answered') && !waiting.text.includes('Was closed'));
@@ -427,7 +429,7 @@ test('History lists answered and closed cards with the decision and who closed t
   assert.ok(!history.text.includes('Still open'));
   assert.ok(history.text.includes('Was answered') && history.text.includes('<span class="choice">pass</span>'));
   assert.ok(history.text.includes('Was closed') && history.text.includes('Closed by'));
-  assert.ok(history.text.includes('aria-current="page">History'));
+  assert.match(history.text, /aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History/);
 
   const closedPage = await page(d, 'GET', `/cards/${closed.id}`, { jar });
   assert.ok(closedPage.text.includes('This card is closed and takes no more answers. Closed by'));
@@ -439,32 +441,47 @@ test('the places are one bar on a phone and one row on a wide screen, with the p
   const d = await makeDesk();
   const card = await seedCard(d, { title: 'A card' });
   const { jar } = await signIn(d, 'trainer');
-  const bar = (text) => /<nav class="tabbar" aria-label="Main">(.*?)<\/nav>/.exec(text)[1];
-  const places = (current, pending) => [['/', 'Inbox'], ['/?view=history', 'History'], ['/connections', 'Agents'], ['/preferences', 'Settings']]
-    .map(([href, label]) => `<a href="${href}"${label === current ? ' aria-current="page"' : ''}>${label}${href === '/' ? `<span class="count" id="count-bar">${pending}</span>` : ''}</a>`)
+  // Icons are drawn beside each place's name; the comparison reads the links without them.
+  const noIcons = (html) => html.replace(/<svg class="icon"[^>]*>.*?<\/svg>/g, '').replace(/<span class="label">([^<]*)<\/span>/g, '$1');
+  // The phone bar, as in a mail app: a menu holding every place, the search field, and the next pending card.
+  const sheet = (text) => noIcons(/<nav class="sheet" aria-label="Main">(.*?)<\/nav>/.exec(text)[1]);
+  const places = (current) => [['/', 'Inbox'], ['/?view=history', 'History'], ['/connections', 'Agents'], ['/preferences', 'Settings']]
+    .map(([href, label]) => `<a href="${href}"${label === current ? ' aria-current="page"' : ''}>${label}${href === '/' ? '<span class="count" id="count-menu"></span>' : ''}</a>`)
     .join('');
   const list = await page(d, 'GET', '/?view=history', { jar });
   assert.ok(list.text.includes('viewport-fit=cover'));
-  assert.equal(bar(list.text), places('History', 1));
+  assert.equal(sheet(list.text), places('History'));
+  assert.ok(list.text.includes('<summary class="btn btn-circle" aria-label="Menu">'));
+  assert.match(list.text, /<form class="search" method="get" action="\/" role="search">/);
+  assert.match(noIcons(list.text), /<a class="act btn btn-circle btn-primary" href="\/next" aria-label="Next pending card"><span class="count" id="count-bar">1<\/span><\/a>/);
   assert.ok(list.text.includes('<span class="where" aria-hidden="true">History</span>'));
   assert.ok(list.text.includes('<script src="/static/refresh.js" defer></script>'));
   assert.ok(list.text.includes('data-l-pull="Pull to refresh"'));
   const cardPage = await page(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.equal(bar(cardPage.text), places('Inbox', 1));
-  assert.ok(cardPage.text.includes('<nav class="places" aria-label="Main"><a href="/" aria-current="page">Inbox<span class="count" id="count-top">1</span></a>'));
+  assert.equal(sheet(cardPage.text), places('Inbox'));
+  assert.ok(noIcons(cardPage.text).includes('<nav class="places" aria-label="Main"><a href="/" aria-current="page">Inbox<span class="count" id="count-top">1</span></a>'));
   assert.ok(cardPage.text.includes('<details class="account"><summary'));
-  assert.equal(cardPage.text.includes('class="nextlink"'), false, 'no other card to move on to');
+  assert.equal(cardPage.text.includes('class="updown"'), false, 'no other card to move to');
   assert.equal(cardPage.text.includes('/static/refresh.js'), false);
   assert.equal((await page(d, 'GET', '/static/refresh.js')).status, 200);
+  // The bar's action opens the first pending card, or the inbox when nothing waits.
+  const next = await page(d, 'GET', '/next', { jar });
+  assert.equal(next.status, 303);
+  assert.equal(next.res.headers.get('location'), `/cards/${card.id}`);
 });
 
 test('a card links on to the next pending card, and Settings holds what the account menu does', async () => {
   const d = await makeDesk();
   const first = await seedCard(d, { title: 'First' });
+  d.clock.t += 1000; // a later created_at, so the inbox order does not depend on the random ids
   const second = await seedCard(d, { title: 'Second' });
   const { jar } = await signIn(d, 'admin');
   const card = await page(d, 'GET', `/cards/${first.id}`, { jar });
-  assert.ok(card.text.includes(`<a class="nextlink" href="/cards/${second.id}">Next `));
+  // Arrows move to the card above and below in the inbox (newest first); the last card has nothing below it.
+  assert.ok(card.text.includes(`<a class="btn btn-ghost btn-square" href="/cards/${second.id}" aria-label="Previous card" title="Previous card">`));
+  assert.ok(card.text.includes('<span class="btn btn-ghost btn-square btn-disabled" aria-disabled="true" aria-label="Next card">'));
+  const above = await page(d, 'GET', `/cards/${second.id}`, { jar });
+  assert.ok(above.text.includes(`<a class="btn btn-ghost btn-square" href="/cards/${first.id}" aria-label="Next card" title="Next card">`));
   const prefs = await page(d, 'GET', '/preferences', { jar });
   assert.equal(prefs.status, 200);
   const body = /<main>(.*?)<\/main>/s.exec(prefs.text)[1];

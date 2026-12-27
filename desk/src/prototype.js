@@ -167,10 +167,25 @@ function protoHeaders(env) {
   });
 }
 
-// Everything the prototype host answers: GET /<card_id>/<path> from R2, and 404 for all else. Other methods
-// return the same file (fixed htmx responses) and write nothing. It never reads a cookie or a token.
-export async function serveProto(request, url, env) {
+// The hosted pin script (static/proto-pins.js): one path on the prototype host, outside every card's files.
+export const PINS_PATH = '/_desk/pins.js';
+const PINS_TAG = `<script src="${PINS_PATH}" defer></script>`;
+const FULL_PAGE = /<(!doctype|html|body)[\s>]/i;
+
+// Every whole HTML page gets the pin script, so a person can pin notes on any prototype without the agent adding it.
+export function withPins(html) {
+  const at = html.search(/<\/body\s*>/i);
+  return at === -1 ? html + PINS_TAG : html.slice(0, at) + PINS_TAG + html.slice(at);
+}
+
+// Everything the prototype host answers: GET /<card_id>/<path> from R2, the pin script, and 404 for all else.
+// Other methods return the same file (fixed htmx responses) and write nothing. It never reads a cookie or a token.
+export async function serveProto(request, url, env, deps = {}) {
   const headers = protoHeaders(env);
+  if (url.pathname === PINS_PATH && typeof deps.protoPins === 'string' && protoConfig(env)) {
+    headers.set('content-type', TYPES.js);
+    return new Response(request.method === 'HEAD' ? null : deps.protoPins, { headers });
+  }
   const notFound = () => {
     headers.set('content-type', TYPES.txt);
     return new Response(request.method === 'HEAD' ? null : 'not found', { status: 404, headers });
@@ -187,5 +202,11 @@ export async function serveProto(request, url, env) {
   }
   const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
   headers.set('content-type', Object.hasOwn(TYPES, ext) ? TYPES[ext] : 'application/octet-stream');
-  return new Response(request.method === 'HEAD' ? null : object.body, { headers });
+  if (request.method === 'HEAD') return new Response(null, { headers });
+  if (ext === 'html' && request.method === 'GET' && typeof deps.protoPins === 'string') {
+    const html = await new Response(object.body).text();
+    // A whole page gets the pins; a fragment (what htmx swaps in) is sent as it is.
+    return new Response(FULL_PAGE.test(html) ? withPins(html) : html, { headers });
+  }
+  return new Response(object.body, { headers });
 }
