@@ -78,6 +78,9 @@
           {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
         </p>
         {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+        {#each (card.images || []).filter((im) => !im.item_id || !card.items.some((it) => it.id === im.item_id)) as im}
+          <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
+        {/each}
         {#if card.prototype}<p><a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
         <ol class="review">
           {#each card.items as it, i}
@@ -106,6 +109,9 @@
         </p>
         <h3 id="q-{item.id}">{item.label}</h3>
         {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
+        {#each (card.images || []).filter((im) => im.item_id === item.id) as im}
+          <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
+        {/each}
         <fieldset class="opts">
           <legend class="sr">Elige una opción</legend>
           {#each item.options as o, oi}

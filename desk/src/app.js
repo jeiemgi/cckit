@@ -14,6 +14,7 @@ import { handleTheme, readTheme, PRESETS } from './theme.js';
 import { handleModels, clients, idsFor } from './settings.js';
 import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
+import { listImages } from './images.js';
 import { csrfToken } from './session.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
@@ -71,6 +72,15 @@ async function cardJson(env, card, answers, reads) {
   const replaced = card.status === 'closed' && card.replaced_by;
   const state = card.status === 'closed' ? (replaced ? 'replaced' : 'closed') : ASKS_NOTHING.includes(card.kind) ? 'read' : pending ? 'your_turn' : 'sent';
   const proto = await prototypeUrl(env, card.id);
+  const imgs = await listImages(env.DB, card.id);
+  const images = imgs.map((img, i) => ({
+    id: img.id,
+    src: `/cards/${encodeURIComponent(card.id)}/images/${encodeURIComponent(img.id)}`,
+    alt: `Imagen ${i + 1} de ${imgs.length}`,
+    width: img.width,
+    height: img.height,
+    item_id: img.item_id ?? null,
+  }));
   return {
     id: card.id,
     kind: card.kind,
@@ -91,6 +101,7 @@ async function cardJson(env, card, answers, reads) {
     blocking: card.blocking === 1,
     irreversible: card.irreversible === 1,
     items,
+    images,
     answers: list,
   };
 }

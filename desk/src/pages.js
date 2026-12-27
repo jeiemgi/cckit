@@ -257,8 +257,9 @@ nav.filters a{flex:none;padding:0 .7rem;font-size:.8rem}
 .filters a.all{--hue:var(--text)}
 .shot{margin:1rem 0}
 .proto{display:block;width:100%;height:70vh;margin:0 0 .5rem;border:1px solid var(--line);border-radius:.6rem;background:#fff}
-.stage{position:relative;line-height:0;max-width:100%;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
-.stage img{display:block;width:100%;height:auto}
+.stage{position:relative;line-height:0;width:fit-content;max-width:100%;margin-inline:auto;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
+.stage img{display:block;max-width:100%;max-height:min(70vh,40rem);width:auto;height:auto}
+.shot .imglinks{justify-content:center}
 .overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .layer{position:absolute;inset:0}
 .armed .layer{cursor:crosshair;touch-action:none}
