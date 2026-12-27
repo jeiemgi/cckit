@@ -7,6 +7,7 @@ import { renderMarkdown } from './markdown.js';
 import { readsByCard } from './reads.js';
 import { KINDS, canAnswer } from './roles.js';
 import { prototypeUrl } from './prototype.js';
+import { csrfToken } from './session.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
 const ONE = '_';
@@ -207,6 +208,10 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const method = request.method;
   if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash);
   if (pathname === '/app/api/inbox' && method === 'GET') return json(await inbox(env, session));
+  // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
+  if (pathname === '/app/api/me' && method === 'GET') {
+    return json({ project: env.DESK_PROJECT_NAME || '', role: session.role, logout_csrf: await csrfToken(env, session, 'logout') });
+  }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1])));
   const sent = /^\/app\/api\/cards\/([^/]+)\/answer$/.exec(pathname);

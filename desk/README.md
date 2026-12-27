@@ -284,8 +284,10 @@ The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
 `/app` is the desk rebuilt as a small client app (Svelte 5, built with Vite from `app/`), served by the same Worker beside the pages above. It signs in with the same session and reads and answers the same cards.
 
-- **Inbox:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`) and how many earlier rounds it replaces. A card whose rows are all sent leaves the inbox.
-- **Card:** one question per screen with a progress bar, then a review of every answer. Each question has its own send button; "Enviar todo" sends every row with an unsent draft. The content is one centred column.
+- **Side bar:** "Tickets" (Board), then the project's name (Pendientes, Borradores, Historial), a separator, Ajustes and the account menu (role, link to the server-rendered desk, sign out). On a phone it is one labelled bottom bar.
+- **Pendientes:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`), how many decisions are saved in the browser and not sent, and how many earlier rounds it replaces. A card whose rows are all sent leaves Pendientes.
+- **Borradores:** plan cards (`plan_draft`) the person answered in full that are still open, until their agent turns them into tickets and closes them.
+- **Card:** opens on a summary: what is asked, how many decisions are left, each question with its current or recommended choice, and "Aprobar todo lo recomendado", which takes the first option of each unanswered row (agents list the recommended one first). Then one question per screen; the only bottom button is "Siguiente", and choices and notes are kept in the browser. The last step lists every decision with "Cambiar" and the only send button, "Enviar decisiones (N)", which sends them as one answer. "Resumen" is reachable from every step. The content is one centred column.
 - **Drafts:** kept in the browser per topic and question, so they survive moving between questions, a reload, and a new round of the same topic. A topic is a chain of cards joined by `replaces`.
 - **New rounds:** the app reads the cards again every 30 seconds while visible. When the open card was replaced, it moves to the new round and says so.
 
@@ -294,6 +296,7 @@ JSON, same-origin only (session cookie; `content-type: application/json`; a cros
 | Path | What it does |
 | --- | --- |
 | `GET /app/api/inbox` | `{cards}`: live cards the person can answer and the earlier rounds they replaced, each with `topic`, `round`, `state` (`your_turn`, `sent`, `read`, `replaced`, `closed`), `pending`, `items` (a card without rows is one row with id `_`), `why_html`, `answers` |
+| `GET /app/api/me` | `{project, role, logout_csrf}`: the deployment's project name (`DESK_PROJECT_NAME`), the session's role, and the token the sign-out form posts |
 | `GET /app/api/cards/:id` | one card in the same shape |
 | `POST /app/api/cards/:id/answer` | `{choices, notes, version}` for the rows sent now; the rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
 

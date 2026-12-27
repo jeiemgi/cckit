@@ -1,32 +1,37 @@
 <script>
-  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, send, sendAll, simulateNewRound, inbox, go } from './lib/store.svelte.js';
+  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
+  // Step 0 is the summary, 1..n the questions, n + 1 the send step.
+  const last = $derived(card.items.length + 1);
   const sent = $derived(sentOn(card));
   const left = $derived(pendingOf(card));
   const dirty = $derived(card.items.filter((it) => isDirty(card, it.id)));
-  const steps = $derived(card.items.length + 1); // every question, then "Revisa y envía"
-  const firstPending = card.items.findIndex((it) => !sentOn(card)[it.id]?.choice && !sentOn(card)[it.id]?.note);
-  let step = $state(firstPending < 0 ? card.items.length : firstPending);
+  let step = $state(0);
   let error = $state('');
+  let sending = $state(false);
   $effect(() => { step; document.querySelector('.read')?.scrollTo(0, 0); scrollTo(0, 0); });
-  const item = $derived(card.items[step]);
+  const item = $derived(step >= 1 && step <= card.items.length ? card.items[step - 1] : null);
   const older = $derived(roundsBefore(card));
   const queue = $derived(inbox());
   const at = $derived(queue.findIndex((c) => c.id === card.id));
-  const sending = (id) => desk.sending[`${card.id}/${id}`];
   const mark = (it) => (isDirty(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note ? 'done' : 'todo');
+  const current = (it) => ({ choice: draftOf(card, it.id).choice ?? sent[it.id]?.choice, note: draftOf(card, it.id).note ?? sent[it.id]?.note });
+  const recommended = (it) => it.options[0]?.label;
 
-  async function sendOne(id) {
-    error = '';
-    try { await send(card, [id]); if (step < card.items.length) step += 1; }
-    catch (e) { error = `No se envió (${e.message}). Tu respuesta sigue guardada aquí; intenta de nuevo.`; }
+  // "Aprobar todo": every row nobody answered yet takes its recommended option (agents list it first),
+  // then the send step shows the result. Nothing is sent until "Enviar decisiones".
+  function approveAll() {
+    for (const it of card.items) if (!current(it).choice && recommended(it)) setDraft(card, it.id, { choice: recommended(it) });
+    step = last;
   }
-  async function sendEverything() {
+  async function sendDecisions() {
     error = '';
-    try { await sendAll(card); step = card.items.length; }
-    catch (e) { error = `No se envió (${e.message}). Tus respuestas siguen guardadas aquí; intenta de nuevo.`; }
+    sending = true;
+    try { await sendAll(card); }
+    catch (e) { error = `No se envió (${e.message}). Tus decisiones siguen guardadas en este navegador; intenta de nuevo.`; }
+    finally { sending = false; }
   }
 </script>
 
@@ -36,6 +41,7 @@
     <div class="hero-bar">
       <a class="icon-btn back" href="#/" aria-label="Volver a la bandeja" title="Volver a la bandeja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
       <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
+      <button class="link-btn" disabled={step === 0} onclick={() => (step = 0)}>Resumen</button>
       {#if at >= 0}
         <span class="hero-nav">
           <button class="icon-btn" disabled={at <= 0} aria-label="Tarjeta anterior" title="Tarjeta anterior" onclick={() => go('c', queue[at - 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
@@ -45,10 +51,11 @@
     </div>
     <h2 id="card-title">{card.title}</h2>
     <ol class="progress" aria-label="Avance">
+      <li><button class="seg summary" aria-current={step === 0 ? 'step' : undefined} aria-label="Resumen" title="Resumen" onclick={() => (step = 0)}></button></li>
       {#each card.items as it, i}
-        <li><button class="seg {mark(it)}" aria-current={i === step ? 'step' : undefined} aria-label="Pregunta {i + 1}: {it.label} ({mark(it) === 'done' ? 'contestada' : mark(it) === 'draft' ? 'sin enviar' : 'pendiente'})" title={it.label} onclick={() => (step = i)}></button></li>
+        <li><button class="seg {mark(it)}" aria-current={i + 1 === step ? 'step' : undefined} aria-label="Pregunta {i + 1}: {it.label} ({mark(it) === 'done' ? 'enviada' : mark(it) === 'draft' ? 'guardada, sin enviar' : 'pendiente'})" title={it.label} onclick={() => (step = i + 1)}></button></li>
       {/each}
-      <li><button class="seg review" aria-current={step === card.items.length ? 'step' : undefined} aria-label="Revisa y envía" title="Revisa y envía" onclick={() => (step = card.items.length)}></button></li>
+      <li><button class="seg review" aria-current={step === last ? 'step' : undefined} aria-label="Enviar decisiones" title="Enviar decisiones" onclick={() => (step = last)}></button></li>
     </ol>
    </div>
   </header>
@@ -61,30 +68,50 @@
       </div>
     {/if}
 
-    <p class="ask">
-      {#if left.length}<strong>{card.items.length === 1 ? 'Te toca contestar.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length}.`}</strong>{:else}<strong>Ya contestaste todo.</strong>{/if}
-    </p>
-    {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
-    {#if card.prototype}<p><a class="btn ghost" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
-
-    {#if item}
+    {#if step === 0}
+      <section class="q" aria-labelledby="q-summary">
+        <p class="q-count">Resumen</p>
+        <p class="ask">
+          {#if left.length}<strong>{card.items.length === 1 ? 'Te toca decidir.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length} decisiones.`}</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
+          {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
+        </p>
+        {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+        {#if card.prototype}<p><a class="btn ghost" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
+        <ol class="review">
+          {#each card.items as it, i}
+            {@const c = current(it)}
+            <li class={mark(it)}>
+              <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : mark(it) === 'draft' ? '•' : i + 1}</span>
+              <span class="r-text"><strong>{it.label}</strong>
+                <span>{#if c.choice}{c.choice}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'} · sin enviar{/if}{:else}Recomendado: {recommended(it) ?? '—'}{/if}</span>
+              </span>
+              <button class="btn ghost" onclick={() => (step = i + 1)}>Ver</button>
+            </li>
+          {/each}
+        </ol>
+        {#if left.length}
+          <button class="btn approve" onclick={approveAll}>Aprobar todo lo recomendado</button>
+          <p class="hint">Elige la opción recomendada en cada pregunta sin contestar y te lleva a enviar. Puedes cambiar cualquiera antes.</p>
+        {/if}
+      </section>
+    {:else if item}
       {@const d = draftOf(card, item.id)}
       {@const s = sent[item.id] || {}}
       <section class="q" aria-labelledby="q-{item.id}">
-        <p class="q-count">Pregunta {step + 1} de {card.items.length}
+        <p class="q-count">Pregunta {step} de {card.items.length}
           {#if s.choice && !isDirty(card, item.id)}<span class="ok">· Enviada {ago(s.at)}</span>{/if}
-          {#if isDirty(card, item.id)}<span class="draft">· Sin enviar</span>{/if}
+          {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{/if}
         </p>
         <h3 id="q-{item.id}">{item.label}</h3>
         {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
         <fieldset class="opts">
           <legend class="sr">Elige una opción</legend>
-          {#each item.options as o}
+          {#each item.options as o, oi}
             {@const chosen = (d.choice ?? s.choice) === o.label}
             <label class="opt" class:chosen>
               <input type="radio" name="opt-{item.id}" value={o.label} checked={chosen} onchange={() => setDraft(card, item.id, { choice: o.label })} />
               <span class="opt-main">
-                <span class="opt-label">{o.label}</span>
+                <span class="opt-label">{o.label}{#if oi === 0}<span class="rec">Recomendada</span>{/if}</span>
                 {#if o.detail}<span class="opt-detail">{o.detail}</span>{/if}
                 {#if o.pros.length || o.cons.length}
                   <ul class="points">
@@ -99,26 +126,25 @@
         <label class="note"><span>Nota (opcional)</span>
           <textarea rows="2" value={d.note ?? s.note ?? ''} oninput={(e) => setDraft(card, item.id, { note: e.currentTarget.value })} placeholder="Qué cambiarías, o por qué"></textarea>
         </label>
-        <button class="btn primary" disabled={!isDirty(card, item.id) || sending(item.id)} onclick={() => sendOne(item.id)}>
-          {sending(item.id) ? 'Enviando…' : item.final ? 'Enviar decisión' : 'Enviar esta respuesta'}
-        </button>
+        <p class="hint">Se guarda en este navegador mientras eliges. Se envía todo junto al final.</p>
       </section>
     {:else}
-      <section class="q" aria-labelledby="q-review">
-        <h3 id="q-review">Revisa y envía</h3>
+      <section class="q" aria-labelledby="q-send">
+        <p class="q-count">Último paso</p>
+        <h3 id="q-send">Revisa y envía tus decisiones</h3>
         <ul class="review">
           {#each card.items as it, i}
-            {@const d = draftOf(card, it.id)}
-            {@const s = sent[it.id] || {}}
+            {@const c = current(it)}
             <li class={mark(it)}>
               <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : mark(it) === 'draft' ? '•' : '○'}</span>
               <span class="r-text"><strong>{it.label}</strong>
-                <span>{d.choice ?? s.choice ?? 'Sin contestar'}{#if d.note ?? s.note}{' · '}“{d.note ?? s.note}”{/if}{#if mark(it) === 'draft'} · sin enviar{/if}</span>
+                <span>{c.choice ?? 'Sin contestar'}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'} · sin enviar{:else if mark(it) === 'done'} · enviada{/if}</span>
               </span>
-              <button class="btn ghost" onclick={() => (step = i)}>Cambiar</button>
+              <button class="btn ghost" onclick={() => (step = i + 1)}>Cambiar</button>
             </li>
           {/each}
         </ul>
+        {#if !dirty.length}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado desde el resumen.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
       </section>
     {/if}
 
@@ -147,10 +173,10 @@
   <footer class="bar">
     <div class="bar-in">
       <button class="btn" disabled={step === 0} onclick={() => (step -= 1)}>Atrás</button>
-      {#if dirty.length}
-        <button class="btn primary grow" onclick={sendEverything}>Enviar todo ({dirty.length})</button>
+      {#if step < last}
+        <button class="btn primary grow" onclick={() => (step += 1)}>Siguiente</button>
       {:else}
-        <button class="btn grow" disabled={step >= steps - 1} onclick={() => (step += 1)}>Siguiente</button>
+        <button class="btn primary grow" disabled={!dirty.length || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${dirty.length})`}</button>
       {/if}
     </div>
   </footer>

@@ -104,3 +104,22 @@ test('a stale version is 409 with the fresh card; a cross-site or non-JSON post 
   assert.equal((await post(card.id, { choices: { a: 'yes' } }, { 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await post(card.id, { choices: { a: 'yes' } }, { 'content-type': 'text/plain' })).status, 415);
 });
+
+test('me answers the project name, the role and a sign-out token', async () => {
+  const { get, d } = await desk();
+  d.env.DESK_PROJECT_NAME = 'Acme';
+  const { status, body } = await get('/app/api/me');
+  assert.equal(status, 200);
+  assert.equal(body.project, 'Acme');
+  assert.equal(body.role, 'trainer');
+  assert.ok(body.logout_csrf.length > 10);
+});
+
+test('several rows go in one answer', async () => {
+  const { create, post } = await desk();
+  const card = await create({ items: ITEMS });
+  const { status, body } = await post(card.id, { choices: { a: 'no', b: 'yes' }, notes: { b: 'ok' }, version: 1 });
+  assert.equal(status, 200);
+  assert.equal(body.pending, 0);
+  assert.equal(body.state, 'sent');
+});

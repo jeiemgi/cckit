@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, pendingOf, roundsBefore, go } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import { getItem, setItem } from './lib/storage.js';
@@ -10,17 +10,29 @@
 
   const tags = $derived([...new Set(inbox().map((c) => c.author))]);
   const list = $derived.by(() => {
-    const all = desk.route.view === 'historial' ? done() : inbox();
+    const all = listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox();
     if (filter === 'all') return all;
     if (filter === 'review') return all.filter((c) => c.kind !== 'judge_label');
     return all.filter((c) => c.author === filter);
   });
   const open = $derived(desk.route.view === 'c' ? desk.cards.find((c) => c.id === desk.route.id) : null);
-  const places = [
-    { view: 'inbox', label: 'Bandeja', icon: 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z' },
-    { view: 'historial', label: 'Historial', icon: 'M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5' },
-    { view: 'ajustes', label: 'Ajustes', icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' },
-  ];
+  const icons = {
+    board: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z',
+    inbox: 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z',
+    borradores: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h4',
+    historial: 'M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+    ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  };
+  const groups = $derived([
+    { label: 'Tickets', places: [{ view: 'board', label: 'Board' }] },
+    { label: desk.me.project || 'Proyecto', places: [
+      { view: 'inbox', label: 'Pendientes', count: inbox().length },
+      { view: 'borradores', label: 'Borradores', count: 0 },
+      { view: 'historial', label: 'Historial', count: 0 },
+    ] },
+  ]);
+  const titles = { inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
+  let menu = $state(false);
   const listView = $derived(desk.route.view === 'c' ? 'inbox' : desk.route.view);
 </script>
 
@@ -32,25 +44,45 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14" /></svg>
       </button>
     </div>
-    {#each places as p}
-      <a href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={p.icon} /></svg>
-        <span>{p.label}</span>
-        {#if p.view === 'inbox' && inbox().length}<em class="dot" aria-label="{inbox().length} esperan">{inbox().length}</em>{/if}
-      </a>
+    {#each groups as g}
+      <p class="group">{g.label}</p>
+      {#each g.places as p}
+        <a href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
+          <span>{p.label}</span>
+          {#if p.count}<em class="dot" aria-label="{p.count} esperan">{p.count}</em>{/if}
+        </a>
+      {/each}
     {/each}
-    <a href="/" title="Mesa actual" class="classic">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-      <span>Mesa actual</span>
+    <hr class="sep" />
+    <a href="#/ajustes" aria-current={listView === 'ajustes' ? 'page' : undefined} title="Ajustes">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg>
+      <span>Ajustes</span>
     </a>
+    <div class="account">
+      <button class="account-btn" aria-expanded={menu} aria-haspopup="menu" onclick={() => (menu = !menu)} title="Cuenta">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg>
+        <span>Cuenta</span>
+      </button>
+      {#if menu}
+        <div class="account-menu" role="menu">
+          {#if desk.me.role}<p class="who-am-i">Sesión: {desk.me.role}</p>{/if}
+          <a role="menuitem" href="/">Mesa actual</a>
+          <form method="post" action="/logout"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button role="menuitem" type="submit">Cerrar sesión</button></form>
+        </div>
+      {/if}
+    </div>
   </nav>
 
-  <section class="list" aria-label={listView === 'historial' ? 'Historial' : 'Bandeja'}>
+  <section class="list" aria-label={titles[listView]}>
     <header class="list-head">
-      <h1>{listView === 'historial' ? 'Historial' : listView === 'ajustes' ? 'Ajustes' : 'Bandeja'}</h1>
-      {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu respuesta.` : 'Nada espera tu respuesta.'}</p>{/if}
+      <h1>{titles[listView]}</h1>
+      {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu decisión.` : 'Nada espera tu decisión.'}</p>{/if}
+      {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
-    {#if listView === 'ajustes'}
+    {#if listView === 'board'}
+      <p class="empty">El Board mostrará los issues del proyecto en GitHub, como tablero y como lista. Falta conectar la mesa a GitHub para leerlos.</p>
+    {:else if listView === 'ajustes'}
       <p class="empty">Ajustes pasa a la app en la siguiente etapa. Mientras, está en la <a href="/preferences">mesa actual</a>.</p>
     {:else}
       <div class="filters" role="group" aria-label="Filtrar">
@@ -69,13 +101,14 @@
               <strong class="row-title">{c.title}</strong>
               <span class="row-meta">
                 {#if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
+                {#if c.items.some((it) => isDirty(c, it.id))}<span class="unsent">{plural(c.items.filter((it) => isDirty(c, it.id)).length, 'guardada', 'guardadas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
                 <span class="tag-chip">{c.author}</span>
               </span>
             </a>
           </li>
         {:else}
-          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? 'Aún no hay tarjetas contestadas.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
+          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? 'Aún no hay tarjetas contestadas.' : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
         {/each}
       </ul>
     {/if}

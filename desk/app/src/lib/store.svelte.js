@@ -14,6 +14,7 @@ export const desk = $state({
   arrived: null, // { from, to } when a newer round replaced the card that is open
   route: { view: 'inbox', id: null },
   loaded: false,
+  me: { project: '', role: '', logout_csrf: '' },
   error: '',
   proto: import.meta.env.MODE === 'proto',
 });
@@ -42,6 +43,11 @@ export function pendingOf(card) {
 
 export const liveCards = () => desk.cards.filter((c) => c.status === 'open');
 export const inbox = () => liveCards().filter((c) => pendingOf(c).length > 0)
+  .sort((a, b) => b.created_at.localeCompare(a.created_at));
+// Pendientes is every card waiting for the reader. Borradores holds plans the reader already answered
+// that are still open: drafts until the agent files them as tickets or closes them.
+export const pending = inbox;
+export const drafts = () => liveCards().filter((c) => c.kind === 'plan_draft' && pendingOf(c).length === 0)
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
 export const done = () => desk.cards.filter((c) => c.status === 'open' && pendingOf(c).length === 0);
 
@@ -140,7 +146,8 @@ export async function refresh() {
 export async function start() {
   readHash();
   addEventListener('hashchange', readHash);
-  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.loaded = true; return; }
+  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'TEDOS'; desk.loaded = true; return; }
+  fetch('/app/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) desk.me = me; }).catch(() => {});
   try { await refresh(); } catch (e) { desk.error = e.message; }
   // New cards and new rounds: every 30 seconds while the tab is visible, and when it comes back.
   setInterval(() => { if (document.visibilityState === 'visible') refresh().catch(() => {}); }, 30000);
