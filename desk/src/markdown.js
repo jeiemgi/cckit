@@ -74,13 +74,15 @@ function tableAt(lines, at) {
 // A `flow` block: one step per line, drawn top to bottom as boxes joined by arrows, the first marked
 // as the start and the last as the end. Agents use it instead of a diagram drawn with text characters.
 function flowBlock(code) {
+  // A component like the code block: its own surface and bar, the steps as daisyUI vertical steps.
   const steps = code.split('\n').map((s) => s.trim()).filter(Boolean);
   const tag = (i) => (i === 0 ? copy.flowStart : i === steps.length - 1 ? copy.flowEnd : '');
   const item = (s, i) => {
     const t = steps.length > 1 ? tag(i) : '';
-    return `<li>${t ? `<span class="flow-tag">${esc(t)}</span>` : ''}<span>${inline(s)}</span></li>`;
+    return `<li class="step step-primary"><span class="flow-step">${t ? `<span class="flow-tag">${esc(t)}</span>` : ''}<span>${inline(s)}</span></span></li>`;
   };
-  return `<ol class="flow">${steps.map(item).join('')}</ol>`;
+  const count = `${steps.length} ${steps.length === 1 ? copy.flowStep : copy.flowSteps}`;
+  return `<figure class="flowblock"><figcaption class="codebar"><span>${esc(copy.flowLabel)}</span><span>${esc(count)}</span></figcaption><ol class="steps steps-vertical flow">${steps.map(item).join('')}</ol></figure>`;
 }
 
 // A fenced block: a bar with the language and the Copy button (app/src/lib/copy-code.js), then the code, byte for byte.

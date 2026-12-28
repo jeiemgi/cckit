@@ -2,6 +2,8 @@
    The app's short names (--bg, --surface, …) point at daisyUI's variables, so a theme the person picks in Settings recolours both. */
 @import "tailwindcss";
 @plugin "daisyui" { themes: false; }
+/* Classes the server writes into card bodies (src/markdown.js), outside the files Tailwind scans. */
+@source inline("steps steps-vertical step step-primary");
 :root{
   color-scheme:light;
   --color-base-100:#fcfdfc;
@@ -196,11 +198,13 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .codeblock{min-width:0;border:1px solid var(--line);border-radius:var(--radius-box);background:var(--color-base-200);overflow:hidden}
 .codebar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:2rem;padding:.125rem .25rem .125rem .75rem;border-bottom:1px solid var(--line);font-size:.75rem;color:var(--muted)}
 .codeblock pre{margin:0;padding:.75rem;overflow-x:auto;font-size:.8125rem;line-height:1.55;overflow-wrap:normal}
-/* A flow block: steps top to bottom as boxes joined by arrows; the first and last say Inicio and Fin. */
-.flow{list-style:none;margin:.25rem 0;padding:0;display:grid;gap:1.5rem;max-width:26rem}
-.flow li{position:relative;padding:.625rem .875rem;border:1px solid var(--line);border-radius:var(--radius-box);background:var(--surface)}
-.flow li+li::before{content:"";position:absolute;left:50%;top:-1.375rem;height:1rem;border-left:2px solid var(--muted)}
-.flow li+li::after{content:"";position:absolute;left:calc(50% - 5px);top:-.4375rem;border:5px solid transparent;border-top-color:var(--muted);border-bottom:0}
+/* A flow block, a component like the code block: its own surface and bar, the steps as daisyUI vertical steps
+   (numbered markers on one line), the first and last tagged Inicio and Fin. */
+.flowblock .codebar{padding-right:.75rem}
+.flowblock{min-width:0;margin:0;border:1px solid var(--line);border-radius:var(--radius-box);background:var(--color-base-200);overflow:hidden}
+.flow{display:grid;margin:0;padding:.5rem .75rem .75rem;list-style:none}
+.flow .step{min-height:3.5rem;justify-items:start}
+.flow-step{display:block;text-align:start;padding:.25rem 0;line-height:1.4}
 .flow-tag{display:block;font-size:.75rem;font-weight:600;color:var(--muted)}
 .body pre,.body table{max-width:100%;overflow-x:auto}
 .q,.opt,.opt-main,.opt-label,.opt-detail,.ask{min-width:0;overflow-wrap:anywhere}

@@ -20,7 +20,7 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 ### Diagrams and code in a card
 
 - **Steps the person takes** are a numbered list, never a drawing.
-- **A flow** is a fenced block tagged `flow`: one short step per line, at most 7, read top to bottom. The card draws each step as a box joined by an arrow, the first marked "Inicio" and the last "Fin". Keep each step to a few plain words, such as `Baúl: agregas la llave`.
+- **A flow** is a fenced block tagged `flow`: one short step per line, at most 7, read top to bottom. The card draws it as a component like the code block: its own surface, a bar with "Flujo" and the step count, and the steps as daisyUI vertical steps (numbered markers on one line), the first marked "Inicio" and the last "Fin". Keep each step to a few plain words, such as `Baúl: agregas la llave`.
 - **A code block** is only for text the person copies or for code. It has its own surface, its language and a Copy button, and a long line scrolls inside the block; the card's text keeps its column width.
 - `POST /api/cards` and `PATCH /api/cards/:id` answer `warnings` (and still save the card) when a code block holds a diagram drawn with box-drawing or arrow characters, or a flow has more than 7 steps. `test/diagrams.test.mjs` checks it.
 

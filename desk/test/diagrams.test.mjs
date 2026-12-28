@@ -8,13 +8,14 @@ import { makeDesk } from './helpers.mjs';
 const fence = (lang, lines) => ['```' + lang, ...lines, '```'].join('\n');
 const drawn = fence('', ['Vault: add the key', '      │', '      ▼', 'Console: generate the token']);
 
-test('a flow block draws one box per step, the first marked as the start and the last as the end', () => {
+test('a flow block is one component: a bar with the step count, then one daisyUI step per line, the first marked as the start and the last as the end', () => {
   const html = renderMarkdown(fence('flow', ['Vault: **add** the key', '', 'Console: generate the token', 'Vault: value saved']));
-  const steps = html.match(/<li>/g);
+  const steps = html.match(/<li class="step step-primary">/g);
   assert.equal(steps.length, 3, 'blank lines are not steps');
-  assert.match(html, /^<ol class="flow"><li><span class="flow-tag">[^<]+<\/span><span>Vault: <strong>add<\/strong> the key/);
-  assert.match(html, /<li><span>Console: generate the token<\/span><\/li>/, 'a middle step has no tag');
-  assert.match(html, /<li><span class="flow-tag">[^<]+<\/span><span>Vault: value saved<\/span><\/li><\/ol>$/);
+  assert.match(html, /^<figure class="flowblock"><figcaption class="codebar"><span>[^<]+<\/span><span>3 [^<]+<\/span><\/figcaption><ol class="steps steps-vertical flow">/);
+  assert.match(html, /<li class="step step-primary"><span class="flow-step"><span class="flow-tag">[^<]+<\/span><span>Vault: <strong>add<\/strong> the key/);
+  assert.match(html, /<span class="flow-step"><span>Console: generate the token<\/span><\/span>/, 'a middle step has no tag');
+  assert.match(html, /<span class="flow-tag">[^<]+<\/span><span>Vault: value saved<\/span><\/span><\/li><\/ol><\/figure>$/);
   const escaped = renderMarkdown(fence('flow', ['<SCRIPT>x</script>']));
   assert.ok(escaped.includes('&lt;SCRIPT&gt;x&lt;/script&gt;'), 'steps are escaped');
   assert.ok(!escaped.toLowerCase().includes('<script'), 'no raw tag in any case');
