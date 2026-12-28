@@ -13,6 +13,7 @@ import {
 } from './cards.js';
 import { expireImages, listImages, markedSvg, serializeImages, deleteImage, replaceImage, serveImage, setImageItem, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
+import { annotatedRows, imageRows } from './annotated.js';
 import { healthReport } from './health.js';
 import { HttpError, json } from './http.js';
 import { myPending, proposeAnswer } from './drafts.js';
@@ -198,12 +199,20 @@ async function readCard(id, env, who = null, deps = {}) {
   const marks = await marksByAnswer(env.DB, id);
   const prototype = await describePrototype(env, id);
   const attached = await answerImagesByAnswer(env.DB, id);
+  const images = await listImages(env.DB, id);
+  // Rows the person marked or noted on their images without choosing an option: feedback, not approval.
+  const itemIds = JSON.parse(card.items_json || '[]').map((it) => it.id);
+  const rows = imageRows(images, itemIds);
   return json({
     ...serializeCard(card),
     versions: (await listVersions(env.DB, id)).map(({ version, note, edited_at }) => ({ version, note, edited_at })),
     ...(prototype ? { prototype } : {}),
-    images: serializeImages(await listImages(env.DB, id)),
-    answers: results.map((a) => ({ ...serializeAnswer(a, marks.get(a.id), attached.get(a.id)), read_by_agent_at: reads.get(a.id) ?? null })),
+    images: serializeImages(images),
+    answers: results.map((a) => ({
+      ...serializeAnswer(a, marks.get(a.id), attached.get(a.id)),
+      annotated_items: annotatedRows({ marks: marks.get(a.id), imageNotes: JSON.parse(a.image_notes_json ?? '{}') }, rows, itemIds),
+      read_by_agent_at: reads.get(a.id) ?? null,
+    })),
   });
 }
 

@@ -42,8 +42,11 @@ export function sentOn(card) {
   return out;
 }
 
-// A row counts as answered once a choice or a note for it was sent, as on the server.
-export const answered = (card, id) => Boolean(sentOn(card)[id]?.choice || sentOn(card)[id]?.note);
+// A row marked or noted on its images was answered without an option (the server lists it in
+// `annotated`): it stops asking, and the agent reads it as feedback, never as an approval.
+export const annotatedSent = (card, id) => (card.answers || []).some((a) => a.annotated?.includes(id));
+// A row counts as answered once a choice, a note or a mark on its images was sent, as on the server.
+export const answered = (card, id) => Boolean(sentOn(card)[id]?.choice || sentOn(card)[id]?.note || annotatedSent(card, id));
 // A last answer with only a note for the whole card counts as sent whole, as on the server and the
 // desk: the person answered the card itself, not its rows.
 const noteOnly = (card) => {
@@ -273,6 +276,18 @@ export function setFiles(card, files) {
   else delete desk.files[card.id];
 }
 export const MAX_FILES = 5;
+/** The row an image of the card sits in: its own, or the only row when it names none. */
+const rowOfImage = (card, imageId) => {
+  const im = (card.images || []).find((i) => i.id === imageId);
+  if (!im) return null;
+  return card.items.some((it) => it.id === im.item_id) ? im.item_id : card.items.length === 1 ? card.items[0].id : null;
+};
+/** Whether the person marked or noted this row's images and has not sent it yet. */
+export const annotatedDraft = (card, id) => {
+  const v = visualOf(card);
+  return v.marks.some((m) => rowOfImage(card, m.image_id) === id)
+    || Object.entries(v.image_notes).some(([imageId, note]) => note && rowOfImage(card, imageId) === id);
+};
 export const visualCount = (card) => {
   const v = visualOf(card);
   return v.marks.length + Object.keys(v.image_notes).length + (v.proto_notes.length ? 1 : 0) + filesOf(card).length;
