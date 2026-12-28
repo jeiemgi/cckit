@@ -5,9 +5,9 @@
 // `:root` makes the light theme the default when JavaScript is off and no data-theme is set.
 export const DESK_THEMES = `:root,[data-theme=light]{
   color-scheme:light;
-  --color-base-100:#ffffff;
-  --color-base-200:#f6f7f9;
-  --color-base-300:#e4e7ec;
+  --color-base-100:#fcfdfc;
+  --color-base-200:#eff2f2;
+  --color-base-300:#dbe2e3;
   --color-base-content:#16202e;
   --color-primary:#166534;
   --color-primary-content:#ffffff;
@@ -36,9 +36,9 @@ export const DESK_THEMES = `:root,[data-theme=light]{
 }
 [data-theme=dark]{
   color-scheme:dark;
-  --color-base-100:#161b22;
-  --color-base-200:#0d1117;
-  --color-base-300:#2a313c;
+  --color-base-100:#182826;
+  --color-base-200:#101d1c;
+  --color-base-300:#283e3b;
   --color-base-content:#e7ebf0;
   --color-primary:#4ade80;
   --color-primary-content:#052e16;

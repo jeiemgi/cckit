@@ -93,8 +93,25 @@ export const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-// The full colour set a theme gives one mode: the default look, the preset, then the custom colours.
-export const colours = (theme, mode) => ({ ...BASE[mode], ...PRESETS[theme.preset]?.[mode], ...theme.custom?.[mode] });
+// Surfaces take a tint of the theme's primary colour (the maintainer, 2026-12-28), so the page reads
+// as the colour picked in Settings. A surface the person set by hand in custom colours keeps its value.
+const TINT = {
+  light: { 'base-100': 0.05, 'base-200': 0.12, 'base-300': 0.22 },
+  dark: { 'base-100': 0.18, 'base-200': 0.14, 'base-300': 0.26 },
+};
+export const mix = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+// The tint is a pale (light) or deep (dark) shade of the primary, so a surface changes hue, not lightness.
+const SHADE = { light: ['#ffffff', 0.3], dark: ['#000000', 0.45] };
+const tint = (c, mode, keep) => {
+  const shade = mix(SHADE[mode][0], c.primary, SHADE[mode][1]);
+  return { ...c, ...Object.fromEntries(Object.entries(TINT[mode]).filter(([k]) => !(k in keep)).map(([k, t]) => [k, mix(c[k], shade, t)])) };
+};
+
+// The full colour set a theme gives one mode: the default look, the preset, the custom colours, then the tint.
+export const colours = (theme, mode) => tint({ ...BASE[mode], ...PRESETS[theme.preset]?.[mode], ...theme.custom?.[mode] }, mode, theme.custom?.[mode] ?? {});
+// The default look's tinted surfaces: src/desk-theme.js and app/src/app.css carry these values.
+export const DEFAULT_SURFACES = { light: colours(DEFAULT_THEME_REF(), 'light'), dark: colours(DEFAULT_THEME_REF(), 'dark') };
+function DEFAULT_THEME_REF() { return { preset: 'forest', custom: { light: {}, dark: {} } }; }
 
 // The pairs whose text must stay readable: every `-content` on its colour, and the page text on each surface.
 const PAIRS = [
@@ -164,6 +181,10 @@ export async function writeTheme(db, theme, by, at) {
 export function themeCss(theme) {
   const block = (sel, mode) => {
     const set = { ...PRESETS[theme.preset]?.[mode], ...theme.custom?.[mode] };
+    // A tinted surface goes out when it differs from the default look's.
+    const c = colours(theme, mode);
+    for (const k of Object.keys(TINT[mode])) if (c[k] !== DEFAULT_SURFACES[mode][k]) set[k] = c[k];
+    else delete set[k];
     const body = Object.entries(set).filter(([k, v]) => THEME_KEYS.includes(k) && HEX.test(v)).map(([k, v]) => `--color-${k}:${v};`).join('');
     return body ? `${sel}{${body}}` : '';
   };
