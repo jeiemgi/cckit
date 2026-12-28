@@ -84,12 +84,12 @@
   }
 </script>
 
-{#snippet shot(im)}
+{#snippet shot(im, pair)}
   {@const fresh = newMarks(im)}
   {@const old = sentMarks(card, im.id).length}
   <figure class="shot" style={imageVars(im)}>
     <button id="shot-{im.id}" class="shot-btn" style:view-transition-class="shot" style:view-transition-name={desk.lightbox ? 'none' : morphName(im)} onclick={() => openImage(card, im)} aria-label="Abrir {im.alt}{card.status === 'open' ? ' para marcarla' : ''}">
-      <Frame kind={frameOf(im)} label="Computadora"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></Frame>
+      <Frame kind={frameOf(im)} label={pair && frameOf(im) === 'window' ? 'Computadora' : ''}><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></Frame>
     </button>
     {#if fresh || old}<figcaption class="meta">{[fresh && `${fresh === 1 ? '1 marca' : `${fresh} marcas`} sin enviar`, old && `${old === 1 ? '1 marca enviada' : `${old} marcas enviadas`}`].filter(Boolean).join(' · ')}</figcaption>{/if}
   </figure>
@@ -97,7 +97,7 @@
 {#snippet shots(images)}
   {#each groupImages(images) as g}
     <div class="shots" class:pair={g.length === 2} style={groupVars(g)}>
-      {#each g as im}{@render shot(im)}{/each}
+      {#each g as im}{@render shot(im, g.length === 2)}{/each}
     </div>
   {/each}
 {/snippet}
@@ -137,6 +137,12 @@
   </header>
 
   <div class="col">
+    {#if count && step !== last}
+      <div class="alert alert-info alert-soft unsent-note" role="status">
+        <p><strong>{count === 1 ? 'Tienes 1 cosa sin enviar.' : `Tienes ${count} cosas sin enviar.`}</strong> Queda guardado en este navegador y nadie lo ve hasta que lo envíes.</p>
+        <button class="btn btn-primary btn-sm" onclick={() => (step = last)}>Revisar y enviar</button>
+      </div>
+    {/if}
     {#if desk.arrived}
       <div class="alert alert-warning alert-soft items-start" role="status">
         <p><strong>Llegó la ronda {desk.arrived.to}.</strong> Reemplaza a la {desk.arrived.from}, que ya no necesitas contestar. Tus borradores pasaron a esta ronda donde la pregunta sigue igual.</p>

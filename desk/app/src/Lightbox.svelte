@@ -191,7 +191,7 @@
       </div>
     {/if}
     <div class="lb-side">
-      {#if editable}<p class="hint">Haz clic para marcar un punto o arrastra para marcar un cuadro.{#if unsent}{' '}{unsent === 1 ? '1 marca guardada' : `${unsent} marcas guardadas`} en este navegador, sin enviar.{/if}</p>{/if}
+      {#if editable}<p class="hint">Haz clic para marcar un punto o arrastra para marcar un cuadro.{#if unsent}{' '}{unsent === 1 ? '1 marca guardada' : `${unsent} marcas guardadas`} en este navegador, sin enviar: se envían con «Enviar decisiones» al final de la tarjeta.{/if}</p>{/if}
       <div class="lb-row">
         {#if editable}
           {#each group as im, i (im.id)}

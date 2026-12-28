@@ -1,5 +1,5 @@
 // The app's full-window layers open as native modal dialogs, so they sit in the browser's top layer:
-// no rail, sticky header or clipping container can paint over them (José, 2026-12-28).
+// no rail, sticky header or clipping container can paint over them (the maintainer, 2026-12-28).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -33,4 +33,14 @@ test('a tall capture scrolls inside the viewer, and only a pair names its deskto
   assert.match(s, /label=\{pair && frameOf\(im\) === 'window' \? 'Computadora' : ''\}/);
   const css = src('app.css');
   assert.match(css, /\.lb-stage\.tall \.lb-frame\{touch-action:pan-y\}/);
+});
+
+test('unsent marks and notes stay in sight: Pendientes keeps the card and the card says how to send', () => {
+  const store = src('lib/store.svelte.js');
+  assert.match(store, /pendingOf\(c\)\.length > 0 \|\| toSend\(c\) > 0/);
+  const app = src('App.svelte');
+  assert.match(app, /\{#if toSend\(c\)\}<span class="unsent">/);
+  const card = src('Card.svelte');
+  assert.match(card, /\{#if count && step !== last\}/);
+  assert.match(card, /onclick=\{\(\) => \(step = last\)\}>Revisar y enviar</);
 });
