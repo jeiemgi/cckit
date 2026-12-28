@@ -222,17 +222,21 @@ test('an access token expires after an hour', async () => {
 test('the person sees their connected agents and disconnects one; its tokens stop at once', async () => {
   const d = await makeDesk({ makeExecutor: noExecutor, loader: {} });
   const { client, jar, tokens } = await signedInClient(d);
-  const page = await send(d, 'GET', '/connections', { jar });
-  assert.equal(page.status, 200);
-  assert.ok(page.text.includes('Grok Build'));
-  const [, action, csrf] = /action="(\/connections\/[^"]+\/revoke)"><input type="hidden" name="csrf" value="([^"]+)"/.exec(page.text);
-  assert.equal((await send(d, 'POST', action, { jar: await signIn(d, 'trainer'), form: { csrf: 'x' } })).status, 403);
-  const done = await send(d, 'POST', action, { jar, form: { csrf } });
-  assert.equal(done.status, 303);
+  const app = async (method, path, who) => {
+    const headers = { cookie: `desk_session=${who.desk_session}`, origin: ORIGIN, 'content-type': 'application/json' };
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body: method === 'POST' ? '{}' : undefined, redirect: 'manual' }), d.env, d.ctx);
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  const listed = (await app('GET', '/app/api/settings', jar)).json.agents;
+  assert.deepEqual(listed.map((a) => a.name), ['Grok Build']);
+  const action = `/app/api/agents/${listed[0].id}/revoke`;
+  assert.equal((await app('POST', action, await signIn(d, 'trainer'))).status, 404);
+  const done = await app('POST', action, jar);
+  assert.equal(done.status, 200);
+  assert.deepEqual(done.json.agents, []);
   assert.equal((await mcp(d, tokens.json.access_token)).status, 401);
   const refresh = await raw(d, 'POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tokens.json.refresh_token, client_id: client.client_id } });
   assert.equal(refresh.json.error, 'invalid_grant');
-  assert.ok((await send(d, 'GET', '/connections', { jar })).text.includes('Disconnected'));
 });
 
 // Chrome sends `Origin: null` on a plain form POST from a page whose Referrer-Policy is no-referrer, and the

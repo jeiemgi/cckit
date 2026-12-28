@@ -236,15 +236,6 @@ test('only an admin or superadmin person marks a card as a judge example', async
   assert.equal((await d.call('PATCH', '/api/cards/nope', { token: await d.personToken('admin'), body: { keep_as_example: true } })).status, 404);
 });
 
-test('the card page shows its images through the signed-in route only', async () => {
-  const d = await makeDesk();
-  const { card, agent } = await seedCard(d);
-  const up = await d.upload(card.id, png(40, 30), { token: agent });
-  const page = await send(d, 'GET', `/cards/${card.id}`, { jar: await signIn(d, 'trainer') });
-  assert.ok(page.text.includes(`src="/cards/${card.id}/images/${up.body.id}"`));
-  assert.ok(page.text.includes('width="40" height="30"'));
-});
-
 test('the creating agent deletes or replaces an image while the card has no answer', async () => {
   const d = await makeDesk();
   const { card, agent } = await seedCard(d, { kind: 'plan_draft', items: [{ id: 'a', label: 'A', options: ['yes', 'no'] }] });

@@ -175,7 +175,6 @@
         </div>
         <ul tabindex="-1" class="dropdown-content menu popover z-40 w-56">
           {#if desk.me.role}<li class="menu-title">Sesión: {desk.me.role}</li>{/if}
-          <li><a href="/?classic=1">Mesa actual</a></li>
           <li><form method="post" action="/logout" class="p-0"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button type="submit" class="w-full text-left px-3 py-1.5">Cerrar sesión</button></form></li>
         </ul>
       </li>
@@ -223,8 +222,7 @@
         <h2 class="set-title">Sesión</h2>
         <div class="card card-border bg-base-100 set-card">
           {#if desk.me.role}<p class="meta">Rol: {desk.me.role}</p>{/if}
-          <p class="save-row"><a class="btn" href="/?classic=1">Abrir la mesa actual</a></p>
-          <form method="post" action="/logout" class="save-row"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-error btn-outline" type="submit">Cerrar sesión</button></form>
+          <form method="post" action="/logout" class="save-row"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn" type="submit">Cerrar sesión</button></form>
         </div>
         </section>
       </div>

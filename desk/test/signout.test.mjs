@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { END_SESSION_URL, makeDesk } from './helpers.mjs';
-import { ORIGIN, csrfIn, send } from './session-helpers.mjs';
+import { ORIGIN, logoutCsrf, send } from './session-helpers.mjs';
 import { SESSION_COOKIE, newSession, unseal } from '../src/session.js';
 
 const sessionCookieOf = (res) => {
@@ -50,7 +50,7 @@ test('sign-out sends the browser to the issuer end-session endpoint and clears t
   d.issuer.endSession = true;
   const { idToken, cookie } = await signInEs256(d);
   const jar = { desk_session: cookie };
-  const csrf = csrfIn((await send(d, 'GET', '/', { jar })).text);
+  const csrf = await logoutCsrf(d, jar);
   const out = await send(d, 'POST', '/logout', { jar, form: { csrf } });
   assert.equal(out.status, 303);
   assert.ok(cleared(out.res));
@@ -75,7 +75,7 @@ test('an issuer without an end-session endpoint: sign-out shows the signed-out p
   const d = await makeDesk();
   const { cookie } = await signInEs256(d);
   const jar = { desk_session: cookie };
-  const csrf = csrfIn((await send(d, 'GET', '/', { jar })).text);
+  const csrf = await logoutCsrf(d, jar);
   const out = await send(d, 'POST', '/logout', { jar, form: { csrf } });
   assert.equal(out.status, 200);
   assert.ok(cleared(out.res));
@@ -87,7 +87,7 @@ test('a session made before the ID token was kept: sign-out shows the signed-out
   d.issuer.endSession = true;
   const cookie = await newSession(d.env, { id: 'admin@example.com', role: 'admin' }, { now: () => new Date(d.clock.t) });
   const jar = { desk_session: cookie };
-  const csrf = csrfIn((await send(d, 'GET', '/', { jar })).text);
+  const csrf = await logoutCsrf(d, jar);
   const out = await send(d, 'POST', '/logout', { jar, form: { csrf } });
   assert.equal(out.status, 200);
   assert.ok(cleared(out.res));

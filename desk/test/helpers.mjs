@@ -36,33 +36,11 @@ export async function signJwt(key, claims, headerOverrides = {}) {
   return `${header}.${payload}.${b64url(new Uint8Array(sig))}`;
 }
 
-// The vendored htmx file, injected the way src/worker.js injects it (Wrangler's Text import is not available in Node).
-export const HTMX_PATH = new URL('../vendor/htmx.min.js', import.meta.url);
-export const HTMX_TEXT = readFileSync(HTMX_PATH, 'utf8');
-
-// The annotate script and its helpers, injected the way src/worker.js injects them.
-export const ANNOTATE_PATH = new URL('../static/annotate.js', import.meta.url);
-export const ANNOTATE_CORE_PATH = new URL('../static/annotate-core.js', import.meta.url);
-export const ANNOTATE_TEXT = readFileSync(ANNOTATE_PATH, 'utf8');
-export const ANNOTATE_CORE_TEXT = readFileSync(ANNOTATE_CORE_PATH, 'utf8');
-export const THEME_PATH = new URL('../static/theme.js', import.meta.url);
-export const THEME_TEXT = readFileSync(THEME_PATH, 'utf8');
-export const REFRESH_PATH = new URL('../static/refresh.js', import.meta.url);
-export const REFRESH_TEXT = readFileSync(REFRESH_PATH, 'utf8');
-
-export const LIVE_PATH = new URL('../static/live.js', import.meta.url);
-export const LIVE_TEXT = readFileSync(LIVE_PATH, 'utf8');
-
 export const DAISYUI_DIR = new URL('../static/vendor/daisyui/', import.meta.url);
 export const DAISYUI_NAMES = ['themes', 'button', 'badge', 'alert', 'textarea', 'radio', 'tab', 'card', 'navbar', 'dock', 'menu', 'collapse', 'list', 'fieldset', 'label', 'input', 'select', 'checkbox', 'toggle', 'loading', 'divider', 'status', 'link', 'skeleton', 'dropdown'];
 const DAISYUI_FILES = DAISYUI_NAMES.map((n) => readFileSync(new URL(`${n}.css`, DAISYUI_DIR), 'utf8'));
 export const DAISYUI_TEXT = [DAISYUI_FILES[0], DESK_THEMES, ...DAISYUI_FILES.slice(1)].join('\n');
-export const OFFLINE_TEXT = readFileSync(new URL('../static/offline.js', import.meta.url), 'utf8');
 export const ICONS = Object.fromEntries([180, 512].map((s) => [s, readFileSync(new URL(`../static/icons/icon-${s}.png`, import.meta.url))]));
-export const COPY_PATH = new URL('../static/copy.js', import.meta.url);
-export const COPY_TEXT = readFileSync(COPY_PATH, 'utf8');
-export const ATTACH_TEXT = readFileSync(new URL('../static/attach.js', import.meta.url), 'utf8');
-export const PROTO_NOTES_TEXT = readFileSync(new URL('../static/proto-notes.js', import.meta.url), 'utf8');
 export const APP_JS = readFileSync(new URL('../static/app.js', import.meta.url), 'utf8');
 export const APP_MODE = readFileSync(new URL('../static/app-mode.js', import.meta.url), 'utf8');
 export const APP_CSS = readFileSync(new URL('../static/app.css', import.meta.url), 'utf8');
@@ -151,7 +129,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, copyScript: COPY_TEXT, attach: ATTACH_TEXT, offline: OFFLINE_TEXT, protoNotes: PROTO_NOTES_TEXT, protoPins: PROTO_PINS_TEXT, appJs: APP_JS, appMode: APP_MODE, appCss: APP_CSS, icons: ICONS, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), protoPins: PROTO_PINS_TEXT, appJs: APP_JS, appMode: APP_MODE, appCss: APP_CSS, icons: ICONS, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),

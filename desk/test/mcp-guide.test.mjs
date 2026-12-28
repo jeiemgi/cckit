@@ -81,15 +81,15 @@ test('/connect leads with the sign-in command of each client, token setup folded
   assert.ok(html.indexOf('<details>') < html.indexOf('bearer_token_file'), 'token setup folded');
 });
 
-test('Settings shows the steps to connect an agent when nothing is connected; /connections opens it too', async () => {
+test('the connect page shows the steps to connect an agent; /connections opens Ajustes in the app', async () => {
   const d = await makeDesk();
-  const jar = await signIn(d, 'superadmin');
-  const page = await send(d, 'GET', '/connections', { jar });
+  const page = await send(d, 'GET', '/connect');
   assert.equal(page.status, 200);
   for (const line of SIGN_IN) assert.ok(page.text.includes(line), line);
-  assert.ok(page.text.indexOf('claude mcp add') < page.text.indexOf('None yet.'), 'steps first when empty');
-  assert.ok(page.text.includes('<details class="connect" open>'), 'the steps are open while nothing is connected');
-  assert.ok((await send(d, 'GET', '/', { jar })).text.includes('href="/preferences"'));
+  const jar = await signIn(d, 'superadmin');
+  const old = await send(d, 'GET', '/connections', { jar });
+  assert.equal(old.status, 302);
+  assert.equal(old.res.headers.get('location'), '/app#/ajustes');
 });
 
 test('the bridge forwards a message with the token from the file and writes the answer to stdout', async () => {

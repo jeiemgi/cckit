@@ -2,16 +2,6 @@
 // *.min.js and static/*.js into Text modules, which Node cannot do, so tests build the handler with
 // createHandler instead.
 
-import htmx from '../vendor/htmx.min.js';
-import annotate from '../static/annotate.js';
-import annotateCore from '../static/annotate-core.js';
-import theme from '../static/theme.js';
-import refresh from '../static/refresh.js';
-import live from '../static/live.js';
-import copyScript from '../static/copy.js';
-import attach from '../static/attach.js';
-import offline from '../static/offline.js';
-import protoNotes from '../static/proto-notes.js';
 import appJs from '../static/app.js';
 import appCss from '../static/app.css';
 import appBoardJs from '../static/app-board.js';
@@ -51,23 +41,13 @@ import { createHandler } from './index.js';
 import { sandboxOptions } from './mcp.js';
 
 export default createHandler({
-  htmx,
-  annotate,
-  annotateCore,
-  protoNotes,
   protoPins,
   appJs,
   appCss,
   appBoardJs,
   appMode,
   appBoardCss,
-  theme,
-  refresh,
-  live,
-  copyScript,
   daisyui: [themesCss, DESK_THEMES, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss, navbarCss, dockCss, menuCss, collapseCss, listCss, fieldsetCss, labelCss, inputCss, selectCss, checkboxCss, toggleCss, loadingCss, dividerCss, statusCss, linkCss, skeletonCss, dropdownCss].join('\n'),
-  attach,
-  offline,
   icons: { 180: icon180, 512: icon512 },
   makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),
 });

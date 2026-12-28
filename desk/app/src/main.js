@@ -2,6 +2,7 @@ import { mount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 import { start } from './lib/store.svelte.js';
+import './lib/copy-code.js';
 
 // The page shows one desk (its address is /app/<slug>); every call to the app's JSON names that desk, so
 // a second tab on another desk never mixes the two.

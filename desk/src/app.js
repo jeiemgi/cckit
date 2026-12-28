@@ -16,6 +16,7 @@ import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
 import { listImages } from './images.js';
 import { csrfToken } from './session.js';
+import { MANIFEST_PATH, iconPath } from './install.js';
 import { publicAnswerImage, readAnswerImages } from './answer-images.js';
 import { parseProtoNotes } from './proto-notes.js';
 import { annotatedRows, imageRows } from './annotated.js';
@@ -567,7 +568,7 @@ function appPage(env, themeCss, themeHash, project, deskId) {
   const icon = project.favicon ? `<link rel="icon" href="${project.favicon.replace(/[<&"]/g, '')}">` : '';
   const theme = themeCss ? `<style>${themeCss}</style>` : '';
   return new Response(
-    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title><meta name="desk" content="${String(deskId).replace(/[<&"]/g, '')}">${icon}<script src="/static/app-mode.js"></script><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
+    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title><meta name="desk" content="${String(deskId).replace(/[<&"]/g, '')}">${icon}<link rel="manifest" href="${MANIFEST_PATH}"><link rel="apple-touch-icon" href="${iconPath(180)}"><script src="/static/app-mode.js"></script><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
     {
       headers: {
         'content-type': 'text/html; charset=utf-8',

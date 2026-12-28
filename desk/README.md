@@ -157,79 +157,43 @@ The response is the card with its new `version`, one higher than before. A new c
 
 **Answers are tied to a version.** The page form and `POST /api/cards/:id/answers` carry `version`, the one that was read; without it the desk assumes 1. When the card has moved on, nothing is saved: the API returns 409 with the current `version`, and the page shows the card as it is now with the typed note still in the form (marks drawn on images and attached images are not kept). A saved answer records `card_version`.
 
-## The page
+## The pages
 
-People use HTML pages from the same Worker. The inbox beside the open card on a wide screen and one column on a phone (see Inbox), 44 px touch targets, all text in `src/copy.js`, or `src/copy.es.js` with `DESK_LANG=es` (see Language and time zone). Components are daisyUI (see Styles). The only client code is htmx (below), the annotate script (see Images and marks), the answer's image field (`static/attach.js`, see Images on answers), the light/dark switch (`static/theme.js`), live updates (`static/live.js`, see Live updates), drafts and the offline banner (`static/offline.js`, see On a phone) and pull to refresh on the card list (`static/refresh.js`); every form and link also works with JavaScript off. See Navigation for the header and the bottom bar.
+People use the app (see The app). The Worker serves a few plain pages beside it: sign-in and sign-out, the consent page of an agent's sign-in, the Slack link and how to connect an agent. They are daisyUI (`/static/daisyui.css`) with no script but the light/dark mode (`/static/app-mode.js`).
 
-### Navigation
+The addresses of the old server-rendered desk open the app:
 
-| Screen | What shows |
+| Address | Opens |
 | --- | --- |
-| 900 px and wider | a fixed left rail: the desk's name, full-width links with an icon (Font Awesome Free, regular style, inlined as SVG; CC BY 4.0) and a label for Inbox (with the number of pending decisions), History and Settings (a gear), and the Account menu (`<details>`, no script) at its foot with the light/dark switch, Models, Settings and Sign out |
-| 900 px and wider, the layout | the menu, the list and the open card sit flush, split by hairlines,  the card centred in the rest of the width (at most 52rem). The dividers between menu, list and card are dragged to resize them (arrow keys move a focused divider, double click resets it; menu 192–352 px, list 288–640 px, kept in localStorage and applied before paint). "Hide menu" at the foot of the menu folds it away and a "Menu" button at the top left brings it back; `static/theme.js` keeps the choice in localStorage and applies it before paint |
-| 641 to 899 px | one top row: the desk's name, the same three links without icons, and the Account menu |
-| 640 px and below | one top row with the page's name. A bar floats at the bottom, as in a mail app, clear of the iPhone home indicator (`viewport-fit=cover`, `env(safe-area-inset-bottom)`): a menu button that opens Inbox, History and Settings; the search field; and a button that opens the next pending card (`GET /next`), with how many wait. An open card has no bottom bar: its top row is the back link and the ▲ ▼ arrows to the card above and below in the inbox, and "Send all" stays at the foot of the screen as you scroll |
+| `GET /` (with any query), `GET /next` | `/app` |
+| `GET /settings`, `/preferences`, `/connections` | `/app#/ajustes` |
+| `GET /cards/:id`, `GET /drafts/:id` | `/app#/c/<card id>`; a card of another desk the person may use switches the app to that desk first |
 
-Settings (`GET /preferences`, also served at `/connections`) is one card per section: **Project** (the name, logo and tab icon the deployment set, below), **Appearance** (the light/dark switch and the colour theme, see Themes), **Agents** (the agents connected over MCP as a compact list, each with its last use and an icon button to disconnect it, named for a screen reader and on hover; the steps to connect one open with one click, and stay open while nothing is connected), **Models** and **Account** (Sign out).
+| Route | What it does |
+| --- | --- |
+| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card; `?download=1` sends them as a file |
+| `GET /cards/:id/answers/:answer_id/images/:n` | the same for an image attached to an answer |
+| `GET /manifest.webmanifest`, `GET /icons/icon-180.png`, `GET /icons/icon-512.png` | the home screen manifest and icon, no auth |
+| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
+| `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
+| `GET /connect` | how to connect an agent, no sign-in (see MCP) |
+| `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
 
-The menu shows the project's name where it would say the desk's name, or its logo with the name as alt text, from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses; the favicon goes in the browser tab). Unset, the menu says "Review desk" and the tab keeps the desk's icon. They are deployment settings, so a project's name never sits in this code. The other open cards are linked from the foot of the inbox. A card has a back link to its list and ▲ ▼ arrows to the card above and below it in the inbox; they stop at either end.
+- Forms carry a token that is an HMAC of the session id and its purpose (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
+- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, styles only from the desk and the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (with `no-referrer` Chrome sends `Origin: null` on a plain form POST, which the form check refuses) and `Cache-Control: no-store`.
+
+The project's name and logo come from Ajustes › Proyecto, else from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses). They are deployment settings, so a project's name never sits in this code.
 
 ### Language and time zone
 
 | Var | Value |
 | --- | --- |
 | `DESK_LANG` | `en` (default) or `es`: the language of the pages and the Slack messages. A new language is a module with the keys of `src/copy.js`, added in `src/lang.js` |
-| `DESK_TIMEZONE` | the IANA zone of the exact time in a card's header, for example `America/Mexico_City`; `UTC` when unset or unknown. Other times on the pages are UTC |
-
-| Route | What it does |
-| --- | --- |
-| `GET /` | the inbox (see Inbox), or with `view=other` or `view=history` the other lists. `support` gets 403. Query: `view=`, `kind=<kind>` filters, `limit=` sets the page size (default 20, at most 100), `before=<created_at>&before_id=<id>` is the cursor the "Load more" link carries, `q=<words>` searches the title and the text (title matches first, at most 50, no paging) among the pending cards, or all cards with `scope=all` |
-| `GET /next` | redirects to the first card of the inbox, or to `/` when nothing waits |
-| `GET /cards/:id` | title, kind, who asked and when, the body, https links, the prototype frame when there is one, earlier answers; a form when the role may answer the kind. `?v=<n>` shows an earlier version, read-only (see Editing a card) |
-| `POST /cards/:id/answer` | stores the answer through the same code as `POST /api/cards/:id/answers` (append-only, notice queued), then redirects to the card; with `HX-Request: true` it returns the updated answers section instead |
-| `GET /cards/:id/images/:image_id` | the image bytes, for a signed-in reader of the card; `?download=1` sends them as a file |
-| `GET /cards/:id/answers/:answer_id/images/:n` | the same for an image attached to an answer |
-| `GET /cards/:id/version?v=<hash>` | 204 while the card is unchanged, else the "This card was edited" notice |
-| `GET /static/live.js` | the live update listeners, no auth, cached for 5 minutes |
-| `GET /static/htmx.min.js` | the vendored htmx file, no auth, cached for a year |
-| `GET /static/annotate.js`, `GET /static/annotate-core.js` | the drawing script and its helpers, no auth, cached for 5 minutes |
-| `GET /static/attach.js` | the image field's script, no auth, cached for 5 minutes |
-| `GET /static/offline.js` | drafts and the offline banner, no auth, cached for 5 minutes |
-| `GET /manifest.webmanifest`, `GET /icons/icon-180.png`, `GET /icons/icon-512.png` | the home screen manifest and icon, no auth |
-| `GET /login`, `GET /auth/callback`, `POST /logout` | sign-in and sign-out; `/login?next=<path>` returns to that desk path after sign-in (a path on the desk only) |
-| `GET /oauth/authorize`, `POST /oauth/authorize` | the consent page of MCP sign-in (see Sign in from a chat app) |
-| `GET /connections`, `POST /connections/:id/revoke` | Settings, opened at its Agents section: how to connect an agent, per client, and the agents the person connected with a button to disconnect each |
-| `GET /connect` | the same connection steps, no sign-in (see MCP) |
-| `GET /drafts/:id`, `POST /drafts/:id/confirm`, `POST /drafts/:id/discard` | an answer a chat app drafted, for its person to confirm or discard (see Answer from a chat) |
-| `GET /signed-out` | the signed-out page, no session needed; where the issuer sends the browser back after sign-out |
-
-- The body is shown as escaped text with its line breaks. Markdown is not rendered and HTML is never passed through. Only `https` links are shown.
-- Answer and sign-out forms carry a token that is an HMAC of the session id and the card id (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
-- Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, styles only from the desk (`/static/daisyui.css`) and the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (with `no-referrer` Chrome sends `Origin: null` on a plain form POST, which the form check refuses) and `Cache-Control: no-store`.
-
-### Inbox
-
-The main list holds only what asks you for a decision: open, unanswered cards of a kind your role answers, with or without options. It leaves out `trace_note` cards, which ask nothing, and titles containing `(ignore)` or `(ignorar)`, which mark tests. Everything else that is open is under Other open cards, linked from the foot of the inbox; answered and closed cards are under History.
-
-The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. Every filter shows its icon and its name; on a narrow list they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
-
-Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. Every pill shows its icon and its name at every width, and the chosen one is filled. A pill's width does not depend on which one is chosen, so switching filters moves nothing; on a narrow list the pills wrap onto a second line. Under the pills a note says what the chosen filter shows ("All kinds" included) and keeps the same height for every filter, so the list starts at the same place; closing it closes it for every filter. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, a dark tag means it can't be undone, blue means sent, red is never used (it is kept for errors), grey means closed or not read yet; a kind keeps its own colour.
-
-**Priority while you answer.** A card whose last send chose some rows and left others stays in the inbox, marked `Partly sent · <n> of <m>`, and comes first in its group (with a blocking one, first under "An agent is waiting"); untouched cards follow, newest first. A send that chose no row (a note only) counts as sent whole. A card sent whole stays 10 more minutes at the foot of its group (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so it can still be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows follow this order; "next" skips cards sent whole.
-
-From 900 px wide the list is on the left and the card beside it, at `/cards/:id`, so links work. On a phone each takes the whole screen. After you answer an inbox card the next pending one opens; after the last, the list says "Nothing to decide".
-
-**Scroll.** Back and forward in the browser return to where you were: the page's scroll is kept per address, and the list's scroll per view, in `sessionStorage` (`static/theme.js`); the open card's row stays in view.
-
-### Styles
-
-Components are [daisyUI](https://daisyui.com) 5.8.3 (MIT), a pinned subset vendored in `static/vendor/daisyui/` and served as `/static/daisyui.css`; no Tailwind and no build step (see the README there). The subset covers what the desk uses or will move to: button, badge, alert, textarea, radio, tab, card, navbar, dock, menu, collapse, list, fieldset, label, input, select, checkbox, toggle, loading, divider, status, link, skeleton and dropdown. Page layout is the desk's own CSS. The light/dark switch sets the `light` or `dark` theme; with JavaScript off the pages are light. **The desk's look lives in `src/desk-theme.js`**: every colour, radius and size daisyUI reads, for both themes, loaded after daisyUI's own themes so a value there wins. Light is a white card on a cool grey page with forest-green actions (#166534); dark is the same layout on near-black with a lighter green (#4ade80); amber is kept for "an agent is waiting". The system font stack is used, since the page's content security policy loads no outside font.
+| `DESK_TIMEZONE` | the IANA zone of the exact times the desk writes, for example `America/Mexico_City`; `UTC` when unset or unknown |
 
 ### On a phone
 
-The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome. A sticky "Back to cards" link stands in for the browser's back button, and pages respect the notch and the home indicator. A half-written answer (note, choice, item choices and row notes, not images or marks) is kept in localStorage until it is stored, and removed on sign-out. Offline, a banner says so and links stay put. There is no service worker, so nothing of the desk is cached on the device.
-
-No page scrolls sideways at 320 or 390 CSS pixels: `test/phone-overflow.test.mjs` loads every page in Chromium, with long row labels, long options and sections. CI installs Playwright's Chromium and sets `DESK_PHONE_REQUIRED=1`, so a missing browser fails the gate; locally the test skips without Playwright. `DESK_PHONE_CARDS=<file.json>` adds cards to check, such as a live one copied from `GET /api/cards`.
+The desk installs on a home screen (Safari: Share, Add to Home Screen) and opens without browser chrome.
 
 | Var | What it sets | Empty |
 | --- | --- | --- |
@@ -238,38 +202,6 @@ No page scrolls sideways at 320 or 390 CSS pixels: `test/phone-overflow.test.mjs
 | `APP_ICON_URL` | an https URL of a square PNG, 512 px or larger, at most 1 MB; the Worker serves it for every size | the built-in icon |
 
 Sign-in lasts 8 hours; the cookie has a `Max-Age`, so closing the app does not end it. An installed app keeps its own cookies, apart from Safari's.
-
-### Live updates
-
-An open page stays current without a reload. While its tab is visible it asks the desk every 20 seconds, and once more when the tab comes back; a hidden tab asks nothing. The desk answers 204 with no body when nothing changed, so nothing on screen is redrawn.
-
-| Page | What happens on a change |
-| --- | --- |
-| card list (first page) | the list is swapped in place: new cards and edited titles appear, the scroll position stays and "Load more" rows are kept (up to 100) |
-| card | nothing is swapped: a small "This card was edited" notice with a reload link appears. An edit is a change of title, body, options, links, images or prototype files |
-
-A list holding a focused field or typed text is not replaced. A card page whose session has expired gets no redirect from the background check, so a half-written answer stays on screen.
-
-### htmx and progressive enhancement
-
-[htmx](https://htmx.org) 2.0.11 (0BSD) is vendored in `vendor/htmx.min.js` and served by the Worker, so the desk loads no script from another host. The page sets `<meta name="htmx-config">` with `allowEval: false`, `allowScriptTags: false`, `selfRequestsOnly: true`, `includeIndicatorStyles: false` and a `responseHandling` list that swaps 4xx and 5xx bodies too.
-
-| Control | Without JavaScript | With htmx |
-| --- | --- | --- |
-| answer form | one "Send answer" button; posts, redirects to the next inbox card, or to the same card when it was not in the inbox | sends on every change (`hx-trigger="change delay:400ms, desk-send"`, `hx-swap="none"`); the reply updates the send status, each section's "Sent" badge and the card header out of band. A send with marks or images redraws `#answers` instead, so they are not sent again |
-| kind filter, navigation links | link to `/?kind=...&view=...` | the same plain link: the whole page loads, so the address, the selected filter and the navigation match, and back and forward work |
-| "Load more" | link to `/?before=...` | appends the next rows to `#rows` and replaces the link |
-
-A request with `HX-Request: true` gets a fragment with no `<html>`. An error for such a request is a `<p class="error">` with the real status and `HX-Retarget: #feedback`, so a failed save does not wipe the form. A request with no session gets 401 and `HX-Redirect: /login`. The CSRF token and the `Origin` check are the same as for a plain form; htmx sends the same fields. Responses vary on `HX-Request`.
-
-`src/worker.js` is the Worker entry: it imports the vendored file as text (the `rules` entry in `wrangler.jsonc` makes `*.min.js` a Text module) and passes it to `createHandler({htmx})`. Node tests read the file with `fs` and pass it the same way.
-
-To update htmx:
-
-1. Download the new `htmx.org` tarball from `https://registry.npmjs.org/htmx.org/-/htmx.org-<version>.tgz` and take `package/dist/htmx.min.js`.
-2. Replace `vendor/htmx.min.js` with it, unmodified.
-3. Run `sha256sum vendor/htmx.min.js` and put the version, URL and hash in `vendor/README.md`.
-4. Run `bash desk-test.sh`. The file is served with a one-year `immutable` cache at a fixed path, so browsers that already hold the old copy keep it until the cache expires or is cleared.
 
 ### Sign-in
 
@@ -283,10 +215,10 @@ The `/api` routes still take only bearer tokens; the cookie does nothing there.
 
 ## The app
 
-`/app` is the desk rebuilt as a small client app (Svelte 5 with Tailwind 4 and daisyUI 5, built with Vite from `app/`; the colours are the desk theme in `src/desk-theme.js`), served by the same Worker beside the pages above. It signs in with the same session and reads and answers the same cards.
+`/app` is the desk rebuilt as a small client app (Svelte 5 with Tailwind 4 and daisyUI 5, built with Vite from `app/`; the colours are the desk theme in `src/desk-theme.js`), served by the same Worker; the old addresses open it (see The pages). It signs in with the same session and reads and answers the same cards.
 
-- **Side bar:** a 4.5rem icon rail (3.5rem square links, 1.5rem icons), always the same width: Board, a separator, Pendientes, Borradores and Historial, then Ajustes and the account `dropdown` (role, link to the server-rendered desk, sign out) at the bottom. Each icon is a square button with a daisyUI `tooltip` and an accessible name (the desk switcher has the name only: its coloured initial names the desk); Pendientes carries a small dot at its icon's corner, with no number (its tooltip and label say how many). A tooltip hides once its icon is clicked, until the pointer leaves. The account menu opens to the right of the rail, so nothing in it is clipped. On a phone it is a daisyUI `dock`: Bandeja, Board, Borradores and Más. `test/app-rail.test.mjs` checks the rail.
-- **Mode:** Sistema, Claro or Oscuro in Ajustes › Apariencia, kept on the device (localStorage `desk-theme`, the key the server-rendered pages use). `static/app-mode.js` runs before the stylesheet and sets `<html data-theme>`; every dark rule in `app.css` keys on it, and Sistema follows the device as it changes.
+- **Side bar:** a 4.5rem icon rail (3.5rem square links, 1.5rem icons), always the same width: Board, a separator, Pendientes, Borradores and Historial, then Ajustes and the account `dropdown` (role, sign out) at the bottom. Each icon is a square button with a daisyUI `tooltip` and an accessible name (the desk switcher has the name only: its coloured initial names the desk); Pendientes carries a small dot at its icon's corner, with no number (its tooltip and label say how many). A tooltip hides once its icon is clicked, until the pointer leaves. The account menu opens to the right of the rail, so nothing in it is clipped. On a phone it is a daisyUI `dock`: Bandeja, Board, Borradores and Más. `test/app-rail.test.mjs` checks the rail.
+- **Mode:** Sistema, Claro or Oscuro in Ajustes › Apariencia, kept on the device (localStorage `desk-theme`, which the other pages read too). `static/app-mode.js` runs before the stylesheet and sets `<html data-theme>`; every dark rule in `app.css` keys on it, and Sistema follows the device as it changes.
 - **Popovers and dialogs:** their own surface (`.popover`, `--popover`): white with a stronger edge and shadow in light, a step lighter than a card in dark; menu items in them are 2.5rem tall with room around them.
 - **Contrast and sizes:** a field's or a plain button's edge (`--control-line`, base-content at 58% in base-100) keeps 3:1 or more on its surface, and Ajustes' cards sit on their own surface (`--pane`) apart from the page, in every preset, light and dark; `test/app-contrast.test.mjs` measures both. Buttons and fields in Ajustes share daisyUI's default size (2.5rem); `btn-lg` is kept for the card's bottom bar. A tag shows in one spelling across the app (the one most cards use), so `Mesa` and `mesa` are one tag in the filters, on cards and in Ajustes; a tag typed on a card takes that spelling.
 - **Board:** the tickets as a SVAR Kanban (MIT) over the full width of the window, its columns sharing it up to 26rem each (`fixedColumnWidth: false`), or as a list; its code and styles load on first open (`static/app-board.js`, `static/app-board.css`, both served by the Worker, so a deployment's Text rule must cover both). If they fail to load, the screen says so.
@@ -294,14 +226,13 @@ The `/api` routes still take only bearer tokens; the cookie does nothing there.
 - **Screen changes:** a 160 ms cross-fade with the View Transitions API where the browser has it; the rail does not move. Under reduced motion, or without the API, the screen swaps at once.
 - **Filters:** one line: Todos, Revisión, the most used tag, and the other tags under "Más". Tags compare without regard to case, so `Claude` and `claude` are one filter. The author is not a tag: a card with no tags has no tag filter.
 - **Components:** daisyUI wherever it has one. Every class `app/src/app.css` styles is listed in `app/handmade.json`, as a daisyUI component it adjusts or a hand-made piece with the reason; `test/app-handmade.test.mjs` fails on any other.
-- **Pendientes:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`), how many decisions are saved in the browser and not sent, and how many earlier rounds it replaces. A card whose rows are all sent leaves Pendientes, and so does one whose last answer is only a note for the whole card, as on the server-rendered desk.
+- **Pendientes:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`), how many decisions are saved in the browser and not sent, and how many earlier rounds it replaces. A card whose rows are all sent leaves Pendientes, and so does one whose last answer is only a note for the whole card.
 - **Historial:** every card that waits for nothing (answered in full, read, or closed), newest first, 30 a page with "Cargar más", searchable by title. A replaced round is not a row of its own: it is read inside the round that replaced it.
 - **Borradores:** plan cards (`plan_draft`) the person answered in full that are still open, until their agent turns them into tickets and closes them. A draft with a newer plan from the same place (`requested_from`) is listed under "Parecen reemplazados": the person confirms, and the older card closes and points at the newer one. Nothing closes by itself.
 - **Card:** opens on a summary: how many decisions are left, the shared context, and each question with its current or recommended choice and whether it holds images or the prototype (never the prototype itself), and "Aprobar todo lo recomendado", which takes the first option of each unanswered row (agents list the recommended one first). Then one question per screen; its text, images and prototype, then the options; choices and notes are kept in the browser. The last step lists every decision with "Cambiar" and the only send button, "Enviar decisiones (N)", which sends them as one answer. "Resumen" is reachable from every step. The content is one centred column.
 - **Images:** open in a lightbox with its own address, `#/c/<card>/img/<image>`, so the browser's Back closes it. A click places a point and a drag draws a box, each with a note. Two consecutive images of one question, one phone-shaped and one wider, count as the same screen and show side by side. Screenshots and prototypes sit in a solid grey frame (window, phone, or plain for a crop). The lightbox is a native `<dialog>` opened with `showModal()` (daisyUI's `modal`), so it covers the whole window above the rail and the sticky headers; Esc closes the open note first, then the image. A capture more than 1.5 times taller than wide shows up to 40rem wide at its own height and scrolls inside the lightbox: marks stay on the image, a box dragged near the edge scrolls along, and on a phone a vertical swipe scrolls while a tap still places a point. "Ver en grande" lifts the prototype into the same top layer without reloading it. Anything saved and not sent (a choice, a note, a mark or image note) keeps the card in Pendientes with "N cosas guardadas sin enviar" on its row, and the card shows a notice with "Revisar y enviar" on every step but the send step; the image viewer's "Listo" only closes it.
 - **List width:** on a desk screen the border between the list and the card drags to resize the list (280 to 640 px; arrow keys move it, double-click resets it), kept in the browser.
 - **Scroll:** each list and each card keeps its scroll position while the app is open, so going back and forward returns to the same place. A fade above the card's bottom buttons hides the hard edge where text scrolls under them.
-- **Main address:** with `DESK_APP_MAIN=1` in the deployment's settings, `/` opens `/app` and an old card link `/cards/<id>` opens `/app#/c/<id>`. A request with a query (`/?classic=1`, `/?view=history`) and every htmx request still reach the server-rendered pages, which also keep sign-in, agent connection (OAuth) and Slack linking. The app's "Mesa actual" link goes to `/?classic=1`. Unset, nothing redirects.
 - **Phone:** `test/phone-overflow.test.mjs` opens the app's lists, Ajustes, the Board and every card at 320 and 390 px and fails on a sideways scroll, as it does for the pages.
 - **Drafts:** kept in the browser per topic and question, so they survive moving between questions, a reload, and a new round of the same topic. A topic is a chain of cards joined by `replaces`.
 - **New rounds:** the app reads the cards again every 30 seconds while visible. When the open card was replaced, it moves to the new round and says so. The list is read as summaries; an opened card is read whole, and stays whole until its version, state or answers change.
@@ -351,9 +282,9 @@ An agent attaches images to a card; a person marks points and boxes on them and 
 
 At most 50 marks per answer. The desk numbers them: `n` counts from 1 per image in the order sent. Marks are stored in `answer_marks` in the same batch as the answer, and the table refuses `UPDATE` and `DELETE` like `answers` does. One bad mark rejects the whole answer. The form sends the list as JSON in one hidden field named `marks`; with JavaScript off the field is empty and the answer saves without marks. An answer may be only marks.
 
-**Annotating.** The card page shows each image. When the role may answer, `static/annotate.js` (a module, no dependencies, no build) adds a Point and a Box tool (44 px buttons) to each image. Pointer Events cover mouse, touch and pen: tap with Point, drag with Box. Each mark gets a number and a note field. Until the answer is sent a mark can be dragged, moved with the arrow keys (Shift for bigger steps) and removed with Delete or its Remove button; Escape drops a box being drawn; Tab reaches every mark. The script rewrites the hidden `marks` field on every change and puts all text in with `textContent`. It starts on load and again after each htmx swap of the answers section. Its pure helpers (position to fraction, clamping, serialization) are in `static/annotate-core.js` and tested in Node.
+**Annotating.** In the app a click on an image places a point and a drag draws a box, each with a note (see The app, Images). The marks go with the answer as `marks`; one bad mark rejects the whole answer.
 
-**History.** Marks of earlier answers show on the image as faded numbered shapes, drawn by the server as an SVG over the image, so they need no script, and as a list under each earlier answer. Once an answer is sent its marks are append-only. The person who placed a mark can still take it back with the Remove button beside it in that list (`POST /cards/:id/marks/withdraw`, their own marks only, not on a closed card). The mark row stays; a row in `withdrawn_marks` (append-only, with who and when) hides it from the card page, the API and the marked SVG. A notice already sent is not recalled.
+**History.** Marks of earlier answers show on the image as faded numbered shapes, and as a list under each earlier answer. Once an answer is sent its marks are append-only. The person who placed a mark can still take it back (`POST /app/api/cards/:id/marks/withdraw`, their own marks only, not on a closed card). The mark row stays; a row in `withdrawn_marks` (append-only, with who and when) hides it from the app, the API and the marked SVG. A notice already sent is not recalled.
 
 **For builders.** The notice (below) carries `marks` and, per image that has marks, `images: [{image_id, svg_path}]`. `GET <svg_path>` with a bearer token returns an SVG of the image's size with the image embedded and the marks drawn on it (a circle and the number for a point, a rectangle and the number for a box); the notes are in one `<desc>` element, one line per mark. Notes are XML-escaped, and the response carries `Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'` and `nosniff`. An image that expired answers 410, since its marks outlive it.
 
@@ -392,9 +323,9 @@ The MCP client has the same upload: `upload_prototype({card_id, path, content, e
 
 **Which question it belongs to.** In the app (`/app`) the prototype shows inside one question and never in the summary. On a card with two or more rows set `prototype: true` on that row (one row at most), at create or with an edit; until then an upload is refused (409) while the card is open. A card with one question needs no mark. A card made before this rule shows it in its first question. `GET /app/api/...` cards carry the row as `prototype_item`.
 
-The server-rendered card page shows an "Open the prototype" button under its header, before the text, and the frame below the text with a link that opens it full screen, once `index.html` exists; and `GET /api/cards/:id` then returns `prototype: {url, files}`. The frame's button opens it over the whole page (Esc or "Close the prototype" closes it).
+Once `index.html` exists, the app shows the prototype inside the card, and `GET /api/cards/:id` returns `prototype: {url, files}`. "Ver en grande" opens it over the whole window.
 
-**Notes on a prototype.** The prototype host adds one hosted script, `/_desk/pins.js`, to every whole HTML page it serves (not to fragments htmx swaps in). It runs only inside the card's frame: an "Annotate" button, then a click on the prototype places a numbered pin with a note box. The frame talks to the card with `postMessage`, checked by the frame's window, not its origin (the sandbox makes the origin `null`). Each note is sent with the answer, like a choice, as `proto_notes`: up to 50 of `{n, id, page, x, y, target, note}`, with `x` and `y` fractions of the page, `target` the text of what was clicked, `note` up to 1,000 characters. `GET /api/cards/:id` returns them on each answer, and the Timeline lists them. Migration `0018_proto_notes.sql` adds the column. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
+**Notes on a prototype.** The prototype host adds one hosted script, `/_desk/pins.js`, to every whole HTML page it serves (not to fragments). It runs only inside the card's frame: an "Annotate" button, then a click on the prototype places a numbered pin with a note box. The frame talks to the card with `postMessage`, checked by the frame's window, not its origin (the sandbox makes the origin `null`). Each note is sent with the answer, like a choice, as `proto_notes`: up to 50 of `{n, id, page, x, y, target, note}`, with `x` and `y` fractions of the page, `target` the text of what was clicked, `note` up to 1,000 characters. `GET /api/cards/:id` returns them on each answer, and the Timeline lists them. Migration `0018_proto_notes.sql` adds the column. Files live in the `IMAGES` bucket under `proto/<card_id>/`. The 90-day image expiry does not touch them.
 
 ### Turning it on
 
@@ -461,7 +392,7 @@ One deployment can serve several organizations, each on its own desk: its own ca
 - **Isolation.** The server checks the desk on every read and write. A card or answer of another desk answers 404, whatever the route (`/api/cards/:id/*`, `/app/api/cards/:id/*`, `/cards/:id/*` images); lists, unread answers and pending cards hold only the caller's desk; replacing a card of another desk is refused. Slack sends a card only to linked people who may use its desk. `test/desks.test.mjs` checks this.
 - **Settings.** The theme, the tag colours and the project name (Settings › Project) are per desk; `main` keeps the keys it always had and another desk stores `theme@<id>`, `tag_colors@<id>`, `project@<id>`. A desk without a project name shows its name from `DESKS`. The model scales stay one per deployment.
 - **The app.** When a person may use more than one desk, the first button of the icon rail is the desk switcher: a square in each desk's colour with its initial. On a phone the desks are listed at the top of Más. Picking one reloads the app in that desk's colours.
-- **The classic pages** show `main` only. On another desk they send the person to the app, and a card link of another desk the person may use switches to it and opens the card in the app.
+- **Old links.** A card link (`/cards/<id>`) of another desk the person may use switches the app to that desk and opens the card.
 
 ## Themes
 
@@ -500,7 +431,7 @@ starts as a copy of the one shown, and the active scale cannot be removed. A too
 client (a desktop or web front end over Claude Code or Codex) is not a column: its runs read the
 column of the client underneath.
 
-- **Page:** `/settings` (**Models**, in the Account menu or under Settings). An admin or superadmin picks the active
+- **Page:** Ajustes › Modelos in the app. An admin or superadmin picks the active
   scale, edits, adds and removes scales; other roles that may read the desk see it read-only.
 - **API:** `GET /api/settings/models` (any agent token, or a person who may read) returns
   `{active, scales, clients, model_ids, updated_at, updated_by}`. With

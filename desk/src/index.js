@@ -1,5 +1,5 @@
 // Review desk Worker: cards that agents post, answers that people append.
-// `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui, attach, offline, icons})` takes the text of the script files; src/worker.js passes them in.
+// `createHandler({appJs, appCss, appMode, protoPins, daisyui, icons, …})` takes the text of the static files; src/worker.js passes them in.
 
 import { readBoard } from './board.js';
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
@@ -42,24 +42,13 @@ const MAX_WAIT_S = 25;
 const WAIT_STEP_S = 2;
 const TRACE_ID = /^[0-9a-f]{32}$/;
 const OBSERVATION_ID = /^[0-9a-f]{16}$/;
-// Script files the Worker serves from text it is given. htmx is a pinned vendor file; the annotate files
-// are ours and change with a deploy, so they are not cached for a year.
+// Script files the Worker serves from text it is given. They change with a deploy, so they are not
+// cached for a year.
 const STATIC = {
-  '/static/htmx.min.js': 'htmx',
-  '/static/annotate.js': 'annotate',
-  '/static/annotate-core.js': 'annotateCore',
-  '/static/theme.js': 'theme',
-  '/static/refresh.js': 'refresh',
-  '/static/live.js': 'live',
-  '/static/copy.js': 'copyScript',
-  '/static/attach.js': 'attach',
-  '/static/offline.js': 'offline',
-  '/static/proto-notes.js': 'protoNotes',
   '/static/app.js': 'appJs',
   '/static/app-board.js': 'appBoardJs',
   '/static/app-mode.js': 'appMode',
 };
-const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
 const encoder = new TextEncoder();
 
@@ -347,7 +336,7 @@ async function route(request, env, ctx, deps) {
     return new Response(deps[STATIC[pathname]], {
       headers: {
         'content-type': 'text/javascript',
-        'cache-control': pathname === '/static/htmx.min.js' ? IMMUTABLE : FIRST_PARTY_CACHE,
+        'cache-control': FIRST_PARTY_CACHE,
         'x-content-type-options': 'nosniff',
       },
     });

@@ -1,6 +1,6 @@
 // The Copy button on a code block. It copies the block's exact text; where the browser refuses the
-// clipboard, it selects the text so the person can copy it. Without JavaScript the button stays hidden.
-// One listener on the document, so blocks that htmx swaps in work too.
+// clipboard, it selects the text so the person can copy it. Imported once by main.js.
+// One listener on the document, so every card the app draws works without wiring.
 (() => {
   const SHOWN_MS = 1500;
   document.documentElement.classList.add('can-copy');
