@@ -59,6 +59,12 @@ if ! type cckit_gh_rest >/dev/null 2>&1; then
 fi
 type cckit_gh_rest >/dev/null 2>&1 || cckit_gh_rest() { return 1; }
 
+# A commit authored by an agent never lands through cckit merge (#833).
+if ! command -v agent_ident_offenders >/dev/null 2>&1; then
+  # shellcheck source=/dev/null
+  . "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)/core/agent-ident.sh"
+fi
+
 # The kind vocabulary (kinds.sh): kto_pr_title takes the commit type from kit_kind_commit_type.
 if ! type kit_kind_commit_type >/dev/null 2>&1; then
   if [ -n "${BASH_SOURCE:-}" ]; then _kto_self="${BASH_SOURCE[0]}"
@@ -576,6 +582,17 @@ kto_task_pr_merge() {
   # its base by merge, never by rebase, so no push here needs --force (#592).
   _kto_protected() { case "$1" in "$base"|"$pr_base"|main|master|develop|HEAD) return 0 ;; esac; return 1; }
 
+  # A squash turns every commit author into a Co-authored-by line on the base, so a commit (a merge
+  # commit included) authored or committed by an agent refuses the merge (#833). No override.
+  local idents offenders
+  idents="$(gh_rest_pr_commit_idents "$repo" "$pr_num")" || { echo "✗ cckit merge: cannot read the commits of PR #$pr_num" >&2; return 1; }
+  if ! offenders="$(printf '%s\n' "$idents" | agent_ident_offenders)"; then
+    echo "✗ cckit merge: PR #$pr_num has commits signed by an agent; merging would sign $pr_base:" >&2
+    printf '%s\n' "$offenders" >&2
+    agent_ident_fix_msg >&2
+    return 1
+  fi
+
   if [[ "$merge_state" == "CONFLICTING" ]]; then
     if [[ "$branch" != "$head" ]] || _kto_protected "$branch"; then
       echo "✗ PR #$pr_num conflicts — merge origin/$pr_base into $head from its own worktree (not from $branch)" >&2; return 1
@@ -628,6 +645,13 @@ _kto_local_merge() {
   local head="$1" base="$2" method="$3" main_wt common subject rc=0
   forge_note_none merge "the branch lands on $base through git; no pull request is merged and no issue is closed"
   case "$head" in "$base"|main|master|develop|HEAD) echo "✗ cckit merge: run it from the branch to merge, not from $head" >&2; return 1 ;; esac
+  local offenders
+  if ! offenders="$(git log --format='%h|%an|%ae|%cn|%ce' "origin/$base..$head" 2>/dev/null | agent_ident_offenders)"; then
+    echo "✗ cckit merge: $head has commits signed by an agent; merging would sign $base:" >&2
+    printf '%s\n' "$offenders" >&2
+    agent_ident_fix_msg >&2
+    return 1
+  fi
   common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
   main_wt=""
   [[ -n "$common" && "$(basename "$common")" == ".git" ]] && main_wt="$(dirname "$common")"
