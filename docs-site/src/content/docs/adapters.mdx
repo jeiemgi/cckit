@@ -108,6 +108,14 @@ Limits of the Codex adapter today:
 
 Any other agent (Copilot, Antigravity, a custom model) is a future adapter over the same core. An adapter is whatever that agent needs to discover and call the verbs — at minimum, the agent reads `AGENTS.md` and shells out with `--json`.
 
+Grok Build has an install example in `kit/grok/`. After `cckit init`, from the project root:
+
+```bash
+bash /path/to/cckit/kit/grok/install.sh
+```
+
+The installer writes `AGENTS.md` when the project has none, writes `.cursor/hooks.json` for desktop Grok Build, and writes `.grok/hooks/cckit-guard.json` for the Grok CLI. Both hooks block a raw `gh` or `git` command the verbs own. `kit/grok/README.md` lists the requirements. Session traces are not part of this example.
+
 Deeper per-agent adapters (native command palettes, richer prompts) are follow-ups.
 
 ## Why the split
