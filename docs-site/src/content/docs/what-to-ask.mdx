@@ -1,59 +1,59 @@
 ---
 title: What to ask your agent
-description: Say what you want in your own words; cckit routes it to the skill that does it. The skills, grouped by step of the loop.
+description: Say what you want in your own words. The agent runs the cckit verb that answers.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-**You do not need skill names.** Say what you want, in any wording; the agent picks the skill. This
-page lists what each one answers to, so you know what to ask for.
+**You do not need command names.** Say what you want, in any wording. The agent runs the verb.
+This page lists what to ask for, and what the agent runs.
 
 ## Plan
 
-| Ask for | Skill |
+| Ask for | The agent runs |
 | --- | --- |
-| "where are we?" — undone work, PRs waiting, cleanup | `kit-status` |
-| "track this as an issue" | `kit-task-new` |
-| "what should we build next?" | `kit-plan-next` |
-| "show me the plan as a page" — a plan, a decision, a grilling round | `kit-page` |
+| "where are we?" — undone work, PRs waiting, cleanup | `cckit status --json` |
+| "track this as an issue" | `cckit new` |
+| "what should we build next?" | `cckit plan --next` |
+| "show me the plan as a page" — a plan, a decision, a grilling round | `cckit page` |
 
 ## Build
 
-| Ask for | Skill |
+| Ask for | The agent runs |
 | --- | --- |
-| "pick up the next issue" — or the whole unblocked wave in parallel | `kit-next` |
-| "start issue …" — its own folder and branch | `kit-task-start` |
-| "open the PR" | `kit-task-pr` |
-| "take this issue from code to merged" | `kit-ship` |
-| "run this plan while I'm away" | `kit-autopilot` |
+| "pick up the next issue" — or the whole unblocked wave in parallel | `cckit next --json` |
+| "start issue …" — its own folder and branch | `cckit start` |
+| "open the PR" | `cckit pr` |
+| "take this issue from code to merged" | `cckit start`, then `cckit pr`, then `cckit merge` once the gate is green |
+| "run this plan while I'm away" | `cckit autopilot` |
 
 ## Ship
 
-| Ask for | Skill |
+| Ask for | The agent runs |
 | --- | --- |
-| "merge it once the checks pass" | `kit-task-pr-merge` |
-| "close the issue" | `kit-task-close` |
-| "what can be cleaned up?" | `kit-gc` |
-| "clean it up" | `kit-cleanup` |
+| "merge it once the checks pass" | `cckit merge` |
+| "close the issue" | `cckit close` |
+| "what can be cleaned up?" | `cckit gc` |
+| "clean it up" | `cckit cleanup` |
 
 ## Bench
 
-| Ask for | Skill |
+| Ask for | The agent runs |
 | --- | --- |
-| "audit the project for security problems" | `kit-security-sweep` |
-| "let me click on the UI and leave notes" | `kit-annotate` |
+| "audit the project for security problems" | the security sweep skill, until that job has a verb |
+| "let me click on the UI and leave notes" | the annotate skill, until that job has a verb |
 
 ## Set up
 
-| Ask for | Skill |
+| Ask for | The agent runs |
 | --- | --- |
-| "set cckit up on this machine" | `kit-onboard` |
-| "add an integration" | `kit-add` |
-| "add or change a skill" | `kit-customize` |
+| "set cckit up on this machine" | `cckit doctor` |
+| "add an integration" | `cckit add` |
+| "add or change a skill" | the customize skill, until that job has a verb |
 
 <Aside type="note" title="Trace, Judge and Label">
-These steps have no skill yet. They arrive with [#724](https://github.com/jeiemgi/cckit/issues/724),
+These steps have no verb yet. They arrive with [#724](https://github.com/jeiemgi/cckit/issues/724),
 [#726](https://github.com/jeiemgi/cckit/issues/726) and [#727](https://github.com/jeiemgi/cckit/issues/727).
 </Aside>
 
-Every skill and who made it: [Skills](/skills/).
+Every verb, by the question it answers: [CLI reference](/cli-reference/).
