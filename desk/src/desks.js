@@ -32,6 +32,19 @@ export function deskList(env = {}) {
 
 export const deskExists = (env, id) => deskList(env).some((d) => d.id === id);
 
+// A desk's address in the app, /app/<slug>: its id, except main, which takes its name (main:Acme is
+// /app/acme) so no URL reads "main". "main" still opens it. "api" is never a slug.
+const slugOf = (text) => String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+export function deskSlug(env, id) {
+  if (id !== MAIN) return id;
+  const name = slugOf(deskList(env)[0].name);
+  return name && name !== 'api' && !deskList(env).some((d) => d.id === name) ? name : MAIN;
+}
+export function deskBySlug(env, slug) {
+  if (slug === MAIN) return MAIN;
+  return deskList(env).find((d) => deskSlug(env, d.id) === slug)?.id ?? null;
+}
+
 // May this person (id, role) use this desk?
 export async function mayUseDesk(env, person, deskId) {
   if (!deskExists(env, deskId)) return false;

@@ -20,7 +20,7 @@ import { publicAnswerImage, readAnswerImages } from './answer-images.js';
 import { parseProtoNotes } from './proto-notes.js';
 import { annotatedRows, imageRows } from './annotated.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
-import { cardDesk, deskCookie, deskKey, desksOf, switchDesk } from './desks.js';
+import { cardDesk, deskCookie, deskKey, deskSlug, desksOf, switchDesk } from './desks.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
 const ONE = '_';
@@ -52,7 +52,9 @@ async function withEtag(request, body) {
   return new Response(text, { status: 200, headers });
 }
 
-export const isAppPath = (pathname) => pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/api/');
+// A desk's own address: /app/<slug> (desks.js deskSlug).
+export const APP_DESK_PATH = /^\/app\/([a-z0-9][a-z0-9-]{0,31})\/?$/;
+export const isAppPath = (pathname) => pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/api/') || (APP_DESK_PATH.test(pathname) && !/^\/app\/api\/?$/.test(pathname));
 
 const parse = (text, fallback) => {
   try {
@@ -419,7 +421,7 @@ async function deskChoices(env, session) {
   return Promise.all((await desksOf(env, session)).map(async (d) => {
     const [p, t] = await Promise.all([readProject(env, d.id), readTheme(env.DB, d.id)]);
     const [light, dark] = [colours(t, 'light'), colours(t, 'dark')];
-    return { id: d.id, name: p.name || d.name || d.id, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
+    return { id: d.id, slug: deskSlug(env, d.id), name: p.name || d.name || d.id, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
   }));
 }
 
@@ -560,12 +562,12 @@ async function withdrawMark(request, env, session, deps, id) {
   return json(await oneCard(env, id, session));
 }
 
-function appPage(env, themeCss, themeHash, project) {
+function appPage(env, themeCss, themeHash, project, deskId) {
   const title = project.name || 'Desk';
   const icon = project.favicon ? `<link rel="icon" href="${project.favicon.replace(/[<&"]/g, '')}">` : '';
   const theme = themeCss ? `<style>${themeCss}</style>` : '';
   return new Response(
-    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title>${icon}<script src="/static/app-mode.js"></script><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
+    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title><meta name="desk" content="${String(deskId).replace(/[<&"]/g, '')}">${icon}<script src="/static/app-mode.js"></script><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
     {
       headers: {
         'content-type': 'text/html; charset=utf-8',
@@ -580,7 +582,7 @@ function appPage(env, themeCss, themeHash, project) {
 export async function handleApp(request, env, ctx, deps, session, { themeCss = '', themeHash = '' } = {}) {
   const { pathname } = new URL(request.url);
   const method = request.method;
-  if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env, session.desk));
+  if ((pathname === '/app' || pathname === '/app/' || APP_DESK_PATH.test(pathname)) && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env, session.desk), session.desk);
   // Every card route checks the card's desk first: another desk's card answers 404 (desks.js).
   const anyCard = /^\/app\/api\/cards\/([^/]+)(?:\/|$)/.exec(pathname);
   if (anyCard) {
