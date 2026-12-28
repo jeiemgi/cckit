@@ -6,6 +6,7 @@ import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } fro
 import { listUnread, markRead, readsByCard } from './reads.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
+import { answerDesk, callerDesk, cardDesk, deskList, desksOf, setMember } from './desks.js';
 import { runBackup } from './backup.js';
 import {
   EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardTags, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
@@ -130,7 +131,7 @@ async function createCard(request, env, ctx, who, deps) {
   // A newer proposal on the same topic: the card it replaces closes and points at it.
   const replacesId = text(data.replaces, 'replaces', { max: 100 });
   const replaced = replacesId ? await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(replacesId).first() : null;
-  if (replacesId && !replaced) throw new HttpError(400, 'no such card to replace');
+  if (replacesId && (!replaced || replaced.desk_id !== who.desk)) throw new HttpError(400, 'no such card to replace');
   if (replaced) {
     const own = who.type === 'agent' && replaced.created_by_kind === 'agent' && replaced.created_by === who.name;
     if (who.type === 'agent' ? !own : !canClose(who.role, replaced.kind)) throw new HttpError(403, 'you may not replace this card');
@@ -146,14 +147,14 @@ async function createCard(request, env, ctx, who, deps) {
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
                         model, requested_from, author, conversation_id, conversation_title, blocking, irreversible,
-                        items_json, items_required, option_details_json, replaces, tags_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        items_json, items_required, option_details_json, replaces, tags_json, desk_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
       model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
-      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId, tags.length ? JSON.stringify(tags) : replaced?.tags_json ?? null,
+      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId, tags.length ? JSON.stringify(tags) : replaced?.tags_json ?? null, who.desk,
     )
     .run();
   if (replaced) {
@@ -167,7 +168,7 @@ async function createCard(request, env, ctx, who, deps) {
   return json(serializeCard(await loadCard(env.DB, id)), 201);
 }
 
-async function listCards(url, env) {
+async function listCards(url, env, desk) {
   const status = url.searchParams.get('status');
   const kind = url.searchParams.get('kind');
   if (status && !STATUSES.includes(status)) throw new HttpError(400, `status must be one of ${STATUSES.join(', ')}`);
@@ -179,10 +180,10 @@ async function listCards(url, env) {
   const limit = Math.min(Math.max(Number.parseInt(url.searchParams.get('limit') || '100', 10) || 100, 1), 200);
   const { results } = await env.DB.prepare(
     `SELECT * FROM cards
-      WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?4 IS NULL OR conversation_id = ?4)
+      WHERE desk_id = ?5 AND (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR kind = ?2) AND (?4 IS NULL OR conversation_id = ?4)
       ORDER BY created_at DESC, id LIMIT ?3`,
   )
-    .bind(status, kind, limit, conversation)
+    .bind(status, kind, limit, conversation, desk)
     .all();
   return json({ cards: results.map(serializeCard) });
 }
@@ -363,12 +364,24 @@ async function route(request, env, ctx, deps) {
 
   const who = await authenticate(request, env, deps);
   if (who.type === 'person' && !canRead(who.role)) throw new HttpError(403, `role ${who.role} has no access`);
+  // Every call acts on one desk (desks.js); a card or answer of another desk answers 404 below.
+  who.desk = await callerDesk(request, env, who);
+  const cardPath = /^\/api\/cards\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (cardPath) await cardDesk(env.DB, cardPath[1], who.desk);
+  const answerPath = /^\/api\/answers\/([^/]+)\/marked\//.exec(pathname);
+  if (answerPath) await answerDesk(env.DB, answerPath[1], who.desk);
+  if (pathname === '/api/desks' && method === 'GET') {
+    const list = who.type === 'person' ? await desksOf(env, who) : deskList(env).filter((d) => d.id === who.desk);
+    return json({ current: who.desk, desks: list });
+  }
+  const members = /^\/api\/desks\/([^/]+)\/members$/.exec(pathname);
+  if (members && method === 'PUT') return json(await setMember(env, who, members[1], await readJson(request), nowIso(deps)));
 
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, ctx, who, deps);
-  if (pathname === '/api/cards' && method === 'GET') return listCards(url, env);
+  if (pathname === '/api/cards' && method === 'GET') return listCards(url, env, who.desk);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
-  if (pathname === '/api/answers/unread' && method === 'GET' && mayRead(who)) return json(await listUnread(env.DB, url.origin));
-  if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin);
+  if (pathname === '/api/answers/unread' && method === 'GET' && mayRead(who)) return json(await listUnread(env.DB, url.origin, who.desk));
+  if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin, who.desk);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
   if (pathname === '/api/settings/theme') return handleTheme(method, request, env, who, deps, readJson);
   if (pathname === '/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));

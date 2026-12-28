@@ -1,0 +1,157 @@
+// Desks (src/desks.js): one deployment, several organizations. A desk never shows or changes another's cards.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { makeDesk, png, sha256 } from './helpers.mjs';
+import { ORIGIN, send, signIn } from './session-helpers.mjs';
+import { deskKey, deskList } from '../src/desks.js';
+
+const cookie = (jar) => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+
+async function twoDesks() {
+  const d = await makeDesk();
+  d.env.DESKS = 'main:Home,lab:Lab';
+  const mainAgent = await d.agentToken('main-agent');
+  // A token of the lab desk, minted the way scripts/new-agent-token.mjs --desk stores it.
+  const labAgent = `dsk_${crypto.randomUUID().replaceAll('-', '')}`;
+  await d.db.prepare('INSERT INTO agent_tokens (id, name, token_sha256, created_at, desk_id) VALUES (?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), 'lab-agent', sha256(labAgent), new Date(d.clock.t).toISOString(), 'lab').run();
+  const card = async (token, title) =>
+    (await d.call('POST', '/api/cards', { token, body: { kind: 'judge_label', title, options: ['pass', 'fail'] } })).body;
+  const mainCard = await card(mainAgent, 'Main card');
+  const labCard = await card(labAgent, 'Lab card');
+  return { d, mainAgent, labAgent, mainCard, labCard };
+}
+
+test('the desk list: main first, bad ids skipped, main always there', () => {
+  assert.deepEqual(deskList({ DESKS: 'lab:Lab, main:Home ,Bad Id:x,lab:Again' }), [{ id: 'main', name: 'Home' }, { id: 'lab', name: 'Lab' }]);
+  assert.deepEqual(deskList({}), [{ id: 'main', name: null }]);
+  assert.equal(deskKey('theme'), 'theme');
+  assert.equal(deskKey('theme', 'lab'), 'theme@lab');
+});
+
+test('a card lands on its agent token\'s desk; a token made before desks acts on main', async () => {
+  const { d, mainCard, labCard } = await twoDesks();
+  assert.equal(mainCard.desk_id, 'main');
+  assert.equal(labCard.desk_id, 'lab');
+  const row = await d.db.prepare('SELECT desk_id FROM agent_tokens WHERE name = ?').bind('main-agent').first();
+  assert.equal(row.desk_id, 'main');
+});
+
+test('an agent token cannot read, list, change or wait on another desk\'s card', async () => {
+  const { d, mainAgent, labAgent, mainCard, labCard } = await twoDesks();
+  // Reading and listing.
+  assert.equal((await d.call('GET', `/api/cards/${labCard.id}`, { token: mainAgent })).status, 404);
+  assert.equal((await d.call('GET', `/api/cards/${mainCard.id}`, { token: labAgent })).status, 404);
+  assert.equal((await d.call('GET', `/api/cards/${labCard.id}`, { token: labAgent })).status, 200);
+  const mainList = (await d.call('GET', '/api/cards', { token: mainAgent })).body.cards.map((c) => c.title);
+  const labList = (await d.call('GET', '/api/cards', { token: labAgent })).body.cards.map((c) => c.title);
+  assert.deepEqual(mainList, ['Main card']);
+  assert.deepEqual(labList, ['Lab card']);
+  // Writing: close, edit, images, wait, replace.
+  assert.equal((await d.call('POST', `/api/cards/${labCard.id}/close`, { token: mainAgent })).status, 404);
+  assert.equal((await d.call('PATCH', `/api/cards/${labCard.id}`, { token: mainAgent, body: { title: 'x', note: 'n' } })).status, 404);
+  assert.equal((await d.upload(labCard.id, png(10, 10), { token: mainAgent })).status, 404);
+  assert.equal((await d.call('GET', `/api/cards/${labCard.id}/wait?timeout=0`, { token: mainAgent })).status, 404);
+  const replace = await d.call('POST', '/api/cards', { token: mainAgent, body: { kind: 'judge_label', title: 'New', replaces: labCard.id } });
+  assert.equal(replace.status, 400);
+  assert.equal((await d.db.prepare('SELECT status FROM cards WHERE id = ?').bind(labCard.id).first()).status, 'open');
+  // An image of the lab card is not served to the main desk.
+  const up = await d.upload(labCard.id, png(10, 10), { token: labAgent });
+  assert.equal(up.status, 201);
+  assert.equal((await d.get(`/api/cards/${labCard.id}/images/${up.body.id}`, { token: mainAgent })).status, 404);
+  assert.equal((await d.get(`/api/cards/${labCard.id}/images/${up.body.id}`, { token: labAgent })).status, 200);
+});
+
+test('a person: X-Desk picks the desk, a desk they are not a member of is refused', async () => {
+  const { d, labCard } = await twoDesks();
+  const call = async (role, path, desk, { method = 'GET', body } = {}) => {
+    const headers = { authorization: `Bearer ${await d.personToken(role)}`, 'content-type': 'application/json' };
+    if (desk) headers['x-desk'] = desk;
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body: body && JSON.stringify(body) }), d.env, d.ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  // An admin who is no member of lab sees main only, and gets 403 asking for lab.
+  assert.equal((await call('admin', `/api/cards/${labCard.id}`)).status, 404);
+  assert.equal((await call('admin', '/api/cards', 'lab')).status, 403);
+  assert.deepEqual((await call('admin', '/api/desks')).body.desks.map((x) => x.id), ['main']);
+  // A superadmin reaches lab, and makes the admin a member.
+  assert.equal((await call('superadmin', `/api/cards/${labCard.id}`, 'lab')).status, 200);
+  const added = await call('superadmin', '/api/desks/lab/members', null, { method: 'PUT', body: { person_id: 'admin@example.com', member: true } });
+  assert.equal(added.status, 200);
+  assert.equal((await call('admin', `/api/cards/${labCard.id}`, 'lab')).status, 200);
+  assert.deepEqual((await call('admin', '/api/desks')).body.desks.map((x) => x.id), ['main', 'lab']);
+  // Only a superadmin changes members, and only of a desk in the list.
+  assert.equal((await call('admin', '/api/desks/lab/members', null, { method: 'PUT', body: { person_id: 'x', member: true } })).status, 403);
+  assert.equal((await call('superadmin', '/api/desks/nope/members', null, { method: 'PUT', body: { person_id: 'x', member: true } })).status, 404);
+  assert.equal((await call('superadmin', '/api/cards', 'nope')).status, 403);
+});
+
+test('the theme and tag colours are per desk; main keeps its stored keys', async () => {
+  const { d, mainAgent, labAgent } = await twoDesks();
+  const put = (token, preset) => d.call('PUT', '/api/settings/theme', { token, body: { preset } });
+  assert.equal((await put(labAgent, 'grape')).status, 200);
+  assert.equal((await put(mainAgent, 'ocean')).status, 200);
+  assert.equal((await d.call('GET', '/api/settings/theme', { token: labAgent })).body.preset, 'grape');
+  assert.equal((await d.call('GET', '/api/settings/theme', { token: mainAgent })).body.preset, 'ocean');
+  const keys = (await d.db.prepare("SELECT key FROM settings WHERE key LIKE 'theme%' ORDER BY key").all()).results.map((r) => r.key);
+  assert.deepEqual(keys, ['theme', 'theme@lab']);
+});
+
+test('the app: the switcher lists the desks, switching sets the cookie, the inbox shows that desk only', async () => {
+  const { d, mainCard, labCard } = await twoDesks();
+  let jar = await signIn(d, 'superadmin');
+  const get = async (path) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, { headers: { cookie: cookie(jar) } }), d.env, d.ctx);
+    return { status: res.status, res, body: res.headers.get('content-type')?.includes('json') ? await res.json() : await res.text() };
+  };
+  const post = async (path, body) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, {
+      method: 'POST', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify(body),
+    }), d.env, d.ctx);
+    return { status: res.status, res, body: await res.json() };
+  };
+  const me = (await get('/app/api/me')).body;
+  assert.equal(me.desk, 'main');
+  assert.deepEqual(me.desks.map((x) => [x.id, x.name]), [['main', 'Home'], ['lab', 'Lab']]);
+  assert.match(me.desks[1].color, /^#[0-9a-f]{6}$/);
+  assert.deepEqual((await get('/app/api/inbox')).body.cards.map((c) => c.id), [mainCard.id]);
+  assert.equal((await get(`/app/api/cards/${labCard.id}`)).status, 404);
+
+  const switched = await post('/app/api/desk', { id: 'lab' });
+  assert.equal(switched.status, 200);
+  const set = switched.res.headers.get('set-cookie');
+  assert.match(set, /^desk_current=lab;/);
+  assert.match(set, /HttpOnly/);
+  jar = { ...jar, desk_current: 'lab' };
+  assert.deepEqual((await get('/app/api/inbox')).body.cards.map((c) => c.id), [labCard.id]);
+  assert.equal((await get(`/app/api/cards/${mainCard.id}`)).status, 404);
+  assert.equal((await post(`/app/api/cards/${mainCard.id}/answer`, { choices: { _: 'pass' } })).status, 404);
+  assert.equal((await post('/app/api/desk', { id: 'nope' })).status, 403);
+});
+
+test('the app: a person who lost a desk falls back to main; a cookie never opens a desk', async () => {
+  const { d, mainCard } = await twoDesks();
+  const jar = { ...(await signIn(d, 'trainer')), desk_current: 'lab' };
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/inbox`, { headers: { cookie: cookie(jar) } }), d.env, d.ctx);
+  assert.deepEqual((await res.json()).cards.map((c) => c.id), [mainCard.id]);
+  const post = await d.handler.fetch(new Request(`${ORIGIN}/app/api/desk`, {
+    method: 'POST', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ id: 'lab' }),
+  }), d.env, d.ctx);
+  assert.equal(post.status, 403);
+});
+
+test('the classic pages: a card link of another desk switches desk and opens it in the app', async () => {
+  const { d, labCard } = await twoDesks();
+  const jar = await signIn(d, 'superadmin');
+  const open = await send(d, 'GET', `/cards/${labCard.id}`, { jar });
+  assert.equal(open.status, 303);
+  assert.equal(open.res.headers.get('location'), `/app#/c/${labCard.id}`);
+  assert.match(open.res.headers.get('set-cookie'), /^desk_current=lab;/);
+  // On the lab desk, the classic inbox sends the person to the app.
+  const list = await send(d, 'GET', '/', { jar: { ...jar, desk_current: 'lab' } });
+  assert.equal(list.status, 303);
+  assert.equal(list.res.headers.get('location'), '/app');
+  // Someone who may not use lab gets 404 for the card.
+  const trainer = await signIn(d, 'trainer');
+  assert.equal((await send(d, 'GET', `/cards/${labCard.id}`, { jar: trainer })).status, 404);
+});

@@ -6,6 +6,7 @@
 // carries a valid Slack signature and the Slack user is linked to a desk person; it is then stored through
 // insertAnswer, exactly like an answer given on the page. Typed messages are never read.
 
+import { mayUseDesk } from './desks.js';
 import { insertAnswer, loadCard } from './answers.js';
 import { sha256Hex } from './auth.js';
 import { HttpError } from './http.js';
@@ -276,11 +277,16 @@ async function cardBlocks(env, card, state) {
   return blocks;
 }
 
-// Who gets a card: every linked, not paused person whose role may answer its kind.
+// Who gets a card: every linked, not paused person whose role may answer its kind, on the card's desk.
 async function recipients(env, card, deps) {
   const { results } = await env.DB.prepare('SELECT * FROM slack_links').all();
   const cutoff = deps.now().getTime() - LINK_PAUSE_MS;
-  return results.filter((l) => Date.parse(l.refreshed_at) >= cutoff && canAnswer(l.role, card.kind));
+  const out = [];
+  for (const l of results) {
+    if (Date.parse(l.refreshed_at) < cutoff || !canAnswer(l.role, card.kind)) continue;
+    if (await mayUseDesk(env, { id: l.person_id, role: l.role }, card.desk_id ?? 'main')) out.push(l);
+  }
+  return out;
 }
 
 // Posts the card's messages that are due and updates the ones that show an older state. Safe to repeat.
@@ -384,6 +390,7 @@ async function answerFromSlack(env, ctx, deps, payload, cardId, data) {
   } catch {
     return copy.slackNoCard;
   }
+  if (!(await mayUseDesk(env, who, card.desk_id ?? 'main'))) return copy.slackNoCard;
   if (!canAnswer(who.role, card.kind)) return fill(copy.slackNoPermission, { role: who.role });
   if (card.status === 'closed') return copy.slackClosed;
   if (await deskOnlyReason(env, card)) return copy.slackAnswerOnDesk;

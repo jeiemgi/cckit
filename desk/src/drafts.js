@@ -23,11 +23,11 @@ function personOf(who) {
 const cardLink = (origin, id) => `${origin}/cards/${encodeURIComponent(id)}`;
 
 // GET /api/me/pending: the open cards the person may answer, newest first.
-export async function myPending(env, who, origin) {
+export async function myPending(env, who, origin, desk = 'main') {
   const person = personOf(who);
   const { results } = await env.DB.prepare(
-    "SELECT id, kind, title, options_json, created_by, created_at, conversation_title FROM cards WHERE status = 'open' ORDER BY created_at DESC, id LIMIT 500",
-  ).all();
+    "SELECT id, kind, title, options_json, created_by, created_at, conversation_title FROM cards WHERE status = 'open' AND desk_id = ? ORDER BY created_at DESC, id LIMIT 500",
+  ).bind(desk).all();
   const cards = results
     .filter((c) => canAnswer(person.role, c.kind))
     .slice(0, PENDING_LIMIT)
