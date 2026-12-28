@@ -28,7 +28,7 @@ Any option, on the card or in an item, is a string or an object `{label, detail,
 | `label` | 200 chars on the card, 60 in an item | the choice; the answer names it |
 | `detail` | 500 chars, optional | a line under the label: what the option does |
 | `pros` | up to 5 lines of 160 chars | one line each, after a green plus |
-| `cons` | up to 5 lines of 160 chars | one line each, after a red minus |
+| `cons` | up to 5 lines of 160 chars | one line each, after an amber minus |
 
 A row (item) may also carry its own `pros`, `cons` (same limits) and `suggestion` (500 chars): they are drawn under the row's text with the same marks, then "Suggestion:" in bold. Use these instead of emoji in `body_md`.
 
@@ -41,7 +41,7 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | Route | What it does |
 | --- | --- |
 | `GET /api/health` | whether the desk is up, no auth (see Before you call the desk) |
-| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings or option objects, see Option details), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible` (see below) |
+| `POST /api/cards` | create a card: `kind`, `title` (200 chars), `body_md` (64 KiB), `options` (10 strings or option objects, see Option details), `items` and `items_required` (see Items), `links` (https URLs), `lap_id`, `callback_url` (https), `origin`, `trace_id`, `observation_id`, `model`, `requested_from`, `author`, `conversation_id`, `conversation_title`, `blocking`, `irreversible`, `replaces` (see below), `tags` (see below) |
 | `GET /api/cards?status=&kind=&conversation_id=&limit=` | list, newest first; `conversation_id` returns one conversation's cards |
 | `GET /api/cards/:id` | one card with its answers, oldest first, its `version` and its earlier `versions` |
 | `GET /api/cards/:id/wait?after=&timeout=` | long poll for an answer (see Getting the answer) |
@@ -76,8 +76,24 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 | `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
 | `irreversible` | `true` or `false` (default) | the decision cannot be undone. Slack shows such a card only as a link to the desk |
+| `replaces` | a card id | this card is a newer proposal on the same topic. The earlier card is closed with `replaced_by` set to this card, and each page links the other. The agent may name only a card it may close (its own); a person needs the close permission for the card's kind. 400 when no such card, 403 otherwise. Cards carry `replaces` and `replaced_by` in every response |
+| `tags` | up to 5 labels of 24 characters | short labels the app shows on the card and offers as filters (`Cckit`, `Grok`). A repeat in another letter case is dropped. A card created with `replaces` and no tags keeps the tags of the card it replaces. The person adds or removes tags in the app and picks each tag's colour in Ajustes; a card with no tags is filtered by its author |
 
-Under the title, a card page says in one sentence who asks (`author`, else the token's name) and from where, with `conversation_title` once and linked (to `requested_from` when it is https, else to the conversation's page); a part that repeats another is left out. Below it: what answer the card needs, `irreversible` and `blocking` chips, the status once it is not open, and how long ago it was asked (the exact time on hover). "Details" holds the rest: model, the raw `author` and `requested_from`, token name, `origin`, local and UTC time, version. Each card of the list shows `author`, `model` and `requested_from` in one line (an https URL as its host). These are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it (in its sentence, or under Details).
+Under the title, a card page says in one sentence who asks (`author`, else the token's name) and from where, with `conversation_title` once and linked (to `requested_from` when it is https, else to the conversation's page); a part that repeats another is left out. Below it: what answer the card needs, `irreversible` and `blocking` chips, a Closed chip once it is closed, and how long ago it was asked (the exact time on hover). "Details" holds the rest: model, the raw `author` and `requested_from`, token name, `origin`, local and UTC time, version. Each card of the list shows `author`, `model` and `requested_from` in one line (an https URL as its host). These are what the creator says; `created_by` is the token's name. The notice carries them too. Open cards that share a `conversation_id` are listed together under its title, newest conversation first, before the cards grouped by kind; `/?conversation=<id>` lists every card of one conversation, answered and closed ones too, and the card page links to it (in its sentence, or under Details).
+
+## Card state
+
+Right under the header, a card page says what it asks of the reader now, worked out from the stored answers on every load, never from an agent closing the card:
+
+| State | When | Line |
+| --- | --- | --- |
+| Your turn | the newest answer leaves rows unanswered, or nobody answered yet | `Your turn: N of M left.`, or `Your turn to answer.` for a card with one choice |
+| Sent | the newest answer covers every row | `Sent. Nothing to do.` and whether the agent has read it |
+| Replaced | the card was closed by a newer card's `replaces` | a link to the newer card |
+| Closed | closed any other way | `Closed. Nothing to do.` |
+| Read only | a kind that asks nothing (`trace_note`) | `Read only. Nothing to answer.` |
+
+A card that replaced an earlier one says it is the newest proposal and links that card. Earlier answers and versions sit in one folded History after the form, so the questions come first.
 
 ## Items: one choice per row
 
@@ -197,7 +213,7 @@ The main list holds only what asks you for a decision: open, unanswered cards of
 
 The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. Every filter shows its icon and its name; on a narrow list they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
 
-Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. Every pill shows its icon and its name at every width, and the chosen one is filled. A pill's width does not depend on which one is chosen, so switching filters moves nothing; on a narrow list the pills wrap onto a second line. Under the pills a note says what the chosen filter shows ("All kinds" included) and keeps the same height for every filter, so the list starts at the same place; closing it closes it for every filter. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
+Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. Every pill shows its icon and its name at every width, and the chosen one is filled. A pill's width does not depend on which one is chosen, so switching filters moves nothing; on a narrow list the pills wrap onto a second line. Under the pills a note says what the chosen filter shows ("All kinds" included) and keeps the same height for every filter, so the list starts at the same place; closing it closes it for every filter. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, a dark tag means it can't be undone, blue means sent, red is never used (it is kept for errors), grey means closed or not read yet; a kind keeps its own colour.
 
 **Priority while you answer.** A card whose last send chose some rows and left others stays in the inbox, marked `Partly sent · <n> of <m>`, and comes first in its group (with a blocking one, first under "An agent is waiting"); untouched cards follow, newest first. A send that chose no row (a note only) counts as sent whole. A card sent whole stays 10 more minutes at the foot of its group (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so it can still be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows follow this order; "next" skips cards sent whole.
 
@@ -264,6 +280,38 @@ The session cookie is `HttpOnly; Secure; SameSite=Lax` for 8 hours. It holds the
 `POST /logout` clears the session cookie. When the issuer's discovery document has an `end_session_endpoint` and the session holds an ID token, it then answers `303` to that endpoint with `id_token_hint`, `client_id`, `post_logout_redirect_uri=https://<desk host>/signed-out` and a `state`, so the issuer ends its own session too and the next "Sign in" asks for credentials again (OpenID Connect RP-initiated logout). Without the endpoint, or for a session from before the token was kept, it shows the signed-out page and the issuer session stays alive.
 
 The `/api` routes still take only bearer tokens; the cookie does nothing there.
+
+## The app
+
+`/app` is the desk rebuilt as a small client app (Svelte 5 with Tailwind 4 and daisyUI 5, built with Vite from `app/`; the colours are the desk theme in `src/desk-theme.js`), served by the same Worker beside the pages above. It signs in with the same session and reads and answers the same cards.
+
+- **Side bar:** "Tickets" (Board), then the project's name (Pendientes, Borradores, Historial), a separator, Ajustes and the account menu (role, link to the server-rendered desk, sign out). On a phone it is one labelled bottom bar.
+- **Pendientes:** the live cards the person can answer, newest first, each with how many rows are left (`Te faltan N de M`), how many decisions are saved in the browser and not sent, and how many earlier rounds it replaces. A card whose rows are all sent leaves Pendientes.
+- **Historial:** every card that waits for nothing (answered in full, read, or closed), newest first, 30 a page with "Cargar más", searchable by title. A replaced round is not a row of its own: it is read inside the round that replaced it.
+- **Borradores:** plan cards (`plan_draft`) the person answered in full that are still open, until their agent turns them into tickets and closes them. A draft with a newer plan from the same place (`requested_from`) is listed under "Parecen reemplazados": the person confirms, and the older card closes and points at the newer one. Nothing closes by itself.
+- **Card:** opens on a summary: what is asked, how many decisions are left, each question with its current or recommended choice, and "Aprobar todo lo recomendado", which takes the first option of each unanswered row (agents list the recommended one first). Then one question per screen; the only bottom button is "Siguiente", and choices and notes are kept in the browser. The last step lists every decision with "Cambiar" and the only send button, "Enviar decisiones (N)", which sends them as one answer. "Resumen" is reachable from every step. The content is one centred column.
+- **Drafts:** kept in the browser per topic and question, so they survive moving between questions, a reload, and a new round of the same topic. A topic is a chain of cards joined by `replaces`.
+- **New rounds:** the app reads the cards again every 30 seconds while visible. When the open card was replaced, it moves to the new round and says so.
+
+JSON, same-origin only (session cookie; `content-type: application/json`; a cross-site `Origin` or `Sec-Fetch-Site` is refused):
+
+| Path | What it does |
+| --- | --- |
+| `GET /app/api/inbox` | `{cards}`: live cards the person can answer and the earlier rounds they replaced, each with `topic`, `round`, `state` (`your_turn`, `sent`, `read`, `replaced`, `closed`), `pending`, `items` (a card without rows is one row with id `_`), `why_html`, `answers` |
+| `GET /app/api/history?q=&before=` | `{cards, next}`: History's page, newest first; `q` matches the title (literally), `before` is the previous page's `next` (a `created_at`), `null` on the last page. Replaced rounds come along so a card can show them |
+| `POST /app/api/cards/:id/replaced` | `{by}`: the person confirms that the newer card `by` replaces this one; it closes with `replaced_by`. 400 when `by` is not newer, 409 when already closed |
+| `PUT /app/api/cards/:id/tags` | `{tags}`: the person replaces the card's tags (same limits as `tags` on create) |
+| `PUT /app/api/tag-colors` | `{tag, color}`: one tag's colour (`gray`, `blue`, `green`, `amber`, `red`, `purple`, `teal`, `pink`), or `color: null` for grey again. `GET /app/api/me` returns them as `tag_colors` |
+| `GET /app/api/me` | `{project, logo, role, logout_csrf, tag_colors}`: the project name and logo (Ajustes › Proyecto, else `DESK_PROJECT_NAME` / `DESK_PROJECT_LOGO`), the session's role, and the token the sign-out form posts |
+| `GET /app/api/settings` | `{editable, project, theme, agents, connect_url, model_choices}`: everything Ajustes shows. `agents` lists one row per connected client |
+| `PUT /app/api/settings/project` | `{name, logo, favicon}`: the project name (one line, ≤60), logo and tab icon (`https://` or empty). Stored in the desk's settings with history; overrides the environment values |
+| `/app/api/settings/theme`, `/app/api/settings/models` | the same handlers as `/api/settings/theme` and `/api/settings/models`, under the app's session |
+| `POST /app/api/agents/:id/revoke` | disconnects one connected agent |
+| `GET /app/api/board` (also `GET /api/board` with an agent token) | `{configured, repo, columns, cards, error?}`: the Board. Open issues, open pull requests and issues closed in the last 14 days of `DESK_BOARD_REPO` (`owner/name`), read from GitHub on each request with the token in `DESK_BOARD_TOKEN`, or in the secret that `DESK_BOARD_TOKEN_SECRET` names. Read-only: nothing is stored. `error` is `no_access` when GitHub refuses the token |
+| `GET /app/api/cards/:id` | one card in the same shape |
+| `POST /app/api/cards/:id/answer` | `{choices, notes, version}` for the rows sent now; the rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
+
+`static/app.js` and `static/app.css` are the build output and are committed, so a deploy needs no build step. After changing `app/src`, run `pnpm build` in `app/` and commit both files. `pnpm build:proto` builds a standalone copy with sample data into `app/dist-proto/`, for a card's prototype. The deploy config's `rules` must list `**/static/app.css` as Text.
 
 ## Images and marks
 
@@ -389,11 +437,10 @@ The desk's colours are one theme for everyone, stored in D1 (`settings`, key `th
 | `forest` | the default: forest green to act |
 | `ocean` | blue |
 | `grape` | purple |
-| `rose` | red-pink |
 | `graphite` | black and white |
 | `midnight` | a terminal look: teal, near-black surfaces at night |
 
-A preset changes only the primary colour (and `midnight` the surfaces); the waiting amber and the red of an irreversible card stay. Custom colours use the daisyUI colour names (`primary`, `primary-content`, `base-100` … `error-content`, listed by `GET /api/settings/theme` as `keys`), as `#rrggbb`, per mode:
+A preset changes only the primary colour (and `midnight` the surfaces); the waiting amber stays. **Red is for errors only:** no preset is red, a custom colour other than `error` is refused when it is red (hue within 20° of red, saturated), and a red one stored before the rule is ignored. The `rose` preset was removed for this; a desk that had it shows `forest`. Custom colours use the daisyUI colour names (`primary`, `primary-content`, `base-100` … `error-content`, listed by `GET /api/settings/theme` as `keys`), as `#rrggbb`, per mode:
 
 ```json
 { "preset": "ocean", "custom": { "light": { "primary": "#0e7490" }, "dark": { "primary": "#67e8f9", "primary-content": "#083344" } } }

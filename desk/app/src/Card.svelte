@@ -1,0 +1,193 @@
+<script>
+  import Tags from './Tags.svelte';
+  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go } from './lib/store.svelte.js';
+  import { md, ago, plural, place } from './lib/text.js';
+
+  let { card } = $props();
+  // Step 0 is the summary, 1..n the questions, n + 1 the send step.
+  const last = $derived(card.items.length + 1);
+  const sent = $derived(sentOn(card));
+  const left = $derived(pendingOf(card));
+  const dirty = $derived(card.items.filter((it) => isDirty(card, it.id)));
+  let step = $state(0);
+  let error = $state('');
+  let sending = $state(false);
+  $effect(() => { step; document.querySelector('.read')?.scrollTo(0, 0); scrollTo(0, 0); });
+  const item = $derived(step >= 1 && step <= card.items.length ? card.items[step - 1] : null);
+  const older = $derived(roundsBefore(card));
+  const queue = $derived(inbox());
+  const at = $derived(queue.findIndex((c) => c.id === card.id));
+  const mark = (it) => (isDirty(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note ? 'done' : 'todo');
+  const current = (it) => ({ choice: draftOf(card, it.id).choice ?? sent[it.id]?.choice, note: draftOf(card, it.id).note ?? sent[it.id]?.note });
+  const recommended = (it) => it.options[0]?.label;
+
+  // "Aprobar todo": every row nobody answered yet takes its recommended option (agents list it first),
+  // then the send step shows the result. Nothing is sent until "Enviar decisiones".
+  function approveAll() {
+    for (const it of card.items) if (!current(it).choice && recommended(it)) setDraft(card, it.id, { choice: recommended(it) });
+    step = last;
+  }
+  async function sendDecisions() {
+    error = '';
+    sending = true;
+    try { await sendAll(card); }
+    catch (e) { error = `No se envió (${e.message}). Tus decisiones siguen guardadas en este navegador; intenta de nuevo.`; }
+    finally { sending = false; }
+  }
+</script>
+
+<article class="card-view" aria-labelledby="card-title">
+  <header class="card-head">
+   <div class="hero-in">
+    <div class="hero-bar">
+      <a class="icon-btn back" href={desk.list === 'inbox' ? '#/' : `#/${desk.list}`} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+      <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
+      <button class="link-btn" disabled={step === 0} onclick={() => (step = 0)}>Resumen</button>
+      {#if at >= 0}
+        <span class="hero-nav">
+          <button class="icon-btn" disabled={at <= 0} aria-label="Tarjeta anterior" title="Tarjeta anterior" onclick={() => go('c', queue[at - 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
+          <button class="icon-btn" disabled={at >= queue.length - 1} aria-label="Tarjeta siguiente" title="Tarjeta siguiente" onclick={() => go('c', queue[at + 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
+        </span>
+      {/if}
+    </div>
+    <h2 id="card-title">{card.title}</h2>
+    <Tags {card} />
+    <ol class="qbar" aria-label="Avance">
+      <li><button class="seg summary" aria-current={step === 0 ? 'step' : undefined} aria-label="Resumen" title="Resumen" onclick={() => (step = 0)}></button></li>
+      {#each card.items as it, i}
+        <li><button class="seg {mark(it)}" aria-current={i + 1 === step ? 'step' : undefined} aria-label="Pregunta {i + 1}: {it.label} ({mark(it) === 'done' ? 'enviada' : mark(it) === 'draft' ? 'guardada, sin enviar' : 'pendiente'})" title={it.label} onclick={() => (step = i + 1)}></button></li>
+      {/each}
+      <li><button class="seg review" aria-current={step === last ? 'step' : undefined} aria-label="Enviar decisiones" title="Enviar decisiones" onclick={() => (step = last)}></button></li>
+    </ol>
+   </div>
+  </header>
+
+  <div class="col">
+    {#if desk.arrived}
+      <div class="banner" role="status">
+        <p><strong>Llegó la ronda {desk.arrived.to}.</strong> Reemplaza a la {desk.arrived.from}, que ya no necesitas contestar. Tus borradores pasaron a esta ronda donde la pregunta sigue igual.</p>
+        <button class="btn btn-ghost btn-sm" onclick={() => (desk.arrived = null)}>Entendido</button>
+      </div>
+    {/if}
+
+    {#if step === 0}
+      <section class="q" aria-labelledby="q-summary">
+        <p class="q-count">Resumen</p>
+        <p class="ask">
+          {#if left.length}<strong>{card.items.length === 1 ? 'Te toca decidir.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length} decisiones.`}</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
+          {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
+        </p>
+        {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+        {#each (card.images || []).filter((im) => !im.item_id || !card.items.some((it) => it.id === im.item_id)) as im}
+          <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
+        {/each}
+        {#if card.prototype}<p><a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
+        <ol class="review">
+          {#each card.items as it, i}
+            {@const c = current(it)}
+            <li class={mark(it)}>
+              <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : mark(it) === 'draft' ? '•' : i + 1}</span>
+              <span class="r-text"><strong>{it.label}</strong>
+                <span>{#if c.choice}{c.choice}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'}{' · sin enviar'}{/if}{:else}Recomendado: {recommended(it) ?? '—'}{/if}</span>
+              </span>
+              <button class="btn btn-sm" onclick={() => (step = i + 1)}>Ver</button>
+            </li>
+          {/each}
+        </ol>
+        {#if left.length}
+          <button class="btn btn-outline btn-primary btn-lg approve" onclick={approveAll}>Aprobar todo lo recomendado</button>
+          <p class="hint">Elige la opción recomendada en cada pregunta sin contestar y te lleva a enviar. Puedes cambiar cualquiera antes.</p>
+        {/if}
+      </section>
+    {:else if item}
+      {@const d = draftOf(card, item.id)}
+      {@const s = sent[item.id] || {}}
+      <section class="q" aria-labelledby="q-{item.id}">
+        <p class="q-count">Pregunta {step} de {card.items.length}
+          {#if s.choice && !isDirty(card, item.id)}<span class="ok">· Enviada {ago(s.at)}</span>{/if}
+          {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{/if}
+        </p>
+        <h3 id="q-{item.id}">{item.label}</h3>
+        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
+        {#each (card.images || []).filter((im) => im.item_id === item.id) as im}
+          <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
+        {/each}
+        <fieldset class="opts">
+          <legend class="sr">Elige una opción</legend>
+          {#each item.options as o, oi}
+            {@const chosen = (d.choice ?? s.choice) === o.label}
+            <label class="opt" class:chosen>
+              <input type="radio" name="opt-{item.id}" value={o.label} checked={chosen} onchange={() => setDraft(card, item.id, { choice: o.label })} />
+              <span class="opt-main">
+                <span class="opt-label">{o.label}{#if oi === 0}<span class="rec">Recomendada</span>{/if}</span>
+                {#if o.detail}<span class="opt-detail">{o.detail}</span>{/if}
+                {#if o.pros.length || o.cons.length}
+                  <ul class="points">
+                    {#each o.pros as p}<li class="pro"><svg viewBox="0 0 24 24" aria-label="A favor"><path d="M12 5v14M5 12h14" /></svg>{p}</li>{/each}
+                    {#each o.cons as c}<li class="con"><svg viewBox="0 0 24 24" aria-label="En contra"><path d="M5 12h14" /></svg>{c}</li>{/each}
+                  </ul>
+                {/if}
+              </span>
+            </label>
+          {/each}
+        </fieldset>
+        <label class="note"><span>Nota (opcional)</span>
+          <textarea rows="2" value={d.note ?? s.note ?? ''} oninput={(e) => setDraft(card, item.id, { note: e.currentTarget.value })} placeholder="Qué cambiarías, o por qué"></textarea>
+        </label>
+        <p class="hint">Se guarda en este navegador mientras eliges. Se envía todo junto al final.</p>
+      </section>
+    {:else}
+      <section class="q" aria-labelledby="q-send">
+        <p class="q-count">Último paso</p>
+        <h3 id="q-send">Revisa y envía tus decisiones</h3>
+        <ul class="review">
+          {#each card.items as it, i}
+            {@const c = current(it)}
+            <li class={mark(it)}>
+              <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : mark(it) === 'draft' ? '•' : '○'}</span>
+              <span class="r-text"><strong>{it.label}</strong>
+                <span>{c.choice ?? 'Sin contestar'}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'}{' · sin enviar'}{:else if mark(it) === 'done'}{' · enviada'}{/if}</span>
+              </span>
+              <button class="btn btn-sm" onclick={() => (step = i + 1)}>Cambiar</button>
+            </li>
+          {/each}
+        </ul>
+        {#if !dirty.length}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado desde el resumen.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
+      </section>
+    {/if}
+
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+
+    {#if older.length}
+      <details class="older">
+        <summary>{plural(older.length, 'ronda anterior', 'rondas anteriores')} · ya no se contestan</summary>
+        {#each older as r}
+          {@const rs = sentOn(r)}
+          <div class="round">
+            <p><strong>Ronda {r.round}</strong> · {ago(r.created_at)}</p>
+            <ul>
+              {#each r.items.filter((it) => rs[it.id]) as it}<li>{it.label}: {rs[it.id].choice ?? '—'}{#if rs[it.id].note} · “{rs[it.id].note}”{/if}</li>{:else}<li>Sin respuestas.</li>{/each}
+            </ul>
+          </div>
+        {/each}
+      </details>
+    {/if}
+
+    {#if desk.proto && card.topic === 'game'}
+      <p class="proto-test"><button class="btn btn-ghost btn-sm" onclick={() => simulateNewRound(card)}>Prueba: llega una ronda nueva mientras contestas</button></p>
+    {/if}
+  </div>
+
+  <footer class="bar">
+    <div class="bar-in">
+      <button class="btn btn-lg" disabled={step === 0} onclick={() => (step -= 1)}>Atrás</button>
+      {#if step < last}
+        <button class="btn grow btn-primary btn-lg" onclick={() => (step += 1)}>Siguiente</button>
+      {:else if !dirty.length && !left.length}
+        <a class="btn grow btn-lg" href="#/">Volver a Pendientes</a>
+      {:else}
+        <button class="btn grow btn-primary btn-lg" disabled={!dirty.length || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${dirty.length})`}</button>
+      {/if}
+    </div>
+  </footer>
+</article>

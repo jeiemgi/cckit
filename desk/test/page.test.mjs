@@ -338,7 +338,7 @@ test('a closed card shows no form and takes no answer', async () => {
   const csrf = csrfIn((await page(d, 'GET', `/cards/${card.id}`, { jar })).text);
   await d.call('POST', `/api/cards/${card.id}/close`, { token: await d.personToken('admin') });
   const view = await page(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.ok(view.text.includes('This card is closed') && !view.text.includes('Send answer'));
+  assert.ok(view.text.includes('Closed. Nothing to do.') && !view.text.includes('Send answer'));
   assert.equal((await page(d, 'POST', `/cards/${card.id}/answer`, { jar, form: { csrf, choice: 'pass' } })).status, 409);
 });
 
@@ -432,7 +432,7 @@ test('History lists answered and closed cards with the decision and who closed t
   assert.match(history.text, /aria-current="page"><svg class="icon"[^>]*>.*?<\/svg><span class="label">History/);
 
   const closedPage = await page(d, 'GET', `/cards/${closed.id}`, { jar });
-  assert.ok(closedPage.text.includes('This card is closed and takes no more answers. Closed by'));
+  assert.ok(closedPage.text.includes('Closed. Nothing to do.</strong> Closed by'));
 
   assert.equal((await page(d, 'GET', '/?view=nope', { jar })).status, 400);
 });

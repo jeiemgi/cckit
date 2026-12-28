@@ -12,12 +12,14 @@ import { HttpError, redirect } from './http.js';
 import { MANIFEST_PATH, THEME_COLORS, iconPath } from './install.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
+import { handleApp, isAppPath } from './app.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy, zone } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
 import { parseProtoNotes } from './proto-notes.js';
 import { markShapes, marksByAnswer } from './marks.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
+import { readProject } from './project.js';
 import { checkAuthorize, grantsOf, issueCode, redirectWith, revokeGrant } from './oauth.js';
 import { KINDS, canAnswer, canRead, canSetModels } from './roles.js';
 import { MODEL_ROLES, clients, emptyScale, idsFor, parseDocument, readDocument, writeDocument } from './settings.js';
@@ -255,8 +257,9 @@ nav.filters a{flex:none;padding:0 .7rem;font-size:.8rem}
 .filters a.all{--hue:var(--text)}
 .shot{margin:1rem 0}
 .proto{display:block;width:100%;height:70vh;margin:0 0 .5rem;border:1px solid var(--line);border-radius:.6rem;background:#fff}
-.stage{position:relative;line-height:0;max-width:100%;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
-.stage img{display:block;width:100%;height:auto}
+.stage{position:relative;line-height:0;width:fit-content;max-width:100%;margin-inline:auto;border:1px solid var(--line);border-radius:.5rem;overflow:hidden}
+.stage img{display:block;max-width:100%;max-height:min(70vh,40rem);width:auto;height:auto}
+.shot .imglinks{justify-content:center}
 .overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .layer{position:absolute;inset:0}
 .armed .layer{cursor:crosshair;touch-action:none}
@@ -283,7 +286,7 @@ input[type=file]{font:inherit;min-height:44px;max-width:100%}
 .marklist{margin:.25rem 0;padding-left:1.5rem;font-size:.9rem}
 .marklist li{margin:.25rem 0}.marklist li>span{margin-right:.5rem}
 .withdraw{display:inline}
-button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:.6rem;background:color-mix(in srgb,var(--bad) 8%,transparent);color:var(--bad);font-weight:600;white-space:nowrap}
+button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid var(--line);border-radius:.6rem;background:transparent;color:var(--text);font-weight:600;white-space:nowrap}
 /* Phone-first redesign (cckit #820). Later rules win over the ones above. */
 :root{--bg:var(--color-base-200);--act:var(--color-primary);--wait:var(--color-warning);--soft:color-mix(in oklab,var(--color-base-content) 6%,var(--color-base-100));font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
@@ -367,7 +370,7 @@ details.connect[open]>summary{margin-bottom:.75rem}
 .row-points{display:flex;flex-direction:column;gap:.5rem;margin:.25rem 0}
 .row-points .opt-points{font-size:1rem}
 .row-tip{margin:0}
-.opt-points .con .opt-sign{background:var(--color-error);color:var(--color-error-content,#fff)}
+.opt-points .con .opt-sign{background:var(--color-warning);color:var(--color-warning-content,#000)}
 .tag.wait,.facts .tag{white-space:nowrap}
 @media (max-width:640px){
 nav.filters{flex-wrap:wrap;overflow:visible}
@@ -492,6 +495,12 @@ main{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 }
 @media (min-width:900px){main.split>.pane>form.search{margin:0 1rem .75rem}}
 /* Timeline of the card: versions and answers, oldest first, on one line. */
+.state-line{margin:0 0 1rem;padding:.75rem 1rem;border-radius:.5rem;border-left:4px solid var(--color-primary);background:color-mix(in oklab,var(--color-primary) 10%,transparent);overflow-wrap:anywhere}
+.state-line.s-answered{border-color:var(--color-success);background:color-mix(in oklab,var(--color-base-content) 5%,transparent)}
+.state-line.s-closed,.state-line.s-read{border-color:var(--line);background:color-mix(in oklab,var(--color-base-content) 5%,transparent)}
+.replaces{margin:0 0 .5rem;overflow-wrap:anywhere}
+details.history{margin:2rem 0 1rem;border-top:1px solid var(--line);padding-top:.75rem}
+details.history>summary{cursor:pointer;font-weight:600;min-height:3rem;display:flex;align-items:center}
 .timeline-list{list-style:none;margin:.5rem 0 1rem;padding:0 0 0 1.25rem;border-left:2px solid var(--line)}
 .timeline-list>li{position:relative;margin:0 0 .75rem}
 .timeline-list>li::before{content:"";position:absolute;left:calc(-1.25rem - 6px);top:1rem;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--muted)}
@@ -535,7 +544,7 @@ main.split{grid-template-columns:var(--list-w,26rem) minmax(0,1fr)}
 .avatar{width:2.25rem;height:2.25rem;border-radius:.55rem}
 .avatar svg.icon{width:1.05rem;height:1.05rem}
 main.split>.pane form.search .input,.filters a,nav.filters a{min-height:2.25rem;height:2.25rem;font-size:.8125rem}
-main.split>.detail{padding:1.25rem 2.5rem 4rem}
+main.split>.detail{padding:1.25rem 2.5rem 4rem;max-width:none}
 main.split>.detail>*{max-width:52rem;margin-inline:auto}
 main.split>.detail{padding-bottom:7rem}
 .has-back .send-all{position:fixed;left:calc(var(--rail-on,var(--rail-w,15rem)) + var(--list-w,26rem));right:0;bottom:0;margin:0;padding:.75rem 2.5rem calc(.75rem + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 60%,transparent)}
@@ -756,19 +765,11 @@ const themeButton = () =>
 const signOutForm = (csrf) =>
   `<form method="post" action="/logout"><input type="hidden" name="csrf" value="${esc(csrf)}"><button type="submit" class="btn btn-ghost">${esc(copy.signOut)}</button></form>`;
 
-// The project the desk belongs to, from the deployment's vars: DESK_PROJECT_NAME (shown where the menu says
-// the desk's name), DESK_PROJECT_LOGO (an https image shown instead of the name, which stays its alt text) and
-// DESK_FAVICON (an https icon for the browser tab). Set per request in handlePage, like the clock.
+// The project the desk belongs to (src/project.js). Set per request in handlePage, like the clock.
 let project = { name: null, logo: null, favicon: null };
 // The desk's colour theme (src/theme.js), read once per request in handlePage.
 let deskTheme = DEFAULT_THEME;
 let deskThemeCss = '';
-const httpsOrNull = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
-const projectOf = (env = {}) => ({
-  name: typeof env.DESK_PROJECT_NAME === 'string' && env.DESK_PROJECT_NAME.trim() ? env.DESK_PROJECT_NAME.trim().slice(0, 60) : null,
-  logo: httpsOrNull(env.DESK_PROJECT_LOGO),
-  favicon: httpsOrNull(env.DESK_FAVICON),
-});
 const brandHtml = () => {
   const name = project.name ?? copy.title;
   return `<a class="brand" href="/">${project.logo ? `<img class="brand-logo" src="${esc(project.logo)}" alt="${esc(name)}">` : esc(name)}</a>`;
@@ -1477,7 +1478,8 @@ function headerHtml(card, env, now, { oob = false } = {}) {
     `<span class="tag k-${esc(card.kind)}">${esc(copy.needs[card.kind] ?? card.kind)}</span>`,
     card.irreversible ? `<span class="tag warn">${esc(copy.irreversible)}</span>` : '',
     card.blocking && card.status === 'open' ? `<span class="tag wait">${esc(copy.blocking)}</span>` : '',
-    card.status === 'open' ? '' : statusTagHtml(card.status),
+    // An answered card's state is the line under the header (your turn or sent), so only a closed card gets a chip.
+    card.status === 'open' || card.status === 'answered' ? '' : statusTagHtml(card.status),
   ].join('');
   const details = [
     [copy.detailModel, card.model],
@@ -1620,6 +1622,49 @@ function protoNotesHtml(notes) {
 // The hidden field's value: the person's last pinned notes, which the next answer carries again.
 const protoNotesValue = (own) => (own?.proto_notes?.length ? JSON.stringify(own.proto_notes) : '');
 
+// The card's state, one line on top: what is asked of the reader now.
+// - Te toca: the newest answer leaves rows (or the choice) unanswered. Only these cards wait in the inbox.
+// - Enviada: everything is answered; the agent has it. Says whether the agent has read it.
+// - Reemplazada: a newer proposal took its place; links to it. Cerrada: nothing to do.
+// A card that replaced an earlier round says so, so the reader knows this is the newest proposal.
+async function stateBlock(env, card, session, { oob = false } = {}) {
+  const { results: answers } = await env.DB.prepare('SELECT * FROM answers WHERE card_id = ? ORDER BY created_at, rowid').bind(card.id).all();
+  const html = await stateLine(env, card, answers, JSON.parse(card.items_json), JSON.parse(card.options_json), await readsByCard(env.DB, card.id), session);
+  return `<div id="state"${oob ? ' hx-swap-oob="true"' : ''}>${html}</div>`;
+}
+
+async function stateLine(env, card, answers, items, options, reads, session) {
+  const link = async (id) => {
+    const row = id ? await env.DB.prepare('SELECT id, title FROM cards WHERE id = ?').bind(id).first() : null;
+    return row ? `<a href="/cards/${esc(encodeURIComponent(row.id))}">${esc(row.title)}</a>` : '';
+  };
+  const line = (cls, text, extra = '') => `<p class="state-line ${cls}" role="status"><strong>${esc(text)}</strong>${extra ? ` ${extra}` : ''}</p>`;
+  let html = '';
+  if (card.replaces) {
+    const earlier = await link(card.replaces);
+    if (earlier) html += `<p class="meta replaces">${esc(copy.stateReplaces)} ${earlier}</p>`;
+  }
+  if (card.status === 'closed') {
+    const newer = await link(card.replaced_by);
+    const by = card.closed_by ? esc(`${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.`) : '';
+    return html + (newer ? line('s-closed', copy.stateReplacedBy, newer) : line('s-closed', copy.stateClosed, by));
+  }
+  if (ASKS_NOTHING.includes(card.kind)) return html + line('s-read', copy.stateReadOnly);
+  if (!canAnswer(session.role, card.kind)) return html;
+  const last = answers.at(-1);
+  const choices = last ? JSON.parse(last.choices_json) : {};
+  const notes = last ? JSON.parse(last.item_notes_json ?? '{}') : {};
+  const open = items.filter((i) => !Object.hasOwn(choices, i.id) && !Object.hasOwn(notes, i.id)).length;
+  const total = items.length || (options.length ? 1 : 0);
+  const pending = items.length ? open : last ? 0 : total;
+  if (!last || pending > 0) {
+    const text = total > 1 ? fill(copy.stateYourTurnOf, { n: pending, m: total }) : copy.stateYourTurn;
+    return html + line('s-open', text);
+  }
+  const read = reads.has(last.id) ? copy.stateAgentRead : copy.stateAgentNotRead;
+  return html + line('s-answered', copy.stateSent, esc(read));
+}
+
 // The part of the card page an answer changes: earlier answers and the form. It is its own element so
 // htmx can swap it after a save; without htmx the form posts, redirects, and the whole page reloads.
 async function answersSection(card, env, session, { saved = false, note: typed = '', next = null, proto = null } = {}) {
@@ -1666,16 +1711,19 @@ ${a.choice === null && items.length && !options.length ? '' : `<span class="choi
   }
   // Same moment: the stable sort keeps the card before its answers.
   events.sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0));
-  let inner = `<h2>${esc(copy.timeline)}</h2><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol>`;
-  if (answers.length === 0) inner += `<p class="empty">${esc(copy.noAnswers)}</p>`;
+  // What the card asks of the reader now, from the stored answers: never from an agent remembering to close it.
+  let inner = '';
+  // Earlier answers and versions stay out of the way of the questions: one folded history at the end.
+  const history_ = answers.length || events.length > 1
+    ? `<details class="history"><summary>${esc(fill(answers.length === 1 ? copy.historySummaryOne : copy.historySummary, { n: answers.length, v: card.version }))}</summary><ol class="timeline-list">${events.map((e) => `<li>${e.html}</li>`).join('')}</ol></details>`
+    : '';
   const rowIds = new Set(items.map((i) => i.id));
   inner += imagesHtml(card, images, history, { interactive, rowIds: interactive ? rowIds : new Set(), notes: imageNotes });
   // Without a form, the rows of an unanswered card are still readable.
   if (!interactive && answers.length === 0) inner += itemsListHtml(items);
 
   if (card.status === 'closed') {
-    const by = card.closed_by ? ` ${copy.closedBy} ${card.closed_by} · ${when(card.closed_at)}.` : '';
-    inner += `<p>${esc(copy.closedCard)}${esc(by)}</p>`;
+    // The state line on top says it is closed, by whom, or which card replaced it.
   } else if (!canAnswer(session.role, card.kind)) {
     inner += `<p>${esc(copy.cannotAnswer)}</p>`;
   } else {
@@ -1695,6 +1743,7 @@ ${attachHtml()}
 <p class="meta send-status" id="send-status" role="status" aria-live="polite">${sendLine(progress, items, next)}</p><span class="saving" aria-hidden="true">${esc(copy.sending)}</span><div class="send-all"><button type="submit" class="btn btn-primary btn-block" name="send_all" value="1" data-send-all>${esc(items.length ? copy.sendAll : copy.submit)}</button></div><div id="feedback" aria-live="polite">${saved ? savedNotice() : ''}</div></form>`;
   }
   if (saved && !interactive) inner += `<p class="notice alert alert-success alert-soft" role="status">${esc(copy.saved)}</p>`;
+  inner += history_;
   return { html: `<section id="answers">${inner}</section>`, hasImages: images.length > 0, hasForm: interactive };
 }
 
@@ -1742,7 +1791,7 @@ function editedHtml(card, versions) {
 async function currentCard(card, env, session, { now, saved = false, note = '', editing = null }) {
   const proto = await prototypeUrl(env, card.id);
   // A card with a prototype opens it from the top, before the reader scrolls past the text.
-  let inner = headerHtml(card, env, now) + (proto ? protoButton(proto) : '');
+  let inner = headerHtml(card, env, now) + (await stateBlock(env, card, session)) + (proto ? protoButton(proto) : '');
   if (card.body_md) inner += `<div class="panel md">${renderMarkdown(card.body_md)}</div>`;
   inner += linksHtml(JSON.parse(card.links_json));
   inner += editedHtml(card, await listVersions(env.DB, card.id));
@@ -1898,7 +1947,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
   }
   if (isFragment(request)) {
     const fresh = await loadCard(env.DB, id);
-    const header = headerHtml(fresh, env, deps.now(), { oob: true });
+    const header = headerHtml(fresh, env, deps.now(), { oob: true }) + (await stateBlock(env, fresh, session, { oob: true }));
     // Marks and images belong to the answer they came with: redraw the section so they are not sent again.
     if (marks?.length || images.length) {
       const section = (await answersSection(fresh, env, session, { next })).html;
@@ -1908,7 +1957,7 @@ async function answerCard(id, request, env, ctx, session, deps) {
     const state = latestOwn(results, session.id);
     const items = JSON.parse(fresh.items_json);
     const statuses = items.map((item) => sectionStatus(item, sentRow(state, item)).replace('<span class="section-status"', '<span class="section-status" hx-swap-oob="true"')).join('');
-    return fragmentResponse(200, `<p class="meta send-status" id="send-status" role="status" aria-live="polite" hx-swap-oob="true">${sendLine(state, items, next)}</p><div id="feedback" aria-live="polite" hx-swap-oob="true"></div>${statuses}${header}`);
+    return fragmentResponse(200, `<p class="meta send-status" id="send-status" role="status" aria-live="polite" hx-swap-oob="true">${sendLine(state, items, next)}</p><div id="feedback" aria-live="polite" hx-swap-oob="true"></div>${statuses}${header}${header}`);
   }
   if (decided) {
     const location = next ? `/cards/${encodeURIComponent(next)}?done=1` : '/?done=1';
@@ -2125,6 +2174,7 @@ async function draftDecision(id, action, request, env, ctx, deps, session) {
 }
 
 export const isPagePath = (pathname) =>
+  isAppPath(pathname) ||
   ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/preferences/theme', '/slack/link', '/next'].includes(pathname) ||
   /^\/connections\/[^/]+\/revoke$/.test(pathname) ||
   /^\/drafts\/[^/]+(\/confirm|\/discard)?$/.test(pathname) ||
@@ -2143,6 +2193,16 @@ async function route(request, env, ctx, deps) {
 
   const session = await getSession(request, env, deps);
   if (pathname === '/logout' && method === 'POST') return logout(request, env, session, deps);
+
+  // The app at /app: its page signs in like the others; its JSON answers 401 instead of redirecting.
+  if (isAppPath(pathname)) {
+    if (!session) {
+      if (pathname.startsWith('/app/api/')) throw new HttpError(401, copy.signInExpired);
+      return redirect('/login?next=/app');
+    }
+    if (!canRead(session.role)) throw new HttpError(403, copy.noAccessTitle);
+    return handleApp(request, env, ctx, deps, session, { themeCss: deskThemeCss, themeHash: deskThemeCss ? await themeHash(deskThemeCss) : '' });
+  }
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
   const answer = /^\/cards\/([^/]+)\/answer$/.exec(pathname);
@@ -2201,7 +2261,7 @@ async function route(request, env, ctx, deps) {
 
 export async function handlePage(request, env, ctx, deps) {
   if (typeof deps?.now === 'function') clock = deps.now;
-  project = projectOf(env);
+  project = await readProject(env);
   try {
     deskTheme = await readTheme(env.DB);
   } catch {
@@ -2211,6 +2271,10 @@ export async function handlePage(request, env, ctx, deps) {
   try {
     return await route(request, env, ctx, deps);
   } catch (e) {
+    // The app's JSON answers errors in JSON.
+    if (e instanceof HttpError && new URL(request.url).pathname.startsWith('/app/api/')) {
+      return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     if (e instanceof HttpError) return isFragment(request) ? errorFragment(e.status, e.message) : errorPage(e.status, e.message, e.cookies);
     console.error(e);
     return isFragment(request) ? errorFragment(500, copy.errorTitle) : errorPage(500, 'internal error');

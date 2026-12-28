@@ -1,0 +1,19 @@
+{
+  "name": "review-desk-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:proto": "vite build --mode proto"
+  },
+  "devDependencies": {
+    "@svar-ui/svelte-kanban": "2.7.0",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tailwindcss/vite": "4.3.5",
+    "daisyui": "5.8.3",
+    "svelte": "5.63.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.6"
+  }
+}

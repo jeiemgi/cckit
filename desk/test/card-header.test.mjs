@@ -84,7 +84,8 @@ test('flags become chips, and a status shows only once the card is not open', as
   assert.equal(visible(open).includes('s-open'), false);
   const answered = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf: csrfIn(open), version: '1', choice: 'yes' } });
   assert.ok(answered.text.includes('id="card-meta" hx-swap-oob="true"'));
-  assert.ok(answered.text.includes('>Sent</span>'));
+  // The state line under the header says it was sent; an answered card carries no status chip.
+  assert.ok(answered.text.includes('<div id="state" hx-swap-oob="true">') && answered.text.includes('Sent. Nothing to do.'));
   assert.equal(answered.text.includes('An agent is waiting'), false);
 });
 

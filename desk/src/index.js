@@ -1,13 +1,14 @@
 // Review desk Worker: cards that agents post, answers that people append.
 // `createHandler({htmx, annotate, annotateCore, theme, refresh, live, daisyui, attach, offline, icons})` takes the text of the script files; src/worker.js passes them in.
 
+import { readBoard } from './board.js';
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { listUnread, markRead, readsByCard } from './reads.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
 import { runBackup } from './backup.js';
 import {
-  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
+  EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardTags, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
 } from './cards.js';
 import { expireImages, listImages, markedSvg, serializeImages, deleteImage, replaceImage, serveImage, setImageItem, uploadImage } from './images.js';
 import { answerMarks, marksByAnswer } from './marks.js';
@@ -52,6 +53,8 @@ const STATIC = {
   '/static/attach.js': 'attach',
   '/static/offline.js': 'offline',
   '/static/proto-notes.js': 'protoNotes',
+  '/static/app.js': 'appJs',
+  '/static/app-board.js': 'appBoardJs',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -84,8 +87,8 @@ function hexId(value, name, pattern, digits) {
 }
 
 const serializeCard = (row) => {
-  const { options_json, option_details_json, links_json, items_json, items_required, keep_as_example, blocking, irreversible, ...rest } = row;
-  return { ...rest, option_details: option_details_json ? JSON.parse(option_details_json) : null, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json), items: JSON.parse(items_json), items_required: items_required === 1 };
+  const { options_json, option_details_json, links_json, items_json, tags_json, items_required, keep_as_example, blocking, irreversible, ...rest } = row;
+  return { ...rest, option_details: option_details_json ? JSON.parse(option_details_json) : null, keep_as_example: keep_as_example === 1, blocking: blocking === 1, irreversible: irreversible === 1, options: JSON.parse(options_json), links: JSON.parse(links_json), items: JSON.parse(items_json), items_required: items_required === 1, tags: tags_json ? JSON.parse(tags_json) : [] };
 };
 
 const mayRead = (who) => who.type === 'agent' || canRead(who.role);
@@ -101,6 +104,7 @@ async function createCard(request, env, ctx, who, deps) {
   const body = cardBody(data.body_md);
   const [options, optionDetails] = cardOptionsWithDetails(data.options);
   const linkList = cardLinks(data.links);
+  const tags = cardTags(data.tags);
   const items = cardItems(data.items);
   cardShape(body, items);
   const itemsRequired = cardItemsRequired(data.items_required, items);
@@ -123,6 +127,15 @@ async function createCard(request, env, ctx, who, deps) {
   const blocking = flag('blocking');
   const irreversible = flag('irreversible');
 
+  // A newer proposal on the same topic: the card it replaces closes and points at it.
+  const replacesId = text(data.replaces, 'replaces', { max: 100 });
+  const replaced = replacesId ? await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(replacesId).first() : null;
+  if (replacesId && !replaced) throw new HttpError(400, 'no such card to replace');
+  if (replaced) {
+    const own = who.type === 'agent' && replaced.created_by_kind === 'agent' && replaced.created_by === who.name;
+    if (who.type === 'agent' ? !own : !canClose(who.role, replaced.kind)) throw new HttpError(403, 'you may not replace this card');
+  }
+
   const lapId = text(data.lap_id, 'lap_id', { max: 100 });
   if (lapId && !(await env.DB.prepare('SELECT id FROM laps WHERE id = ?').bind(lapId).first())) {
     throw new HttpError(400, 'no such lap');
@@ -133,16 +146,23 @@ async function createCard(request, env, ctx, who, deps) {
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
                         model, requested_from, author, conversation_id, conversation_title, blocking, irreversible,
-                        items_json, items_required, option_details_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        items_json, items_required, option_details_json, replaces, tags_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
       model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
-      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null,
+      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId, tags.length ? JSON.stringify(tags) : replaced?.tags_json ?? null,
     )
     .run();
+  if (replaced) {
+    const by = who.type === 'agent' ? who.name : who.id;
+    await env.DB.prepare(
+      "UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = coalesce(closed_at, ?2), closed_by = coalesce(closed_by, ?3) WHERE id = ?4",
+    ).bind(id, nowIso(deps), by, replaced.id).run();
+    scheduleSync(env, ctx, deps, replaced.id);
+  }
   if (blocking) scheduleSync(env, ctx, deps, id);
   return json(serializeCard(await loadCard(env.DB, id)), 201);
 }
@@ -301,6 +321,12 @@ async function route(request, env, ctx, deps) {
   const method = request.method;
   // First, so that nothing of the desk answers on the prototype host.
   if (isProtoRequest(url, env)) return serveProto(request, url, env, deps);
+  const css = { '/static/app.css': 'appCss', '/static/app-board.css': 'appBoardCss' }[pathname];
+  if (method === 'GET' && css && typeof deps[css] === 'string') {
+    return new Response(deps[css], {
+      headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': FIRST_PARTY_CACHE, 'x-content-type-options': 'nosniff' },
+    });
+  }
   if (method === 'GET' && pathname === '/static/daisyui.css' && typeof deps.daisyui === 'string') {
     return new Response(deps.daisyui, {
       headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': FIRST_PARTY_CACHE, 'x-content-type-options': 'nosniff' },
@@ -345,6 +371,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
   if (pathname === '/api/settings/theme') return handleTheme(method, request, env, who, deps, readJson);
+  if (pathname === '/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
   if (proto) {
