@@ -157,22 +157,22 @@ async function withRounds(env, list) {
   // One query per table for every card, and the prototype checks side by side: the inbox used to
   // make four round trips per card, one after the other.
   const [answers, reads, images, protos] = await Promise.all([
-    groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN (%) ORDER BY created_at, rowid', ids, 'card_id'),
-    groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN (%)', ids, 'card_id'),
-    groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN (%) ORDER BY created_at, rowid', ids, 'card_id'),
+    groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
+    groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN ({ids})', ids, 'card_id'),
+    groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     Promise.all(ids.map((id) => prototypeUrl(env, id))),
   ]);
   const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i] }));
   return topics(await Promise.all(cards));
 }
 
-// Rows of `sql` for every id, grouped by `key`. `%` stands for the id placeholders; ids go in chunks
+// Rows of `sql` for every id, grouped by `key`. `{ids}` stands for the id placeholders; ids go in chunks
 // that stay under D1's limit of bound parameters.
 async function groupBy(db, sql, ids, key) {
   const out = new Map();
   for (let i = 0; i < ids.length; i += 90) {
     const chunk = ids.slice(i, i + 90);
-    const { results } = await db.prepare(sql.replace('%', chunk.map(() => '?').join(', '))).bind(...chunk).all();
+    const { results } = await db.prepare(sql.replaceAll('{ids}', chunk.map(() => '?').join(', '))).bind(...chunk).all();
     for (const r of results) {
       if (!out.has(r[key])) out.set(r[key], []);
       out.get(r[key]).push(r);
