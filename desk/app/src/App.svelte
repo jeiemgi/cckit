@@ -4,6 +4,7 @@
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
   import { getItem, setItem } from './lib/storage.js';
+  import { tick } from 'svelte';
 
   let filter = $state('all');
   // The list column's width on a desk screen: dragged by its border, kept between visits.
@@ -63,6 +64,23 @@
     return all.filter((c) => tagsOf(c).some((t) => tagKey(t) === filter));
   });
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
+
+  // Scroll is kept per list and per card, so back and forward return to where the person was. On a
+  // desk screen the list and the card scroll inside their panes; on a phone the page scrolls.
+  let inboxEl = $state(), readEl = $state();
+  const scrollMemo = {};
+  const scrollKey = $derived(open ? `c:${open.id}` : listView);
+  const scrollerFor = (el) => (el && el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY !== 'visible' ? el : document.scrollingElement);
+  const scroller = () => scrollerFor(open ? readEl : inboxEl);
+  $effect(() => {
+    const key = scrollKey;
+    tick().then(() => { const el = scroller(); if (el) el.scrollTop = scrollMemo[key] ?? 0; });
+  });
+  $effect(() => {
+    const save = () => { scrollMemo[scrollKey] = scroller()?.scrollTop ?? 0; };
+    addEventListener('scroll', save, { capture: true, passive: true });
+    return () => removeEventListener('scroll', save, { capture: true });
+  });
   const icons = {
     board: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z',
     mas: 'M5 12h.01M12 12h.01M19 12h.01',
@@ -126,7 +144,7 @@
       </div>
       <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-30 w-56 p-2 shadow-lg">
         {#if desk.me.role}<li class="menu-title">Sesión: {desk.me.role}</li>{/if}
-        <li><a href="/">Mesa actual</a></li>
+        <li><a href="/?classic=1">Mesa actual</a></li>
         <li><form method="post" action="/logout" class="p-0"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button type="submit" class="w-full text-left px-3 py-1.5">Cerrar sesión</button></form></li>
       </ul>
     </div>
@@ -143,7 +161,7 @@
     {/each}
   </nav>
 
-  <section class="inbox" aria-label={titles[listView]}>
+  <section class="inbox" bind:this={inboxEl} aria-label={titles[listView]}>
     <header class="list-head">
       <h1>{#if listView === 'inbox'}<span class="desk-only">Pendientes</span><span class="phone-only">Bandeja</span>{:else}{titles[listView]}{/if}</h1>
       {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu decisión.` : 'Nada espera tu decisión.'}</p>{/if}
@@ -163,7 +181,7 @@
         <h2 class="set-title">Sesión</h2>
         <div class="card card-border bg-base-100 px-4 py-2 my-3">
           {#if desk.me.role}<p class="meta">Rol: {desk.me.role}</p>{/if}
-          <p class="save-row"><a class="btn" href="/">Abrir la mesa actual</a></p>
+          <p class="save-row"><a class="btn" href="/?classic=1">Abrir la mesa actual</a></p>
           <form method="post" action="/logout" class="save-row"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-error btn-outline" type="submit">Cerrar sesión</button></form>
         </div>
       </div>
@@ -238,7 +256,7 @@
 
   <div class="resizer" role="separator" aria-orientation="vertical" aria-label="Ancho de la lista" title="Arrastra para cambiar el ancho" tabindex="0" aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={listW} onpointerdown={dragList} onkeydown={keyList} ondblclick={() => (listW = 384)}></div>
 
-  <main class="read">
+  <main class="read" bind:this={readEl}>
     {#if open}
       {#key open.id}<Card card={open} />{/key}
     {:else}
