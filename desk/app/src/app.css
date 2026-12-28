@@ -179,7 +179,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 /* A fade above the floating buttons, so text scrolling under them does not end in a hard cut. */
 .bar::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:1.5rem;background:linear-gradient(to bottom,transparent,var(--surface));pointer-events:none}
 .bar-in{max-width:42rem;margin:0 auto;display:flex;gap:.5rem}.bar .grow{flex:1}
-.placeholder{display:grid;place-items:center;min-height:100dvh;color:var(--muted)}
+.placeholder{display:grid;place-items:center;align-content:center;gap:1rem;min-height:100dvh;color:var(--muted);padding:1rem}
+.placeholder h1{color:var(--text);font-size:1.125rem;font-weight:600;text-align:center;max-width:36rem}
 
 .resizer{display:none}
 /* Desktop: side menu, list and card side by side, flush; the menu folds to icons. */

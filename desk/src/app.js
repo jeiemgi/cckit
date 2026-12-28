@@ -38,6 +38,18 @@ function vaultUrl(env) {
   }
 }
 
+// JSON with an ETag: a request that sends the same tag in If-None-Match gets an empty 304, so the
+// app's refresh every 30 seconds downloads the inbox only when it changed.
+async function withEtag(request, body) {
+  const text = JSON.stringify(body);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  const etag = `"${[...digest.slice(0, 12)].map((x) => x.toString(16).padStart(2, '0')).join('')}"`;
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-cache', etag, 'x-content-type-options': 'nosniff' };
+  const sent = (request.headers.get('if-none-match') ?? '').split(',').map((t) => t.trim().replace(/^W\//, ''));
+  if (sent.includes(etag)) return new Response(null, { status: 304, headers });
+  return new Response(text, { status: 200, headers });
+}
+
 export const isAppPath = (pathname) => pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/api/');
 
 const parse = (text, fallback) => {
@@ -54,19 +66,20 @@ function option(label, details) {
 }
 
 // The rows the app asks, one per screen. A card with options and no rows is one row.
-function itemsOf(card) {
+// `summary` leaves out what only an opened card shows: each row's text and each option's detail.
+function itemsOf(card, summary = false) {
   const items = parse(card.items_json, []);
   if (items.length) {
     return items.map((i) => ({
       id: i.id,
       label: i.label,
-      body_html: i.body_md ? renderMarkdown(i.body_md) : '',
-      options: i.options.map((o) => option(o, i.option_details)),
+      body_html: !summary && i.body_md ? renderMarkdown(i.body_md) : '',
+      options: i.options.map((o) => option(o, summary ? null : i.option_details)),
       final: Boolean(i.final),
     }));
   }
   const options = parse(card.options_json, []);
-  const details = parse(card.option_details_json, {});
+  const details = summary ? {} : parse(card.option_details_json, {});
   return [{ id: ONE, label: card.title, body_html: '', options: options.map((o) => option(o, details)), final: false }];
 }
 
@@ -87,7 +100,8 @@ function answerOf(a, single, extra = {}) {
 
 async function cardJson(env, card, answers, reads, pre = null) {
   const single = parse(card.items_json, []).length === 0;
-  const items = itemsOf(card);
+  const summary = Boolean(pre?.summary);
+  const items = itemsOf(card, summary);
   const marksOf = pre?.marks ?? new Map();
   const attachedOf = pre?.attached ?? new Map();
   const list = answers.map((a) => answerOf(a, single, { marks: marksOf.get(a.id), attached: attachedOf.get(a.id) }));
@@ -122,7 +136,10 @@ async function cardJson(env, card, answers, reads, pre = null) {
     state,
     pending,
     agent_read: last ? reads.has(answers.at(-1).id) : false,
-    why_html: card.body_md ? renderMarkdown(card.body_md) : '',
+    why_html: !summary && card.body_md ? renderMarkdown(card.body_md) : '',
+    // A summary (the inbox) leaves out the text, the images and the prototype; the app reads the
+    // whole card from /app/api/cards/:id when it is opened.
+    full: !summary,
     prototype: proto ?? null,
     tags: parse(card.tags_json, []),
     links: parse(card.links_json, []),
@@ -170,12 +187,12 @@ async function inbox(env, session) {
   const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
     .bind(...kinds)
     .all();
-  return { cards: await withRounds(env, live, session), me: session.id };
+  return { cards: await withRounds(env, live, session, { summary: true }), me: session.id };
 }
 
 // The cards as the app reads them, with the earlier rounds of each chain so a card can show the
 // rounds it replaced.
-async function withRounds(env, list, session = null) {
+async function withRounds(env, list, session = null, { summary = false } = {}) {
   const rows = [...list];
   const have = new Set(rows.map((c) => c.id));
   let wanted = list.map((c) => c.replaces).filter((id) => id && !have.has(id));
@@ -191,14 +208,17 @@ async function withRounds(env, list, session = null) {
   // One query per table for every card, and the prototype checks side by side: the inbox used to
   // make four round trips per card, one after the other.
   const now = new Date().toISOString();
+  // A summary skips the images, the prototype checks (one storage read per card), the versions, the
+  // marks and the attached images: only an opened card shows them.
+  const none = Promise.resolve(new Map());
   const [answers, reads, images, protos, versions, drafts, marks, attached] = await Promise.all([
     groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN ({ids})', ids, 'card_id'),
-    groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
-    Promise.all(ids.map((id) => prototypeUrl(env, id))),
-    groupBy(env.DB, 'SELECT card_id, version, note, edited_at FROM card_versions WHERE card_id IN ({ids}) ORDER BY version', ids, 'card_id'),
+    summary ? none : groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
+    summary ? Promise.resolve(ids.map(() => null)) : Promise.all(ids.map((id) => prototypeUrl(env, id))),
+    summary ? none : groupBy(env.DB, 'SELECT card_id, version, note, edited_at FROM card_versions WHERE card_id IN ({ids}) ORDER BY version', ids, 'card_id'),
     session ? groupBy(env.DB, 'SELECT * FROM answer_drafts WHERE card_id IN ({ids}) AND confirmed_at IS NULL AND discarded_at IS NULL ORDER BY created_at', ids, 'card_id') : new Map(),
-    groupBy(
+    summary ? none : groupBy(
       env.DB,
       `SELECT m.*, a.card_id FROM answer_marks m JOIN answers a ON a.id = m.answer_id WHERE a.card_id IN ({ids})
          AND NOT EXISTS (SELECT 1 FROM withdrawn_marks w WHERE w.answer_id = m.answer_id AND w.image_id = m.image_id AND w.n = m.n)
@@ -206,7 +226,7 @@ async function withRounds(env, list, session = null) {
       ids,
       'card_id',
     ),
-    groupBy(env.DB, 'SELECT i.*, a.card_id FROM answer_images i JOIN answers a ON a.id = i.answer_id WHERE a.card_id IN ({ids}) ORDER BY i.answer_id, i.n', ids, 'card_id'),
+    summary ? none : groupBy(env.DB, 'SELECT i.*, a.card_id FROM answer_images i JOIN answers a ON a.id = i.answer_id WHERE a.card_id IN ({ids}) ORDER BY i.answer_id, i.n', ids, 'card_id'),
   ]);
   // answer id -> rows, per card.
   const byAnswer = (rows, shape) => {
@@ -220,7 +240,7 @@ async function withRounds(env, list, session = null) {
   const markOf = (r) => ({ image_id: r.image_id, n: r.n, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h, note: r.note });
   const imageOf = (cardId) => (r) => ({ ...publicAnswerImage(cardId, r), src: `/cards/${encodeURIComponent(cardId)}/answers/${encodeURIComponent(r.answer_id)}/images/${r.n}` });
   const mine = (id) => (drafts.get(id) ?? []).filter((d) => d.person_id === session?.id && d.expires_at > now);
-  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
+  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { summary, images: images.get(c.id) ?? [], proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
   return topics(await Promise.all(cards));
 }
 
@@ -523,7 +543,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const { pathname } = new URL(request.url);
   const method = request.method;
   if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env));
-  if (pathname === '/app/api/inbox' && method === 'GET') return json(await inbox(env, session));
+  if (pathname === '/app/api/inbox' && method === 'GET') return withEtag(request, await inbox(env, session));
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
