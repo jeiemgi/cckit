@@ -171,8 +171,8 @@ test('the app: a person picks a colour per desk in Ajustes; each desk page loads
   assert.equal(JSON.parse((await send2('GET', '/app/api/settings', at('main'))).text).theme.preset, 'ocean');
   assert.equal(JSON.parse((await send2('GET', '/app/api/settings', at('lab'))).text).theme.preset, 'grape');
   const { PRESETS } = await import('../src/theme.js');
-  const mainPage = (await send2('GET', '/app', at('main'))).text;
-  const labPage = (await send2('GET', '/app', at('lab'))).text;
+  const mainPage = (await send2('GET', '/app/home', at('main'))).text;
+  const labPage = (await send2('GET', '/app/lab', at('lab'))).text;
   assert.ok(mainPage.includes(PRESETS.ocean.light.primary), 'main loads ocean');
   assert.ok(labPage.includes(PRESETS.grape.light.primary), 'lab loads grape');
   assert.ok(!labPage.includes(PRESETS.ocean.light.primary), 'lab does not load main\'s colour');
@@ -195,4 +195,55 @@ test('the app: the current desk theme is served as a stylesheet, so Ajustes reco
   assert.ok(css.includes(PRESETS.grape.light.primary));
   const main = await d.handler.fetch(new Request(`${ORIGIN}/app/api/theme.css`, { headers: { cookie: cookie({ ...jar, desk_current: 'main' }) } }), d.env, d.ctx);
   assert.ok(!(await main.text()).includes(PRESETS.grape.light.primary), 'main keeps its own colours');
+});
+
+test('the app address names the desk: /app/<slug>, main by its name', async () => {
+  const { deskSlug, deskBySlug } = await import('../src/desks.js');
+  const env = { DESKS: 'main:Home,lab:Lab' };
+  assert.equal(deskSlug(env, 'main'), 'home');
+  assert.equal(deskSlug(env, 'lab'), 'lab');
+  assert.equal(deskBySlug(env, 'home'), 'main');
+  assert.equal(deskBySlug(env, 'main'), 'main');
+  assert.equal(deskBySlug(env, 'nope'), null);
+  assert.equal(deskSlug({ DESKS: 'main:Lab,lab:Other' }, 'main'), 'main', 'a name taken by another desk id stays main');
+  assert.equal(deskSlug({ DESKS: 'main:Café Ñu' }, 'main'), 'cafe-nu');
+
+  const { d, mainCard, labCard } = await twoDesks();
+  const base = await signIn(d, 'superadmin');
+  const get = async (path, jar = base, headers = {}) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, { headers: { cookie: cookie(jar), ...headers }, redirect: 'manual' }), d.env, d.ctx);
+    return { status: res.status, res, text: await res.text() };
+  };
+  // A bare /app goes to the desk last opened (main at first), keeping the query.
+  let r = await get('/app?x=1');
+  assert.equal(r.status, 302);
+  assert.equal(r.res.headers.get('location'), '/app/home?x=1');
+  r = await get('/app', { ...base, desk_current: 'lab' });
+  assert.equal(r.res.headers.get('location'), '/app/lab');
+  // The desk's own address serves its page, names the desk for the page's calls and keeps the choice.
+  r = await get('/app/lab');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /<meta name="desk" content="lab">/);
+  assert.match(r.res.headers.get('set-cookie'), /^desk_current=lab;/);
+  r = await get('/app/home/', { ...base, desk_current: 'lab' });
+  assert.equal(r.status, 200);
+  assert.match(r.text, /<meta name="desk" content="main">/);
+  // An unknown desk, or one the person may not use, goes back to their own.
+  assert.equal((await get('/app/nope')).res.headers.get('location'), '/app/home');
+  const trainer = await signIn(d, 'trainer');
+  assert.equal((await get('/app/lab', trainer)).res.headers.get('location'), '/app/home');
+  // The JSON follows the page's X-Desk, not the cookie: two tabs on two desks.
+  const inbox = JSON.parse((await get('/app/api/inbox', { ...base, desk_current: 'main' }, { 'x-desk': 'lab' })).text);
+  assert.deepEqual(inbox.cards.map((c) => c.id), [labCard.id]);
+  assert.equal((await get('/app/api/inbox', trainer, { 'x-desk': 'lab' })).status, 403);
+  const me = JSON.parse((await get('/app/api/me')).text);
+  assert.deepEqual(me.desks.map((x) => x.slug), ['home', 'lab']);
+  assert.ok(mainCard);
+});
+
+test('signed out, a desk address signs in and comes back to that desk', async () => {
+  const { d } = await twoDesks();
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/lab`, { redirect: 'manual' }), d.env, d.ctx);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/login?next=/app/lab');
 });

@@ -5,8 +5,8 @@ import { serveAnswerImage } from './answer-images.js';
 import { HttpError, redirect } from './http.js';
 import { MANIFEST_PATH, iconPath } from './install.js';
 import { serveImage } from './images.js';
-import { handleApp, isAppPath } from './app.js';
-import { MAIN, deskCookie, mayUseDesk, personDesk } from './desks.js';
+import { APP_DESK_PATH, handleApp, isAppPath } from './app.js';
+import { MAIN, deskBySlug, deskCookie, deskList, deskSlug, mayUseDesk, personDesk, readDeskCookie } from './desks.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy } from './lang.js';
 import { loadDraft } from './drafts.js';
@@ -234,11 +234,22 @@ async function route(request, env, ctx, deps) {
   if (isAppPath(pathname)) {
     if (!session) {
       if (pathname.startsWith('/app/api/')) throw new HttpError(401, copy.signInExpired);
-      return redirect('/login?next=/app');
+      return redirect(`/login?next=${APP_DESK_PATH.test(pathname) ? pathname : '/app'}`);
     }
     if (!canRead(session.role)) throw new HttpError(403, copy.noAccessTitle);
-    // The app shows the person's desk, in that desk's colours (desks.js).
-    session.desk = await personDesk(request, env, session);
+    // The app shows one desk, in that desk's colours (desks.js). Its page lives at /app/<slug>; its JSON
+    // names the desk in X-Desk (the page sends it), so two tabs can show two desks.
+    const slugged = APP_DESK_PATH.exec(pathname);
+    if (method === 'GET' && (pathname === '/app' || pathname === '/app/' || slugged) && deskList(env).length > 1) {
+      const wanted = slugged ? deskBySlug(env, slugged[1]) : null;
+      if (!wanted || !(await mayUseDesk(env, session, wanted))) {
+        const here = await personDesk(request, env, session);
+        return redirect(`/app/${deskSlug(env, here)}${url.search}`);
+      }
+      session.desk = wanted;
+    } else {
+      session.desk = await personDesk(request, env, session);
+    }
     let css = deskThemeCss;
     if (session.desk !== MAIN) {
       try {
@@ -247,7 +258,10 @@ async function route(request, env, ctx, deps) {
         css = '';
       }
     }
-    return handleApp(request, env, ctx, deps, session, { themeCss: css, themeHash: css ? await themeHash(css) : '' });
+    const res = await handleApp(request, env, ctx, deps, session, { themeCss: css, themeHash: css ? await themeHash(css) : '' });
+    // Opening a desk's address makes it the one a bare /app and an old card link open next.
+    if (slugged && method === 'GET' && res.status === 200 && readDeskCookie(request) !== session.desk) res.headers.append('set-cookie', deskCookie(session.desk));
+    return res;
   }
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);

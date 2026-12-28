@@ -479,5 +479,6 @@ export async function switchDesk(id) {
   if (desk.proto) { desk.me.desk = id; return; }
   const res = await fetch('/app/api/desk', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  location.assign('/app');
+  const slug = desk.me.desks?.find((d) => d.id === id)?.slug ?? id;
+  location.assign(`/app/${slug}`);
 }
