@@ -224,7 +224,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .resizer{display:none}
 /* Desktop: icon rail, list and card side by side, flush. */
 @media (min-width:64rem){
-  .shell{--side-w:3rem;position:relative;display:grid;grid-template-columns:var(--side-w) var(--list-w,24rem) 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
+  .shell{--side-w:4rem;position:relative;display:grid;grid-template-columns:var(--side-w) var(--list-w,24rem) 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
   .resizer{display:block;position:absolute;top:0;bottom:0;left:calc(var(--side-w) + var(--list-w,24rem) - .25rem);width:.5rem;cursor:col-resize;z-index:5;touch-action:none}
   .resizer::after{content:"";position:absolute;top:0;bottom:0;left:.1875rem;width:2px;background:transparent;transition:background .15s}
   .resizer:hover::after,.resizer:focus-visible::after,.resizer:active::after{background:var(--primary)}
@@ -232,18 +232,19 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .shell.wide .resizer{display:none}
   /* Board and Ajustes are whole pages: no card column beside them. */
   .dock{display:none}.desk-only{display:revert}.phone-only{display:none}
-  /* The icon rail: 48px, square icons, tooltips; menus open beside it, so nothing clips or scrolls sideways. */
-  .side{display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-height:0;overflow:visible;border-right:1px solid var(--line);padding:.25rem 0;background:var(--shell);position:relative;z-index:30;view-transition-name:rail}
+  /* The icon rail: 64px, square icons, tooltips; menus open beside it, so nothing clips or scrolls sideways. */
+  .side{display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-height:0;overflow:visible;border-right:1px solid var(--line);padding:.5rem 0;background:var(--shell);position:relative;z-index:30;view-transition-name:rail}
   .rail{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:.125rem}
   .rail>li{display:block}
-  .rail-sep{width:1.5rem;height:1px;background:var(--line);margin:.375rem 0}
-  .rail-btn{width:2.5rem;height:2.5rem;min-height:2.5rem;padding:0;position:relative;color:var(--muted)}
+  .rail-sep{width:2rem;height:1px;background:var(--line);margin:.375rem 0}
+  .rail-btn{width:3rem;height:3rem;min-height:3rem;padding:0;position:relative;color:var(--muted)}
+  .rail-btn svg{width:1.75rem;height:1.75rem;stroke-width:1.6}
   .rail-btn:hover{color:var(--text)}
   .rail-btn.rail-on{background:color-mix(in oklab,var(--primary) 14%,transparent);color:var(--primary)}
   .rail-dot{position:absolute;top:-.1875rem;right:-.3125rem;min-width:.9375rem;height:.9375rem;padding:0 .1875rem;border-radius:999px;background:var(--warn);color:var(--color-warning-content);font-size:.5625rem;font-weight:700;line-height:.9375rem;text-align:center;box-shadow:0 0 0 2px var(--shell)}
   .side .tooltip::before{z-index:50}
   .side .dropdown:focus-within .tooltip::before,.side .dropdown:focus-within .tooltip::after{display:none}
-  .side .dropdown-content{margin-left:.25rem}
+  .side .dropdown-content{margin-left:.75rem}
   .shell.wide{grid-template-columns:var(--side-w) 1fr}
   .shell.wide .read{display:none}
   .shell.wide.narrow-page .inbox{padding-inline:max(0px,calc((100% - 48rem)/2))}
