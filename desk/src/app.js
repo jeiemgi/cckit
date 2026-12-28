@@ -10,7 +10,7 @@ import { KINDS, canAnswer, canClose, canSetModels } from './roles.js';
 import { scheduleSync } from './slack.js';
 import { cardTags } from './cards.js';
 import { readProject, parseProject, writeProject } from './project.js';
-import { handleTheme, readTheme, PRESETS } from './theme.js';
+import { colours, handleTheme, readTheme, PRESETS } from './theme.js';
 import { handleModels, clients, idsFor } from './settings.js';
 import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
@@ -19,6 +19,7 @@ import { csrfToken } from './session.js';
 import { publicAnswerImage, readAnswerImages } from './answer-images.js';
 import { parseProtoNotes } from './proto-notes.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
+import { cardDesk, deskCookie, deskKey, desksOf, switchDesk } from './desks.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
 const ONE = '_';
@@ -190,8 +191,8 @@ async function inbox(env, session) {
   const kinds = KINDS.filter((k) => canAnswer(session.role, k));
   if (!kinds.length) return { cards: [] };
   const marks = kinds.map(() => '?').join(', ');
-  const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
-    .bind(...kinds)
+  const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE desk_id = ? AND status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
+    .bind(session.desk, ...kinds)
     .all();
   return { cards: await withRounds(env, live, session, { summary: true }), me: session.id };
 }
@@ -273,8 +274,8 @@ const HISTORY_PAGE = 30;
 async function history(env, session, url) {
   const kinds = KINDS.filter((k) => canAnswer(session.role, k));
   if (!kinds.length) return { cards: [], next: null };
-  const where = [`kind IN (${kinds.map(() => '?').join(', ')})`, 'replaced_by IS NULL', "(status = 'closed' OR EXISTS (SELECT 1 FROM answers a WHERE a.card_id = cards.id))"];
-  const args = [...kinds];
+  const where = ['desk_id = ?', `kind IN (${kinds.map(() => '?').join(', ')})`, 'replaced_by IS NULL', "(status = 'closed' OR EXISTS (SELECT 1 FROM answers a WHERE a.card_id = cards.id))"];
+  const args = [session.desk, ...kinds];
   const before = url.searchParams.get('before');
   if (before) where.push('created_at < ?'), args.push(before);
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
@@ -290,7 +291,7 @@ async function history(env, session, url) {
 
 async function oneCard(env, id, session = null) {
   const card = await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
-  if (!card) throw new HttpError(404, 'no such card');
+  if (!card || (session && card.desk_id !== session.desk)) throw new HttpError(404, 'no such card');
   return (await withRounds(env, [card], session)).find((c) => c.id === id);
 }
 
@@ -305,6 +306,7 @@ async function cardVersion(env, id, version) {
 async function draftAction(request, env, ctx, session, deps, id, action) {
   sameOrigin(request);
   const draft = await loadDraft(env, deps, id, session, { forUse: true });
+  await cardDesk(env.DB, draft.card_id, session.desk);
   if (action === 'confirm') {
     try {
       await confirmDraft(env, ctx, deps, id, session);
@@ -330,7 +332,7 @@ async function markReplaced(request, env, ctx, session, deps, id) {
   const by = typeof data.by === 'string' ? data.by : '';
   const db = env.DB;
   const [card, newer] = await Promise.all([db.prepare('SELECT rowid AS seq, * FROM cards WHERE id = ?').bind(id).first(), db.prepare('SELECT rowid AS seq, * FROM cards WHERE id = ?').bind(by).first()]);
-  if (!card || !newer) throw new HttpError(404, 'no such card');
+  if (!card || !newer || card.desk_id !== session.desk || newer.desk_id !== session.desk) throw new HttpError(404, 'no such card');
   if (!canClose(session.role, card.kind)) throw new HttpError(403, 'you may not close this card');
   if (card.status === 'closed') throw new HttpError(409, 'card is already closed');
   if (newer.created_at < card.created_at || (newer.created_at === card.created_at && newer.seq <= card.seq)) throw new HttpError(400, 'by must be a newer card');
@@ -364,8 +366,8 @@ async function setTags(request, env, session, id) {
 export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'purple', 'teal', 'pink'];
 const COLORS_KEY = 'tag_colors';
 
-async function readColors(db) {
-  const row = await db.prepare('SELECT value_json FROM settings WHERE key = ?').bind(COLORS_KEY).first();
+async function readColors(db, desk) {
+  const row = await db.prepare('SELECT value_json FROM settings WHERE key = ?').bind(deskKey(COLORS_KEY, desk)).first();
   const stored = row ? parse(row.value_json, {}) : {};
   return Object.fromEntries(Object.entries(stored).filter(([, c]) => TAG_COLORS.includes(c)));
 }
@@ -376,7 +378,8 @@ async function setColor(request, env, session, deps) {
   if (!canAnswer(session.role, 'plan_draft')) throw new HttpError(403, 'you may not change tag colours');
   const [tag] = cardTags([data.tag]);
   if (data.color !== null && !TAG_COLORS.includes(data.color)) throw new HttpError(400, `color must be one of ${TAG_COLORS.join(', ')} or null`);
-  const colors = await readColors(env.DB);
+  const colors = await readColors(env.DB, session.desk);
+  const key = deskKey(COLORS_KEY, session.desk);
   if (data.color === null) delete colors[tag];
   else colors[tag] = data.color;
   const value = JSON.stringify(colors);
@@ -385,10 +388,19 @@ async function setColor(request, env, session, deps) {
     env.DB.prepare(
       `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
        ON CONFLICT(key) DO UPDATE SET value_json = ?2, updated_at = ?3, updated_by = ?4`,
-    ).bind(COLORS_KEY, value, at, session.id),
-    env.DB.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(COLORS_KEY, value, at, session.id),
+    ).bind(key, value, at, session.id),
+    env.DB.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(key, value, at, session.id),
   ]);
   return json({ tag_colors: colors });
+}
+
+// The desks a person may use: id, name (its project name) and the primary colour of its theme in each mode.
+async function deskChoices(env, session) {
+  return Promise.all((await desksOf(env, session)).map(async (d) => {
+    const [p, t] = await Promise.all([readProject(env, d.id), readTheme(env.DB, d.id)]);
+    const [light, dark] = [colours(t, 'light'), colours(t, 'dark')];
+    return { id: d.id, name: p.name || d.name || d.id, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
+  }));
 }
 
 // The person's connected agents (clients approved over MCP): one row per client, its newest grant, so a
@@ -404,13 +416,13 @@ async function agentsOf(env, session) {
 // scales go through the same handlers as /api/settings/*, as this person.
 async function settingsRoute(pathname, request, env, session, deps) {
   const method = request.method;
-  const who = { type: 'person', id: session.id, role: session.role };
+  const who = { type: 'person', id: session.id, role: session.role, desk: session.desk };
   const readJson = async () => readBody(request);
   if (pathname === '/app/api/settings' && method === 'GET') {
     return json({
       editable: canSetModels(session.role),
-      project: await readProject(env),
-      theme: { ...(await readTheme(env.DB)), presets: Object.keys(PRESETS), colors: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, v.light.primary ?? '#166534'])) },
+      project: await readProject(env, session.desk),
+      theme: { ...(await readTheme(env.DB, session.desk)), presets: Object.keys(PRESETS), colors: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, v.light.primary ?? '#166534'])) },
       agents: await agentsOf(env, session),
       connect_url: '/connect',
       model_choices: { usage: Object.fromEntries(clients(env).map((c) => [c.id, idsFor(env, 'usage', c.id)])), api: idsFor(env, 'api') },
@@ -419,7 +431,7 @@ async function settingsRoute(pathname, request, env, session, deps) {
   if (pathname === '/app/api/settings/project' && method === 'PUT') {
     if (!canSetModels(session.role)) throw new HttpError(403, 'only an admin may change the project');
     const changes = parseProject(await readBody(request));
-    return json(await writeProject(env, changes, session.id, (deps?.now?.() ?? new Date()).toISOString()));
+    return json(await writeProject(env, changes, session.id, (deps?.now?.() ?? new Date()).toISOString(), session.desk));
   }
   if (pathname === '/app/api/settings/theme') {
     if (method !== 'GET') sameOrigin(request);
@@ -467,7 +479,7 @@ async function answer(request, env, ctx, session, deps, id) {
   }
   if (!data || typeof data !== 'object') throw new HttpError(400, 'body must be JSON');
   const attachedImages = await readAnswerImages(files);
-  const who = { type: 'person', id: session.id, role: session.role };
+  const who = { type: 'person', id: session.id, role: session.role, desk: session.desk };
   const card = await loadAnswerableCard(id, env, who);
   const single = parse(card.items_json, []).length === 0;
   const answers = await answersOf(env.DB, id);
@@ -548,13 +560,33 @@ function appPage(env, themeCss, themeHash, project) {
 export async function handleApp(request, env, ctx, deps, session, { themeCss = '', themeHash = '' } = {}) {
   const { pathname } = new URL(request.url);
   const method = request.method;
-  if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env));
+  if ((pathname === '/app' || pathname === '/app/') && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env, session.desk));
+  // Every card route checks the card's desk first: another desk's card answers 404 (desks.js).
+  const anyCard = /^\/app\/api\/cards\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (anyCard) {
+    let id;
+    try {
+      id = decodeURIComponent(anyCard[1]);
+    } catch {
+      throw new HttpError(404, 'no such card');
+    }
+    await cardDesk(env.DB, id, session.desk);
+  }
+  // The desks this person may use, each with its name and colour, for the switcher at the top of the rail.
+  if (pathname === '/app/api/desks' && method === 'GET') return json({ current: session.desk, desks: await deskChoices(env, session) });
+  if (pathname === '/app/api/desk' && method === 'POST') {
+    const data = await readBody(request);
+    const id = await switchDesk(env, session, data.id);
+    const res = json({ current: id });
+    res.headers.append('set-cookie', deskCookie(id));
+    return res;
+  }
   if (pathname === '/app/api/inbox' && method === 'GET') return withEtag(request, await inbox(env, session));
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
-    const p = await readProject(env);
-    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB), vault_url: vaultUrl(env) });
+    const p = await readProject(env, session.desk);
+    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), desk: session.desk, desks: await deskChoices(env, session) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));

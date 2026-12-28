@@ -146,7 +146,7 @@ export async function verifyIdToken(token, env, deps) {
   return claims;
 }
 
-// Returns { type: 'agent', id, name, person? } or { type: 'person', id, role }.
+// Returns { type: 'agent', id, name, desk?, person? } or { type: 'person', id, role }. `desk` is a hand-minted token's own desk.
 export async function authenticate(request, env, deps) {
   const match = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
   if (!match) throw new HttpError(401, 'missing bearer token');
@@ -155,12 +155,12 @@ export async function authenticate(request, env, deps) {
   if (token.startsWith('dsk_')) {
     const hash = await sha256Hex(token);
     const row = await env.DB.prepare(
-      'SELECT id, name FROM agent_tokens WHERE token_sha256 = ? AND revoked_at IS NULL',
+      'SELECT id, name, desk_id FROM agent_tokens WHERE token_sha256 = ? AND revoked_at IS NULL',
     )
       .bind(hash)
       .first();
     if (!row) throw new HttpError(401, 'unknown or revoked agent token');
-    return { type: 'agent', id: row.id, name: row.name };
+    return { type: 'agent', id: row.id, name: row.name, desk: row.desk_id || 'main' };
   }
   if (token.startsWith('dsa_')) {
     const agent = await oauthAgent(env, deps, token);

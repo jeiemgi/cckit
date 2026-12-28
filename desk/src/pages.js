@@ -13,6 +13,7 @@ import { MANIFEST_PATH, THEME_COLORS, iconPath } from './install.js';
 import { MAX_IMAGE_BYTES, listImages, readCapped, serveImage } from './images.js';
 import { renderMarkdown } from './markdown.js';
 import { handleApp, isAppPath } from './app.js';
+import { MAIN, deskCookie, mayUseDesk, personDesk } from './desks.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy, zone } from './lang.js';
 import { prototypeUrl, prototypeStamp } from './prototype.js';
@@ -2201,7 +2202,17 @@ async function route(request, env, ctx, deps) {
       return redirect('/login?next=/app');
     }
     if (!canRead(session.role)) throw new HttpError(403, copy.noAccessTitle);
-    return handleApp(request, env, ctx, deps, session, { themeCss: deskThemeCss, themeHash: deskThemeCss ? await themeHash(deskThemeCss) : '' });
+    // The app shows the person's desk, in that desk's colours (desks.js).
+    session.desk = await personDesk(request, env, session);
+    let css = deskThemeCss;
+    if (session.desk !== MAIN) {
+      try {
+        css = themeCss(await readTheme(env.DB, session.desk));
+      } catch {
+        css = '';
+      }
+    }
+    return handleApp(request, env, ctx, deps, session, { themeCss: css, themeHash: css ? await themeHash(css) : '' });
   }
 
   const card = /^\/cards\/([^/]+)$/.exec(pathname);
@@ -2235,6 +2246,29 @@ async function route(request, env, ctx, deps) {
       throw new HttpError(404, 'not found');
     }
   };
+  // Desks (desks.js): these pages show the main desk only; the app shows every desk. A card's link of
+  // another desk the person may use switches to that desk and opens the card in the app; an image is
+  // served only for the desk the person is on, since the app shows images from these addresses.
+  session.desk = await personDesk(request, env, session);
+  const cardId = card || answer || progress || image || withdraw || attachment || version;
+  if (cardId) {
+    const id = idOf(cardId);
+    const row = await env.DB.prepare('SELECT desk_id FROM cards WHERE id = ?').bind(id).first();
+    if (!row) throw new HttpError(404, 'not found');
+    if (image || attachment) {
+      if (row.desk_id !== session.desk) throw new HttpError(404, 'not found');
+    } else if (row.desk_id !== session.desk) {
+      if (method !== 'GET' || !card || !(await mayUseDesk(env, session, row.desk_id))) throw new HttpError(404, 'not found');
+      const to = row.desk_id === MAIN ? pathname : `/app#/c/${encodeURIComponent(id)}`;
+      return redirect(to, { status: 303, cookies: [deskCookie(row.desk_id)] });
+    } else if (row.desk_id !== MAIN) {
+      if (method === 'GET' && card) return redirect(`/app#/c/${encodeURIComponent(id)}`, { status: 303 });
+      throw new HttpError(404, 'not found');
+    }
+  } else if (session.desk !== MAIN && ['/', '/next', '/settings', '/preferences', '/preferences/theme', '/connections'].includes(pathname)) {
+    if (method === 'GET') return redirect('/app', { status: 303 });
+    throw new HttpError(409, 'switch to the main desk to use this page');
+  }
   // With DESK_APP_MAIN=1 the app is the desk's main address: the inbox and a card's link open in the
   // app. A query (`/?view=history`, `/?classic=1`) and htmx fragments still reach these pages.
   const appMain = env.DESK_APP_MAIN === '1' && method === 'GET' && !isFragment(request) && !url.search;

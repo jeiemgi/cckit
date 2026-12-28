@@ -26,7 +26,7 @@ export async function readsByCard(db, cardId) {
 
 // GET /api/answers/unread: answers no agent has read, oldest first, with where the card came from.
 // Reading this list marks nothing.
-export async function listUnread(db, origin) {
+export async function listUnread(db, origin, desk = 'main') {
   const { results } = await db
     .prepare(
       `SELECT a.id AS answer_id, a.created_at AS answered_at, c.id AS card_id, c.title, c.status,
@@ -34,10 +34,11 @@ export async function listUnread(db, origin) {
          FROM answers a
          JOIN cards c ON c.id = a.card_id
          LEFT JOIN answer_reads r ON r.answer_id = a.id
-        WHERE r.answer_id IS NULL
+        WHERE r.answer_id IS NULL AND c.desk_id = ?
         ORDER BY a.created_at, a.rowid
         LIMIT 200`,
     )
+    .bind(desk)
     .all();
   return { answers: results.map((r) => ({ ...r, url: `${origin}/cards/${r.card_id}` })) };
 }

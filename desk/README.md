@@ -442,9 +442,25 @@ The whole rule set is one table in `src/roles.js`.
 
 A person closes a card when they may answer its kind. An agent is told apart by the name on its token, so give each agent its own name.
 
+## Desks
+
+One deployment can serve several organizations, each on its own desk: its own cards, agent tokens, name, colour theme and tag colours (`src/desks.js`). The list is the Worker var `DESKS`, comma-separated `id:Name` pairs, ids lowercase letters, digits and dashes:
+
+```jsonc
+"vars": { "DESKS": "main:Acme,lab:Acme Lab" }
+```
+
+- **`main` always exists.** Every card and token made before desks existed belongs to it (migration 0022 adds the columns with that default), so old tokens and card links keep working. Without `DESKS` the desk is `main` alone and nothing changes.
+- **Agent tokens.** A token acts on its own desk only: `node scripts/new-agent-token.mjs planner --desk lab`. A chat app signed in over OAuth acts on the desk in its `X-Desk` header when the person who approved it may use that desk, else on `main`.
+- **People.** A person acts on the desk they picked: the `X-Desk` header on `/api`, or the switcher in the app, which keeps the choice in the `desk_current` cookie. Anyone with a role may use `main`; a superadmin may use every desk; anyone else needs a row in `desk_members`, set by a superadmin with `PUT /api/desks/<id>/members` `{"person_id": "<email>", "member": true}`. `GET /api/desks` lists the desks the caller may use.
+- **Isolation.** The server checks the desk on every read and write. A card or answer of another desk answers 404, whatever the route (`/api/cards/:id/*`, `/app/api/cards/:id/*`, `/cards/:id/*` images); lists, unread answers and pending cards hold only the caller's desk; replacing a card of another desk is refused. Slack sends a card only to linked people who may use its desk. `test/desks.test.mjs` checks this.
+- **Settings.** The theme, the tag colours and the project name (Settings › Project) are per desk; `main` keeps the keys it always had and another desk stores `theme@<id>`, `tag_colors@<id>`, `project@<id>`. A desk without a project name shows its name from `DESKS`. The model scales stay one per deployment.
+- **The app.** When a person may use more than one desk, the first button of the icon rail is the desk switcher: a square in each desk's colour with its initial. On a phone the desks are listed at the top of Más. Picking one reloads the app in that desk's colours.
+- **The classic pages** show `main` only. On another desk they send the person to the app, and a card link of another desk the person may use switches to it and opens the card in the app.
+
 ## Themes
 
-The desk's colours are one theme for everyone, stored in D1 (`settings`, key `theme`, with its history). A theme is a preset plus optional custom colours on top:
+The desk's colours are one theme per desk, stored in D1 (`settings`, key `theme`, with its history). A theme is a preset plus optional custom colours on top:
 
 | Preset | Look |
 | --- | --- |
@@ -528,7 +544,8 @@ Create the buckets before the first deploy (see Backup, Images and marks): `npx 
 ## Mint an agent token
 
 ```bash
-node scripts/new-agent-token.mjs planner
+node scripts/new-agent-token.mjs planner            # acts on the main desk
+node scripts/new-agent-token.mjs planner --desk lab  # acts on the lab desk only (see Desks)
 ```
 
 It prints the token once and an `INSERT` that stores its hash. Run the `INSERT`:

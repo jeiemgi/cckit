@@ -411,3 +411,9 @@ dialog.proto-wrap::backdrop{background:transparent}
 ::view-transition-old(root),::view-transition-new(root),::view-transition-old(read),::view-transition-new(read){animation-duration:160ms}
 ::view-transition-group(rail){animation:none}
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}
+
+/* The desk switcher: each desk is a square in its own theme colour with its initial, in the rail and in Más. */
+.desk-mark{display:inline-grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:.5rem;background:var(--desk-c,var(--primary));color:var(--desk-t,var(--color-primary-content));font-weight:700;font-size:1rem;line-height:1}
+.desk-mark-sm{width:1.5rem;height:1.5rem;border-radius:.375rem;font-size:.8125rem}
+@media (prefers-color-scheme:dark){.desk-mark{background:var(--desk-c-dark,var(--desk-c,var(--primary)));color:var(--desk-t-dark,var(--desk-t,var(--color-primary-content)))}}
+.desk-check{width:1.125rem;height:1.125rem;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
