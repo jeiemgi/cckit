@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 // Client state for the desk app. One live card per topic: a card that `replaces` another hides the
 // older round, which stays readable inside the live card. Drafts are kept per topic and question in
 // localStorage, so they survive moving between questions, reloads and a new round arriving.
@@ -294,7 +295,15 @@ export const closeImage = () => (desk.lightbox = null);
 export function go(view, id = null) {
   location.hash = view === 'inbox' ? '#/' : `#/${view}${id ? '/' + id : ''}`;
 }
+// Screen changes cross-fade with a View Transition where the browser has them and motion is not
+// reduced; elsewhere the screen swaps at once.
 function readHash() {
+  const swap = () => applyHash();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || calm || !desk.loaded) return swap();
+  document.startViewTransition(() => flushSync(swap));
+}
+function applyHash() {
   const [, view = '', id = null] = location.hash.split('/');
   desk.route = { view: view || 'inbox', id };
   if (view && view !== 'c') desk.list = view;
@@ -356,7 +365,7 @@ export async function ensureFull(card) {
 }
 
 export async function start() {
-  readHash();
+  applyHash();
   addEventListener('hashchange', readHash);
   if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.loaded = true; return; }
   fetch('/app/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) desk.me = me; }).catch(() => {});

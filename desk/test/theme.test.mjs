@@ -17,7 +17,7 @@ test('custom colours are checked: unknown keys, bad hex and low contrast are ref
   const ok = parseTheme({ preset: 'ocean', custom: { dark: { primary: '#67E8F9', 'primary-content': '#083344' } } });
   assert.equal(colours(ok, 'dark').primary, '#67e8f9');
   assert.equal(themeCss(parseTheme({ preset: 'forest' })), '', 'the default adds no CSS');
-  assert.match(themeCss(ok), /\[data-theme=dark\]\{--color-primary:#67e8f9;--color-primary-content:#083344;\}/);
+  assert.match(themeCss(ok), /\[data-theme=dark\]\{--color-primary:#67e8f9;--color-primary-content:#083344;--color-base-100:#[0-9a-f]{6};/);
 });
 
 test('an agent sets the theme over the API and every page carries it', async () => {
@@ -33,7 +33,7 @@ test('an agent sets the theme over the API and every page carries it', async () 
   assert.equal(r.status, 400);
   const jar = await signIn(d, 'admin');
   const page = await send(d, 'GET', '/', { jar });
-  assert.ok(page.text.includes('<style id="desk-theme">:root,[data-theme=light]{--color-primary:#5b21b6;--color-primary-content:#ffffff;}'));
+  assert.ok(page.text.includes('<style id="desk-theme">:root,[data-theme=light]{--color-primary:#5b21b6;--color-primary-content:#ffffff;--color-base-100:'));
   // The page's CSP allows that <style> by its hash, so the browser applies it.
   const css = /<style id="desk-theme">([^<]*)<\/style>/.exec(page.text)[1];
   const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(css))).toString('base64');
@@ -104,6 +104,25 @@ test('every preset reads in both modes: text, buttons and coloured text on each 
 
 test('a preset with dark colours applies them in system dark mode, not only under data-theme=dark', async () => {
   const css = themeCss(parseTheme({ preset: 'midnight' }));
-  assert.match(css, /@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme=light\]\)\{[^}]*--color-base-200:#0b0f14;/);
+  const base200 = colours(parseTheme({ preset: 'midnight' }), 'dark')['base-200'];
+  assert.match(css, new RegExp(`@media \\(prefers-color-scheme:dark\\)\\{:root:not\\(\\[data-theme=light\\]\\)\\{[^}]*--color-base-200:${base200};`));
   assert.ok(css.indexOf('@media') > css.indexOf(':root,[data-theme=light]'), 'the dark block comes after the light one, so it wins');
+});
+
+test('surfaces take a tint of the primary colour; a surface set by hand keeps its value', async () => {
+  const { DESK_THEMES } = await import('../src/desk-theme.js');
+  const { DEFAULT_SURFACES, mix } = await import('../src/theme.js');
+  const { readFileSync } = await import('node:fs');
+  const appCss = readFileSync(new URL('../app/src/app.css', import.meta.url), 'utf8');
+  for (const mode of ['light', 'dark']) {
+    for (const k of ['base-100', 'base-200', 'base-300']) {
+      assert.ok(DESK_THEMES.includes(`--color-${k}:${DEFAULT_SURFACES[mode][k]};`), `desk-theme.js carries the tinted ${mode} ${k}`);
+      assert.ok(appCss.includes(`--color-${k}:${DEFAULT_SURFACES[mode][k]};`), `app.css carries the tinted ${mode} ${k}`);
+    }
+    const seen = new Set(PRESET_IDS.map((p) => colours(parseTheme({ preset: p }), mode)['base-100']));
+    assert.equal(seen.size, PRESET_IDS.length, `every preset tints ${mode} surfaces its own way`);
+  }
+  const fixed = parseTheme({ preset: 'ocean', custom: { light: { 'base-100': '#ffffff' } } });
+  assert.equal(colours(fixed, 'light')['base-100'], '#ffffff');
+  assert.equal(mix('#000000', '#ffffff', 0.5), '#808080');
 });

@@ -30,8 +30,6 @@
     else return;
     e.preventDefault();
   }
-  let collapsed = $state(getItem('desk:side') === 'closed');
-  $effect(() => setItem('desk:side', collapsed ? 'closed' : 'open'));
 
   const base = $derived(listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox());
   // Tag filters: one per tag whatever its case, most used first. The first few are chips on one line;
@@ -118,43 +116,37 @@
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
 
-<div class="shell" bind:this={shellEl} class:side-closed={collapsed} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
+<div class="shell" bind:this={shellEl} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
+  <!-- Desktop: a 48px icon rail. Each icon names itself in a tooltip on hover and focus. -->
   <nav class="side" aria-label="Secciones">
-    <div class="brand">
-      <strong>Mesa</strong>
-      <button class="btn btn-ghost btn-square btn-sm" aria-label={collapsed ? 'Abrir menú' : 'Cerrar menú'} title={collapsed ? 'Abrir menú' : 'Cerrar menú'} onclick={() => (collapsed = !collapsed)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14" /></svg>
-      </button>
-    </div>
-    <ul class="menu w-full">
-      {#each groups as g}
-        <li class="menu-title">{g.label}</li>
+    <ul class="rail">
+      {#each groups as g, gi}
+        {#if gi}<li class="rail-sep" role="separator"></li>{/if}
         {#each g.places as p}
-          <li><a href={p.view === 'inbox' ? '#/' : `#/${p.view}`} class:menu-active={listView === p.view} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
-            <span class="label">{p.label}</span>
-            {#if p.count}<span class="badge badge-warning badge-sm count" aria-label="{p.count} esperan">{p.count}</span>{/if}
-          </a></li>
+          <li class="tooltip tooltip-right" data-tip={p.count ? `${p.label} · ${p.count}` : p.label}>
+            <a class="btn btn-ghost btn-square rail-btn" class:rail-on={listView === p.view} href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} aria-label={p.count ? `${p.label}, ${p.count} esperan` : p.label}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
+              {#if p.count}<span class="rail-dot" aria-hidden="true">{p.count > 9 ? '9+' : p.count}</span>{/if}
+            </a>
+          </li>
         {/each}
       {/each}
     </ul>
-    <div class="divider my-0"></div>
-    <ul class="menu w-full">
-      <li><a href="#/ajustes" class:menu-active={listView === 'ajustes'} aria-current={listView === 'ajustes' ? 'page' : undefined} title="Ajustes">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg><span class="label">Ajustes</span>
-      </a></li>
+    <ul class="rail rail-end">
+      <li class="tooltip tooltip-right" data-tip="Ajustes">
+        <a class="btn btn-ghost btn-square rail-btn" class:rail-on={listView === 'ajustes'} href="#/ajustes" aria-current={listView === 'ajustes' ? 'page' : undefined} aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg></a>
+      </li>
+      <li class="dropdown dropdown-right dropdown-end">
+        <div class="tooltip tooltip-right" data-tip="Cuenta">
+          <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label="Cuenta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></div>
+        </div>
+        <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-40 w-56 p-2 shadow-lg">
+          {#if desk.me.role}<li class="menu-title">Sesión: {desk.me.role}</li>{/if}
+          <li><a href="/?classic=1">Mesa actual</a></li>
+          <li><form method="post" action="/logout" class="p-0"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button type="submit" class="w-full text-left px-3 py-1.5">Cerrar sesión</button></form></li>
+        </ul>
+      </li>
     </ul>
-    <div class="dropdown dropdown-top account">
-      <div tabindex="0" role="button" class="btn btn-ghost w-full justify-start font-normal account-btn" title="Cuenta">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg>
-        <span class="label">Cuenta</span>
-      </div>
-      <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-30 w-56 p-2 shadow-lg">
-        {#if desk.me.role}<li class="menu-title">Sesión: {desk.me.role}</li>{/if}
-        <li><a href="/?classic=1">Mesa actual</a></li>
-        <li><form method="post" action="/logout" class="p-0"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button type="submit" class="w-full text-left px-3 py-1.5">Cerrar sesión</button></form></li>
-      </ul>
-    </div>
   </nav>
 
   <!-- Phone: daisyUI dock with Bandeja · Board · Borradores · Más; Historial, Ajustes and Perfil live under Más. -->

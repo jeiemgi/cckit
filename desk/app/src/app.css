@@ -4,9 +4,9 @@
 @plugin "daisyui" { themes: false; }
 :root{
   color-scheme:light;
-  --color-base-100:#ffffff;
-  --color-base-200:#f6f7f9;
-  --color-base-300:#e4e7ec;
+  --color-base-100:#fcfdfc;
+  --color-base-200:#eff2f2;
+  --color-base-300:#dbe2e3;
   --color-base-content:#16202e;
   --color-primary:#166534;
   --color-primary-content:#ffffff;
@@ -35,9 +35,9 @@
 }
 @media (prefers-color-scheme:dark){:root{
   color-scheme:dark;
-  --color-base-100:#161b22;
-  --color-base-200:#0d1117;
-  --color-base-300:#2a313c;
+  --color-base-100:#182826;
+  --color-base-200:#101d1c;
+  --color-base-300:#283e3b;
   --color-base-content:#e7ebf0;
   --color-primary:#4ade80;
   --color-primary-content:#052e16;
@@ -64,7 +64,7 @@
   --depth:0;
   --noise:0;
 }}
-:root{--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 64%,var(--color-base-100));--line:var(--color-base-300);--soft:color-mix(in oklab,var(--color-base-300) 45%,var(--color-base-100));--primary:var(--color-primary);--on-primary:var(--color-primary-content);--ok:var(--color-success);--bad:var(--color-error);--warn:var(--color-warning);--focus:var(--color-info);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
+:root{--head-pad:.5rem;--head-row:2.5rem;--head-title:1.25rem;--bg:var(--color-base-200);--surface:var(--color-base-100);--text:var(--color-base-content);--muted:color-mix(in oklab,var(--color-base-content) 64%,var(--color-base-100));--line:var(--color-base-300);--soft:color-mix(in oklab,var(--color-base-300) 45%,var(--color-base-100));--primary:var(--color-primary);--on-primary:var(--color-primary-content);--ok:var(--color-success);--bad:var(--color-error);--warn:var(--color-warning);--focus:var(--color-info);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg)}
 @layer base{
 body{-webkit-text-size-adjust:100%}
 h1,h2,h3{font-weight:700}a{color:inherit;text-decoration:none}
@@ -98,8 +98,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .read{display:none}.reading .read{display:block}.reading .dock{display:none}.reading.shell{padding-bottom:0}
 
 .inbox{background:var(--surface);min-height:100dvh}
-.list-head{padding:1.25rem 1rem .5rem}
-.list-head h1{font-size:1.5rem;letter-spacing:-.01em}
+.list-head{padding:var(--head-pad) 1rem .75rem}
+.list-head h1{font-size:var(--head-title);line-height:var(--head-row);letter-spacing:-.01em;margin:0}
 .lede{color:var(--muted);margin-top:.25rem}
 .rows{list-style:none;margin:0;padding:0}
 .rows li{border-bottom:1px solid var(--line)}
@@ -130,11 +130,11 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 
 /* Card */
 .card-view{min-height:100dvh;display:flex;flex-direction:column;background:var(--surface)}
-.card-head{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);padding:.25rem 1rem .75rem}
-.hero-bar{display:flex;align-items:center;gap:.25rem;margin-left:-.5rem}
+.card-head{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);padding:var(--head-pad) 1rem .75rem}
+.hero-bar{display:flex;align-items:center;gap:.25rem;margin-left:-.5rem;min-height:var(--head-row)}
 .hero-from{flex:1;min-width:0;font-size:.8125rem;color:var(--muted)}
 .hero-nav{display:flex}
-.card-head h2{font-size:1.125rem;line-height:1.3;margin:.125rem 0 .625rem}
+.card-head h2{font-size:var(--head-title);line-height:1.3;margin:.125rem 0 .625rem}
 .qbar{list-style:none;display:flex;gap:.25rem;margin:0;padding:0}
 .qbar li{flex:1}
 .seg{display:block;width:100%;height:.625rem;padding:0;border:0;border-radius:1rem;background:var(--line);cursor:pointer}
@@ -183,10 +183,9 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .placeholder h1{color:var(--text);font-size:1.125rem;font-weight:600;text-align:center;max-width:36rem}
 
 .resizer{display:none}
-/* Desktop: side menu, list and card side by side, flush; the menu folds to icons. */
+/* Desktop: icon rail, list and card side by side, flush. */
 @media (min-width:64rem){
-  .shell{--side-w:15rem;position:relative;display:grid;grid-template-columns:var(--side-w) var(--list-w,24rem) 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
-  .shell.side-closed{--side-w:4rem}
+  .shell{--side-w:3rem;position:relative;display:grid;grid-template-columns:var(--side-w) var(--list-w,24rem) 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
   .resizer{display:block;position:absolute;top:0;bottom:0;left:calc(var(--side-w) + var(--list-w,24rem) - .25rem);width:.5rem;cursor:col-resize;z-index:5;touch-action:none}
   .resizer::after{content:"";position:absolute;top:0;bottom:0;left:.1875rem;width:2px;background:transparent;transition:background .15s}
   .resizer:hover::after,.resizer:focus-visible::after,.resizer:active::after{background:var(--primary)}
@@ -194,22 +193,27 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .shell.wide .resizer{display:none}
   /* Board and Ajustes are whole pages: no card column beside them. */
   .dock{display:none}.desk-only{display:revert}.phone-only{display:none}
-  .side{display:flex;flex-direction:column;min-height:0;overflow-y:auto;border-right:1px solid var(--line);padding:.5rem;background:var(--surface)}
-  .side .brand{display:flex;align-items:center;justify-content:space-between;padding:.25rem .25rem .5rem .75rem}
-  .side .menu{padding:0}.side .menu a{gap:.75rem}.side .menu .count{margin-left:auto}
-  .side .account{margin-top:auto;width:100%}
-  .side-closed .side .brand{justify-content:center;padding:.25rem 0 .5rem}
-  .side-closed .side .brand strong,.side-closed .side .label,.side-closed .side .menu-title{display:none}
-  .side-closed .side .menu a,.side-closed .account-btn{justify-content:center;position:relative}
-  .side-closed .side .count{position:absolute;top:0;right:0}
+  /* The icon rail: 48px, square icons, tooltips; menus open beside it, so nothing clips or scrolls sideways. */
+  .side{display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-height:0;overflow:visible;border-right:1px solid var(--line);padding:.25rem 0;background:var(--surface);position:relative;z-index:30;view-transition-name:rail}
+  .rail{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:.125rem}
+  .rail>li{display:block}
+  .rail-sep{width:1.5rem;height:1px;background:var(--line);margin:.375rem 0}
+  .rail-btn{width:2.5rem;height:2.5rem;min-height:2.5rem;padding:0;position:relative;color:var(--muted)}
+  .rail-btn:hover{color:var(--text)}
+  .rail-btn.rail-on{background:color-mix(in oklab,var(--primary) 14%,transparent);color:var(--primary)}
+  .rail-dot{position:absolute;top:-.1875rem;right:-.3125rem;min-width:.9375rem;height:.9375rem;padding:0 .1875rem;border-radius:999px;background:var(--warn);color:var(--color-warning-content);font-size:.5625rem;font-weight:700;line-height:.9375rem;text-align:center;box-shadow:0 0 0 2px var(--surface)}
+  .side .tooltip::before{z-index:50}
+  .side .dropdown:focus-within .tooltip::before,.side .dropdown:focus-within .tooltip::after{display:none}
+  .side .dropdown-content{margin-left:.25rem}
   .shell.wide{grid-template-columns:var(--side-w) 1fr}
   .shell.wide .read{display:none}
   .shell.wide.narrow-page .inbox{padding-inline:max(0px,calc((100% - 48rem)/2))}
   .shell.wide.narrow-page .settings{max-width:none;padding-top:.5rem}
   .reading .inbox,.inbox{display:block;overflow:auto;border-right:1px solid var(--line);min-height:0}
-  .read{display:block;overflow:auto;min-height:0}
+  .read{display:block;overflow:auto;min-height:0;view-transition-name:read}
+  .list-head{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line)}
   .card-view{min-height:100%}
-  .card-head{padding:.25rem 0 .75rem}.hero-in{max-width:44rem;margin:0 auto;padding:0 1rem}
+  .card-head{padding:var(--head-pad) 0 .75rem}.hero-in{max-width:44rem;margin:0 auto;padding:0 1rem}
   .hero-bar{margin-left:auto}.back{display:none}
   .card-head h2{font-size:1.375rem}
 }
@@ -311,3 +315,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .attached{display:flex;flex-wrap:wrap;gap:.75rem;margin:0;padding:0;list-style:none}
 .attached li{display:grid;gap:.25rem;justify-items:center}
 .attached img{display:block;width:6rem;height:6rem;object-fit:cover;border:1px solid var(--line);border-radius:.5rem}
+
+/* Screen changes: a short cross-fade (View Transitions); the rail stays put. */
+::view-transition-old(root),::view-transition-new(root),::view-transition-old(read),::view-transition-new(read){animation-duration:160ms}
+::view-transition-group(rail){animation:none}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}
