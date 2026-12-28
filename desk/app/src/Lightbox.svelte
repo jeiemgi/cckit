@@ -8,7 +8,7 @@
 
   import { MediaQuery } from 'svelte/reactivity';
   import Frame from './Frame.svelte';
-  import { groupImages, groupVars, imageVars, frameOf } from './lib/images.js';
+  import { groupImages, groupVars, imageVars, frameOf, ratio } from './lib/images.js';
 
   let { card } = $props();
   const narrow = new MediaQuery('max-width: 48rem');
@@ -18,6 +18,9 @@
   const at = $derived(Math.max(0, groups.findIndex((g) => g.includes(images[index]))));
   const group = $derived(groups[at] ?? []);
   const pair = $derived(group.length === 2);
+  // A tall capture (a whole page) shows at a readable width and scrolls; marks stay on the image.
+  const tall = $derived(group.length === 1 && 1 / ratio(group[0]) > 1.5);
+  let scroller = $state(null);
   const newest = $derived(images.reduce((best, im) => (!best || (im.created_at ?? '') > (best.created_at ?? '') ? im : best), null));
   const mineOn = (id) => visualOf(card).marks.filter((m) => m.image_id === id);
   const marksOn = (list, id) => (list === 'mine' ? mineOn(id) : sentMarks(card, id));
@@ -50,7 +53,17 @@
     frames[id].setPointerCapture(e.pointerId);
     drag = { id, start: spot(e, id), now: spot(e, id) };
   }
-  function move(e) { if (drag) drag = { ...drag, now: spot(e, drag.id) }; }
+  // Dragging a box near the top or bottom edge of a tall image scrolls it along.
+  function move(e) {
+    if (!drag) return;
+    if (tall && scroller) {
+      const r = scroller.getBoundingClientRect();
+      const edge = 48;
+      if (e.clientY > r.bottom - edge) scroller.scrollBy(0, 16);
+      else if (e.clientY < r.top + edge) scroller.scrollBy(0, -16);
+    }
+    drag = { ...drag, now: spot(e, drag.id) };
+  }
   function up(e) {
     if (!drag) return;
     const { id, start } = drag;
@@ -110,14 +123,17 @@
     error = '';
     try { await withdrawMark(card, m); open = null; dialog?.focus(); } catch (e) { error = `No se pudo quitar (${e.message}).`; }
   }
+  // Esc reaches the dialog as its cancel event: it closes the note first, then the image.
+  function cancel(e) { e.preventDefault(); if (open) closeNote(); else closeImage(); }
   function key(e) {
-    if (e.key === 'Escape') { if (open) closeNote(); else closeImage(); }
-    else if (e.key === 'ArrowRight' && !e.target.closest('textarea,input')) go(1);
+    if (e.key === 'ArrowRight' && !e.target.closest('textarea,input')) go(1);
     else if (e.key === 'ArrowLeft' && !e.target.closest('textarea,input')) go(-1);
   }
   const style = (m) => (m.kind === 'box' ? `left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;height:${m.h * 100}%` : `left:${m.x * 100}%;top:${m.y * 100}%`);
   const label = (m) => (m.kind === 'box' ? 'Cuadro' : 'Punto');
-  $effect(() => { dialog?.focus(); });
+  // A modal dialog sits in the browser's top layer, above the rail, the sticky headers and any
+  // container that would clip a fixed layer.
+  $effect(() => { if (dialog && !dialog.open) dialog.showModal(); dialog?.focus(); });
 </script>
 
 <svelte:window onkeydown={key} onresize={placeNote} />
@@ -130,17 +146,17 @@
 {/snippet}
 
 {#if group.length}
-  <div class="lightbox" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={dialog}>
+  <dialog class="modal lightbox" aria-label={title} tabindex="-1" bind:this={dialog} oncancel={cancel} onclose={() => { if (desk.lightbox) closeImage(); }}>
     <header class="lb-head">
       <p class="lb-count">{title}{#if groups.length > 1 && group.includes(newest)}<span class="badge badge-neutral">La más reciente</span>{/if}</p>
       <button class="btn btn-ghost btn-square" onclick={closeImage} aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </header>
-    <div class="lb-stage" class:solo={groups.length === 1} onpointerdown={() => { if (open) closeNote(); }} role="presentation">
+    <div class="lb-stage" class:solo={groups.length === 1} class:tall onpointerdown={() => { if (open) closeNote(); }} role="presentation">
       {#if groups.length > 1}<button class="lb-arrow prev" onclick={() => go(-1)} aria-label="Imagen anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>{/if}
-      <div class="lb-group" style={groupVars(group)}>
+      <div class="lb-scroll" bind:this={scroller} onscroll={placeNote}><div class="lb-group" style={groupVars(group)}>
         {#each group as im (im.id)}
           {@const drawing = drag?.id === im.id && dragged(drag.start, drag.now)}
-          <div class="lb-item" style="{imageVars(im)};view-transition-class:shot;view-transition-name:{morphName(im)}"><Frame kind={frameOf(im)} label="Computadora">
+          <div class="lb-item" style="{imageVars(im)};view-transition-class:shot;view-transition-name:{morphName(im)}"><Frame kind={frameOf(im)} label={pair && frameOf(im) === 'window' ? 'Computadora' : ''}>
           <div class="lb-frame" class:editable={editable && !open} class:drawing bind:this={frames[im.id]} onpointerdown={(e) => down(e, im.id)} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)} role="presentation">
             <img src={im.src} alt={im.alt} width={im.width} height={im.height} draggable="false" />
             {#each marksOn('before', im.id) as m, i}{@render pin(m, m.n, im.id, 'before', i)}{/each}
@@ -152,7 +168,7 @@
           </div>
           </Frame></div>
         {/each}
-      </div>
+      </div></div>
       {#if groups.length > 1}<button class="lb-arrow next" onclick={() => go(1)} aria-label="Imagen siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>{/if}
     </div>
     {#if current}
@@ -188,5 +204,5 @@
         <button class="btn btn-primary" onclick={closeImage}>Listo</button>
       </div>
     </div>
-  </div>
+  </dialog>
 {/if}

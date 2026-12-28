@@ -9,6 +9,12 @@
   let { card } = $props();
   let frame = $state(null);
   let full = $state(false);
+  let box = $state(null);
+  $effect(() => {
+    if (!box) return;
+    if (full && !box.open) box.showModal();
+    else if (!full && box.open) box.close();
+  });
   const editable = $derived(card.status === 'open');
   const notes = $derived(visualOf(card).proto_notes);
   const sentNotes = $derived((card.answers || []).flatMap((a) => a.proto_notes || []));
@@ -42,7 +48,7 @@
   const text = (n) => `${pages.size > 1 ? `${n.page} · ` : ''}${n.target ? `«${n.target}» ` : ''}${n.note}`;
 </script>
 
-<svelte:window onmessage={receive} onkeydown={(e) => { if (e.key === 'Escape' && full) full = false; }} />
+<svelte:window onmessage={receive} />
 
 <section class="proto-sec" aria-labelledby="proto-h">
   <div class="proto-top">
@@ -51,10 +57,12 @@
     <a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener noreferrer">En otra pestaña</a>
   </div>
   {#if editable}<p class="hint">Toca Anotar dentro del prototipo y luego el punto de tu nota. Tus notas se envían con tus decisiones.</p>{/if}
-  <div class="proto-wrap" class:full>
+  <!-- One dialog, always in the card: "Ver en grande" lifts it into the top layer with showModal(), so the
+       prototype grows above everything without moving in the page, and its frame does not reload. -->
+  <dialog class="proto-wrap" class:full aria-label="Prototipo" bind:this={box} onclose={() => (full = false)}>
     {#if full}<button class="btn proto-close" onclick={() => (full = false)}>Cerrar el prototipo</button>{/if}
     <Frame label="Prototipo"><iframe bind:this={frame} class="proto" src={card.prototype} title="Prototipo" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe></Frame>
-  </div>
+  </dialog>
   {#if notes.length}
     <ol class="lb-marks" aria-label="Tus notas en el prototipo, sin enviar">
       {#each notes as n, i}
