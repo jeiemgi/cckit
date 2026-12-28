@@ -10,7 +10,7 @@ import { KINDS, canAnswer, canClose, canSetModels } from './roles.js';
 import { scheduleSync } from './slack.js';
 import { cardTags } from './cards.js';
 import { readProject, parseProject, writeProject } from './project.js';
-import { colours, handleTheme, readTheme, PRESETS } from './theme.js';
+import { colours, handleTheme, readTheme, themeCss as cssOfTheme, PRESETS } from './theme.js';
 import { handleModels, clients, idsFor } from './settings.js';
 import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
@@ -584,6 +584,11 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   if (pathname === '/app/api/inbox' && method === 'GET') return withEtag(request, await inbox(env, session));
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
+  // The current desk's colours as a stylesheet: Ajustes loads it after a colour is picked, so the page
+  // recolours without a reload (the inline theme <style> is pinned by its CSP hash and cannot change).
+  if (pathname === '/app/api/theme.css' && method === 'GET') {
+    return new Response(cssOfTheme(await readTheme(env.DB, session.desk)), { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
+  }
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env, session.desk);
     return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), desk: session.desk, desks: await deskChoices(env, session) });

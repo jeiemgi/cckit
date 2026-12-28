@@ -460,7 +460,7 @@ One deployment can serve several organizations, each on its own desk: its own ca
 
 ## Themes
 
-The desk's colours are one theme per desk, stored in D1 (`settings`, key `theme`, with its history). A theme is a preset plus optional custom colours on top:
+The desk's colours are one theme per desk, stored in D1 (`settings`, key `theme`, with its history). A colour picked in the app's Ajustes recolours the page at once: the app loads `GET /app/api/theme.css` (the current desk's theme, `no-store`) after the inline theme, and the desk switcher takes the new colour. A theme is a preset plus optional custom colours on top:
 
 | Preset | Look |
 | --- | --- |

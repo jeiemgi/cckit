@@ -1,7 +1,7 @@
 <script>
   // Ajustes: one section per subject, its title above its card. Each section saves on its own.
   // #/ajustes/escalas opens the model scales page.
-  import { desk, allTags, colorOf, setColor, TAG_COLORS } from './lib/store.svelte.js';
+  import { desk, allTags, colorOf, setColor, TAG_COLORS, refreshMe, reloadTheme } from './lib/store.svelte.js';
   import { ago } from './lib/text.js';
 
   let s = $state(null);
@@ -48,6 +48,7 @@
       const out = desk.proto ? { ...project } : await call('PUT', '/app/api/settings/project', { name: project.name || null, logo: project.logo || null, favicon: project.favicon || null });
       s.project = out;
       desk.me.project = out.name || '';
+      refreshMe().catch(() => {});
       flash('project');
     } catch (err) { fail(err); }
   }
@@ -55,6 +56,8 @@
     try {
       if (!desk.proto) await call('PUT', '/app/api/settings/theme', { preset: id });
       s.theme.preset = id;
+      reloadTheme();
+      refreshMe().catch(() => {});
       flash('theme');
     } catch (err) { fail(err); }
   }
