@@ -16,6 +16,7 @@ import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
 import { listImages } from './images.js';
 import { csrfToken } from './session.js';
+import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
 const ONE = '_';
@@ -73,6 +74,7 @@ async function cardJson(env, card, answers, reads, pre = null) {
   const state = card.status === 'closed' ? (replaced ? 'replaced' : 'closed') : ASKS_NOTHING.includes(card.kind) ? 'read' : pending ? 'your_turn' : 'sent';
   const proto = pre ? pre.proto : await prototypeUrl(env, card.id);
   const imgs = pre ? pre.images : await listImages(env.DB, card.id);
+  const versions = pre?.versions ?? [];
   const images = imgs.map((img, i) => ({
     id: img.id,
     src: `/cards/${encodeURIComponent(card.id)}/images/${encodeURIComponent(img.id)}`,
@@ -96,6 +98,11 @@ async function cardJson(env, card, answers, reads, pre = null) {
     why_html: card.body_md ? renderMarkdown(card.body_md) : '',
     prototype: proto ?? null,
     tags: parse(card.tags_json, []),
+    links: parse(card.links_json, []),
+    // Each earlier version and the agent's note on what it changed when it moved past it.
+    edits: versions.map((v) => ({ version: v.version, note: v.note ?? null, at: v.edited_at })),
+    // Answers an agent drafted for this person: still to confirm or discard.
+    drafts: (pre?.drafts ?? []).map((d) => ({ id: d.id, by: d.drafted_by, choice: d.choice, note: d.note, at: d.created_at, expires_at: d.expires_at, stale: d.card_version !== card.version })),
     replaces: card.replaces ?? null,
     replaced_by: card.replaced_by ?? null,
     blocking: card.blocking === 1,
@@ -136,12 +143,12 @@ async function inbox(env, session) {
   const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
     .bind(...kinds)
     .all();
-  return { cards: await withRounds(env, live), me: session.id };
+  return { cards: await withRounds(env, live, session), me: session.id };
 }
 
 // The cards as the app reads them, with the earlier rounds of each chain so a card can show the
 // rounds it replaced.
-async function withRounds(env, list) {
+async function withRounds(env, list, session = null) {
   const rows = [...list];
   const have = new Set(rows.map((c) => c.id));
   let wanted = list.map((c) => c.replaces).filter((id) => id && !have.has(id));
@@ -156,13 +163,17 @@ async function withRounds(env, list) {
   const ids = rows.map((c) => c.id);
   // One query per table for every card, and the prototype checks side by side: the inbox used to
   // make four round trips per card, one after the other.
-  const [answers, reads, images, protos] = await Promise.all([
+  const now = new Date().toISOString();
+  const [answers, reads, images, protos, versions, drafts] = await Promise.all([
     groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN ({ids})', ids, 'card_id'),
     groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     Promise.all(ids.map((id) => prototypeUrl(env, id))),
+    groupBy(env.DB, 'SELECT card_id, version, note, edited_at FROM card_versions WHERE card_id IN ({ids}) ORDER BY version', ids, 'card_id'),
+    session ? groupBy(env.DB, 'SELECT * FROM answer_drafts WHERE card_id IN ({ids}) AND confirmed_at IS NULL AND discarded_at IS NULL ORDER BY created_at', ids, 'card_id') : new Map(),
   ]);
-  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i] }));
+  const mine = (id) => (drafts.get(id) ?? []).filter((d) => d.person_id === session?.id && d.expires_at > now);
+  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id) }));
   return topics(await Promise.all(cards));
 }
 
@@ -198,16 +209,39 @@ async function history(env, session, url) {
   const { results } = await env.DB.prepare(`SELECT * FROM cards WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ${HISTORY_PAGE + 1}`).bind(...args).all();
   const page = results.slice(0, HISTORY_PAGE);
   const next = results.length > HISTORY_PAGE ? page.at(-1).created_at : null;
-  const cards = await withRounds(env, page);
+  const cards = await withRounds(env, page, session);
   const ids = new Set(page.map((c) => c.id));
   // An open card that still waits for a row stays in Pendientes, not here.
   return { cards: cards.filter((c) => !ids.has(c.id) || c.state !== 'your_turn'), next };
 }
 
-async function oneCard(env, id) {
+async function oneCard(env, id, session = null) {
   const card = await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
   if (!card) throw new HttpError(404, 'no such card');
-  return cardJson(env, card, await answersOf(env.DB, id), await readsByCard(env.DB, id));
+  return (await withRounds(env, [card], session)).find((c) => c.id === id);
+}
+
+// An earlier version of a card, as the agent first asked it.
+async function cardVersion(env, id, version) {
+  const v = await env.DB.prepare('SELECT * FROM card_versions WHERE card_id = ? AND version = ?').bind(id, version).first();
+  if (!v) throw new HttpError(404, 'no such version');
+  return { version: v.version, title: v.title, why_html: v.body_md ? renderMarkdown(v.body_md) : '', items: itemsOf(v), links: parse(v.links_json, []), at: v.edited_at, note: v.note ?? null };
+}
+
+// The person confirms or discards an answer an agent drafted for them.
+async function draftAction(request, env, ctx, session, deps, id, action) {
+  sameOrigin(request);
+  const draft = await loadDraft(env, deps, id, session, { forUse: true });
+  if (action === 'confirm') {
+    try {
+      await confirmDraft(env, ctx, deps, id, session);
+    } catch (e) {
+      if (e instanceof StaleCardError) return json({ error: 'stale', card: await oneCard(env, draft.card_id, session) }, 409);
+      throw e;
+    }
+  }
+  else await discardDraft(env, deps, id, session);
+  return json(await oneCard(env, draft.card_id, session));
 }
 
 // The person confirms that a newer card replaces an older one (Borradores suggests it when a newer plan
@@ -230,7 +264,7 @@ async function markReplaced(request, env, ctx, session, deps, id) {
   await db.prepare("UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = ?2, closed_by = ?3 WHERE id = ?4")
     .bind(newer.id, (deps?.now?.() ?? new Date()).toISOString(), session.id, card.id).run();
   scheduleSync(env, ctx, deps, card.id);
-  return json(await oneCard(env, card.id));
+  return json(await oneCard(env, card.id, session));
 }
 
 async function readBody(request) {
@@ -250,7 +284,7 @@ async function setTags(request, env, session, id) {
   if (!canAnswer(session.role, card.kind)) throw new HttpError(403, 'you may not change this card');
   const tags = cardTags(data.tags);
   await env.DB.prepare('UPDATE cards SET tags_json = ? WHERE id = ?').bind(tags.length ? JSON.stringify(tags) : null, id).run();
-  return json(await oneCard(env, id));
+  return json(await oneCard(env, id, session));
 }
 
 // No red: red is kept for errors. A tag saved as red before that shows with no colour.
@@ -359,17 +393,17 @@ async function answer(request, env, ctx, session, deps, id) {
     : {
         choices: { ...parse(own?.choices_json, {}), ...sentChoices },
         item_notes: { ...parse(own?.item_notes_json, {}), ...sentNotes },
-        note: own?.note ?? null,
+        note: typeof data.note === 'string' ? data.note.slice(0, 4000) || null : own?.note ?? null,
         version,
       };
   try {
     await insertAnswer(card, body, env, ctx, who, deps, [], { partial: true });
   } catch (e) {
-    if (e instanceof StaleCardError) return json({ error: 'stale', card: await oneCard(env, id) }, 409);
+    if (e instanceof StaleCardError) return json({ error: 'stale', card: await oneCard(env, id, session) }, 409);
     if (e instanceof MissingItemsError) throw new HttpError(400, e.message);
     throw e;
   }
-  return json(await oneCard(env, id));
+  return json(await oneCard(env, id, session));
 }
 
 function appPage(env, themeCss, themeHash, project) {
@@ -401,7 +435,11 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
     return json({ project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
-  if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1])));
+  if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));
+  const ver = /^\/app\/api\/cards\/([^/]+)\/versions\/(\d+)$/.exec(pathname);
+  if (ver && method === 'GET') return json(await cardVersion(env, decodeURIComponent(ver[1]), Number(ver[2])));
+  const drafted = /^\/app\/api\/drafts\/([^/]+)\/(confirm|discard)$/.exec(pathname);
+  if (drafted && method === 'POST') return draftAction(request, env, ctx, session, deps, decodeURIComponent(drafted[1]), drafted[2]);
   const old = /^\/app\/api\/cards\/([^/]+)\/replaced$/.exec(pathname);
   if (old && method === 'POST') return markReplaced(request, env, ctx, session, deps, decodeURIComponent(old[1]));
   const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
