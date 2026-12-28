@@ -224,3 +224,51 @@ test('settings in the app: project, theme and model scales, each saved by an adm
   }), d.env, d.ctx);
   assert.equal(res.status, 403);
 });
+
+test('a card carries its links, marks, edits and a note for the whole card', async () => {
+  const { d, token, create, get, post } = await desk();
+  const card = await create({ title: 'Plan', items: ITEMS, links: ['https://example.com/plan'], irreversible: true, blocking: true });
+  await d.call('PATCH', `/api/cards/${card.id}`, { token, body: { title: 'Plan, clearer', note: 'clearer title' } });
+  const { body } = await get(`/app/api/cards/${card.id}`);
+  assert.deepEqual(body.links, ['https://example.com/plan']);
+  assert.equal(body.irreversible, true);
+  assert.equal(body.blocking, true);
+  assert.deepEqual(body.edits.map((e) => [e.version, e.note]), [[1, 'clearer title']]);
+  const earlier = await get(`/app/api/cards/${card.id}/versions/1`);
+  assert.equal(earlier.status, 200);
+  assert.equal(earlier.body.title, 'Plan');
+  assert.deepEqual(earlier.body.items.map((i) => i.id), ['a', 'b']);
+  assert.equal((await get(`/app/api/cards/${card.id}/versions/9`)).status, 404);
+  // A note for the whole card goes with the rows, and alone.
+  const sent = await post(card.id, { choices: { a: 'yes' }, note: 'For all rows.', version: 2 });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.answers.at(-1).note, 'For all rows.');
+  const onlyNote = await post(card.id, { note: 'Changed my mind.', version: 2 });
+  assert.equal(onlyNote.body.answers.at(-1).note, 'Changed my mind.');
+  assert.equal(onlyNote.body.answers.at(-1).choices.a, 'yes');
+});
+
+test('an answer an agent drafted shows on the card and the person confirms or discards it', async () => {
+  const { d, create, get, jar } = await desk();
+  const card = await create({ title: 'Label', options: ['pass', 'fail'] });
+  const me = (await get('/app/api/inbox')).body.me;
+  const insert = (id, choice) => d.env.DB.prepare(
+    "INSERT INTO answer_drafts (id, card_id, grant_id, drafted_by, person_id, card_version, choice, note, created_at, expires_at) VALUES (?, ?, 'g', 'Codex', ?, 1, ?, 'looks fine', '2026-01-01T00:00:00Z', '2999-01-01T00:00:00Z')",
+  ).bind(id, card.id, me, choice).run();
+  await insert('dr1', 'pass');
+  await insert('dr2', 'fail');
+  const { body } = await get(`/app/api/cards/${card.id}`);
+  assert.deepEqual(body.drafts.map((x) => [x.id, x.by, x.choice, x.stale]), [['dr1', 'Codex', 'pass', false], ['dr2', 'Codex', 'fail', false]]);
+  const act = async (id, action, origin = ORIGIN) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/drafts/${id}/${action}`, { method: 'POST', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin }, body: '{}' }), d.env, d.ctx);
+    return { status: res.status, body: await res.json() };
+  };
+  assert.equal((await act('dr1', 'confirm', 'https://evil.example')).status, 403);
+  const confirmed = await act('dr1', 'confirm');
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.answers.at(-1).choices._, 'pass');
+  assert.deepEqual(confirmed.body.drafts.map((x) => x.id), ['dr2']);
+  const discarded = await act('dr2', 'discard');
+  assert.deepEqual(discarded.body.drafts, []);
+  assert.equal((await act('dr2', 'discard')).status, 409);
+});

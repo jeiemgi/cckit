@@ -297,11 +297,11 @@ JSON, same-origin only (session cookie; `content-type: application/json`; a cros
 
 | Path | What it does |
 | --- | --- |
-| `GET /app/api/inbox` | `{cards}`: live cards the person can answer and the earlier rounds they replaced, each with `topic`, `round`, `state` (`your_turn`, `sent`, `read`, `replaced`, `closed`), `pending`, `items` (a card without rows is one row with id `_`), `why_html`, `answers` |
+| `GET /app/api/inbox` | `{cards}`: live cards the person can answer and the earlier rounds they replaced, each with `topic`, `round`, `state` (`your_turn`, `sent`, `read`, `replaced`, `closed`), `pending`, `items` (a card without rows is one row with id `_`), `why_html`, `links`, `irreversible`, `blocking`, `edits` (`[{version, note, at}]`: each earlier version and the agent's note on what changed), `drafts` (answers an agent drafted for this person, still to confirm: `[{id, by, choice, note, at, expires_at, stale}]`), `answers` |
 | `GET /app/api/history?q=&before=` | `{cards, next}`: History's page, newest first; `q` matches the title (literally), `before` is the previous page's `next` (a `created_at`), `null` on the last page. Replaced rounds come along so a card can show them |
 | `POST /app/api/cards/:id/replaced` | `{by}`: the person confirms that the newer card `by` replaces this one; it closes with `replaced_by`. 400 when `by` is not newer, 409 when already closed |
 | `PUT /app/api/cards/:id/tags` | `{tags}`: the person replaces the card's tags (same limits as `tags` on create) |
-| `PUT /app/api/tag-colors` | `{tag, color}`: one tag's colour (`gray`, `blue`, `green`, `amber`, `red`, `purple`, `teal`, `pink`), or `color: null` for grey again. `GET /app/api/me` returns them as `tag_colors` |
+| `PUT /app/api/tag-colors` | `{tag, color}`: one tag's colour (`gray`, `blue`, `green`, `amber`, `purple`, `teal`, `pink`; never red, which is kept for errors), or `color: null` for grey again. `GET /app/api/me` returns them as `tag_colors` |
 | `GET /app/api/me` | `{project, logo, role, logout_csrf, tag_colors}`: the project name and logo (Ajustes › Proyecto, else `DESK_PROJECT_NAME` / `DESK_PROJECT_LOGO`), the session's role, and the token the sign-out form posts |
 | `GET /app/api/settings` | `{editable, project, theme, agents, connect_url, model_choices}`: everything Ajustes shows. `agents` lists one row per connected client |
 | `PUT /app/api/settings/project` | `{name, logo, favicon}`: the project name (one line, ≤60), logo and tab icon (`https://` or empty). Stored in the desk's settings with history; overrides the environment values |
@@ -309,7 +309,9 @@ JSON, same-origin only (session cookie; `content-type: application/json`; a cros
 | `POST /app/api/agents/:id/revoke` | disconnects one connected agent |
 | `GET /app/api/board` (also `GET /api/board` with an agent token) | `{configured, repo, columns, cards, error?}`: the Board. Open issues, open pull requests and issues closed in the last 14 days of `DESK_BOARD_REPO` (`owner/name`), read from GitHub on each request with the token in `DESK_BOARD_TOKEN`, or in the secret that `DESK_BOARD_TOKEN_SECRET` names. Read-only: nothing is stored. `error` is `no_access` when GitHub refuses the token |
 | `GET /app/api/cards/:id` | one card in the same shape |
-| `POST /app/api/cards/:id/answer` | `{choices, notes, version}` for the rows sent now; the rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
+| `POST /app/api/cards/:id/answer` | `{choices, notes, note?, version}` for the rows sent now; `note` is the note for the whole card (cards with rows). The rows sent before are kept, and the result is stored as a new answer. 409 with `{card}` when the card changed |
+| `GET /app/api/cards/:id/versions/:n` | `{version, title, why_html, items, links, at, note}`: an earlier version of the card, as the agent first asked it. 404 for a version it never had |
+| `POST /app/api/drafts/:id/confirm`, `POST /app/api/drafts/:id/discard` | the person confirms an answer an agent drafted (it becomes their answer) or discards it; returns the card. 409 when already used, or with `{card}` when the card changed after the draft; 410 when it expired |
 
 `static/app.js` and `static/app.css` are the build output and are committed, so a deploy needs no build step. After changing `app/src`, run `pnpm build` in `app/` and commit both files. `pnpm build:proto` builds a standalone copy with sample data into `app/dist-proto/`, for a card's prototype. The deploy config's `rules` must list `**/static/app.css` as Text.
 

@@ -1,6 +1,6 @@
 <script>
   import Tags from './Tags.svelte';
-  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go } from './lib/store.svelte.js';
+  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
@@ -9,6 +9,21 @@
   const sent = $derived(sentOn(card));
   const left = $derived(pendingOf(card));
   const dirty = $derived(card.items.filter((it) => isDirty(card, it.id)));
+  const count = $derived(toSend(card));
+  const withNote = $derived(!(card.items.length === 1 && card.items[0].id === '_'));
+  const lastEdit = $derived(card.edits?.at(-1));
+  let earlier = $state(null);
+  let earlierError = $state('');
+  async function showEarlier() {
+    earlierError = '';
+    try { earlier = await loadVersion(card, lastEdit.version); } catch (e) { earlierError = `No se pudo abrir (${e.message}).`; }
+  }
+  let draftBusy = $state('');
+  async function onDraft(d, action) {
+    error = '';
+    draftBusy = d.id;
+    try { await decideDraft(card, d, action); } catch (e) { error = `No se pudo ${action === 'confirm' ? 'confirmar' : 'descartar'} (${e.message}).`; } finally { draftBusy = ''; }
+  }
   let step = $state(0);
   let error = $state('');
   let sending = $state(false);
@@ -77,7 +92,45 @@
           {#if left.length}<strong>{card.items.length === 1 ? 'Te toca decidir.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length} decisiones.`}</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
           {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
         </p>
+        {#if card.irreversible || card.blocking}
+          <p class="marks">
+            {#if card.irreversible}<span class="badge badge-neutral">No se puede deshacer</span>{/if}
+            {#if card.blocking}<span class="badge badge-warning">Un agente espera tu respuesta</span>{/if}
+          </p>
+        {/if}
+        {#each card.drafts || [] as d (d.id)}
+          <div class="drafted" role="group" aria-label="Respuesta redactada por {d.by}">
+            <p><strong>{d.by} redactó una respuesta</strong> · {ago(d.at)}</p>
+            <p class="drafted-answer">{d.choice ?? 'Sin opción'}{#if d.note}{' · '}“{d.note}”{/if}</p>
+            {#if d.stale}<p class="hint">La tarjeta cambió después del borrador; revísala antes de confirmar.</p>{/if}
+            <div class="drafted-actions">
+              <button class="btn btn-primary" disabled={draftBusy === d.id} onclick={() => onDraft(d, 'confirm')}>Confirmar</button>
+              <button class="btn" disabled={draftBusy === d.id} onclick={() => onDraft(d, 'discard')}>Descartar</button>
+            </div>
+          </div>
+        {/each}
+        {#if lastEdit}
+          <div class="edited">
+            <p><strong>El agente editó esta tarjeta</strong> · versión {lastEdit.version + 1}{#if lastEdit.note}: {lastEdit.note}{/if}</p>
+            {#if earlier}
+              <details open class="earlier">
+                <summary>Versión {earlier.version}, como se preguntó antes</summary>
+                <p><strong>{earlier.title}</strong></p>
+                {#if earlier.why_html}<div class="body">{@html earlier.why_html}</div>{/if}
+                <ul>{#each earlier.items as it}<li>{it.label}: {it.options.map((o) => o.label).join(' · ')}</li>{/each}</ul>
+              </details>
+            {:else}
+              <button class="btn btn-ghost btn-sm" onclick={showEarlier}>Ver la versión anterior</button>
+            {/if}
+            {#if earlierError}<p class="error" role="alert">{earlierError}</p>{/if}
+          </div>
+        {/if}
         {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+        {#if card.links?.length}
+          <ul class="links" aria-label="Enlaces">
+            {#each card.links as l}<li><a href={l} target="_blank" rel="noopener">{l.replace(/^https:\/\//, '')}</a></li>{/each}
+          </ul>
+        {/if}
         {#each (card.images || []).filter((im) => !im.item_id || !card.items.some((it) => it.id === im.item_id)) as im}
           <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
         {/each}
@@ -152,7 +205,13 @@
             </li>
           {/each}
         </ul>
-        {#if !dirty.length}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado desde el resumen.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
+        {#if withNote}
+          <label class="field card-note"><span>Nota para toda la tarjeta (opcional)</span>
+            <textarea class="textarea textarea-bordered" rows="3" value={cardNoteOf(card) ?? sentNote(card)} oninput={(e) => setCardNote(card, e.currentTarget.value)} placeholder="Algo que valga para todas las decisiones"></textarea>
+          </label>
+          {#if noteDirty(card)}<p class="draft">Nota guardada en este navegador, sin enviar.</p>{/if}
+        {/if}
+        {#if !count}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado desde el resumen.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
       </section>
     {/if}
 
@@ -183,10 +242,10 @@
       <button class="btn btn-lg" disabled={step === 0} onclick={() => (step -= 1)}>Atrás</button>
       {#if step < last}
         <button class="btn grow btn-primary btn-lg" onclick={() => (step += 1)}>Siguiente</button>
-      {:else if !dirty.length && !left.length}
+      {:else if !count && !left.length}
         <a class="btn grow btn-lg" href="#/">Volver a Pendientes</a>
       {:else}
-        <button class="btn grow btn-primary btn-lg" disabled={!dirty.length || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${dirty.length})`}</button>
+        <button class="btn grow btn-primary btn-lg" disabled={!count || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${count})`}</button>
       {/if}
     </div>
   </footer>

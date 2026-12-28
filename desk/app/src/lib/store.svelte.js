@@ -139,6 +139,17 @@ export function setDraft(card, item, patch) {
   if (!next.choice && !next.note) delete desk.drafts[k];
   else desk.drafts[k] = next;
 }
+// The note for the whole card (cards with rows; a one-question card keeps its note on the question).
+const CARD_NOTE = '__card';
+export const sentNote = (card) => (card.answers || []).at(-1)?.note ?? '';
+export const cardNoteOf = (card) => desk.drafts[key(card, CARD_NOTE)]?.note;
+export function setCardNote(card, note) {
+  const k = key(card, CARD_NOTE);
+  if (note === sentNote(card)) delete desk.drafts[k];
+  else desk.drafts[k] = { note };
+}
+export const noteDirty = (card) => cardNoteOf(card) !== undefined && cardNoteOf(card) !== sentNote(card);
+
 export const isDirty = (card, item) => {
   const d = draftOf(card, item);
   const s = sentOn(card)[item] || {};
@@ -158,7 +169,7 @@ async function post(card, items) {
   } else {
     const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/answer`, {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ choices, notes, version: card.version }),
+      body: JSON.stringify({ choices, notes, version: card.version, ...(noteDirty(card) ? { note: cardNoteOf(card) } : {}) }),
     });
     if (res.status === 401) { location.href = '/login?next=/app'; throw new Error('sesión vencida'); }
     if (res.status === 409) {
@@ -171,7 +182,24 @@ async function post(card, items) {
     Object.assign(card, await res.json());
   }
   for (const id of items) delete desk.drafts[key(card, id)];
+  delete desk.drafts[key(card, CARD_NOTE)];
 }
+
+async function call(method, url) {
+  const res = await fetch(url, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: method === 'POST' ? '{}' : undefined });
+  if (res.status === 401) { location.href = '/login?next=/app'; throw new Error('sesión vencida'); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Confirm or discard an answer an agent drafted for the person. */
+export async function decideDraft(card, draft, action) {
+  if (desk.proto) { card.drafts = card.drafts.filter((d) => d.id !== draft.id); if (action === 'confirm') card.answers = [...(card.answers || []), { at: new Date().toISOString(), choices: { [card.items[0].id]: draft.choice }, notes: draft.note ? { [card.items[0].id]: draft.note } : {} }]; return; }
+  Object.assign(card, await call('POST', `/app/api/drafts/${encodeURIComponent(draft.id)}/${action}`));
+}
+
+/** An earlier version of the card, as the agent first asked it. */
+export const loadVersion = (card, version) => (desk.proto ? Promise.resolve({ version, title: card.title, why_html: '<p>Versión de prueba.</p>', items: card.items, links: [] }) : call('GET', `/app/api/cards/${encodeURIComponent(card.id)}/versions/${version}`));
 
 export async function send(card, items) {
   const ks = items.map((id) => `${card.id}/${id}`);
@@ -179,6 +207,7 @@ export async function send(card, items) {
   try { await post(card, items); } finally { ks.forEach((k) => delete desk.sending[k]); }
 }
 export const sendAll = (card) => send(card, card.items.filter((it) => isDirty(card, it.id)).map((it) => it.id));
+export const toSend = (card) => card.items.filter((it) => isDirty(card, it.id)).length + (noteDirty(card) ? 1 : 0);
 
 export function go(view, id = null) {
   location.hash = view === 'inbox' ? '#/' : `#/${view}${id ? '/' + id : ''}`;
