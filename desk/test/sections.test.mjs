@@ -141,15 +141,16 @@ test('the answered card shows each row with its note', async () => {
   assert.match(page, /<span class="choice">No<\/span><div class="md item-note"><p>too much <strong>work<\/strong><\/p><\/div>/);
 });
 
-test('a long card body with several rows and no row text is refused, on create and on edit', async () => {
+test('a long card body with several rows is refused, on create and on edit', async () => {
   const { d, agent, id, create } = await desk();
   const rows = SECTIONS.map(({ body_md, ...row }) => row);
   const long = 'Context. '.repeat(200);
   const refused = await create({ body_md: long, items: rows });
   assert.equal(refused.status, 400);
-  assert.match(refused.body.error, /put each decision's text in its item's body_md/);
-  // Short context, one row, or rows with their own text all pass.
-  for (const extra of [{ body_md: 'Short context', items: rows }, { body_md: long, items: rows.slice(0, 1) }, { body_md: long, items: SECTIONS }]) {
+  assert.match(refused.body.error, /put each decision's text in its item's body_md/i);
+  assert.equal((await create({ body_md: long, items: SECTIONS })).status, 400, 'the body is the summary, also when the rows have their own text');
+  // Short context or one row passes.
+  for (const extra of [{ body_md: 'Short context', items: rows }, { body_md: long, items: rows.slice(0, 1) }]) {
     assert.equal((await create(extra)).status, 201);
   }
   const edit = (body) => d.call('PATCH', `/api/cards/${id}`, { token: agent, body: { note: 'move texts', ...body } });

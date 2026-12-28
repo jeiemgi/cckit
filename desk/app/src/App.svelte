@@ -177,12 +177,14 @@
       </ul>
     {:else if listView === 'perfil'}
       <div class="settings">
+        <section class="set-sec">
         <h2 class="set-title">Sesión</h2>
-        <div class="card card-border bg-base-100 px-4 py-2 my-3">
+        <div class="card card-border bg-base-100 set-card">
           {#if desk.me.role}<p class="meta">Rol: {desk.me.role}</p>{/if}
           <p class="save-row"><a class="btn" href="/?classic=1">Abrir la mesa actual</a></p>
           <form method="post" action="/logout" class="save-row"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-error btn-outline" type="submit">Cerrar sesión</button></form>
         </div>
+        </section>
       </div>
     {:else if listView === 'board'}
       {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{/await}

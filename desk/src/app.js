@@ -76,6 +76,10 @@ function itemsOf(card, summary = false) {
       body_html: !summary && i.body_md ? renderMarkdown(i.body_md) : '',
       options: i.options.map((o) => option(o, summary ? null : i.option_details)),
       final: Boolean(i.final),
+      pros: i.pros ?? [],
+      cons: i.cons ?? [],
+      suggestion: i.suggestion ?? null,
+      prototype: Boolean(i.prototype),
     }));
   }
   const options = parse(card.options_json, []);
@@ -141,6 +145,8 @@ async function cardJson(env, card, answers, reads, pre = null) {
     // whole card from /app/api/cards/:id when it is opened.
     full: !summary,
     prototype: proto ?? null,
+    // The question that shows the prototype: the marked row, else the first (cards made before the mark).
+    prototype_item: proto ? (items.find((i) => i.prototype) ?? items[0]).id : null,
     tags: parse(card.tags_json, []),
     links: parse(card.links_json, []),
     // Each earlier version and the agent's note on what it changed when it moved past it.

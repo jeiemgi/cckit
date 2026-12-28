@@ -19,11 +19,29 @@ const game = (round, extra = {}) => ({
     { id: 'invitados', label: 'Cuentas e invitados', body: 'El anfitrión entra con su cuenta para ganar puntos; los invitados, solo con su nombre.', options: [opt('Anfitrión con cuenta, invitados con nombre', 'Recomendado.'), opt('Todos con cuenta', 'Cada jugador inicia sesión.'), opt('Nadie con cuenta', 'Nadie guarda puntos.')] },
     { id: 'issue', label: '¿Preparo el plan para construirlo?', body: 'Si dices que sí, preparo el plan como tarjeta para que lo apruebes antes de construir.', options: [opt('Sí, prepáralo'), opt('Todavía no, sigue el prototipo')], final: true },
   ],
+  prototype: samplePrototype,
+  prototype_item: 'tablero',
   answers: [],
   ...extra,
 });
 
+// Two drawn screens, so the prototype has images to mark.
+const screen = (w, h, rows) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" font-family="sans-serif"><rect width="100%" height="100%" fill="#f4f2ec"/><text x="32" y="56" font-size="24" font-weight="700" fill="#18181b">Lista de cursos</text><rect x="24" y="84" width="${w - 48}" height="${rows * 64 + 24}" rx="8" fill="#fff"/>${Array.from({ length: rows }, (_, i) => `<text x="48" y="${132 + i * 64}" font-size="17" fill="#3f3f46">Curso de ejemplo ${i + 1}</text><rect x="${w - 148}" y="${110 + i * 64}" width="92" height="32" rx="16" fill="#dcfce7"/><text x="${w - 102}" y="${131 + i * 64}" font-size="14" text-anchor="middle" fill="#166534">Abierto</text>`).join('')}</svg>`)}`;
+
+const samplePrototype = `data:text/html;charset=utf-8,${encodeURIComponent('<body style="margin:0;font:18px sans-serif;background:#f4f2ec;color:#18181b;display:grid;place-items:center;height:100vh">Prototipo de ejemplo</body>')}`;
+
 export const sampleCards = [
+  {
+    id: 'images-1', topic: 'images', round: 1, kind: 'review', status: 'open', title: 'Lista de cursos: computadora y teléfono', author: 'Claude', from: 'Hilo «Lista de cursos»',
+    created_at: new Date(Date.now() - 6e5).toISOString(),
+    why: 'Abre cada imagen y marca lo que cambiarías.',
+    images: [
+      { id: 'wide', src: screen(1280, 800, 9), alt: 'Lista de cursos en computadora', width: 1280, height: 800, created_at: '2026-01-01T00:00:00Z', item_id: 'lista' },
+      { id: 'phone', src: screen(390, 780, 9), alt: 'Lista de cursos en teléfono', width: 390, height: 780, created_at: '2026-01-02T00:00:00Z', item_id: 'lista' },
+    ],
+    items: [{ id: 'lista', label: 'Lista de cursos', body: 'Cada curso es una fila con su estado a la derecha.', options: [opt('Así está bien'), opt('Ajustar')], final: true }],
+    answers: [{ id: 'a1', at: new Date(Date.now() - 3e5).toISOString(), choices: {}, notes: {}, marks: [{ image_id: 'wide', n: 1, kind: 'box', x: 0.86, y: 0.12, w: 0.11, h: 0.1, note: 'El estado va más cerca del nombre.' }] }],
+  },
   ...[6, 7, 8, 9].map((r) => game(r, { status: 'replaced', answers: [{ at: new Date(Date.now() - (11 - r) * 36e5 + 9e5).toISOString(), choices: { pregunta: 'Ajustar' }, notes: { pregunta: 'El objeto más grande y centrado.' } }] })),
   game(10, { status: 'open', replaces: 'game-9' }),
   {

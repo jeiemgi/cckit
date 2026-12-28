@@ -55,7 +55,7 @@ const fromBase64 = (value, name) => {
 export function deskTools(call) {
   // Loose, so an unknown key reaches the desk API and is refused there with a message.
   const option = z.union([z.string(), z.object({ label: z.string(), detail: z.string().optional(), pros: z.array(z.string()).optional(), cons: z.array(z.string()).optional() })]);
-  const items = z.array(z.looseObject({ id: z.string(), label: z.string(), options: z.array(option), body_md: z.string().optional(), final: z.boolean().optional(), pros: z.array(z.string()).optional(), cons: z.array(z.string()).optional(), suggestion: z.string().optional() })).optional();
+  const items = z.array(z.looseObject({ id: z.string(), label: z.string(), options: z.array(option), body_md: z.string().optional(), final: z.boolean().optional(), prototype: z.boolean().optional(), pros: z.array(z.string()).optional(), cons: z.array(z.string()).optional(), suggestion: z.string().optional() })).optional();
   const read = async (res) => {
     let data = null;
     try {
@@ -281,7 +281,7 @@ export function deskTools(call) {
     {
       name: 'upload_prototype',
       description:
-        'Add or replace one file of a card\'s interactive prototype (static HTML, CSS, JS; no server code). Only on a card this agent created and that is not closed. path is relative, like index.html or js/app.js; the card shows the prototype once index.html exists. content is text (encoding utf8) or base64. At most 1 MB a file, 60 files and 5 MB a card. The page runs sandboxed: no cookies, localStorage or requests to other hosts, so include every library as a file.',
+        'Add or replace one file of a card\'s interactive prototype (static HTML, CSS, JS; no server code). Only on a card this agent created and that is not closed. path is relative, like index.html or js/app.js; the card shows the prototype once index.html exists. On a card with 2 or more items, one item must have prototype: true (set it in cards_create or edit_card): the prototype shows in that question. content is text (encoding utf8) or base64. At most 1 MB a file, 60 files and 5 MB a card. The page runs sandboxed: no cookies, localStorage or requests to other hosts, so include every library as a file.',
       shape: { card_id: z.string(), path: z.string(), content: z.string(), encoding: z.enum(['utf8', 'base64']) },
       run: async ({ card_id, path, content, encoding }) => {
         // Checked here too: a path with ".." would be rewritten into another route before the API saw it.

@@ -15,7 +15,7 @@ const MIN_ITEM_OPTIONS = 2;
 const MAX_ITEM_OPTIONS = 8;
 const MAX_ITEM_OPTION = 60;
 const ITEM_ID = /^[a-z0-9_-]{1,64}$/;
-const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final', 'option_details', 'pros', 'cons', 'suggestion'];
+const ITEM_KEYS = ['id', 'label', 'options', 'body_md', 'final', 'option_details', 'pros', 'cons', 'suggestion', 'prototype'];
 const MAX_DETAIL = 500;
 const MAX_POINTS = 5;
 const MAX_POINT = 160;
@@ -47,16 +47,16 @@ export function cardBody(value) {
   return body;
 }
 
-// A long card with several rows is answered section by section: each row's text goes in that row's
-// body_md, beside its choice. Refused: two or more rows, none with its own text, and a card body longer
-// than this, which means the rows' texts sit together above every choice.
+// A card with several rows opens on a summary and is answered one row at a time. Its body_md is that summary:
+// the context the rows share, short enough to read before the first question. Each row's text goes in the
+// row's own body_md, beside its choice.
 export const MAX_SHARED_BODY_CHARS = 1500;
 
 export function cardShape(body, items) {
-  if (items.length < 2 || items.some((i) => i.body_md) || body.length <= MAX_SHARED_BODY_CHARS) return;
+  if (items.length < 2 || body.length <= MAX_SHARED_BODY_CHARS) return;
   throw new HttpError(
     400,
-    `this card has ${items.length} items and a body_md of ${body.length} characters, with no item body_md: put each decision's text in its item's body_md (shown right above its options) and keep body_md for the context they share (at most ${MAX_SHARED_BODY_CHARS} characters when no item has a body_md)`,
+    `this card has ${items.length} items and a body_md of ${body.length} characters: body_md is the summary the person reads first, at most ${MAX_SHARED_BODY_CHARS} characters on a card with several items. Put each decision's text in its item's body_md, shown right above its options`,
   );
 }
 
@@ -145,7 +145,7 @@ export function cardItems(value) {
   const rows = items.map((item, i) => {
     const at = `items[${i}]`;
     if (item === null || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some((k) => !ITEM_KEYS.includes(k))) {
-      throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md, final, pros, cons and suggestion`);
+      throw new HttpError(400, `${at} must be an object with id, label, options and optionally body_md, final, prototype, pros, cons and suggestion`);
     }
     const { id, label, options: given, body_md, final } = item;
     if (typeof id !== 'string' || !ITEM_ID.test(id)) throw new HttpError(400, `${at}.id must be 1 to 64 characters of a-z, 0-9, _ or -`);
@@ -172,13 +172,16 @@ export function cardItems(value) {
     if (item.suggestion !== undefined && item.suggestion !== null && item.suggestion !== '') details.suggestion = text(item.suggestion, `${at}.suggestion`, { max: MAX_DETAIL });
     // final: true is the decision itself. It is sent with its own button, never by a change elsewhere.
     if (final !== undefined && typeof final !== 'boolean') throw new HttpError(400, `${at}.final must be true or false`);
-    const mark = final ? { final: true } : {};
+    // prototype: true is the row the card's prototype is tried in; the summary never shows it.
+    if (item.prototype !== undefined && typeof item.prototype !== 'boolean') throw new HttpError(400, `${at}.prototype must be true or false`);
+    const mark = { ...(final ? { final: true } : {}), ...(item.prototype ? { prototype: true } : {}) };
     // A row with body_md is a section: its own text, shown above its choice.
     if (body_md === undefined || body_md === null || body_md === '') return { id, label, options: [...options], ...mark, ...details };
     if (typeof body_md !== 'string') throw new HttpError(400, `${at}.body_md must be a string`);
     if (encoder.encode(body_md).length > MAX_ITEM_BODY_BYTES) throw new HttpError(400, `${at}.body_md is longer than 8 KiB`);
     return { id, label, options: [...options], body_md, ...mark, ...details };
   });
+  if (rows.filter((r) => r.prototype).length > 1) throw new HttpError(400, 'a card has one prototype: set prototype: true on one item only');
   const total = rows.reduce((n, r) => n + (r.body_md ? encoder.encode(r.body_md).length : 0), 0);
   if (total > MAX_ITEMS_BODY_BYTES) throw new HttpError(400, 'items body_md together is longer than 64 KiB');
   return rows;

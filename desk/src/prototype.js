@@ -133,6 +133,11 @@ export async function uploadFile(request, cardId, path, env, who) {
   if (!validPath(path)) {
     throw new HttpError(400, 'path must use a-z A-Z 0-9 . _ / - with no "..", leading or trailing "/", at most 200 characters');
   }
+  // The prototype is tried inside one question. An answered card can no longer be edited, so it is not refused.
+  const items = JSON.parse(card.items_json || '[]');
+  if (card.status === 'open' && items.length > 1 && !items.some((i) => i.prototype)) {
+    throw new HttpError(409, `say which question the prototype belongs to: edit the card with prototype: true on one of its items (${items.map((i) => i.id).join(', ')}), then upload`);
+  }
   const bytes = await readCapped(request, MAX_FILE_BYTES);
   const others = (await listFiles(env.IMAGES, card.id)).filter((f) => f.path !== path);
   if (others.length >= MAX_FILES) throw new HttpError(409, `a prototype holds at most ${MAX_FILES} files`);
