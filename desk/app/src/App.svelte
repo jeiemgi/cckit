@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
@@ -112,6 +112,20 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => loadHistory().catch(() => {}), 300);
   }
+  // Desks: one per organization. The switcher shows only when the person may use more than one.
+  const desks = $derived(desk.me.desks ?? []);
+  const here = $derived(desks.find((d) => d.id === desk.me.desk) ?? desks[0]);
+  const initial = (d) => (d?.name || d?.id || '?').trim().charAt(0).toUpperCase();
+  // The desk's own colour, set through the CSSOM: the page's CSP refuses style attributes.
+  const tint = (d) => (el) => {
+    for (const [k, v] of [['--desk-c', d.color], ['--desk-t', d.text], ['--desk-c-dark', d.color_dark ?? d.color], ['--desk-t-dark', d.text_dark ?? d.text]]) if (v) el.style.setProperty(k, v);
+  };
+  let deskError = $state('');
+  async function pickDesk(id) {
+    deskError = '';
+    document.activeElement?.blur?.();
+    try { await switchDesk(id); } catch (e) { deskError = `No se pudo cambiar de mesa (${e.message}).`; }
+  }
   const colorNames = { gray: 'Gris', blue: 'Azul', green: 'Verde', amber: 'Ámbar', purple: 'Morado', teal: 'Turquesa', pink: 'Rosa' };
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
@@ -120,6 +134,23 @@
   <!-- Desktop: a 48px icon rail. Each icon names itself in a tooltip on hover and focus. -->
   <nav class="side" aria-label="Secciones">
     <ul class="rail">
+      {#if desks.length > 1 && here}
+        <li class="dropdown dropdown-right desk-switch">
+          <div class="tooltip tooltip-right" data-tip={`Mesa: ${here.name}`}>
+            <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label={`Mesa: ${here.name}. Cambiar de mesa`} aria-haspopup="menu">
+              <span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>
+            </div>
+          </div>
+          <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-40 w-64 p-2 shadow-lg" role="menu">
+            <li class="menu-title">Mesas</li>
+            {#each desks as d (d.id)}
+              <li role="none"><button type="button" role="menuitemradio" aria-checked={d.id === here.id} class:menu-active={d.id === here.id} onclick={() => pickDesk(d.id)}><span class="desk-mark desk-mark-sm" {@attach tint(d)} aria-hidden="true">{initial(d)}</span><span class="flex-1 truncate">{d.name}</span>{#if d.id === here.id}<svg class="desk-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{/if}</button></li>
+            {/each}
+            {#if deskError}<li class="text-error text-sm px-3 py-1" role="alert">{deskError}</li>{/if}
+          </ul>
+        </li>
+        <li class="rail-sep" role="separator"></li>
+      {/if}
       {#each groups as g, gi}
         {#if gi}<li class="rail-sep" role="separator"></li>{/if}
         {#each g.places as p}
@@ -170,6 +201,15 @@
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
     {#if listView === 'mas'}
+      {#if desks.length > 1}
+        <h2 class="set-title px-4 mt-2">Mesa</h2>
+        <ul class="menu menu-lg w-full more-list" aria-label="Mesas">
+          {#each desks as d (d.id)}
+            <li><button type="button" aria-pressed={d.id === here?.id} onclick={() => pickDesk(d.id)}><span class="desk-mark" {@attach tint(d)} aria-hidden="true">{initial(d)}</span><span class="grid flex-1 text-left"><strong>{d.name}</strong>{#if d.id === here?.id}<small class="text-sm opacity-70">Estás aquí</small>{/if}</span></button></li>
+          {/each}
+          {#if deskError}<li class="text-error text-sm px-4" role="alert">{deskError}</li>{/if}
+        </ul>
+      {/if}
       <ul class="menu menu-lg w-full more-list">
         {#each [['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
           <li><a href="#/{v}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg><span class="grid flex-1"><strong>{l}</strong><small class="text-sm opacity-70">{d}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></li>

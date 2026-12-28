@@ -3,6 +3,7 @@
 // A person who may set the models edits them in Settings (settings key `project`); a field never set
 // there falls back to the deployment's vars DESK_PROJECT_NAME, DESK_PROJECT_LOGO and DESK_FAVICON.
 import { HttpError } from './http.js';
+import { MAIN, deskKey, deskList } from './desks.js';
 
 const KEY = 'project';
 const MAX_NAME = 60;
@@ -15,11 +16,13 @@ export const projectFromEnv = (env = {}) => ({
   favicon: httpsOrNull(env.DESK_FAVICON),
 });
 
-export async function readProject(env) {
-  const base = projectFromEnv(env);
+// Per desk (desks.js): another desk's name falls back to its name in DESKS, and it has no logo or icon
+// until one is set for it.
+export async function readProject(env, desk = MAIN) {
+  const base = desk === MAIN ? projectFromEnv(env) : { name: deskList(env).find((d) => d.id === desk)?.name ?? desk, logo: null, favicon: null };
   let stored = {};
   try {
-    const row = await env.DB.prepare('SELECT value_json FROM settings WHERE key = ?').bind(KEY).first();
+    const row = await env.DB.prepare('SELECT value_json FROM settings WHERE key = ?').bind(deskKey(KEY, desk)).first();
     stored = row ? JSON.parse(row.value_json) : {};
   } catch {
     stored = {};
@@ -48,15 +51,16 @@ export function parseProject(data) {
   return out;
 }
 
-export async function writeProject(env, changes, by, at) {
-  const row = await env.DB.prepare('SELECT value_json FROM settings WHERE key = ?').bind(KEY).first();
+export async function writeProject(env, changes, by, at, desk = MAIN) {
+  const key = deskKey(KEY, desk);
+  const row = await env.DB.prepare('SELECT value_json FROM settings WHERE key = ?').bind(key).first();
   const value = JSON.stringify({ ...(row ? JSON.parse(row.value_json) : {}), ...changes });
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
        ON CONFLICT(key) DO UPDATE SET value_json = ?2, updated_at = ?3, updated_by = ?4`,
-    ).bind(KEY, value, at, by),
-    env.DB.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(KEY, value, at, by),
+    ).bind(key, value, at, by),
+    env.DB.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(key, value, at, by),
   ]);
-  return readProject(env);
+  return readProject(env, desk);
 }

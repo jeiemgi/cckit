@@ -1,4 +1,5 @@
-// The desk's colour theme: one preset, plus any custom colours on top of it, stored per desk.
+// The desk's colour theme: one preset, plus any custom colours on top of it, stored per desk (desks.js):
+// each desk of a deployment has its own, read and written for the caller's desk.
 // A preset changes only the colours it names; everything else keeps the default look (src/desk-theme.js).
 //
 //   GET /api/settings/theme   {preset, custom, presets, keys, updated_at, updated_by}
@@ -9,6 +10,7 @@
 
 import { HttpError, json } from './http.js';
 import { canSetModels } from './roles.js';
+import { deskKey } from './desks.js';
 
 const KEY = 'theme';
 export const THEME_KEYS = [
@@ -150,8 +152,8 @@ export function parseTheme(data) {
   return theme;
 }
 
-export async function readTheme(db) {
-  const row = await db.prepare('SELECT value_json, updated_at, updated_by FROM settings WHERE key = ?').bind(KEY).first();
+export async function readTheme(db, desk) {
+  const row = await db.prepare('SELECT value_json, updated_at, updated_by FROM settings WHERE key = ?').bind(deskKey(KEY, desk)).first();
   if (!row) return { ...DEFAULT_THEME, updated_at: null, updated_by: null };
   let stored;
   try {
@@ -165,16 +167,17 @@ export async function readTheme(db) {
   return { preset, custom: { light: clean(stored.custom?.light), dark: clean(stored.custom?.dark) }, updated_at: row.updated_at, updated_by: row.updated_by };
 }
 
-export async function writeTheme(db, theme, by, at) {
+export async function writeTheme(db, theme, by, at, desk) {
+  const key = deskKey(KEY, desk);
   const value = JSON.stringify({ preset: theme.preset, custom: theme.custom });
   await db.batch([
     db.prepare(
       `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
        ON CONFLICT(key) DO UPDATE SET value_json = ?2, updated_at = ?3, updated_by = ?4`,
-    ).bind(KEY, value, at, by),
-    db.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(KEY, value, at, by),
+    ).bind(key, value, at, by),
+    db.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(key, value, at, by),
   ]);
-  return readTheme(db);
+  return readTheme(db, desk);
 }
 
 // The CSS that puts a theme over the default look: only the colours it changes, nothing for the default.
@@ -197,13 +200,13 @@ export function themeCss(theme) {
 
 export async function handleTheme(method, request, env, who, deps, readJson) {
   if (method === 'GET') {
-    const theme = await readTheme(env.DB);
+    const theme = await readTheme(env.DB, who.desk);
     return json({ ...theme, presets: PRESETS, keys: THEME_KEYS });
   }
   if (method === 'PUT') {
     if (!(who.type === 'agent' || (who.type === 'person' && canSetModels(who.role)))) throw new HttpError(403, 'only an admin or an agent may set the theme');
     const theme = parseTheme(await readJson(request));
-    return json(await writeTheme(env.DB, theme, who.id, deps.now().toISOString()));
+    return json(await writeTheme(env.DB, theme, who.id, deps.now().toISOString(), who.desk));
   }
   throw new HttpError(405, 'method not allowed');
 }

@@ -21,7 +21,7 @@ export const desk = $state({
   list: 'inbox', // the list the open card was picked from
   history: { cards: [], next: null, q: '', loading: false, loaded: false },
   loaded: false,
-  me: { project: '', role: '', logout_csrf: '', tag_colors: {} },
+  me: { project: '', role: '', logout_csrf: '', tag_colors: {}, desk: 'main', desks: [] },
   error: '',
   proto: import.meta.env.MODE === 'proto',
 });
@@ -408,10 +408,20 @@ export async function ensureFull(card) {
 export async function start() {
   applyHash();
   addEventListener('hashchange', readHash);
-  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.loaded = true; return; }
+  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.me.desks = [{ id: 'main', name: 'Mi proyecto', color: '#166534', text: '#ffffff', color_dark: '#4ade80', text_dark: '#052e16' }, { id: 'lab', name: 'Otro cliente', color: '#6d28d9', text: '#ffffff', color_dark: '#c4b5fd', text_dark: '#1e1036' }]; desk.loaded = true; return; }
   fetch('/app/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) desk.me = me; }).catch(() => {});
   try { await refresh(); } catch (e) { desk.error = e.message; }
   // New cards and new rounds: every 30 seconds while the tab is visible, and when it comes back.
   setInterval(() => { if (document.visibilityState === 'visible') refresh().catch(() => {}); }, 30000);
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => {}); });
+}
+
+/** Switches to another desk (another organization's cards, colours and settings) and opens its inbox.
+ * The server checks the person may use it and keeps the choice in a cookie; the page reloads in its colours. */
+export async function switchDesk(id) {
+  if (id === desk.me.desk) return;
+  if (desk.proto) { desk.me.desk = id; return; }
+  const res = await fetch('/app/api/desk', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  location.assign('/app');
 }

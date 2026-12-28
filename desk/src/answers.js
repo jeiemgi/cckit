@@ -48,6 +48,8 @@ export async function loadCard(db, id) {
 export async function loadAnswerableCard(id, env, who) {
   if (who.type !== 'person') throw new HttpError(403, 'agents do not answer');
   const card = await loadCard(env.DB, id);
+  // A card of another desk is not there for this person (desks.js).
+  if (who.desk && card.desk_id !== who.desk) throw new HttpError(404, 'no such card');
   if (!canAnswer(who.role, card.kind)) {
     throw new HttpError(403, `role ${who.role} may not answer ${card.kind} cards`);
   }
