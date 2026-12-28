@@ -152,7 +152,7 @@
         </div></section>
       {/each}
       {#if s.editable}
-        <div class="save-row"><button class="btn btn-primary btn-lg" onclick={() => saveModels()}>Guardar escalas</button>{@render status('models')}</div>
+        <div class="save-row"><button class="btn btn-primary" onclick={() => saveModels()}>Guardar escalas</button>{@render status('models')}</div>
         <section class="set-sec"><h3 class="set-title">Nueva escala</h3>
         <form class="card card-border bg-base-100 set-card inline-form" onsubmit={addScale}>
           <input class="input input-bordered" maxlength="40" placeholder="Nombre, por ejemplo Ahorro" aria-label="Nombre de la nueva escala" bind:value={newName} />
@@ -171,7 +171,7 @@
         <label class="field"><span>Logo (dirección https de una imagen)</span><input class="input input-bordered" type="url" placeholder="https://…" bind:value={project.logo} disabled={!s.editable} /></label>
         {#if s.project.logo}<img class="logo-preview" src={s.project.logo} alt="Logo actual" />{/if}
         <label class="field"><span>Ícono de la pestaña (dirección https)</span><input class="input input-bordered" type="url" placeholder="https://…" bind:value={project.favicon} disabled={!s.editable} /></label>
-        {#if s.editable}<div class="save-row"><button class="btn btn-primary btn-lg" type="submit">Guardar proyecto</button>{@render status('project')}</div>{/if}
+        {#if s.editable}<div class="save-row"><button class="btn btn-primary" type="submit">Guardar proyecto</button>{@render status('project')}</div>{/if}
       </form>
     </section>
 
