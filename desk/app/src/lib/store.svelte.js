@@ -1,9 +1,10 @@
-import { flushSync } from 'svelte';
 // Client state for the desk app. One live card per topic: a card that `replaces` another hides the
 // older round, which stays readable inside the live card. Drafts are kept per topic and question in
 // localStorage, so they survive moving between questions, reloads and a new round arriving.
 import { sampleCards, nextRound } from './sample.js';
 import { getItem, setItem } from './storage.js';
+import { flushSync, tick } from 'svelte';
+import { groupImages } from './images.js';
 
 const DRAFTS_KEY = 'desk:drafts:v1';
 const load = () => { try { return JSON.parse(getItem(DRAFTS_KEY) || '{}'); } catch { return {}; } };
@@ -13,7 +14,8 @@ export const desk = $state({
   drafts: load(), // { `${topic}/${item}`: { choice, note } }
   sending: {}, // { `${cardId}/${item}`: true } while a send is in flight
   files: {}, // { cardId: File[] } images attached to the next answer; files cannot live in localStorage
-  lightbox: null, // { cardId, index } while an image is open
+  lightbox: null, // { cardId, imageId } while an image is open, from the address `#/c/<card>/img/<image>`
+  morph: [], // ids of the images that grow into the lightbox, or shrink back, during the transition
   arrived: null, // { from, to } when a newer round replaced the card that is open
   route: { view: 'inbox', id: null },
   list: 'inbox', // the list the open card was picked from
@@ -289,8 +291,42 @@ export async function withdrawMark(card, mark) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
   Object.assign(card, await res.json());
 }
-export const openImage = (card, index) => (desk.lightbox = { cardId: card.id, index });
-export const closeImage = () => (desk.lightbox = null);
+// An open image is a place of its own: `#/c/<card>/img/<image>`. Opening adds a history entry, so Back
+// closes it; moving between images replaces that entry, so one Back is always enough.
+const imageHash = (cardId, imageId) => `#/c/${cardId}/img/${encodeURIComponent(imageId)}`;
+export function openImage(card, image) {
+  history.pushState({ image: true }, '', imageHash(card.id, image.id));
+  readHash();
+}
+export function showImage(card, image) {
+  history.replaceState(history.state, '', imageHash(card.id, image.id));
+  desk.lightbox = { cardId: card.id, imageId: image.id };
+}
+export function closeImage() {
+  if (history.state?.image) { history.back(); return; }
+  history.replaceState(null, '', `#/c/${desk.lightbox.cardId}`); // the address was opened directly
+  readHash();
+}
+
+/** Opens or closes the lightbox; the image and its pair travel between the card and the lightbox. */
+function setLightbox(next, moved = false) {
+  const was = desk.lightbox;
+  if (was?.cardId === next?.cardId && was?.imageId === next?.imageId) return;
+  const { cardId, imageId } = next ?? was;
+  const back = () => { if (was && !next) tick().then(() => document.getElementById(`shot-${imageId}`)?.focus({ preventScroll: true })); };
+  const images = desk.cards.find((c) => c.id === cardId)?.images ?? [];
+  if (Boolean(was) === Boolean(next) || moved || !images.length || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    desk.lightbox = next;
+    back();
+    return;
+  }
+  desk.morph = (groupImages(images).find((g) => g.some((im) => im.id === imageId)) ?? []).map((im) => im.id);
+  flushSync();
+  const run = document.startViewTransition(() => { desk.lightbox = next; flushSync(); back(); });
+  run.ready.catch(() => {}); // skipped, as when the tab is hidden: the change itself still happens
+  run.finished.finally(() => { desk.morph = []; });
+}
+export const morphName = (im) => (desk.morph.includes(im.id) ? `shot-${im.id}` : 'none');
 
 export function go(view, id = null) {
   location.hash = view === 'inbox' ? '#/' : `#/${view}${id ? '/' + id : ''}`;
@@ -299,15 +335,20 @@ export function go(view, id = null) {
 // reduced; elsewhere the screen swaps at once.
 function readHash() {
   const swap = () => applyHash();
+  // Same card, only the image changed: the lightbox has its own transition (setLightbox).
+  const [, view = '', id = null] = location.hash.split('/');
+  if (view === 'c' && desk.route.view === 'c' && desk.route.id === id) return swap();
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!document.startViewTransition || calm || !desk.loaded) return swap();
   document.startViewTransition(() => flushSync(swap));
 }
 function applyHash() {
-  const [, view = '', id = null] = location.hash.split('/');
+  const [, view = '', id = null, sub, image] = location.hash.split('/');
+  const moved = desk.route.view !== (view || 'inbox') || desk.route.id !== id;
   desk.route = { view: view || 'inbox', id };
   if (view && view !== 'c') desk.list = view;
   if (!view) desk.list = 'inbox';
+  setLightbox(view === 'c' && sub === 'img' && image ? { cardId: id, imageId: decodeURIComponent(image) } : null, moved);
 }
 
 /** A newer round of an open card arrived (from the server, or the prototype's test button). */

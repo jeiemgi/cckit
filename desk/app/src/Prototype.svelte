@@ -3,6 +3,7 @@
   // allow-same-origin). The hosted pin script inside the frame (static/proto-pins.js) reports notes
   // by postMessage; they are kept with the card's other unsent pieces and go with "Enviar decisiones".
   // A message is trusted only from this frame's own window; note text is shown as text.
+  import Frame from './Frame.svelte';
   import { visualOf, setVisual } from './lib/store.svelte.js';
 
   let { card } = $props();
@@ -46,13 +47,13 @@
 <section class="proto-sec" aria-labelledby="proto-h">
   <div class="proto-top">
     <h4 id="proto-h">Prototipo</h4>
-    <button class="btn btn-primary" onclick={() => (full = true)}>Abrir el prototipo</button>
+    <button class="btn btn-outline btn-sm" onclick={() => (full = true)}>Ver en grande</button>
     <a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener noreferrer">En otra pestaña</a>
   </div>
   {#if editable}<p class="hint">Toca Anotar dentro del prototipo y luego el punto de tu nota. Tus notas se envían con tus decisiones.</p>{/if}
   <div class="proto-wrap" class:full>
     {#if full}<button class="btn proto-close" onclick={() => (full = false)}>Cerrar el prototipo</button>{/if}
-    <iframe bind:this={frame} class="proto" src={card.prototype} title="Prototipo" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
+    <Frame label="Prototipo"><iframe bind:this={frame} class="proto" src={card.prototype} title="Prototipo" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe></Frame>
   </div>
   {#if notes.length}
     <ol class="lb-marks" aria-label="Tus notas en el prototipo, sin enviar">
