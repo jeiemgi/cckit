@@ -6,6 +6,29 @@
   import { getItem, setItem } from './lib/storage.js';
 
   let filter = $state('all');
+  // The list column's width on a desk screen: dragged by its border, kept between visits.
+  const LIST_MIN = 280, LIST_MAX = 640;
+  const clampW = (w) => Math.min(LIST_MAX, Math.max(LIST_MIN, Math.round(w)));
+  let listW = $state(clampW(Number(getItem('desk:list-w')) || 384));
+  let shellEl;
+  $effect(() => { shellEl?.style.setProperty('--list-w', `${listW}px`); setItem('desk:list-w', String(listW)); });
+  function dragList(e) {
+    if (e.button !== 0) return;
+    const start = e.clientX, from = listW, el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev) => (listW = clampW(from + ev.clientX - start));
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+  function keyList(e) {
+    const step = e.shiftKey ? 64 : 16;
+    if (e.key === 'ArrowLeft') listW = clampW(listW - step);
+    else if (e.key === 'ArrowRight') listW = clampW(listW + step);
+    else if (e.key === 'Home') listW = LIST_MIN;
+    else if (e.key === 'End') listW = LIST_MAX;
+    else return;
+    e.preventDefault();
+  }
   let collapsed = $state(getItem('desk:side') === 'closed');
   $effect(() => setItem('desk:side', collapsed ? 'closed' : 'open'));
 
@@ -49,7 +72,7 @@
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
 
-<div class="shell" class:side-closed={collapsed} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
+<div class="shell" bind:this={shellEl} class:side-closed={collapsed} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
   <nav class="side" aria-label="Secciones">
     <div class="brand">
       <strong>Mesa</strong>
@@ -169,6 +192,8 @@
       {/if}
     {/if}
   </section>
+
+  <div class="resizer" role="separator" aria-orientation="vertical" aria-label="Ancho de la lista" title="Arrastra para cambiar el ancho" tabindex="0" aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={listW} onpointerdown={dragList} onkeydown={keyList} ondblclick={() => (listW = 384)}></div>
 
   <main class="read">
     {#if open}

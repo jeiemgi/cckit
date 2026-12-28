@@ -335,3 +335,16 @@ test('a form with images from another site, or with no origin, is refused', asyn
     assert.equal(res.status, 403);
   }
 });
+
+test('the vault link: only an https DESK_VAULT_URL reaches the app, and the desk reads no secret', async () => {
+  const { d, get } = await desk();
+  assert.equal((await get('/app/api/me')).body.vault_url, '', 'no vault configured');
+  d.env.DESK_VAULT_URL = 'http://vault.example/';
+  assert.equal((await get('/app/api/me')).body.vault_url, '', 'plain http is refused');
+  d.env.DESK_VAULT_URL = 'javascript:alert(1)';
+  assert.equal((await get('/app/api/me')).body.vault_url, '');
+  d.env.DESK_VAULT_URL = 'https://vault.example/keys';
+  const me = (await get('/app/api/me')).body;
+  assert.equal(me.vault_url, 'https://vault.example/keys');
+  assert.deepEqual(Object.keys(me).sort(), ['id', 'logo', 'logout_csrf', 'project', 'role', 'tag_colors', 'vault_url']);
+});

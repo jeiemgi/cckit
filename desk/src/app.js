@@ -27,6 +27,17 @@ const MAX_CARDS = 200;
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 
+// The deployment's secrets vault, when it has one: an https address in DESK_VAULT_URL. The desk
+// only links to it; it never reads or stores a secret.
+function vaultUrl(env) {
+  try {
+    const u = new URL(String(env.DESK_VAULT_URL || ''));
+    return u.protocol === 'https:' ? u.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export const isAppPath = (pathname) => pathname === '/app' || pathname === '/app/' || pathname.startsWith('/app/api/');
 
 const parse = (text, fallback) => {
@@ -514,7 +525,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env);
-    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
+    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB), vault_url: vaultUrl(env) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));
