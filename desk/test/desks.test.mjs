@@ -140,16 +140,16 @@ test('the app: a person who lost a desk falls back to main; a cookie never opens
   assert.equal(post.status, 403);
 });
 
-test('the classic pages: a card link of another desk switches desk and opens it in the app', async () => {
+test('the old addresses: a card link of another desk switches desk and opens it in the app', async () => {
   const { d, labCard } = await twoDesks();
   const jar = await signIn(d, 'superadmin');
   const open = await send(d, 'GET', `/cards/${labCard.id}`, { jar });
   assert.equal(open.status, 303);
   assert.equal(open.res.headers.get('location'), `/app#/c/${labCard.id}`);
   assert.match(open.res.headers.get('set-cookie'), /^desk_current=lab;/);
-  // On the lab desk, the classic inbox sends the person to the app.
+  // On the lab desk, the old inbox address sends the person to the app.
   const list = await send(d, 'GET', '/', { jar: { ...jar, desk_current: 'lab' } });
-  assert.equal(list.status, 303);
+  assert.equal(list.status, 302);
   assert.equal(list.res.headers.get('location'), '/app');
   // Someone who may not use lab gets 404 for the card.
   const trainer = await signIn(d, 'trainer');

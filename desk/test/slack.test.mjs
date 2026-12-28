@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeDesk, png } from './helpers.mjs';
-import { csrfIn, send, signIn } from './session-helpers.mjs';
+import { csrfIn, logoutCsrf, send, signIn } from './session-helpers.mjs';
 import { slackSignature, toMrkdwn, verifySlackRequest } from '../src/slack.js';
 
 const SIGNING = 'example-slack-signing-secret';
@@ -115,8 +115,7 @@ test('the invitation goes once; the link works once, signed in, and stores the r
   assert.equal(row.person_id, 'superadmin@example.com');
   assert.equal(row.role, 'superadmin');
   assert.equal((await send(d, 'GET', path, { jar })).status, 410);
-  const again = await send(d, 'GET', '/', { jar });
-  const reuse = await send(d, 'POST', '/slack/link', { jar, form: { csrf: csrfIn(again.text), t } });
+  const reuse = await send(d, 'POST', '/slack/link', { jar, form: { csrf: await logoutCsrf(d, jar), t } });
   assert.equal(reuse.status, 403); // csrf of another scope
   assert.equal((await send(d, 'GET', path)).status, 302); // not signed in: to the sign-in page
 });

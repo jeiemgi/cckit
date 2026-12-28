@@ -33,23 +33,6 @@ test('conversation fields are stored, filtered on and limited to 200 characters'
   }
 });
 
-test('the list groups a conversation under its title; its page shows every card of it, answered too', async () => {
-  const { d, create, html } = await desk();
-  const first = (await create({ ...thread, title: 'First' })).body;
-  await create({ ...thread, title: 'Second' });
-  await create({ title: 'Elsewhere' });
-  const home = await html('/');
-  const heading = home.indexOf('<h3 class="conversation">Fix login');
-  assert.ok(heading !== -1, 'group heading');
-  assert.ok(home.indexOf('First') > heading && home.indexOf('Second') > heading);
-  await d.call('POST', `/api/cards/${first.id}/answers`, { token: await d.personToken('superadmin'), body: { note: 'ok' } });
-  const conv = await html(`/?conversation=${encodeURIComponent(thread.conversation_id)}`);
-  assert.ok(conv.includes('Conversation: <strong>Fix login</strong>'));
-  assert.ok(conv.includes('First') && conv.includes('Second') && !conv.includes('Elsewhere'));
-  const card = await html(`/cards/${first.id}`);
-  assert.ok(card.includes('<a href="/?conversation=https%3A%2F%2Fchat.example.com%2Ft%2F9">Fix login</a>'));
-});
-
 test('the notice carries the conversation', async () => {
   const { d, create } = await desk();
   const card = (await create({ ...thread, callback_url: 'https://agent.example.com/hook' })).body;

@@ -139,27 +139,6 @@ test('GET /api/cards/:id lists the prototype once index.html exists; DELETE remo
   assert.equal(await read(), undefined);
 });
 
-test('the card page frames the prototype without allow-same-origin and allows only the prototype host', async () => {
-  const { d, card, put } = await protoDesk();
-  const jar = await signIn(d, 'superadmin');
-  const bare = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.doesNotMatch(bare.text, /<iframe/);
-  assert.doesNotMatch(bare.res.headers.get('content-security-policy'), /frame-src/);
-  await put('index.html', 'x');
-  const page = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  const frame = /<iframe[^>]*>/.exec(page.text)[0];
-  assert.equal(/src="([^"]*)"/.exec(frame)[1], `https://${PROTO}/${card.id}/index.html`);
-  assert.equal(/sandbox="([^"]*)"/.exec(frame)[1], 'allow-scripts allow-forms allow-modals');
-  assert.match(page.text, /Open in a new tab/);
-  // A button at the top of the card opens it full screen on the card (a new tab without the script), before the text.
-  const top = page.text.indexOf('<p class="proto-open"><a class="btn btn-primary" href="https://' + PROTO + '/' + card.id + '/index.html" target="_blank" rel="noopener noreferrer" data-proto-expand>Open the prototype</a></p>');
-  assert.ok(top > 0 && top < page.text.indexOf('<iframe'));
-  assert.doesNotMatch(bare.text, /class="proto-open"/);
-  const csp = page.res.headers.get('content-security-policy');
-  assert.equal(/frame-src ([^;]*)/.exec(csp)[1], `https://${PROTO}`);
-  assert.match(csp, /frame-ancestors 'none'/);
-});
-
 test('without PROTO_HOST and DESK_ORIGIN there are no prototypes', async () => {
   for (const env of [{}, { PROTO_HOST: PROTO }, { DESK_ORIGIN: DESK }, { PROTO_HOST: 'desk.example.com', DESK_ORIGIN: DESK }]) {
     const { d, card, put } = await protoDesk(env);
@@ -192,24 +171,4 @@ test('every whole page of a prototype gets the hosted pin script; fragments and 
   assert.match(pins.headers.get('content-type'), /text\/javascript/);
   assert.match(pins.headers.get('content-security-policy'), /sandbox allow-scripts/);
   assert.match(await pins.text(), /desk: 'pins'/);
-});
-
-test('notes pinned on the prototype are saved with the answer, refill the form and show in the timeline', async () => {
-  const { d, card, put } = await protoDesk();
-  await put('index.html', '<!doctype html><html><body>x</body></html>');
-  const jar = await signIn(d, 'superadmin');
-  const page = await send(d, 'GET', `/cards/${card.id}`, { jar });
-  assert.match(page.text, /<iframe class="proto"[^>]* data-pins data-l-pin="Annotate"/);
-  assert.match(page.text, /<script src="\/static\/proto-notes.js" defer><\/script>/);
-  assert.match(page.text, /<input type="hidden" name="proto_notes" id="proto-notes-field" value="">/);
-  const notes = [{ id: 'a1', page: 'index.html', x: 0.25, y: 0.5, target: 'Save   button', note: 'Too <small>' }, { id: 'a2', page: 'index.html', x: 0.1, y: 0.1, target: '', note: '  ' }];
-  const res = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page.text), proto_notes: JSON.stringify(notes) } });
-  assert.equal(res.status, 200);
-  const row = await d.db.prepare('SELECT proto_notes_json FROM answers WHERE card_id = ?').bind(card.id).first();
-  assert.deepEqual(JSON.parse(row.proto_notes_json), [{ n: 1, id: 'a1', page: 'index.html', x: 0.25, y: 0.5, target: 'Save button', note: 'Too <small>' }]);
-  const again = (await send(d, 'GET', `/cards/${card.id}`, { jar })).text;
-  assert.match(again, /name="proto_notes" id="proto-notes-field" value="\[\{&quot;n&quot;:1,&quot;id&quot;:&quot;a1&quot;/);
-  assert.match(again, /<div class="proto-notes-done"><span class="meta">Notes on the prototype<\/span><ol><li><q>Save button<\/q> Too &lt;small&gt;<\/li><\/ol><\/div>/);
-  const bad = await send(d, 'POST', `/cards/${card.id}/answer`, { jar, hx: true, form: { csrf: csrfIn(again), proto_notes: JSON.stringify([{ page: '../x', x: 0, y: 0, note: 'n' }]) } });
-  assert.equal(bad.status, 400);
 });

@@ -47,3 +47,8 @@ export async function seedCard(d, over = {}, agentName = 'planner') {
 
 // The last token on the page: the answer form comes after the sign-out form in the header.
 export const csrfIn = (html) => [...html.matchAll(/name="csrf" value="([^"]+)"/g)].at(-1)[1];
+
+// The sign-out token the app reads from /app/api/me (its forms post /logout with it).
+export async function logoutCsrf(d, jar) {
+  return JSON.parse((await send(d, 'GET', '/app/api/me', { jar })).text).logout_csrf;
+}

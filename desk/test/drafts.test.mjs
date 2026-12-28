@@ -78,6 +78,17 @@ test('an agent token gets 403 on both, and a draft needs a valid choice', async 
   assert.equal((await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: builder.access, body: { choice: 'pass' } })).status, 403);
 });
 
+// What the app sends to act on a draft: JSON, from the desk's own origin, with the person's session.
+async function act(d, jar, path, action) {
+  const id = path.split('/').at(-1);
+  const headers = { 'content-type': 'application/json', origin: ORIGIN };
+  if (jar) headers.cookie = `desk_session=${jar.desk_session}`;
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/drafts/${id}/${action}`, { method: 'POST', headers, body: '{}', redirect: 'manual' }), d.env, d.ctx);
+  await d.settle?.();
+  const text = await res.text();
+  return { status: res.status, json: text.startsWith('{') ? JSON.parse(text) : null };
+}
+
 test('a draft is no answer and no notice; the person confirms it with their own session', async () => {
   const d = await makeDesk();
   const { card } = await seedCard(d, { callback_url: 'https://hooks.example.com/desk' });
@@ -88,22 +99,20 @@ test('a draft is no answer and no notice; the person confirms it with their own 
   assert.ok(r.json.confirm_url.startsWith(`${ORIGIN}/drafts/`), r.json.confirm_url);
   assert.equal(await count(d, 'answers'), 0);
   assert.equal(await count(d, 'notices'), 0);
-  // The chat app cannot confirm: the page takes a session, not a token.
   const path = draftPath(r);
-  assert.equal((await raw(d, 'POST', `${path}/confirm`, { token: access, form: { csrf: 'x' } })).status, 401);
-  assert.equal((await send(d, 'POST', `${path}/confirm`, { form: { csrf: 'x' } })).status, 401);
+  // The chat app cannot confirm: that takes the person's session, not a token.
+  assert.equal((await raw(d, 'POST', `/app/api/drafts/${path.split('/').at(-1)}/confirm`, { token: access, body: {} })).status, 401);
+  // The link opens the card in the app, where the draft waits.
+  const link = await send(d, 'GET', path, { jar });
+  assert.equal(link.status, 303);
+  assert.equal(link.res.headers.get('location'), `/app#/c/${card.id}`);
   // Another person.
   const other = await signIn(d, 'admin');
   assert.equal((await send(d, 'GET', path, { jar: other })).status, 403);
+  assert.equal((await act(d, other, path, 'confirm')).status, 403);
   // The person.
-  const page = await send(d, 'GET', path, { jar });
-  assert.equal(page.status, 200);
-  assert.ok(page.text.includes('Grok Build drafted this answer for you in a chat.'));
-  assert.ok(page.text.includes('Looks right'));
-  assert.equal((await send(d, 'POST', `${path}/confirm`, { jar, form: { csrf: 'forged' } })).status, 403);
-  const done = await send(d, 'POST', `${path}/confirm`, { jar, form: { csrf: csrfIn(page.text) } });
-  assert.equal(done.status, 303);
-  assert.equal(done.res.headers.get('location'), `/cards/${card.id}?saved=1`);
+  const done = await act(d, jar, path, 'confirm');
+  assert.equal(done.status, 200);
   const answers = (await d.db.prepare('SELECT * FROM answers').all()).results;
   assert.equal(answers.length, 1);
   assert.equal(answers[0].answered_by, 'superadmin@example.com');
@@ -111,9 +120,7 @@ test('a draft is no answer and no notice; the person confirms it with their own 
   assert.equal(answers[0].drafted_by, 'Grok Build');
   assert.equal(await count(d, 'notices'), 1);
   // Once only.
-  assert.equal((await send(d, 'POST', `${path}/confirm`, { jar, form: { csrf: csrfIn(page.text) } })).status, 409);
-  assert.ok((await send(d, 'GET', `/cards/${card.id}`, { jar })).text.includes('drafted in Grok Build'));
-  assert.ok((await send(d, 'GET', path, { jar })).text.includes('You confirmed this draft'));
+  assert.equal((await act(d, jar, path, 'confirm')).status, 409);
 });
 
 test('a draft expires after 24 hours and can be discarded', async () => {
@@ -122,13 +129,11 @@ test('a draft expires after 24 hours and can be discarded', async () => {
   const { access, jar } = await chatToken(d);
   const late = draftPath(await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { choice: 'fail' } }));
   const drop = draftPath(await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { note: 'not this' } }));
-  const page = await send(d, 'GET', drop, { jar });
-  assert.equal((await send(d, 'POST', `${drop}/discard`, { jar, form: { csrf: csrfIn(page.text) } })).status, 303);
-  assert.equal((await send(d, 'POST', `${drop}/confirm`, { jar, form: { csrf: csrfIn(page.text) } })).status, 409);
+  assert.equal((await act(d, jar, drop, 'discard')).status, 200);
+  assert.equal((await act(d, jar, drop, 'confirm')).status, 409);
   d.clock.t += 24 * 3600 * 1000 + 1000;
   const again = await signIn(d, 'superadmin');
-  assert.ok((await send(d, 'GET', late, { jar: again })).text.includes('This draft expired'));
-  assert.equal((await send(d, 'POST', `${late}/confirm`, { jar: again, form: { csrf: 'none' } })).status, 410);
+  assert.equal((await act(d, again, late, 'confirm')).status, 410);
   assert.equal(await count(d, 'answers'), 0);
 });
 
@@ -137,11 +142,9 @@ test('a card edited after the draft was written voids the draft', async () => {
   const { card, agent } = await seedCard(d);
   const { access, jar } = await chatToken(d);
   const path = draftPath(await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { choice: 'pass' } }));
-  const page = await send(d, 'GET', path, { jar });
   const edit = await d.call('PATCH', `/api/cards/${card.id}`, { token: agent, body: { title: 'Label that', note: 'clearer title' } });
   assert.equal(edit.status, 200);
-  assert.ok((await send(d, 'GET', path, { jar })).text.includes('The card changed after this draft was written'));
-  assert.equal((await send(d, 'POST', `${path}/confirm`, { jar, form: { csrf: csrfIn(page.text) } })).status, 409);
+  assert.equal((await act(d, jar, path, 'confirm')).status, 409);
   assert.equal(await count(d, 'answers'), 0);
   const row = await d.db.prepare('SELECT confirmed_at FROM answer_drafts').first();
   assert.equal(row.confirmed_at, null);
@@ -152,10 +155,9 @@ test('a closed card takes no draft and no confirm', async () => {
   const { card, agent } = await seedCard(d);
   const { access, jar } = await chatToken(d);
   const path = draftPath(await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { choice: 'pass' } }));
-  const page = await send(d, 'GET', path, { jar });
   await raw(d, 'POST', `/api/cards/${card.id}/close`, { token: agent });
   assert.equal((await raw(d, 'POST', `/api/cards/${card.id}/drafts`, { token: access, body: { choice: 'pass' } })).status, 409);
-  assert.equal((await send(d, 'POST', `${path}/confirm`, { jar, form: { csrf: csrfIn(page.text) } })).status, 409);
+  assert.equal((await act(d, jar, path, 'confirm')).status, 409);
 });
 
 test('the MCP tools return the draft link on the desk host', async () => {

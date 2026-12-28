@@ -71,7 +71,7 @@ function tableAt(lines, at) {
   });
 }
 
-// A fenced block: a bar with the language and the Copy button (static/copy.js), then the code, byte for byte.
+// A fenced block: a bar with the language and the Copy button (app/src/lib/copy-code.js), then the code, byte for byte.
 function codeBlock(code, info) {
   const lang = (/^[A-Za-z0-9_+#.-]+/.exec(info.trim())?.[0] ?? '').toLowerCase();
   const cls = lang ? ` class="language-${lang}"` : '';

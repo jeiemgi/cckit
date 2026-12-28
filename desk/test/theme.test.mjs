@@ -20,7 +20,7 @@ test('custom colours are checked: unknown keys, bad hex and low contrast are ref
   assert.match(themeCss(ok), /\[data-theme=dark\]\{--color-primary:#67e8f9;--color-primary-content:#083344;--color-base-100:#[0-9a-f]{6};/);
 });
 
-test('an agent sets the theme over the API and every page carries it', async () => {
+test('an agent sets the theme over the API and the app carries it', async () => {
   const d = await makeDesk();
   const agent = await d.agentToken('planner');
   let r = await d.call('GET', '/api/settings/theme', { token: agent });
@@ -32,39 +32,12 @@ test('an agent sets the theme over the API and every page carries it', async () 
   r = await d.call('PUT', '/api/settings/theme', { token: agent, body: { preset: 'grape', custom: { light: { 'base-content': '#cccccc' } } } });
   assert.equal(r.status, 400);
   const jar = await signIn(d, 'admin');
-  const page = await send(d, 'GET', '/', { jar });
-  assert.ok(page.text.includes('<style id="desk-theme">:root,[data-theme=light]{--color-primary:#5b21b6;--color-primary-content:#ffffff;--color-base-100:'));
+  const page = await send(d, 'GET', '/app', { jar });
+  assert.ok(page.text.includes('<style>:root,[data-theme=light]{--color-primary:#5b21b6;--color-primary-content:#ffffff;--color-base-100:'));
   // The page's CSP allows that <style> by its hash, so the browser applies it.
-  const css = /<style id="desk-theme">([^<]*)<\/style>/.exec(page.text)[1];
+  const css = /<style>([^<]*)<\/style>/.exec(page.text)[1];
   const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(css))).toString('base64');
   assert.ok(page.res.headers.get('content-security-policy').includes(`'sha256-${hash}'`));
-});
-
-test('an admin picks a preset in Settings; the custom colours stay when they still fit', async () => {
-  const d = await makeDesk();
-  const agent = await d.agentToken('planner');
-  await d.call('PUT', '/api/settings/theme', { token: agent, body: { preset: 'grape', custom: { dark: { 'base-200': '#000000' } } } });
-  const jar = await signIn(d, 'admin');
-  let page = await send(d, 'GET', '/preferences', { jar });
-  assert.match(page.text, /<button type="submit" name="preset" value="grape" class="theme-opt" aria-pressed="true">/);
-  const csrf = /action="\/preferences\/theme" class="theme-form"><input type="hidden" name="csrf" value="([^"]+)"/.exec(page.text)[1];
-  const done = await send(d, 'POST', '/preferences/theme', { jar, form: { csrf, preset: 'midnight' } });
-  assert.equal(done.status, 303);
-  const r = await d.call('GET', '/api/settings/theme', { token: agent });
-  assert.equal(r.body.preset, 'midnight');
-  assert.equal(r.body.custom.dark['base-200'], '#000000');
-  page = await send(d, 'GET', '/preferences', { jar });
-  assert.match(page.text, /value="midnight" class="theme-opt" aria-pressed="true"/);
-});
-
-test('a person who may not set models sees the theme but cannot change it', async () => {
-  const d = await makeDesk();
-  const jar = await signIn(d, 'trainer');
-  const page = await send(d, 'GET', '/preferences', { jar });
-  assert.match(page.text, /<span class="theme-opt" aria-current="true">/);
-  assert.equal(page.text.includes('action="/preferences/theme"'), false);
-  const r = await d.call('PUT', '/api/settings/theme', { token: await d.personToken('trainer'), body: { preset: 'grape' } });
-  assert.equal(r.status, 403);
 });
 
 test('red is kept for errors: a red primary or tag is refused, a stored one is ignored', async () => {

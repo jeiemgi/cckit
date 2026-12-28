@@ -76,8 +76,8 @@ test('no desk page scrolls sideways at phone width', { skip: chromium || REQUIRE
     await seed(d);
     const jar = await signIn(d, 'admin');
     const { results } = await d.env.DB.prepare('SELECT id FROM cards').all();
-    const paths = ['/', '/?view=history', '/?view=other', ...results.map((r) => `/cards/${r.id}`), '/settings', '/preferences', '/connections', '/connect',
-      // The app at /app: its lists, every card, Ajustes and the Board.
+    // The pages left outside the app, then the app at /app: its lists, every card, Ajustes and the Board.
+    const paths = ['/connect',
       '/app#/', '/app#/historial', '/app#/borradores', '/app#/mas', '/app#/ajustes', '/app#/board', ...results.map((r) => `/app#/c/${r.id}`)];
     for (const width of [320, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });

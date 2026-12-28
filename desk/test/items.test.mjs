@@ -87,8 +87,6 @@ test('an edit replaces the items, keeps the old version and follows the edit rul
   assert.deepEqual([edited.body.version, edited.body.items, edited.body.items_required], [2, [item()], true]);
   const old = await d.db.prepare('SELECT items_json, items_required FROM card_versions').first();
   assert.deepEqual([JSON.parse(old.items_json), old.items_required], [ITEMS, 1]);
-  const jar = await signIn(d, 'admin');
-  assert.match((await send(d, 'GET', `/cards/${id}?v=1`, { jar })).text, /#101 Fix the login redirect: claude · codex · grok/);
 
   // Dropping every item drops the requirement with them.
   assert.equal((await patch({ items: [], note: 'no rows' })).body.items_required, false);
@@ -161,68 +159,4 @@ test('the Langfuse comment keeps the card choice as the value and cuts a long li
   assert.ok(entries.every((e) => /^item-\d+-*=x$/.test(e)));
   assert.ok(note.startsWith('nnn'));
   assert.equal(score.comment.isWellFormed(), true);
-});
-
-test('the page renders a radio group per row and stores what the form sends', async () => {
-  const { d, id, read } = await desk({ title: 'Assign (ignore)' });
-  const jar = await signIn(d, 'admin');
-  const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.equal(page.match(/role="radiogroup"/g).length, 2);
-  assert.ok(page.includes('<input type="radio" name="item.issue-101" value="claude"><span>claude</span>'));
-  const res = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-102': 'grok' } });
-  assert.equal(res.status, 200);
-  assert.deepEqual((await read()).answers[0].choices, { 'issue-102': 'grok' });
-  // The row that was sent says so; the status line names the row still open.
-  assert.match(res.text, /hx-swap-oob="true" id="status-issue-102"><span class="tag s-answered">Sent<\/span>/);
-  assert.match(res.text, /hx-swap-oob="true" id="status-issue-101"><\/span>/);
-  assert.match(res.text, /Still open: #101 Fix the login redirect/);
-  // The answered card shows every row, the one left empty too, and no "no option" chip.
-  const answered = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.match(answered, /#101 Fix the login redirect<\/span><span class="meta">not chosen<\/span>/);
-  assert.match(answered, /#102 Add the export button<\/span><span class="choice">grok<\/span>/);
-  assert.equal(answered.includes('No option chosen'), false);
-  const history = (await send(d, 'GET', '/?view=history', { jar })).text;
-  assert.match(history, /#102 Add the export button<\/span><b>grok<\/b>/);
-  assert.equal(history.includes('No answers yet'), false);
-});
-
-test('required rows never block the page: it sends what is chosen and names what is open; the API still refuses a gap', async () => {
-  const { d, id } = await desk({ items_required: true }, { DESK_LANG: 'es' });
-  const jar = await signIn(d, 'admin');
-  const page = (await send(d, 'GET', `/cards/${id}`, { jar })).text;
-  assert.ok(page.includes('name="item.issue-101" value="claude">'));
-  assert.equal(page.includes(' required>'), false);
-  assert.ok(page.includes(es.itemsRequired));
-  const res = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude' } });
-  assert.equal(res.status, 200);
-  assert.ok(res.text.includes('Faltan: #102 Add the export button'));
-  // Without the script the form is one send, so a gap is still named and nothing is saved.
-  const plain = await send(d, 'POST', `/cards/${id}/answer`, { jar, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude' } });
-  assert.equal(plain.status, 400);
-  assert.ok(plain.text.includes('Falta elegir en: #102 Add the export button.'));
-  const noted = await send(d, 'POST', `/cards/${id}/answer`, { jar, hx: true, form: { csrf: csrfIn(page), version: '1', 'item.issue-101': 'claude', 'item_note.issue-102': 'después' } });
-  assert.ok([200, 204].includes(noted.status), noted.text);
-});
-
-test('a label or an option holding HTML or markdown is shown as text', async () => {
-  const label = '<img src=x onerror=alert(1)> **bold**';
-  const { d, id, answer } = await desk({ items: [item({ label, options: ['"><script>', 'y'] })] });
-  const jar = await signIn(d, 'admin');
-  const check = async (path) => {
-    const html = (await send(d, 'GET', path, { jar })).text;
-    assert.equal(html.includes('<img src=x'), false, path);
-    assert.equal(html.includes('"><script>'), false, path);
-    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt; **bold**'), path);
-  };
-  await check(`/cards/${id}`);
-  await answer({ choices: { a: '"><script>' } });
-  await check(`/cards/${id}`);
-  await check('/?view=history');
-});
-
-test('a reader who cannot answer still sees the rows', async () => {
-  const { d, id, agent } = await desk();
-  await d.call('POST', `/api/cards/${id}/close`, { token: agent });
-  const jar = await signIn(d, 'admin');
-  assert.match((await send(d, 'GET', `/cards/${id}`, { jar })).text, /#101 Fix the login redirect: claude · codex · grok/);
 });

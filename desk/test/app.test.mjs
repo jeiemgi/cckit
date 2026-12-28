@@ -368,20 +368,18 @@ test('an answer with only a note for the whole card counts as sent, as on the de
   assert.ok(!row || row.pending === 0);
 });
 
-test('with DESK_APP_MAIN=1 the inbox and card links open the app; a query keeps the pages', async () => {
+test('the old addresses open the app: the inbox, a card, the settings', async () => {
   const { d, create, jar } = await desk();
   const card = await create({ items: ITEMS });
   const get = async (path) => d.handler.fetch(new Request(`${ORIGIN}${path}`, { headers: { cookie: cookie(jar) }, redirect: 'manual' }), d.env, d.ctx);
-  assert.equal((await get('/')).status, 200);
-  assert.equal((await get(`/cards/${card.id}`)).status, 200);
-  d.env.DESK_APP_MAIN = '1';
-  let res = await get('/');
-  assert.equal(res.status, 302);
-  assert.equal(res.headers.get('location'), '/app');
-  res = await get(`/cards/${card.id}`);
-  assert.equal(res.headers.get('location'), `/app#/c/${card.id}`);
-  assert.equal((await get('/?classic=1')).status, 200);
-  assert.equal((await get('/?view=history')).status, 200);
+  for (const [path, to] of [['/', '/app'], ['/?classic=1', '/app'], ['/?view=history', '/app'], ['/next', '/app'], [`/cards/${card.id}`, `/app#/c/${card.id}`], ['/settings', '/app#/ajustes'], ['/preferences', '/app#/ajustes'], ['/connections', '/app#/ajustes']]) {
+    const res = await get(path);
+    assert.ok([302, 303].includes(res.status), `${path} ${res.status}`);
+    assert.equal(res.headers.get('location'), to, path);
+  }
+  // The classic forms are gone.
+  const post = await d.handler.fetch(new Request(`${ORIGIN}/cards/${card.id}/answer`, { method: 'POST', headers: { cookie: cookie(jar), origin: ORIGIN, 'content-type': 'application/x-www-form-urlencoded' }, body: 'choice=a' }), d.env, d.ctx);
+  assert.equal(post.status, 404);
 });
 
 test('the inbox sends summaries with an ETag; the opened card is read whole', async () => {

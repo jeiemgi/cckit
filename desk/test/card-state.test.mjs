@@ -22,49 +22,6 @@ async function desk() {
 
 const has = (text, part) => text.indexOf(part) !== -1;
 
-test('a card with unanswered rows says how many are left; answered whole, it says there is nothing to do', async () => {
-  const { create, answer, html } = await desk();
-  const { body } = await create({ items: ITEMS });
-  assert.ok(has(await html(`/cards/${body.id}`), 'Your turn: 2 of 2 left.'));
-  await answer(body.id, { choices: { a: 'yes' } });
-  assert.ok(has(await html(`/cards/${body.id}`), 'Your turn: 1 of 2 left.'));
-  await answer(body.id, { choices: { a: 'yes', b: 'no' } });
-  const page = await html(`/cards/${body.id}`);
-  assert.ok(has(page, 'Sent. Nothing to do.'));
-  assert.ok(has(page, 'The agent has not read it yet.'));
-  // The answers sit in one folded history after the form, not before the questions.
-  assert.ok(has(page, '<details class="history"><summary>History: 2 answers · version 1</summary>'));
-  assert.ok(page.indexOf('class="state-line') < page.indexOf('<details class="history">'));
-});
-
-test('a card without rows asks for its one choice', async () => {
-  const { create, html } = await desk();
-  const { body } = await create({ options: ['pass', 'fail'] });
-  assert.ok(has(await html(`/cards/${body.id}`), 'Your turn to answer.'));
-});
-
-test('a new proposal with replaces closes the earlier card, and each page links the other', async () => {
-  const { d, token, create, answer, html } = await desk();
-  const old = (await create({ title: 'Round one', items: ITEMS })).body;
-  await answer(old.id, { choices: { a: 'yes' } });
-  const { status, body: fresh } = await create({ title: 'Round two', items: ITEMS, replaces: old.id });
-  assert.equal(status, 201);
-  assert.equal(fresh.replaces, old.id);
-  const earlier = (await d.call('GET', `/api/cards/${old.id}`, { token })).body;
-  assert.equal(earlier.status, 'closed');
-  assert.equal(earlier.replaced_by, fresh.id);
-  const oldPage = await html(`/cards/${old.id}`);
-  assert.ok(has(oldPage, 'No need to answer this one: it was replaced by'));
-  assert.ok(has(oldPage, `<a href="/cards/${fresh.id}">Round two</a>`));
-  const newPage = await html(`/cards/${fresh.id}`);
-  assert.ok(has(newPage, 'This is the newest proposal. It replaces:'));
-  assert.ok(has(newPage, `<a href="/cards/${old.id}">Round one</a>`));
-  // The inbox lists only the live round.
-  const list = await html('/');
-  assert.ok(has(list, 'Round two'));
-  assert.equal(has(list, 'Round one'), false);
-});
-
 test('replaces must name a card the agent may close', async () => {
   const { d, create } = await desk();
   assert.equal((await create({ replaces: 'no-such-card' })).status, 400);
