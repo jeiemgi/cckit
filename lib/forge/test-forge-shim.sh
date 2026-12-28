@@ -45,6 +45,7 @@ code=200; out='{}'
 _d_graphql='{"data":{}}'
 _d_issues='[{"number":99,"title":"[Effort] 99 · demo effort","state":"open","labels":[{"name":"effort"}],"body":""},{"number":5,"title":"PR","state":"open","labels":[],"pull_request":{}}]'
 _d_diff="$(printf 'diff --git a/src/app.ts b/src/app.ts\n+app')"
+_d_commits='[{"sha":"aaaaaaa1","commit":{"message":"feat: one\n\nbody","author":{"name":"t","email":"t@t"},"committer":{"name":"t","email":"t@t"}}},{"sha":"bbbbbbb2","commit":{"message":"fix: two","author":{"name":"t","email":"t@t"},"committer":{"name":"GitHub","email":"noreply@github.com"}}}]'
 ep="${path%%\?*}"
 case "$ep" in ${GH_FAIL_EP:-//never//})
   printf '{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}\n404'; exit 0 ;;
@@ -83,7 +84,7 @@ case "$method $ep" in
     out="{\"number\":$n,\"title\":\"${GH_TITLE:-Fix the thing}\",\"state\":\"$(state_of "$n")\",\"body\":\"${GH_BODY:-## Goal\\nship it}\",\"labels\":${GH_LABELS:-[]},\"milestone\":{\"number\":3,\"title\":\"M1\"},\"user\":{\"login\":\"me\"},\"html_url\":\"https://github.com/o/r/issues/$n\",\"node_id\":\"I_$n\"}" ;;
   "POST repos/"*"/pulls")         out='{"number":7,"html_url":"https://github.com/o/r/pull/7","user":{"login":"me"},"node_id":"PR_7"}' ;;
   "GET repos/"*"/pulls")          out="[{\"number\":9,\"title\":\"feat: sub 9\",\"head\":{\"ref\":\"${GH_HEAD:-fix/9-x}\",\"sha\":\"abc1234def\"},\"base\":{\"ref\":\"${GH_BASE:-develop}\"},\"state\":\"open\",\"merged_at\":null,\"html_url\":\"https://github.com/o/r/pull/9\",\"body\":\"\",\"draft\":false,\"labels\":[]}]" ;;
-  "GET repos/"*"/pulls/"*"/commits") out='[{"commit":{"message":"feat: one\n\nbody"}},{"commit":{"message":"fix: two"}}]' ;;
+  "GET repos/"*"/pulls/"*"/commits") out="${GH_PR_COMMITS:-$_d_commits}" ;;
   "GET repos/"*"/pulls/"*"/files")   out='[{"filename":"src/app.ts"}]' ;;
   "PUT repos/"*"/pulls/"*"/merge")   out='{"merged":true,"sha":"deadbeef"}' ;;
   "PATCH repos/"*"/pulls/"*)         out='{}' ;;

@@ -125,6 +125,9 @@ Other recent changes to the loop:
   decision, in that order. `pr.titleScopesFile` refuses a commit scope the file does not list.
 - **`cckit merge` keeps a worktree that holds untracked files**, lists them, and prints the command
   that removes it, instead of refusing the merge (#653).
+- **`cckit merge` refuses a PR with a commit signed by an agent.** An author or committer that
+  names one (Claude, Grok, Codex, Copilot, …), merge commits included, stops the merge: a squash
+  would write it into the base as a `Co-authored-by` line (#833).
 
 The weekly rhythm: `cckit plan --issues` on Monday for the week's order (blockers first, then
 `priority:p0` → `p3`), `cckit next` daily, `cckit gc` on Friday.

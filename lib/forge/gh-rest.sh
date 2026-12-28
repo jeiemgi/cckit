@@ -37,6 +37,7 @@
 #   gh_rest_pr_for_head <repo> <branch>   the open PR number for a head branch
 #   gh_rest_pr_json <repo> <pr>           {mergeable,mergeStateStatus,baseRefName,headRefName,body,title,mergeCommit,state}
 #   gh_rest_pr_commit_subjects <repo> <pr>  one subject line per PR commit, oldest first
+#   gh_rest_pr_commit_idents <repo> <pr>    sha7|author name|author email|committer name|committer email per PR commit
 #   gh_rest_pr_merge <repo> <pr> <squash|merge|rebase>
 #   gh_rest_pr_closing_issues <repo> <pr>
 #   gh_rest_pr_diff <repo> <pr>
@@ -369,6 +370,11 @@ gh_rest_pr_json() {
 gh_rest_pr_commit_subjects() {
   _ghr_read "repos/$1/pulls/$2/commits" -X GET -f per_page=100 --paginate \
     --jq '.[].commit.message | split("\n")[0]'
+}
+
+gh_rest_pr_commit_idents() {
+  _ghr_read "repos/$1/pulls/$2/commits" -X GET -f per_page=100 --paginate \
+    --jq '.[] | [(.sha // "" | .[0:7]), .commit.author.name, .commit.author.email, .commit.committer.name, .commit.committer.email] | join("|")'
 }
 
 gh_rest_pr_merge() {
