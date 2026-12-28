@@ -2199,7 +2199,7 @@ async function route(request, env, ctx, deps) {
   if (isAppPath(pathname)) {
     if (!session) {
       if (pathname.startsWith('/app/api/')) throw new HttpError(401, copy.signInExpired);
-      return redirect('/login?next=/app');
+      return redirect(`/login?next=${APP_DESK_PATH.test(pathname) ? pathname : '/app'}`);
     }
     if (!canRead(session.role)) throw new HttpError(403, copy.noAccessTitle);
     // The app shows one desk, in that desk's colours (desks.js). Its page lives at /app/<slug>; its JSON

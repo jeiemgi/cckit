@@ -240,3 +240,10 @@ test('the app address names the desk: /app/<slug>, main by its name', async () =
   assert.deepEqual(me.desks.map((x) => x.slug), ['home', 'lab']);
   assert.ok(mainCard);
 });
+
+test('signed out, a desk address signs in and comes back to that desk', async () => {
+  const { d } = await twoDesks();
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/lab`, { redirect: 'manual' }), d.env, d.ctx);
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/login?next=/app/lab');
+});
