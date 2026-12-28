@@ -22,6 +22,7 @@ import { parseProtoNotes } from './proto-notes.js';
 import { annotatedRows, imageRows } from './annotated.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 import { cardDesk, deskCookie, deskKey, deskSlug, desksOf, switchDesk } from './desks.js';
+import { inForce, parseUntil, postpone, today } from './postpone.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
 const ONE = '_';
@@ -169,6 +170,9 @@ async function cardJson(env, card, answers, reads, pre = null) {
     drafts: (pre?.drafts ?? []).map((d) => ({ id: d.id, by: d.drafted_by, choice: d.choice, note: d.note, at: d.created_at, expires_at: d.expires_at, stale: d.card_version !== card.version })),
     replaces: card.replaces ?? null,
     replaced_by: card.replaced_by ?? null,
+    // This person put the card off until that day (YYYY-MM-DD, the desk's time zone): it waits out of
+    // Pendientes and comes back by itself that day. Not an answer.
+    postponed: pre?.postponed ?? null,
     blocking: card.blocking === 1,
     irreversible: card.irreversible === 1,
     items,
@@ -200,19 +204,19 @@ function topics(cards) {
 }
 
 // Every live card the person can answer, newest first, with the earlier rounds of each topic.
-async function inbox(env, session) {
+async function inbox(env, session, deps = {}) {
   const kinds = KINDS.filter((k) => canAnswer(session.role, k));
   if (!kinds.length) return { cards: [] };
   const marks = kinds.map(() => '?').join(', ');
   const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE desk_id = ? AND status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
     .bind(session.desk, ...kinds)
     .all();
-  return { cards: await withRounds(env, live, session, { summary: true }), me: session.id };
+  return { cards: await withRounds(env, live, session, { summary: true, now: deps?.now?.() }), me: session.id };
 }
 
 // The cards as the app reads them, with the earlier rounds of each chain so a card can show the
 // rounds it replaced.
-async function withRounds(env, list, session = null, { summary = false } = {}) {
+async function withRounds(env, list, session = null, { summary = false, now: clock } = {}) {
   const rows = [...list];
   const have = new Set(rows.map((c) => c.id));
   let wanted = list.map((c) => c.replaces).filter((id) => id && !have.has(id));
@@ -227,11 +231,12 @@ async function withRounds(env, list, session = null, { summary = false } = {}) {
   const ids = rows.map((c) => c.id);
   // One query per table for every card, and the prototype checks side by side: the inbox used to
   // make four round trips per card, one after the other.
-  const now = new Date().toISOString();
+  const now = (clock ?? new Date()).toISOString();
+  const day = today(env, clock ?? new Date());
   // A summary skips the images, the prototype checks (one storage read per card), the versions, the
   // marks and the attached images: only an opened card shows them.
   const none = Promise.resolve(new Map());
-  const [answers, reads, images, protos, versions, drafts, marks, attached, imageItems, markImages] = await Promise.all([
+  const [answers, reads, images, protos, versions, drafts, marks, attached, imageItems, markImages, postponed] = await Promise.all([
     groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN ({ids})', ids, 'card_id'),
     summary ? none : groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
@@ -257,6 +262,7 @@ async function withRounds(env, list, session = null, { summary = false } = {}) {
       ids,
       'card_id',
     ) : none,
+    session ? groupBy(env.DB, 'SELECT * FROM card_postponements WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id') : none,
   ]);
   // answer id -> rows, per card.
   const byAnswer = (rows, shape) => {
@@ -270,7 +276,7 @@ async function withRounds(env, list, session = null, { summary = false } = {}) {
   const markOf = (r) => ({ image_id: r.image_id, n: r.n, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h, note: r.note });
   const imageOf = (cardId) => (r) => ({ ...publicAnswerImage(cardId, r), src: `/cards/${encodeURIComponent(cardId)}/answers/${encodeURIComponent(r.answer_id)}/images/${r.n}` });
   const mine = (id) => (drafts.get(id) ?? []).filter((d) => d.person_id === session?.id && d.expires_at > now);
-  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { summary, images: images.get(c.id) ?? [], imageRows: summary ? imageItems.get(c.id) ?? [] : images.get(c.id) ?? [], markImages: summary ? byAnswer(markImages.get(c.id), (r) => ({ image_id: r.image_id })) : null, proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
+  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { summary, images: images.get(c.id) ?? [], imageRows: summary ? imageItems.get(c.id) ?? [] : images.get(c.id) ?? [], markImages: summary ? byAnswer(markImages.get(c.id), (r) => ({ image_id: r.image_id })) : null, proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), postponed: inForce((postponed.get(c.id) ?? []).filter((r) => r.person_id === session?.id), day), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
   return topics(await Promise.all(cards));
 }
 
@@ -383,6 +389,20 @@ async function setTags(request, env, session, id) {
   const tags = cardTags(data.tags);
   await env.DB.prepare('UPDATE cards SET tags_json = ? WHERE id = ?').bind(tags.length ? JSON.stringify(tags) : null, id).run();
   return json(await oneCard(env, id, session));
+}
+
+// The person puts a card off until a day, or brings it back with `until: null`. Only someone who may
+// answer the card may put it off; agents read it on the card and never set it.
+async function postponeCard(request, env, session, deps, id) {
+  const data = await readBody(request);
+  const card = await env.DB.prepare('SELECT kind, status FROM cards WHERE id = ?').bind(id).first();
+  if (!card) throw new HttpError(404, 'no such card');
+  if (!canAnswer(session.role, card.kind)) throw new HttpError(403, 'you may not put off this card');
+  if (card.status === 'closed') throw new HttpError(409, 'card is closed');
+  const now = deps?.now?.() ?? new Date();
+  await postpone(env.DB, id, session.id, parseUntil(data.until, env, now), now.toISOString());
+  const c = await env.DB.prepare('SELECT * FROM cards WHERE id = ?').bind(id).first();
+  return json((await withRounds(env, [c], session, { now })).find((x) => x.id === id));
 }
 
 // No red: red is kept for errors. A tag saved as red before that shows with no colour.
@@ -604,7 +624,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
     res.headers.append('set-cookie', deskCookie(id));
     return res;
   }
-  if (pathname === '/app/api/inbox' && method === 'GET') return withEtag(request, await inbox(env, session));
+  if (pathname === '/app/api/inbox' && method === 'GET') return withEtag(request, await inbox(env, session, deps));
   if (pathname === '/app/api/history' && method === 'GET') return json(await history(env, session, new URL(request.url)));
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   // The current desk's colours as a stylesheet: Ajustes loads it after a colour is picked, so the page
@@ -624,6 +644,8 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   if (drafted && method === 'POST') return draftAction(request, env, ctx, session, deps, decodeURIComponent(drafted[1]), drafted[2]);
   const old = /^\/app\/api\/cards\/([^/]+)\/replaced$/.exec(pathname);
   if (old && method === 'POST') return markReplaced(request, env, ctx, session, deps, decodeURIComponent(old[1]));
+  const later = /^\/app\/api\/cards\/([^/]+)\/postpone$/.exec(pathname);
+  if (later && method === 'POST') return postponeCard(request, env, session, deps, decodeURIComponent(later[1]));
   const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);

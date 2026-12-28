@@ -1,6 +1,6 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk } from './lib/store.svelte.js';
-  import { ago, plural, place } from './lib/text.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone } from './lib/store.svelte.js';
+  import { ago, plural, place, dayName } from './lib/text.js';
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
   import { getItem, setItem } from './lib/storage.js';
@@ -96,8 +96,9 @@
     ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   };
   const groups = $derived([
-    { label: 'Tickets', places: [{ view: 'board', label: 'Board' }] },
+    // One division: the Board and the project's lists sit together (the maintainer, 2026-12-28).
     { label: desk.me.project || 'Proyecto', places: [
+      { view: 'board', label: 'Board' },
       { view: 'inbox', label: 'Pendientes', count: inbox().length },
       { view: 'borradores', label: 'Borradores', count: 0 },
       { view: 'historial', label: 'Historial', count: 0 },
@@ -271,6 +272,22 @@
           {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
         {/each}
       </ul>
+      {#if listView === 'inbox' && postponedCards().length}
+        <section class="replaced-box" aria-labelledby="later-h">
+          <h2 id="later-h">Pospuestas · {postponedCards().length}</h2>
+          <p class="lede">Las pusiste para otro día. Vuelven solas a Pendientes ese día; no cuentan como respuesta.</p>
+          <ul class="rows">
+            {#each postponedCards() as c (c.id)}
+              <li class="replaced-row">
+                <a href="#/c/{c.id}" aria-current={open?.id === c.id ? 'true' : undefined}><strong class="row-title">{c.title}</strong><span class="row-meta">Vuelve {dayName(c.postponed.until)}</span></a>
+                <span class="replaced-actions">
+                  <button class="btn btn-sm" onclick={() => postpone(c, null).catch((e) => (desk.error = e.message))}>Traer de vuelta</button>
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
       {#if listView === 'borradores' && likelyReplaced().length}
         <section class="replaced-box" aria-labelledby="replaced-h">
           <h2 id="replaced-h">Parecen reemplazados</h2>

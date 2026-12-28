@@ -3,6 +3,7 @@
 // with their own session, and presses Confirm. Nothing the app holds can confirm it, so a model cannot
 // answer for the person even if it sees every response the desk sends it.
 
+import { inForce, today } from './postpone.js';
 import { StaleCardError, answerFields, insertAnswer, loadAnswerableCard, loadCard } from './answers.js';
 import { HttpError, json } from './http.js';
 import { canAnswer, isRole } from './roles.js';
@@ -28,8 +29,12 @@ export async function myPending(env, who, origin, desk = 'main') {
   const { results } = await env.DB.prepare(
     "SELECT id, kind, title, options_json, created_by, created_at, conversation_title FROM cards WHERE status = 'open' AND desk_id = ? ORDER BY created_at DESC, id LIMIT 500",
   ).bind(desk).all();
+  // Cards this person put off wait out of the list until their day, as in the app's Pendientes.
+  const { results: later } = await env.DB.prepare('SELECT * FROM card_postponements WHERE person_id = ? ORDER BY created_at, rowid').bind(person.id).all();
+  const day = today(env, new Date());
+  const off = new Set([...Map.groupBy(later, (r) => r.card_id)].filter(([, list]) => inForce(list, day)).map(([id]) => id));
   const cards = results
-    .filter((c) => canAnswer(person.role, c.kind))
+    .filter((c) => canAnswer(person.role, c.kind) && !off.has(c.id))
     .slice(0, PENDING_LIMIT)
     .map(({ options_json, ...c }) => ({ ...c, options: JSON.parse(options_json), url: cardLink(origin, c.id) }));
   return json({ person: person.id, cards });
