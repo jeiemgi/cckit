@@ -3,7 +3,8 @@
 // A preset changes only the colours it names; everything else keeps the default look (src/desk-theme.js).
 //
 //   GET /api/settings/theme   {preset, custom, presets, keys, updated_at, updated_by}
-//   PUT /api/settings/theme   body = {preset, custom?}; custom = {light: {key: "#rrggbb"}, dark: {...}}
+//   PUT /api/settings/theme   body = {preset, hue?, custom?}; custom = {light: {key: "#rrggbb"}, dark: {...}}
+//                             hue = an OKLCH hue from HUE_MIN to HUE_MAX, or null: the primary colour picked on a slider
 //
 // A person whose role may set models (roles.js) or an agent may set it. Every colour is #rrggbb, and a
 // colour is refused when it leaves text under 4.5:1 contrast against the colour it sits on.
@@ -80,7 +81,30 @@ export function isRed(hex) {
   return h <= 20 || h >= 340;
 }
 const redKey = (k, v) => !RED_ALLOWED.has(k) && !k.endsWith('-content') && isRed(v);
-export const DEFAULT_THEME = { preset: 'forest', custom: { light: {}, dark: {} } };
+export const DEFAULT_THEME = { preset: 'forest', hue: null, custom: { light: {}, dark: {} } };
+
+// A primary colour picked on a slider (the maintainer, 2026-12-28): an OKLCH hue at a lightness and
+// chroma set per mode, so every hue keeps its text readable (white on it in light, ink on it in dark,
+// 5.6:1 or more). The range leaves out the reds, which stay for errors.
+export const HUE_MIN = 50;
+export const HUE_MAX = 330;
+const HUE_LC = { light: [0.5, 0.15, '#ffffff'], dark: [0.8, 0.13, '#0b0f14'] };
+const gamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+// OKLCH to #rrggbb, lowering the chroma until the colour fits in sRGB.
+export function oklchHex(L, C, h) {
+  for (let c = C; c >= 0; c -= 0.005) {
+    const a = c * Math.cos((h * Math.PI) / 180);
+    const b = c * Math.sin((h * Math.PI) / 180);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const q = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q];
+    if (rgb.every((v) => v >= -0.0005 && v <= 1.0005)) return '#' + rgb.map((v) => Math.round(Math.min(1, Math.max(0, gamma(v))) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  return '#808080';
+}
+export const hueColours = (h, mode) => ({ primary: oklchHex(HUE_LC[mode][0], HUE_LC[mode][1], h), 'primary-content': HUE_LC[mode][2] });
+const validHue = (h) => Number.isInteger(h) && h >= HUE_MIN && h <= HUE_MAX;
 
 // WCAG relative luminance and contrast ratio of two #rrggbb colours.
 const luminance = (hex) => {
@@ -110,7 +134,7 @@ const tint = (c, mode, keep) => {
 };
 
 // The full colour set a theme gives one mode: the default look, the preset, the custom colours, then the tint.
-export const colours = (theme, mode) => tint({ ...BASE[mode], ...PRESETS[theme.preset]?.[mode], ...theme.custom?.[mode] }, mode, theme.custom?.[mode] ?? {});
+export const colours = (theme, mode) => tint({ ...BASE[mode], ...PRESETS[theme.preset]?.[mode], ...(validHue(theme.hue) ? hueColours(theme.hue, mode) : {}), ...theme.custom?.[mode] }, mode, theme.custom?.[mode] ?? {});
 // The default look's tinted surfaces: src/desk-theme.js and app/src/app.css carry these values.
 export const DEFAULT_SURFACES = { light: colours(DEFAULT_THEME_REF(), 'light'), dark: colours(DEFAULT_THEME_REF(), 'dark') };
 function DEFAULT_THEME_REF() { return { preset: 'forest', custom: { light: {}, dark: {} } }; }
@@ -124,7 +148,9 @@ const PAIRS = [
 
 export function parseTheme(data) {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new HttpError(400, 'the body must be an object');
-  for (const k of Object.keys(data)) if (!['preset', 'custom'].includes(k)) throw new HttpError(400, `unknown field ${k}: use preset, custom`);
+  for (const k of Object.keys(data)) if (!['preset', 'hue', 'custom'].includes(k)) throw new HttpError(400, `unknown field ${k}: use preset, hue, custom`);
+  const hue = data.hue ?? null;
+  if (hue !== null && !validHue(hue)) throw new HttpError(400, `hue must be a whole number from ${HUE_MIN} to ${HUE_MAX}, or null`);
   const preset = data.preset ?? 'forest';
   if (!PRESET_IDS.includes(preset)) throw new HttpError(400, `preset must be one of ${PRESET_IDS.join(', ')}`);
   const raw = data.custom ?? {};
@@ -141,7 +167,7 @@ export function parseTheme(data) {
       custom[m][k] = v.toLowerCase();
     }
   }
-  const theme = { preset, custom };
+  const theme = { preset, hue, custom };
   for (const m of MODES) {
     const c = colours(theme, m);
     for (const [bg, fg] of PAIRS) {
@@ -164,12 +190,12 @@ export async function readTheme(db, desk) {
   const preset = PRESET_IDS.includes(stored.preset) ? stored.preset : 'forest';
   // A stored red colour outside `error` (saved before the rule) is dropped, so the default shows.
   const clean = (set) => Object.fromEntries(Object.entries(set ?? {}).filter(([k, v]) => typeof v === 'string' && HEX.test(v) && !redKey(k, v)));
-  return { preset, custom: { light: clean(stored.custom?.light), dark: clean(stored.custom?.dark) }, updated_at: row.updated_at, updated_by: row.updated_by };
+  return { preset, hue: validHue(stored.hue) ? stored.hue : null, custom: { light: clean(stored.custom?.light), dark: clean(stored.custom?.dark) }, updated_at: row.updated_at, updated_by: row.updated_by };
 }
 
 export async function writeTheme(db, theme, by, at, desk) {
   const key = deskKey(KEY, desk);
-  const value = JSON.stringify({ preset: theme.preset, custom: theme.custom });
+  const value = JSON.stringify({ preset: theme.preset, hue: theme.hue ?? null, custom: theme.custom });
   await db.batch([
     db.prepare(
       `INSERT INTO settings (key, value_json, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4)
@@ -183,7 +209,7 @@ export async function writeTheme(db, theme, by, at, desk) {
 // The CSS that puts a theme over the default look: only the colours it changes, nothing for the default.
 export function themeCss(theme) {
   const block = (sel, mode) => {
-    const set = { ...PRESETS[theme.preset]?.[mode], ...theme.custom?.[mode] };
+    const set = { ...PRESETS[theme.preset]?.[mode], ...(validHue(theme.hue) ? hueColours(theme.hue, mode) : {}), ...theme.custom?.[mode] };
     // A tinted surface goes out when it differs from the default look's.
     const c = colours(theme, mode);
     for (const k of Object.keys(TINT[mode])) if (c[k] !== DEFAULT_SURFACES[mode][k]) set[k] = c[k];

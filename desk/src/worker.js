@@ -15,6 +15,7 @@ import protoNotes from '../static/proto-notes.js';
 import appJs from '../static/app.js';
 import appCss from '../static/app.css';
 import appBoardJs from '../static/app-board.js';
+import appMode from '../static/app-mode.js';
 import appBoardCss from '../static/app-board.css';
 import protoPins from '../static/proto-pins.js';
 import icon180 from '../static/icons/icon-180.png';
@@ -58,6 +59,7 @@ export default createHandler({
   appJs,
   appCss,
   appBoardJs,
+  appMode,
   appBoardCss,
   theme,
   refresh,

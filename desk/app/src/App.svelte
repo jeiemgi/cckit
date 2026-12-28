@@ -128,6 +128,9 @@
   }
   const colorNames = { gray: 'Gris', blue: 'Azul', green: 'Verde', amber: 'Ámbar', purple: 'Morado', teal: 'Turquesa', pink: 'Rosa' };
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
+  // A rail tooltip hides once its icon is clicked, and shows again after the pointer leaves it.
+  const tipOff = (e) => e.currentTarget.classList.add('tip-off');
+  const tipOn = (e) => e.currentTarget.classList.remove('tip-off');
 </script>
 
 <div class="shell" bind:this={shellEl} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
@@ -140,7 +143,7 @@
           <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label={`Mesa: ${here.name}. Cambiar de mesa`} aria-haspopup="menu">
             <span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>
           </div>
-          <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-40 w-64 p-2 shadow-lg" role="menu">
+          <ul tabindex="-1" class="dropdown-content menu popover z-40 w-64" role="menu">
             <li class="menu-title">Mesas</li>
             {#each desks as d (d.id)}
               <li role="none"><button type="button" role="menuitemradio" aria-checked={d.id === here.id} class:menu-active={d.id === here.id} onclick={() => pickDesk(d.id)}><span class="desk-mark desk-mark-sm" {@attach tint(d)} aria-hidden="true">{initial(d)}</span><span class="flex-1 truncate">{d.name}</span>{#if d.id === here.id}<svg class="desk-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{/if}</button></li>
@@ -153,24 +156,24 @@
       {#each groups as g, gi}
         {#if gi}<li class="rail-sep" role="separator"></li>{/if}
         {#each g.places as p}
-          <li class="tooltip tooltip-right" data-tip={p.count ? `${p.label} · ${p.count}` : p.label}>
+          <li class="tooltip tooltip-right" onpointerdown={tipOff} onpointerleave={tipOn} data-tip={p.count ? `${p.label} · ${p.count}` : p.label}>
             <a class="btn btn-ghost btn-square rail-btn" class:rail-on={listView === p.view} href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} aria-label={p.count ? `${p.label}, ${p.count} esperan` : p.label}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
-              {#if p.count}<span class="rail-dot" aria-hidden="true">{p.count > 9 ? '9+' : p.count}</span>{/if}
+              {#if p.count}<span class="rail-dot" aria-hidden="true"></span>{/if}
             </a>
           </li>
         {/each}
       {/each}
     </ul>
     <ul class="rail rail-end">
-      <li class="tooltip tooltip-right" data-tip="Ajustes">
+      <li class="tooltip tooltip-right" onpointerdown={tipOff} onpointerleave={tipOn} data-tip="Ajustes">
         <a class="btn btn-ghost btn-square rail-btn" class:rail-on={listView === 'ajustes'} href="#/ajustes" aria-current={listView === 'ajustes' ? 'page' : undefined} aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg></a>
       </li>
       <li class="dropdown dropdown-right dropdown-end">
-        <div class="tooltip tooltip-right" data-tip="Cuenta">
+        <div class="tooltip tooltip-right" onpointerdown={tipOff} onpointerleave={tipOn} data-tip="Cuenta">
           <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label="Cuenta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg></div>
         </div>
-        <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-40 w-56 p-2 shadow-lg">
+        <ul tabindex="-1" class="dropdown-content menu popover z-40 w-56">
           {#if desk.me.role}<li class="menu-title">Sesión: {desk.me.role}</li>{/if}
           <li><a href="/?classic=1">Mesa actual</a></li>
           <li><form method="post" action="/logout" class="p-0"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button type="submit" class="w-full text-left px-3 py-1.5">Cerrar sesión</button></form></li>
@@ -226,7 +229,7 @@
         </section>
       </div>
     {:else if listView === 'board'}
-      {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{/await}
+      {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el Board. Recarga la página; si sigue igual, la mesa no tiene publicados sus archivos del Board.</p>{/await}
     {:else if listView === 'ajustes'}
       <Settings />
     {:else}
@@ -241,7 +244,7 @@
         {#if moreTags.length}
           <div class="dropdown dropdown-end flex-none">
             <div tabindex="0" role="button" class="btn btn-sm btn-ghost rounded-full">Más <span class="badge badge-sm">{moreTags.length}</span></div>
-            <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-30 w-72 max-h-80 overflow-y-auto flex-nowrap p-2 shadow-lg">
+            <ul tabindex="-1" class="dropdown-content menu popover z-30 w-72 max-h-80 overflow-y-auto flex-nowrap">
               {#each moreTags as t (t.key)}
                 <li><button onclick={() => pick(t.key)}><span class="badge badge-sm tag" data-color={colorOf(t.label)}>{t.n}</span><span class="truncate">{t.label}</span></button></li>
               {/each}
