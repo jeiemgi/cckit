@@ -15,7 +15,9 @@ test('a flow block draws one box per step, the first marked as the start and the
   assert.match(html, /^<ol class="flow"><li><span class="flow-tag">[^<]+<\/span><span>Vault: <strong>add<\/strong> the key/);
   assert.match(html, /<li><span>Console: generate the token<\/span><\/li>/, 'a middle step has no tag');
   assert.match(html, /<li><span class="flow-tag">[^<]+<\/span><span>Vault: value saved<\/span><\/li><\/ol>$/);
-  assert.doesNotMatch(renderMarkdown(fence('flow', ['<script>x</script>'])), /<script>/, 'steps are escaped');
+  const escaped = renderMarkdown(fence('flow', ['<SCRIPT>x</script>']));
+  assert.ok(escaped.includes('&lt;SCRIPT&gt;x&lt;/script&gt;'), 'steps are escaped');
+  assert.ok(!escaped.toLowerCase().includes('<script'), 'no raw tag in any case');
 });
 
 test('a code block keeps its language bar and a daisyUI Copy button', () => {
