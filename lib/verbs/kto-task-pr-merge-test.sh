@@ -276,5 +276,19 @@ t "a command in this shell runs in the hub"                 "$(git rev-parse --s
 t "and the hub is on the base branch"                       "$(git rev-parse --abbrev-ref HEAD)" "develop"
 t "git status in this shell succeeds"                       "$(git status --porcelain --untracked-files=no >/dev/null && echo ok || echo fail)" "ok"
 
+# ── #833: a commit signed by an agent (a merge commit included) refuses the merge ──────────────
+: > "$GH_LOG"; GH_MERGEABLE="true"; GH_HEAD="fix/833-x"
+export GH_PR_COMMITS='[{"sha":"c0ffee01","commit":{"message":"fix: ok","author":{"name":"t","email":"t@t"},"committer":{"name":"t","email":"t@t"}}},{"sha":"e6170970","commit":{"message":"Merge branch develop","author":{"name":"Claude","email":"noreply@anthropic.com"},"committer":{"name":"Claude","email":"noreply@anthropic.com"}}}]'
+kto_task_pr_merge 833 >/dev/null 2>"$tmp/err833"; rc=$?
+t "an agent-authored commit refuses the merge (rc 1)"       "$rc" "1"
+t "nothing was merged"                                      "$(merged 833)" "0"
+t "the refusal names the commit and its author"             "$(grep -c "e617097 author 'Claude <noreply@anthropic.com>' names an agent" "$tmp/err833")" "1"
+t "a human commit is not named"                             "$(grep -c 'c0ffee0' "$tmp/err833")" "0"
+export GH_PR_COMMITS='[{"sha":"c0ffee02","commit":{"message":"fix: ok","author":{"name":"Ana","email":"ana@example.com"},"committer":{"name":"Grok","email":"grok@x.ai"}}}]'
+kto_task_pr_merge 834 >/dev/null 2>"$tmp/err834"; rc=$?
+t "an agent committer refuses too"                          "$rc" "1"
+t "the refusal names the committer"                         "$(grep -c "committer 'Grok <grok@x.ai>'" "$tmp/err834")" "1"
+unset GH_PR_COMMITS
+
 [ "$fail" -eq 0 ] && echo "kto-task-pr-merge: all passed" || echo "kto-task-pr-merge: FAILURES"
 exit "$fail"
