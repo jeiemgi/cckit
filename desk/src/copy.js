@@ -5,6 +5,8 @@ export default {
   lang: 'en',
   copyCode: 'Copy',
   copiedCode: 'Copied',
+  flowStart: 'Start',
+  flowEnd: 'End',
   title: 'Review desk',
   authorizeTitle: 'Connect an agent',
   authorizeAsk: '{client} asks to use this desk as an agent, approved by {person}.',

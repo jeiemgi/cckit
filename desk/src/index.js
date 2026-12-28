@@ -2,6 +2,7 @@
 // `createHandler({appJs, appCss, appMode, protoPins, daisyui, icons, …})` takes the text of the static files; src/worker.js passes them in.
 
 import { readBoard } from './board.js';
+import { diagramWarnings } from './markdown.js';
 import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } from './answers.js';
 import { listUnread, markRead, readsByCard } from './reads.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
@@ -157,7 +158,7 @@ async function createCard(request, env, ctx, who, deps) {
     scheduleSync(env, ctx, deps, replaced.id);
   }
   if (blocking) scheduleSync(env, ctx, deps, id);
-  return json(serializeCard(await loadCard(env.DB, id)), 201);
+  return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data), 201);
 }
 
 async function listCards(url, env, desk) {
@@ -292,7 +293,17 @@ async function patchCard(id, request, env, ctx, who, deps) {
     await editCard(env.DB, await loadCard(env.DB, id), data, who, deps.now());
     scheduleSync(env, ctx, deps, id);
   }
-  return json(serializeCard(await loadCard(env.DB, id)));
+  return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data));
+}
+
+// Diagrams drawn with text and over-long flows in the text an agent just sent: the card is saved
+// anyway, and `warnings` tells the agent what to fix (README § Diagrams and code in a card).
+function withWarnings(card, data) {
+  const warnings = [
+    ...diagramWarnings(data?.body_md),
+    ...(Array.isArray(data?.items) ? data.items : []).flatMap((it, i) => diagramWarnings(it?.body_md, `items[${i}].body_md`)),
+  ];
+  return warnings.length ? { ...card, warnings } : card;
 }
 
 async function closeCard(id, env, ctx, who, deps) {

@@ -86,7 +86,7 @@ test('a fence indented under a list item stays in it; after an unindented one th
 
 test('one Copy button per block, none for inline code', () => {
   const html = renderMarkdown(`${fence('', 'a')}\n\ntext \`inline\`\n\n${fence('sql', 'select 1')}`);
-  assert.equal(html.match(/<button type="button" class="copy-code" data-l-copied="Copied">Copy<\/button>/g).length, 2);
+  assert.equal(html.match(/<button type="button" class="copy-code btn btn-ghost btn-xs" data-l-copied="Copied">Copy<\/button>/g).length, 2);
   assert.ok(html.includes('<p>text <code>inline</code></p>'));
   assert.ok(!renderMarkdown('`a` ```b```').includes('<button'));
 });

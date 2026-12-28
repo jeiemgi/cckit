@@ -1,0 +1,57 @@
+// Diagrams and code in a card: a `flow` block draws steps with a start and an end, a code block keeps
+// its own bar and Copy button, and the API warns when a code block holds a diagram drawn with text.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { diagramWarnings, MAX_FLOW_STEPS, renderMarkdown } from '../src/markdown.js';
+import { makeDesk } from './helpers.mjs';
+
+const fence = (lang, lines) => ['```' + lang, ...lines, '```'].join('\n');
+const drawn = fence('', ['Vault: add the key', '      │', '      ▼', 'Console: generate the token']);
+
+test('a flow block draws one box per step, the first marked as the start and the last as the end', () => {
+  const html = renderMarkdown(fence('flow', ['Vault: **add** the key', '', 'Console: generate the token', 'Vault: value saved']));
+  const steps = html.match(/<li>/g);
+  assert.equal(steps.length, 3, 'blank lines are not steps');
+  assert.match(html, /^<ol class="flow"><li><span class="flow-tag">[^<]+<\/span><span>Vault: <strong>add<\/strong> the key/);
+  assert.match(html, /<li><span>Console: generate the token<\/span><\/li>/, 'a middle step has no tag');
+  assert.match(html, /<li><span class="flow-tag">[^<]+<\/span><span>Vault: value saved<\/span><\/li><\/ol>$/);
+  assert.doesNotMatch(renderMarkdown(fence('flow', ['<script>x</script>'])), /<script>/, 'steps are escaped');
+});
+
+test('a code block keeps its language bar and a daisyUI Copy button', () => {
+  const html = renderMarkdown(fence('sh', ['npm test']));
+  assert.match(html, /^<div class="codeblock"><div class="codebar"><span>sh<\/span><button type="button" class="copy-code btn btn-ghost btn-xs"/);
+});
+
+test('a code block with a diagram drawn with text is warned about; code, flows and pipes are not', () => {
+  assert.equal(diagramWarnings(drawn).length, 1);
+  assert.match(diagramWarnings(drawn)[0], /^body_md: .*```flow/);
+  assert.equal(diagramWarnings(fence('', ['A', '  |', 'B'])).length, 1, 'a line that is only a bar draws an arrow');
+  assert.deepEqual(diagramWarnings(fence('sh', ['git log | head -3', 'echo "a -> b"'])), []);
+  assert.deepEqual(diagramWarnings(fence('flow', ['A', 'B', 'C'])), []);
+  assert.deepEqual(diagramWarnings('Outside a block, → is just text.'), []);
+  const long = fence('flow', Array.from({ length: MAX_FLOW_STEPS + 1 }, (_, i) => `Step ${i + 1}`));
+  assert.match(diagramWarnings(long)[0], /has 8 steps; keep it to 7 or fewer/);
+});
+
+test('creating or editing a card answers warnings for each body that breaks the rule, and saves the card', async () => {
+  const d = await makeDesk();
+  const token = await d.agentToken('t3');
+  const items = [
+    { id: 'one', label: 'One', options: ['Yes', 'No'], body_md: drawn },
+    { id: 'two', label: 'Two', options: ['Yes', 'No'], body_md: 'Plain text.' },
+  ];
+  const made = await d.call('POST', '/api/cards', { token, body: { kind: 'plan_draft', title: 'Steps', body_md: drawn, items } });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.warnings.length, 2);
+  assert.match(made.body.warnings[0], /^body_md: /);
+  assert.match(made.body.warnings[1], /^items\[0\]\.body_md: /);
+
+  const clean = await d.call('POST', '/api/cards', { token, body: { kind: 'plan_draft', title: 'Steps', body_md: fence('flow', ['A', 'B']) } });
+  assert.equal(clean.status, 201);
+  assert.equal(clean.body.warnings, undefined, 'no warnings key on a clean card');
+
+  const edited = await d.call('PATCH', `/api/cards/${clean.body.id}`, { token, body: { body_md: drawn, note: 'diagram' } });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.warnings.length, 1);
+});

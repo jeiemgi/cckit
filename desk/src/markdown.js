@@ -71,11 +71,24 @@ function tableAt(lines, at) {
   });
 }
 
+// A `flow` block: one step per line, drawn top to bottom as boxes joined by arrows, the first marked
+// as the start and the last as the end. Agents use it instead of a diagram drawn with text characters.
+function flowBlock(code) {
+  const steps = code.split('\n').map((s) => s.trim()).filter(Boolean);
+  const tag = (i) => (i === 0 ? copy.flowStart : i === steps.length - 1 ? copy.flowEnd : '');
+  const item = (s, i) => {
+    const t = steps.length > 1 ? tag(i) : '';
+    return `<li>${t ? `<span class="flow-tag">${esc(t)}</span>` : ''}<span>${inline(s)}</span></li>`;
+  };
+  return `<ol class="flow">${steps.map(item).join('')}</ol>`;
+}
+
 // A fenced block: a bar with the language and the Copy button (app/src/lib/copy-code.js), then the code, byte for byte.
 function codeBlock(code, info) {
   const lang = (/^[A-Za-z0-9_+#.-]+/.exec(info.trim())?.[0] ?? '').toLowerCase();
+  if (lang === 'flow') return flowBlock(code);
   const cls = lang ? ` class="language-${lang}"` : '';
-  const button = `<button type="button" class="copy-code" data-l-copied="${esc(copy.copiedCode)}">${esc(copy.copyCode)}</button>`;
+  const button = `<button type="button" class="copy-code btn btn-ghost btn-xs" data-l-copied="${esc(copy.copiedCode)}">${esc(copy.copyCode)}</button>`;
   return `<div class="codeblock"><div class="codebar"><span>${esc(lang)}</span>${button}</div><pre><code${cls}>${highlight(code, lang) ?? esc(code)}</code></pre></div>`;
 }
 
@@ -189,4 +202,30 @@ function renderBlocks(lines, depth, tight = false) {
 export function renderMarkdown(source) {
   const text = String(source ?? '').replace(/\u0000/g, '').replace(/\r\n?/g, '\n');
   return renderBlocks(text.split('\n'), 0);
+}
+
+// Box-drawing and arrow characters, or a line that is only a bar or a "v": a diagram drawn with text.
+const DRAWN = /[\u2500-\u257F\u2190-\u21FF\u25B2-\u25C4\u27F5-\u27F9]|^\s*[|vV^]\s*$/m;
+export const MAX_FLOW_STEPS = 7;
+
+/** What an agent should fix in a card body: diagrams drawn with text inside a code block, and flows
+ * too long to read on a phone. The card is still created; the warnings come back with it. */
+export function diagramWarnings(source, where = 'body_md') {
+  const warnings = [];
+  const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
+  for (let at = 0; at < lines.length; at += 1) {
+    const fence = FENCE.exec(lines[at]);
+    if (!fence) continue;
+    const lang = (/^[A-Za-z0-9_+#.-]+/.exec(fence[3].trim())?.[0] ?? '').toLowerCase();
+    const code = [];
+    for (at += 1; at < lines.length && !(lines[at].trim().startsWith(fence[2]) && /^`+$/.test(lines[at].trim())); at += 1) code.push(lines[at]);
+    const text = code.join('\n');
+    if (lang === 'flow') {
+      const steps = code.filter((l) => l.trim()).length;
+      if (steps > MAX_FLOW_STEPS) warnings.push(`${where}: a flow block has ${steps} steps; keep it to ${MAX_FLOW_STEPS} or fewer, or split it.`);
+    } else if (DRAWN.test(text)) {
+      warnings.push(`${where}: a code block holds a diagram drawn with text characters. Write steps for the person as a numbered list, or a flow as a \`\`\`flow block (one short step per line, at most ${MAX_FLOW_STEPS}). Code blocks are only for text to copy or code.`);
+    }
+  }
+  return warnings;
 }
