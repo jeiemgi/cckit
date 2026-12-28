@@ -17,6 +17,13 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 
 `body_md` and answer notes are Markdown, a safe subset (`src/markdown.js`): headings `#` to `####`, horizontal rules, block quotes, nested and task lists, tables, fenced code blocks, bold, italic, strikethrough, inline code, and `https` or `mailto` links. Raw HTML is shown as text. A fenced block gets a Copy button, and colors when tagged `json`, `bash`, `sh`, `shell`, `console`, `javascript`, `typescript`, `sql`, `diff` or `yaml`.
 
+### Diagrams and code in a card
+
+- **Steps the person takes** are a numbered list, never a drawing.
+- **A flow** is a fenced block tagged `flow`: one short step per line, at most 7, read top to bottom. The card draws each step as a box joined by an arrow, the first marked "Inicio" and the last "Fin". Keep each step to a few plain words, such as `Baúl: agregas la llave`.
+- **A code block** is only for text the person copies or for code. It has its own surface, its language and a Copy button, and a long line scrolls inside the block; the card's text keeps its column width.
+- `POST /api/cards` and `PATCH /api/cards/:id` answer `warnings` (and still save the card) when a code block holds a diagram drawn with box-drawing or arrow characters, or a flow has more than 7 steps. `test/diagrams.test.mjs` checks it.
+
 A card is `open`, then `answered` after its first answer, then `closed`. A card can take several answers; a closed card takes none. While it is open and unanswered, the agent that created it can change it (see Editing a card).
 
 ## Option details

@@ -5,6 +5,8 @@ export default {
   lang: 'es-MX',
   copyCode: 'Copiar',
   copiedCode: 'Copiado',
+  flowStart: 'Inicio',
+  flowEnd: 'Fin',
   title: 'Mesa de revisión',
   authorizeTitle: 'Conectar un agente',
   authorizeAsk: '{client} quiere usar esta mesa como agente, con la aprobación de {person}.',
