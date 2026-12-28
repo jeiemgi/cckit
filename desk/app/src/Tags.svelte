@@ -1,6 +1,6 @@
 <script>
   // A card's tags in its header. The reader removes one with its ×, or types a new one and presses Enter.
-  import { tagsOf, colorOf, setTags } from './lib/store.svelte.js';
+  import { tagsOf, tagLabel, colorOf, setTags } from './lib/store.svelte.js';
   let { card } = $props();
   let adding = $state(false);
   let value = $state('');
@@ -13,7 +13,7 @@
   }
   function add(e) {
     e.preventDefault();
-    const t = value.trim();
+    const t = tagLabel(value.trim());
     if (!t) { adding = false; return; }
     value = '';
     if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) save([...tags, t].slice(0, 5));

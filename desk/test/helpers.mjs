@@ -64,6 +64,7 @@ export const COPY_TEXT = readFileSync(COPY_PATH, 'utf8');
 export const ATTACH_TEXT = readFileSync(new URL('../static/attach.js', import.meta.url), 'utf8');
 export const PROTO_NOTES_TEXT = readFileSync(new URL('../static/proto-notes.js', import.meta.url), 'utf8');
 export const APP_JS = readFileSync(new URL('../static/app.js', import.meta.url), 'utf8');
+export const APP_MODE = readFileSync(new URL('../static/app-mode.js', import.meta.url), 'utf8');
 export const APP_CSS = readFileSync(new URL('../static/app.css', import.meta.url), 'utf8');
 export const PROTO_PINS_TEXT = readFileSync(new URL('../static/proto-pins.js', import.meta.url), 'utf8');
 
@@ -150,7 +151,7 @@ export async function makeDesk({ callbackFetch, makeExecutor, loader, sleep } = 
     if (callbackFetch) return callbackFetch(url, init);
     return new Response('ok', { status: 200 });
   };
-  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, copyScript: COPY_TEXT, attach: ATTACH_TEXT, offline: OFFLINE_TEXT, protoNotes: PROTO_NOTES_TEXT, protoPins: PROTO_PINS_TEXT, appJs: APP_JS, appCss: APP_CSS, icons: ICONS, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
+  const handler = createHandler({ fetch: fetchStub, now: () => new Date(clock.t), htmx: HTMX_TEXT, annotate: ANNOTATE_TEXT, annotateCore: ANNOTATE_CORE_TEXT, theme: THEME_TEXT, refresh: REFRESH_TEXT, live: LIVE_TEXT, copyScript: COPY_TEXT, attach: ATTACH_TEXT, offline: OFFLINE_TEXT, protoNotes: PROTO_NOTES_TEXT, protoPins: PROTO_PINS_TEXT, appJs: APP_JS, appMode: APP_MODE, appCss: APP_CSS, icons: ICONS, daisyui: DAISYUI_TEXT, makeExecutor, ...(sleep ? { sleep } : {}) });
   const env = {
     DB: db,
     IMAGES: fakeR2(),

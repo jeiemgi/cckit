@@ -20,15 +20,17 @@
   let error = $state('');
   let view = $state(localStorage.getItem('desk.board.view') || 'board');
   let column = $state('open');
-  let dark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
+  // The mode is <html data-theme>, set by static/app-mode.js from the person's pick or the system.
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  let dark = $state(isDark());
   let wide = $state(matchMedia('(min-width: 64rem)').matches);
   $effect(() => {
-    const m = matchMedia('(prefers-color-scheme: dark)');
+    const m = new MutationObserver(() => (dark = isDark()));
+    m.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const w = matchMedia('(min-width: 64rem)');
-    const a = () => (dark = m.matches);
     const b = () => (wide = w.matches);
-    m.addEventListener('change', a); w.addEventListener('change', b);
-    return () => { m.removeEventListener('change', a); w.removeEventListener('change', b); };
+    w.addEventListener('change', b);
+    return () => { m.disconnect(); w.removeEventListener('change', b); };
   });
   $effect(() => localStorage.setItem('desk.board.view', view));
 
@@ -78,9 +80,9 @@
   {:else if showBoard}
     <div class="kanban-wrap">
       {#if dark}
-        <WillowDark fonts={false}><Kanban {cards} {columns} readonly={true} card={{}} cardContent={BoardCard} /></WillowDark>
+        <WillowDark fonts={false}><Kanban {cards} {columns} readonly={true} render={{ fixedColumnWidth: false }} card={{}} cardContent={BoardCard} /></WillowDark>
       {:else}
-        <Willow fonts={false}><Kanban {cards} {columns} readonly={true} card={{}} cardContent={BoardCard} /></Willow>
+        <Willow fonts={false}><Kanban {cards} {columns} readonly={true} render={{ fixedColumnWidth: false }} card={{}} cardContent={BoardCard} /></Willow>
       {/if}
     </div>
   {:else}
@@ -106,6 +108,8 @@
   .board-head .filters { padding: 0; border: 0; }
   .kanban-wrap { margin: 0 1rem; }
   .kanban-wrap :global(.wx-board) { padding: 0; }
+  /* The board fills the window; each column grows with it up to a readable width. */
+  .kanban-wrap :global(.wx-column:not(.wx-collapsed)) { max-width: 26rem; }
   .kanban-wrap :global(.wx-column-header .wx-toggle) { display: none; }
   .kanban-wrap :global(.wx-column-header) { padding-left: 1rem; }
   .board-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }

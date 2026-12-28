@@ -126,3 +126,24 @@ test('surfaces take a tint of the primary colour; a surface set by hand keeps it
   assert.equal(colours(fixed, 'light')['base-100'], '#ffffff');
   assert.equal(mix('#000000', '#ffffff', 0.5), '#808080');
 });
+
+test('a hue from the slider sets the primary in both modes, readable and never red', async () => {
+  const { HUE_MIN, HUE_MAX, isRed } = await import('../src/theme.js');
+  for (let h = HUE_MIN; h <= HUE_MAX; h += 5) {
+    const t = parseTheme({ preset: 'forest', hue: h });
+    for (const m of ['light', 'dark']) {
+      const c = colours(t, m);
+      assert.ok(contrast(c.primary, c['primary-content']) >= 4.5, `${h} ${m}`);
+      assert.ok(!isRed(c.primary), `${h} ${m} is red`);
+    }
+  }
+  assert.throws(() => parseTheme({ preset: 'forest', hue: 20 }), /hue must be a whole number/);
+  assert.throws(() => parseTheme({ preset: 'forest', hue: 100.5 }), /hue must be a whole number/);
+  assert.match(themeCss(parseTheme({ preset: 'forest', hue: 265 })), /:root,\[data-theme=light\]\{--color-primary:#[0-9a-f]{6};--color-primary-content:#ffffff;/);
+  const d = await makeDesk();
+  const agent = await d.agentToken('planner');
+  const r = await d.call('PUT', '/api/settings/theme', { token: agent, body: { preset: 'ocean', hue: 200 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.hue, 200);
+  assert.equal((await d.call('GET', '/api/settings/theme', { token: agent })).body.hue, 200);
+});
