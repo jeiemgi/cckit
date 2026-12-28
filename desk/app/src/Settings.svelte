@@ -210,6 +210,12 @@
     <p class="lede">Activa: <strong>{models.scales[models.active]?.label}</strong>. Qué modelo usa cada agente para juzgar, construir y tareas repetitivas.</p>
     <div class="set-card"><a class="btn btn-outline" href="#/ajustes/escalas">Ver y cambiar las escalas</a></div>
 
+    {#if desk.me.vault_url}
+      <h2 class="set-title">Llaves</h2>
+      <p class="lede">Las llaves viven en el baúl del proyecto, fuera de la mesa. La mesa nunca ve sus valores.</p>
+      <div class="set-card"><a class="btn btn-outline" href={desk.me.vault_url} target="_blank" rel="noopener noreferrer">Abrir el baúl de llaves</a></div>
+    {/if}
+
     <h2 class="set-title">Cuenta</h2>
     <div class="set-card">
       <form method="post" action="/logout"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-ghost" type="submit">Cerrar sesión</button></form>

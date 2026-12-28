@@ -201,15 +201,21 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .bar-in{max-width:42rem;margin:0 auto;display:flex;gap:.5rem}.bar .grow{flex:1}
 .placeholder{display:grid;place-items:center;min-height:100dvh;color:var(--muted)}
 
+.resizer{display:none}
 /* Desktop: side menu, list and card side by side, flush; the menu folds to icons. */
 @media (min-width:64rem){
-  .shell{display:grid;grid-template-columns:15rem 24rem 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
-  .shell.side-closed{grid-template-columns:4rem 24rem 1fr}
+  .shell{--side-w:15rem;position:relative;display:grid;grid-template-columns:var(--side-w) var(--list-w,24rem) 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
+  .shell.side-closed{--side-w:4rem}
+  .resizer{display:block;position:absolute;top:0;bottom:0;left:calc(var(--side-w) + var(--list-w,24rem) - .25rem);width:.5rem;cursor:col-resize;z-index:5;touch-action:none}
+  .resizer::after{content:"";position:absolute;top:0;bottom:0;left:.1875rem;width:2px;background:transparent;transition:background .15s}
+  .resizer:hover::after,.resizer:focus-visible::after,.resizer:active::after{background:var(--primary)}
+  .resizer:focus-visible{outline:none}
+  .shell.wide .resizer{display:none}
   /* Board and Ajustes are whole pages: no card column beside them. */
   .desk-only{display:revert}.phone-only,.side a.phone-only{display:none}.side .account.desk-only{display:block}
   .side .nav-historial,.side .nav-ajustes{display:flex}
   .side .nav-inbox,.side .nav-board,.side .nav-borradores{order:0}
-  .shell.wide{grid-template-columns:15rem 1fr}.shell.wide.side-closed{grid-template-columns:4rem 1fr}
+  .shell.wide{grid-template-columns:var(--side-w) 1fr}
   .shell.wide .read{display:none}
   .shell.wide.narrow-page .inbox{padding-inline:max(0px,calc((100% - 48rem)/2))}
   .shell.wide.narrow-page .settings{max-width:none;padding-top:.5rem}
