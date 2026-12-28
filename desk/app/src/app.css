@@ -146,7 +146,9 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .q{display:grid;gap:.875rem}
 .q-count{font-size:.8125rem;color:var(--muted)}.draft{color:var(--warn);font-weight:600}
 .q h3{font-size:1.25rem;line-height:1.3}
-.body{display:grid;gap:.5rem}
+.body{display:grid;gap:.5rem;min-width:0;overflow-wrap:anywhere}
+.body pre,.body table{max-width:100%;overflow-x:auto}
+.q,.opt,.opt-main,.opt-label,.opt-detail,.ask{min-width:0;overflow-wrap:anywhere}
 .opts{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .opt{display:flex;gap:.75rem;align-items:flex-start;padding:.875rem 1rem;min-height:3rem;border:1px solid var(--line);border-radius:.75rem;cursor:pointer}
 .opt:hover{background:var(--soft)}
@@ -174,6 +176,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .round{padding:.5rem 0}.round ul{margin:.25rem 0 0;padding-left:1.25rem}
 .proto-test{border-top:1px dashed var(--line);padding-top:1rem}
 .bar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:.625rem 1rem calc(.625rem + env(safe-area-inset-bottom))}
+/* A fade above the floating buttons, so text scrolling under them does not end in a hard cut. */
+.bar::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:1.5rem;background:linear-gradient(to bottom,transparent,var(--surface));pointer-events:none}
 .bar-in{max-width:42rem;margin:0 auto;display:flex;gap:.5rem}.bar .grow{flex:1}
 .placeholder{display:grid;place-items:center;min-height:100dvh;color:var(--muted)}
 

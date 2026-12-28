@@ -2235,6 +2235,11 @@ async function route(request, env, ctx, deps) {
       throw new HttpError(404, 'not found');
     }
   };
+  // With DESK_APP_MAIN=1 the app is the desk's main address: the inbox and a card's link open in the
+  // app. A query (`/?view=history`, `/?classic=1`) and htmx fragments still reach these pages.
+  const appMain = env.DESK_APP_MAIN === '1' && method === 'GET' && !isFragment(request) && !url.search;
+  if (appMain && pathname === '/') return redirect('/app');
+  if (appMain && card) return redirect(`/app#/c/${encodeURIComponent(idOf(card))}`);
   if (pathname === '/' && method === 'GET') return listPage(request, url, env, session);
   if (pathname === '/next' && method === 'GET') return nextPending(env, session);
   if (version && method === 'GET') return cardEdited(idOf(version), url, env);

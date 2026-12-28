@@ -360,3 +360,19 @@ test('an answer with only a note for the whole card counts as sent, as on the de
   const row = (inbox.cards ?? inbox).find((c) => c.id === card.id);
   assert.ok(!row || row.pending === 0);
 });
+
+test('with DESK_APP_MAIN=1 the inbox and card links open the app; a query keeps the pages', async () => {
+  const { d, create, jar } = await desk();
+  const card = await create({ items: ITEMS });
+  const get = async (path) => d.handler.fetch(new Request(`${ORIGIN}${path}`, { headers: { cookie: cookie(jar) }, redirect: 'manual' }), d.env, d.ctx);
+  assert.equal((await get('/')).status, 200);
+  assert.equal((await get(`/cards/${card.id}`)).status, 200);
+  d.env.DESK_APP_MAIN = '1';
+  let res = await get('/');
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/app');
+  res = await get(`/cards/${card.id}`);
+  assert.equal(res.headers.get('location'), `/app#/c/${card.id}`);
+  assert.equal((await get('/?classic=1')).status, 200);
+  assert.equal((await get('/?view=history')).status, 200);
+});
