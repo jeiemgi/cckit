@@ -18,6 +18,7 @@ import { listImages } from './images.js';
 import { csrfToken } from './session.js';
 import { publicAnswerImage, readAnswerImages } from './answer-images.js';
 import { parseProtoNotes } from './proto-notes.js';
+import { annotatedRows, imageRows } from './annotated.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 import { cardDesk, deskCookie, deskKey, desksOf, switchDesk } from './desks.js';
 
@@ -96,6 +97,8 @@ function answerOf(a, single, extra = {}) {
     by: a.answered_by,
     marks: extra.marks ?? [],
     image_notes: parse(a.image_notes_json, {}),
+    // Rows marked or noted on their images in this answer: answered, but with no option chosen.
+    annotated: extra.annotated ?? [],
     proto_notes: parseProtoNotes(a.proto_notes_json),
     attached: extra.attached ?? [],
   };
@@ -109,16 +112,23 @@ async function cardJson(env, card, answers, reads, pre = null) {
   const items = itemsOf(card, summary);
   const marksOf = pre?.marks ?? new Map();
   const attachedOf = pre?.attached ?? new Map();
-  const list = answers.map((a) => answerOf(a, single, { marks: marksOf.get(a.id), attached: attachedOf.get(a.id) }));
+  const itemIds = items.map((i) => i.id);
+  const imgs = pre ? pre.images : await listImages(env.DB, card.id);
+  const rows = imageRows(pre ? pre.imageRows : imgs, itemIds);
+  const markImages = pre?.markImages ?? marksOf;
+  const list = answers.map((a) => answerOf(a, single, {
+    marks: marksOf.get(a.id),
+    attached: attachedOf.get(a.id),
+    annotated: annotatedRows({ marks: markImages.get(a.id), imageNotes: parse(a.image_notes_json, {}) }, rows, itemIds),
+  }));
   const last = list.at(-1);
   // An answer that chose no row and noted no row (a card note only) counts as sent whole, as on the
   // server-rendered desk: the person said what they had to say about the card as a whole.
   const noteOnly = last && !single && !Object.keys(last.choices).length && !Object.keys(last.notes).length && !!last.note;
-  const pending = noteOnly ? 0 : items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id)))).length;
+  const pending = noteOnly ? 0 : items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id) || last.annotated.includes(i.id)))).length;
   const replaced = card.status === 'closed' && card.replaced_by;
   const state = card.status === 'closed' ? (replaced ? 'replaced' : 'closed') : ASKS_NOTHING.includes(card.kind) ? 'read' : pending ? 'your_turn' : 'sent';
   const proto = pre ? pre.proto : await prototypeUrl(env, card.id);
-  const imgs = pre ? pre.images : await listImages(env.DB, card.id);
   const versions = pre?.versions ?? [];
   const images = imgs.map((img, i) => ({
     id: img.id,
@@ -218,7 +228,7 @@ async function withRounds(env, list, session = null, { summary = false } = {}) {
   // A summary skips the images, the prototype checks (one storage read per card), the versions, the
   // marks and the attached images: only an opened card shows them.
   const none = Promise.resolve(new Map());
-  const [answers, reads, images, protos, versions, drafts, marks, attached] = await Promise.all([
+  const [answers, reads, images, protos, versions, drafts, marks, attached, imageItems, markImages] = await Promise.all([
     groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN ({ids})', ids, 'card_id'),
     summary ? none : groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
@@ -234,6 +244,16 @@ async function withRounds(env, list, session = null, { summary = false } = {}) {
       'card_id',
     ),
     summary ? none : groupBy(env.DB, 'SELECT i.*, a.card_id FROM answer_images i JOIN answers a ON a.id = i.answer_id WHERE a.card_id IN ({ids}) ORDER BY i.answer_id, i.n', ids, 'card_id'),
+    // A summary still needs which image is in which row and which images were marked, so a row
+    // answered by marking its image counts as answered in the inbox too.
+    summary ? groupBy(env.DB, 'SELECT id, card_id, item_id FROM images WHERE card_id IN ({ids})', ids, 'card_id') : none,
+    summary ? groupBy(
+      env.DB,
+      `SELECT m.answer_id, m.image_id, a.card_id FROM answer_marks m JOIN answers a ON a.id = m.answer_id WHERE a.card_id IN ({ids})
+         AND NOT EXISTS (SELECT 1 FROM withdrawn_marks w WHERE w.answer_id = m.answer_id AND w.image_id = m.image_id AND w.n = m.n)`,
+      ids,
+      'card_id',
+    ) : none,
   ]);
   // answer id -> rows, per card.
   const byAnswer = (rows, shape) => {
@@ -247,7 +267,7 @@ async function withRounds(env, list, session = null, { summary = false } = {}) {
   const markOf = (r) => ({ image_id: r.image_id, n: r.n, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h, note: r.note });
   const imageOf = (cardId) => (r) => ({ ...publicAnswerImage(cardId, r), src: `/cards/${encodeURIComponent(cardId)}/answers/${encodeURIComponent(r.answer_id)}/images/${r.n}` });
   const mine = (id) => (drafts.get(id) ?? []).filter((d) => d.person_id === session?.id && d.expires_at > now);
-  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { summary, images: images.get(c.id) ?? [], proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
+  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { summary, images: images.get(c.id) ?? [], imageRows: summary ? imageItems.get(c.id) ?? [] : images.get(c.id) ?? [], markImages: summary ? byAnswer(markImages.get(c.id), (r) => ({ image_id: r.image_id })) : null, proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
   return topics(await Promise.all(cards));
 }
 
