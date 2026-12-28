@@ -3,10 +3,20 @@
  "daisyui": [
   "badge",
   "btn",
+  "btn-accent",
+  "btn-dash",
+  "btn-error",
+  "btn-ghost",
+  "btn-info",
   "btn-lg",
+  "btn-link",
   "btn-neutral",
   "btn-outline",
   "btn-primary",
+  "btn-secondary",
+  "btn-soft",
+  "btn-success",
+  "btn-warning",
   "dock",
   "dropdown",
   "dropdown-content",
@@ -15,6 +25,7 @@
   "menu-title",
   "modal",
   "select",
+  "textarea",
   "tooltip"
  ],
  "handmade": {

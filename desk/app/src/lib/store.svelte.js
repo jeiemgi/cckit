@@ -80,9 +80,26 @@ export const likelyReplaced = () => answeredPlans().filter((c) => newerPlan(c));
 /** A card's tags: what its agent or the reader set, else the agent's name, so older cards still filter. */
 // A card's tags as agents or the person set them. The author is not a tag: it is shown on the row's
 // first line already, and as a filter it gave chips like a script name or a whole thread title.
-export const tagsOf = (card) => card.tags ?? [];
 // Tags compare without regard to case, so "Claude" and "claude" are one filter.
 export const tagKey = (tag) => String(tag).trim().toLowerCase();
+// One spelling per tag across the desk: the one most cards use (ties: the first in sort order), so
+// "Mesa" and "mesa" show as one tag in filters, on cards and in Settings. Stored tags stay as written.
+let spellingCache = { cards: null, history: null, n: -1, map: new Map() };
+export function tagLabel(tag) {
+  const size = desk.cards.length + desk.history.cards.length;
+  if (spellingCache.cards !== desk.cards || spellingCache.history !== desk.history.cards || spellingCache.n !== size) {
+    const n = new Map();
+    for (const c of [...desk.cards, ...desk.history.cards]) for (const t of c.tags ?? []) {
+      const k = tagKey(t); const m = n.get(k) ?? new Map(); m.set(t.trim(), (m.get(t.trim()) ?? 0) + 1); n.set(k, m);
+    }
+    const map = new Map();
+    for (const [k, m] of n) map.set(k, [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]);
+    spellingCache = { cards: desk.cards, history: desk.history.cards, n: size, map };
+  }
+  return spellingCache.map.get(tagKey(tag)) ?? String(tag).trim();
+}
+// A card's tags in the desk's spelling, one per tag even when the card holds "Mesa" and "mesa".
+export const tagsOf = (card) => [...new Map((card.tags ?? []).map((t) => [tagKey(t), tagLabel(t)])).values()];
 export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'purple', 'teal', 'pink'];
 export const colorOf = (tag) => {
   const set = desk.me.tag_colors ?? {};
@@ -114,6 +131,7 @@ export async function setColor(tag, color) {
 export function allTags() {
   const count = new Map();
   for (const c of [...desk.cards, ...desk.history.cards]) for (const t of tagsOf(c)) count.set(t, (count.get(t) ?? 0) + 1);
+  // tagsOf gives the desk's one spelling, so "Mesa" and "mesa" count as one tag here.
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
 }
 

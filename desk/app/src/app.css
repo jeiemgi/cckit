@@ -77,6 +77,11 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .opts,.q,.read,.inbox,.card-view{position:relative}
 
 .btn.btn-lg{min-height:3rem}
+/* Controls read against their surface (the maintainer, 2026-12-28): a field's or a plain button's edge
+   keeps 3:1 or more, in every theme, light and dark (test/app-contrast.test.mjs measures it). */
+:root{--control-line:color-mix(in oklab,var(--color-base-content) 58%,var(--color-base-100))}
+.input,.select,.textarea{--input-color:var(--control-line)}
+.btn:not(:is(.btn-primary,.btn-secondary,.btn-accent,.btn-neutral,.btn-info,.btn-success,.btn-warning,.btn-error,.btn-ghost,.btn-link,.btn-outline,.btn-soft,.btn-dash,.rail-btn)){--btn-bg:var(--color-base-100);--btn-border:var(--control-line)}
 
 /* Shell: phone shows the list or the card, with the dock at the bottom. */
 /* Hand-made on purpose (see app/handmade.json): the shell layout, the list rows, the question flow.
@@ -124,7 +129,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .set-head{display:grid;gap:var(--r-item);justify-items:start}
 .settings .set-title,.settings .page-title,.settings .lede,.settings .scale-tabs{margin:0}
 .set-title{font-size:1.125rem;font-weight:700;line-height:1.3}
-.set-card{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--r-group);justify-items:start;padding:var(--r-group)}
+.set-card{background:var(--pane);border-color:var(--pane-line,var(--line));display:grid;grid-template-columns:minmax(0,1fr);gap:var(--r-group);justify-items:start;padding:var(--r-group)}
 .set-card>*{max-width:100%}.set-card>:is(.field,.tag-color,.agent-list,.model-row){width:100%}
 .settings .field{gap:var(--r-item);padding:0}.settings :is(.save-row,.row-actions){padding:0}
 .settings .logo-preview{margin:0}
@@ -152,7 +157,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .opt-label .badge{color:var(--ok-text)}
 /* The status colours as text: a little of the ink in them keeps 4.5:1 on the shell's grey and on their own tints. */
 :root{--warn-text:color-mix(in oklab,var(--color-warning) 82%,var(--color-base-content));--ok-text:color-mix(in oklab,var(--color-success) 82%,var(--color-base-content))}
-:root{--pane:var(--color-base-100);--shell:color-mix(in oklab,var(--color-base-content) 5%,var(--color-base-200))}
+:root{--pane:var(--color-base-100);--pane-line:color-mix(in oklab,var(--color-base-content) 22%,var(--color-base-100));--shell:color-mix(in oklab,var(--color-base-content) 5%,var(--color-base-200))}
 @media (prefers-color-scheme:dark){
   :root{--shell:var(--color-base-100);--pane:color-mix(in oklab,var(--color-base-content) 14%,var(--color-base-100));--pane-line:color-mix(in oklab,var(--color-base-content) 27%,var(--color-base-100));--pane-deep:var(--color-base-100)}
   .card-view>.col{--color-base-100:var(--pane);--color-base-200:var(--pane-deep);--color-base-300:var(--pane-line);--surface:var(--pane);--line:var(--pane-line);--soft:color-mix(in oklab,var(--pane-line) 50%,var(--pane));--muted:color-mix(in oklab,var(--color-base-content) 76%,var(--pane));color:var(--text)}
@@ -241,7 +246,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .rail-btn svg{width:1.5rem;height:1.5rem;stroke-width:1.75}
   .rail-btn:hover{color:var(--text)}
   .rail-btn.rail-on{background:color-mix(in oklab,var(--primary) 14%,transparent);color:var(--primary)}
-  .rail-dot{position:absolute;top:-.1875rem;right:-.3125rem;min-width:.9375rem;height:.9375rem;padding:0 .1875rem;border-radius:999px;background:var(--warn);color:var(--color-warning-content);font-size:.5625rem;font-weight:700;line-height:.9375rem;text-align:center;box-shadow:0 0 0 2px var(--shell)}
+  .rail-dot{position:absolute;top:.5rem;right:.5rem;min-width:.9375rem;height:.9375rem;padding:0 .1875rem;border-radius:999px;background:var(--warn);color:var(--color-warning-content);font-size:.5625rem;font-weight:700;line-height:.9375rem;text-align:center;box-shadow:0 0 0 2px var(--shell)}
   .side .tooltip::before{z-index:50}
   .side .dropdown:focus-within .tooltip::before,.side .dropdown:focus-within .tooltip::after{display:none}
   .side .dropdown-content{margin-left:.75rem}
@@ -274,10 +279,10 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .saved{color:var(--ok-text);font-size:.875rem;font-weight:600}
 .logo-preview{max-height:2.5rem;max-width:10rem;margin:.25rem 0}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))}
-.theme-opt{display:flex;align-items:center;gap:.625rem;min-height:3rem;padding:0 .875rem;border:1px solid var(--line);border-radius:.75rem;background:var(--surface);font:inherit;color:var(--text);cursor:pointer;text-align:left}
+.theme-opt{display:flex;align-items:center;gap:.625rem;min-height:2.5rem;padding:0 .875rem;border:1px solid var(--control-line);border-radius:var(--radius-field);background:var(--pane);font:inherit;font-size:.875rem;color:var(--text);cursor:pointer;text-align:left}
 .theme-opt[aria-pressed=true]{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text);font-weight:600}
 .theme-opt:disabled{cursor:default}
-.theme-dot{width:1.25rem;height:1.25rem;border-radius:50%;background:var(--dot);flex:none}
+.theme-dot{width:1.25rem;height:1.25rem;border-radius:50%;background:var(--dot);flex:none;box-shadow:0 0 0 1px var(--pane),0 0 0 2px var(--control-line)}
 .agent-list{list-style:none;margin:0 0 .75rem;padding:0}
 .agent-list li{display:flex;align-items:center;gap:.75rem;min-height:3.5rem;border-bottom:1px solid var(--line)}
 .agent-list li>svg{width:1.5rem;height:1.5rem;flex:none;color:var(--muted)}
