@@ -155,3 +155,44 @@ test('the classic pages: a card link of another desk switches desk and opens it 
   const trainer = await signIn(d, 'trainer');
   assert.equal((await send(d, 'GET', `/cards/${labCard.id}`, { jar: trainer })).status, 404);
 });
+
+test('the app: a person picks a colour per desk in Ajustes; each desk page loads its own', async () => {
+  const { d } = await twoDesks();
+  const base = await signIn(d, 'superadmin');
+  const at = (desk) => ({ ...base, desk_current: desk });
+  const send2 = async (method, path, jar, body) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, {
+      method, headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, body: body ? JSON.stringify(body) : undefined,
+    }), d.env, d.ctx);
+    return { status: res.status, text: await res.text() };
+  };
+  assert.equal((await send2('PUT', '/app/api/settings/theme', at('main'), { preset: 'ocean' })).status, 200);
+  assert.equal((await send2('PUT', '/app/api/settings/theme', at('lab'), { preset: 'grape' })).status, 200);
+  assert.equal(JSON.parse((await send2('GET', '/app/api/settings', at('main'))).text).theme.preset, 'ocean');
+  assert.equal(JSON.parse((await send2('GET', '/app/api/settings', at('lab'))).text).theme.preset, 'grape');
+  const { PRESETS } = await import('../src/theme.js');
+  const mainPage = (await send2('GET', '/app', at('main'))).text;
+  const labPage = (await send2('GET', '/app', at('lab'))).text;
+  assert.ok(mainPage.includes(PRESETS.ocean.light.primary), 'main loads ocean');
+  assert.ok(labPage.includes(PRESETS.grape.light.primary), 'lab loads grape');
+  assert.ok(!labPage.includes(PRESETS.ocean.light.primary), 'lab does not load main\'s colour');
+  const me = JSON.parse((await send2('GET', '/app/api/me', at('lab'))).text);
+  assert.deepEqual(me.desks.map((x) => x.color), [PRESETS.ocean.light.primary, PRESETS.grape.light.primary]);
+});
+
+test('the app: the current desk theme is served as a stylesheet, so Ajustes recolours the page without a reload', async () => {
+  const { d } = await twoDesks();
+  const jar = { ...(await signIn(d, 'superadmin')), desk_current: 'lab' };
+  const { PRESETS } = await import('../src/theme.js');
+  await d.handler.fetch(new Request(`${ORIGIN}/app/api/settings/theme`, {
+    method: 'PUT', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ preset: 'grape' }),
+  }), d.env, d.ctx);
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/theme.css?v=1`, { headers: { cookie: cookie(jar) } }), d.env, d.ctx);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/css/);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  const css = await res.text();
+  assert.ok(css.includes(PRESETS.grape.light.primary));
+  const main = await d.handler.fetch(new Request(`${ORIGIN}/app/api/theme.css`, { headers: { cookie: cookie({ ...jar, desk_current: 'main' }) } }), d.env, d.ctx);
+  assert.ok(!(await main.text()).includes(PRESETS.grape.light.primary), 'main keeps its own colours');
+});

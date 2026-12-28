@@ -433,6 +433,27 @@ export async function start() {
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => {}); });
 }
 
+/** Reads the frame again (project name, desks and their colours) after a setting changed. */
+export async function refreshMe() {
+  if (desk.proto) return;
+  const res = await fetch('/app/api/me', { credentials: 'same-origin' });
+  if (res.ok) desk.me = await res.json();
+}
+
+/** Puts the current desk's colours on the page after Ajustes changed them: a stylesheet loaded after the
+ * inline theme wins over it, and CSP allows it ('self'). */
+export function reloadTheme() {
+  if (desk.proto) return;
+  let link = document.getElementById('desk-theme-live');
+  if (!link) {
+    link = document.createElement('link');
+    link.id = 'desk-theme-live';
+    link.rel = 'stylesheet';
+    document.head.append(link);
+  }
+  link.href = `/app/api/theme.css?v=${Date.now()}`;
+}
+
 /** Switches to another desk (another organization's cards, colours and settings) and opens its inbox.
  * The server checks the person may use it and keeps the choice in a cookie; the page reloads in its colours. */
 export async function switchDesk(id) {
