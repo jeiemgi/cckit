@@ -401,3 +401,29 @@ test('the inbox sends summaries with an ETag; the opened card is read whole', as
   assert.match(whole.items[1].body_html, /<strong>text<\/strong>/);
   assert.equal(whole.items[1].options[0].detail, 'Do it.');
 });
+
+test('a row answered by marking its image counts as answered, and the agent sees it as no choice', async () => {
+  const { d, token, create, get, post } = await desk();
+  const card = await create({ items: ITEMS });
+  const up = (await d.upload(card.id, png(200, 100), { token, item: 'b' })).body;
+  const img = up.id ?? up.image?.id;
+  const noted = (await d.upload(card.id, png(200, 100), { token, item: 'a' })).body;
+  const notedImg = noted.id ?? noted.image?.id;
+  // A mark on row b's image, a blank note on row a's: only b is answered.
+  const sent = await post(card.id, { marks: [{ image_id: img, kind: 'point', x: 0.5, y: 0.5, note: 'Too small' }], image_notes: { [notedImg]: '' } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.deepEqual(sent.body.answers.at(-1).annotated, ['b']);
+  assert.equal(sent.body.pending, 1);
+  // The inbox summary counts it too.
+  const listed = (await get('/app/api/inbox')).body.cards.find((c) => c.id === card.id);
+  assert.equal(listed.pending, 1);
+  assert.deepEqual(listed.answers.at(-1).annotated, ['b']);
+  // An image note alone answers its row as well.
+  const both = await post(card.id, { image_notes: { [notedImg]: 'Wrong colour' }, version: card.version });
+  assert.equal(both.body.pending, 1, 'the server reads the last answer, which names only row a');
+  assert.deepEqual(both.body.answers.at(-1).annotated, ['a']);
+  // The agent gets the rows, with no choice for them.
+  const read = (await d.call('GET', `/api/cards/${card.id}`, { token })).body;
+  assert.deepEqual(read.answers.map((a) => a.annotated_items), [['b'], ['a']]);
+  assert.deepEqual(read.answers[0].choices, {});
+});

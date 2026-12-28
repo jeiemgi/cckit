@@ -4,7 +4,7 @@
   import Prototype from './Prototype.svelte';
   import Frame from './Frame.svelte';
   import { groupImages, groupVars, imageVars, frameOf } from './lib/images.js';
-  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName } from './lib/store.svelte.js';
+  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
@@ -48,7 +48,7 @@
   const older = $derived(roundsBefore(card));
   const queue = $derived(inbox());
   const at = $derived(queue.findIndex((c) => c.id === card.id));
-  const mark = (it) => (isDirty(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note ? 'done' : 'todo');
+  const mark = (it) => (isDirty(card, it.id) || annotatedDraft(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note || annotatedSent(card, it.id) ? 'done' : 'todo');
   const current = (it) => ({ choice: draftOf(card, it.id).choice ?? sent[it.id]?.choice, note: draftOf(card, it.id).note ?? sent[it.id]?.note });
   // The page marks the first option as recommended, so a label that says it too would say it twice.
   const optName = (label) => label?.replace(/\s*\((recomendad[oa]|recommended)\)\s*$/i, '');
@@ -72,7 +72,8 @@
   // "Aprobar todo": every row nobody answered yet takes its recommended option (agents list it first),
   // then the send step shows the result. Nothing is sent until "Enviar decisiones".
   function approveAll() {
-    for (const it of card.items) if (!current(it).choice && recommended(it)) setDraft(card, it.id, { choice: recommended(it) });
+    // A row the person marked on its images is their feedback: approving the rest never picks an option for it.
+    for (const it of card.items) if (!current(it).choice && !annotatedDraft(card, it.id) && !annotatedSent(card, it.id) && recommended(it)) setDraft(card, it.id, { choice: recommended(it) });
     step = last;
   }
   async function sendDecisions() {
@@ -204,7 +205,7 @@
             <li class={mark(it)}><button class="r-row" onclick={() => (step = i + 1)}>
               <span class="r-mark" aria-hidden="true">{mark(it) === 'done' ? '✓' : i + 1}</span>
               <span class="r-text"><strong>{it.label}</strong>
-                <span>{#if c.choice}{optName(c.choice)}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'}{' · sin enviar'}{/if}{:else if recommended(it)}Recomendado: {recommended(it)}{:else}Sin contestar{/if}</span>
+                <span>{#if c.choice}{optName(c.choice)}{#if c.note}{' · '}“{c.note}”{/if}{#if mark(it) === 'draft'}{' · sin enviar'}{/if}{:else if annotatedDraft(card, it.id)}Notas en la imagen, sin opción · sin enviar{:else if annotatedSent(card, it.id)}Notas en la imagen, sin opción{:else if recommended(it)}Recomendado: {recommended(it)}{:else}Sin contestar{/if}</span>
                 {#if holds(it)}<span class="r-has">{holds(it)}</span>{/if}
               </span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
@@ -222,7 +223,7 @@
       <section class="q" aria-labelledby="q-{item.id}">
         <p class="q-count">Pregunta {step} de {card.items.length}
           {#if s.choice && !isDirty(card, item.id)}<span class="ok">· Enviada {ago(s.at)}</span>{/if}
-          {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{/if}
+          {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{:else if annotatedDraft(card, item.id)}<span class="draft">· Notas en la imagen, sin enviar</span>{:else if !s.choice && annotatedSent(card, item.id)}<span class="ok">· Notas enviadas, sin opción</span>{/if}
         </p>
         <h3 id="q-{item.id}">{item.label}</h3>
         {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
