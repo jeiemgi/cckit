@@ -11,7 +11,11 @@ test('the side bar is an icon rail with tooltips and accessible names', () => {
   assert.ok(!/collapsed|side-closed|class="label"/.test(app), 'no open/closed state and no text labels in the rail');
   const links = rail.match(/class="btn btn-ghost btn-square rail-btn"/g) ?? [];
   assert.ok(links.length >= 3, 'square icon buttons');
-  assert.equal((rail.match(/data-tip=/g) ?? []).length, links.length, 'every icon has a tooltip');
+  // The desk switcher has no tooltip: its coloured initial names the desk, and its menu lists them.
+  const switcher = rail.includes('desk-switch') ? 1 : 0;
+  const sw = rail.indexOf('desk-switch');
+  if (sw >= 0) assert.ok(!rail.slice(sw, rail.indexOf('rail-sep', sw)).includes('data-tip='), 'the desk switcher has no tooltip');
+  assert.equal((rail.match(/data-tip=/g) ?? []).length, links.length - switcher, 'every other icon has a tooltip');
   assert.equal((rail.match(/aria-label=/g) ?? []).length - 1, links.length, 'every icon has an accessible name');
   assert.match(rail, /dropdown-right/, 'the account menu opens beside the rail, not inside it');
   assert.match(css, /\.shell\{--side-w:4\.5rem;/, 'the rail is 4.5rem wide');

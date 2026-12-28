@@ -136,10 +136,9 @@
     <ul class="rail">
       {#if desks.length > 1 && here}
         <li class="dropdown dropdown-right desk-switch">
-          <div class="tooltip tooltip-right" data-tip={`Mesa: ${here.name}`}>
-            <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label={`Mesa: ${here.name}. Cambiar de mesa`} aria-haspopup="menu">
-              <span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>
-            </div>
+          <!-- No tooltip: the coloured initial already names the desk, and the menu lists them. -->
+          <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label={`Mesa: ${here.name}. Cambiar de mesa`} aria-haspopup="menu">
+            <span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>
           </div>
           <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-40 w-64 p-2 shadow-lg" role="menu">
             <li class="menu-title">Mesas</li>
