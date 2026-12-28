@@ -22,8 +22,6 @@ export function dayAfter(n, from = new Date()) {
   const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-/** Next Monday, never today. */
-export const nextMonday = (from = new Date()) => dayAfter(((8 - from.getDay()) % 7) || 7, from);
 /** A YYYY-MM-DD day as people read it: "mañana", "el lunes 4 de enero". */
 export function dayName(day) {
   if (day === dayAfter(1)) return 'mañana';
