@@ -13,6 +13,7 @@
   "input",
   "menu",
   "menu-title",
+  "modal",
   "select",
   "tooltip"
  ],
@@ -81,7 +82,7 @@
   "lb-side": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
   "lb-stage": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
   "lede": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
-  "lightbox": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
+  "lightbox": "Image viewer: daisyUI's modal on a native dialog opened with showModal() (top layer); this class only makes it fill the window and lay out its stage, since daisyUI's modal-box is a centred card.",
   "links": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
   "list-head": "Shell layout: the three-pane grid, the resizer and the phone/desktop switch; daisyUI has no app-shell or split-pane component.",
   "logo-preview": "Settings layouts: colour swatches and theme previews (pickers), model rows and the logo preview; daisyUI has no colour picker.",
@@ -124,7 +125,7 @@
   "proto-sec": "Prototype frame: an iframe with pinned notes beside it.",
   "proto-test": "Prototype frame: an iframe with pinned notes beside it.",
   "proto-top": "Prototype frame: an iframe with pinned notes beside it.",
-  "proto-wrap": "Prototype frame: an iframe with pinned notes beside it.",
+  "proto-wrap": "Prototype frame: an iframe with pinned notes, in a native dialog that stays in the card and goes full size with showModal(); daisyUI's modal hides its content while closed, which would reload the prototype.",
   "q": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
   "q-count": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
   "qbar": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
@@ -190,6 +191,8 @@
   "who": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
   "why": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
   "wide": "Shell layout: the three-pane grid, the resizer and the phone/desktop switch; daisyUI has no app-shell or split-pane component.",
-  "window": "Device frame around a screenshot or prototype: window, phone or crop, sized with the image; daisyUI mockups have a fixed look and no matching heights."
+  "window": "Device frame around a screenshot or prototype: window, phone or crop, sized with the image; daisyUI mockups have a fixed look and no matching heights.",
+  "lb-scroll": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
+  "tall": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks."
  }
 }

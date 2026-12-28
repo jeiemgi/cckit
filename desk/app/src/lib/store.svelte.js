@@ -56,7 +56,9 @@ export function pendingOf(card) {
 }
 
 export const liveCards = () => desk.cards.filter((c) => c.status === 'open');
-export const inbox = () => liveCards().filter((c) => pendingOf(c).length > 0)
+// A card with something saved and not sent (a choice, a note, a mark on an image) stays in Pendientes
+// even when every row was answered before, so the draft is never out of sight.
+export const inbox = () => liveCards().filter((c) => pendingOf(c).length > 0 || toSend(c) > 0)
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
 // Pendientes is every card waiting for the reader. Borradores holds plans the reader already answered
 // that are still open: drafts until the agent files them as tickets or closes them.
