@@ -1,4 +1,4 @@
-// The desk app's side bar is a 64px icon rail: square icons, a tooltip on each, no folded or open state.
+// The desk app's side bar is a 4.5rem icon rail: square icons, a tooltip on each, no folded or open state.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -14,6 +14,6 @@ test('the side bar is an icon rail with tooltips and accessible names', () => {
   assert.equal((rail.match(/data-tip=/g) ?? []).length, links.length, 'every icon has a tooltip');
   assert.equal((rail.match(/aria-label=/g) ?? []).length - 1, links.length, 'every icon has an accessible name');
   assert.match(rail, /dropdown-right/, 'the account menu opens beside the rail, not inside it');
-  assert.match(css, /\.shell\{--side-w:4rem;/, 'the rail is 64px wide');
+  assert.match(css, /\.shell\{--side-w:4\.5rem;/, 'the rail is 4.5rem wide');
   assert.match(css, /\.side\{[^}]*overflow:visible/, 'the rail clips nothing');
 });
