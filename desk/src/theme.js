@@ -167,7 +167,11 @@ export function themeCss(theme) {
     const body = Object.entries(set).filter(([k, v]) => THEME_KEYS.includes(k) && HEX.test(v)).map(([k, v]) => `--color-${k}:${v};`).join('');
     return body ? `${sel}{${body}}` : '';
   };
-  return block(':root,[data-theme=light]', 'light') + block('[data-theme=dark]', 'dark');
+  // Dark follows the system unless a page sets data-theme=light. Without the media block a preset's
+  // light colours (written on :root) won over the default dark ones, and the app never sets data-theme.
+  const dark = block('[data-theme=dark]', 'dark');
+  const system = dark ? `@media (prefers-color-scheme:dark){${block(':root:not([data-theme=light])', 'dark')}}` : '';
+  return block(':root,[data-theme=light]', 'light') + system + dark;
 }
 
 export async function handleTheme(method, request, env, who, deps, readJson) {

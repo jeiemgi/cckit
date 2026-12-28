@@ -348,3 +348,15 @@ test('the vault link: only an https DESK_VAULT_URL reaches the app, and the desk
   assert.equal(me.vault_url, 'https://vault.example/keys');
   assert.deepEqual(Object.keys(me).sort(), ['id', 'logo', 'logout_csrf', 'project', 'role', 'tag_colors', 'vault_url']);
 });
+
+test('an answer with only a note for the whole card counts as sent, as on the desk', async () => {
+  const { create, post, get } = await desk();
+  const card = await create({ items: ITEMS });
+  const r = await post(card.id, { note: 'Let us talk about this instead.', version: 1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.pending, 0);
+  assert.equal(r.body.state, 'sent');
+  const inbox = (await get('/app/api/inbox')).body;
+  const row = (inbox.cards ?? inbox).find((c) => c.id === card.id);
+  assert.ok(!row || row.pending === 0);
+});

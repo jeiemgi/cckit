@@ -104,7 +104,7 @@
   {#if !s}
     <p class="empty" role="status">{error ? '' : 'Cargando…'}</p>
   {:else if sub === 'escalas'}
-    <a class="link-btn back-link" href="#/ajustes">← Ajustes</a>
+    <a class="btn btn-ghost btn-sm" href="#/ajustes">← Ajustes</a>
     <h2 class="page-title">Escalas de modelo</h2>
     <p class="lede">Qué modelo usa cada agente para cada tipo de trabajo. La escala activa es la que leen los agentes.</p>
     <div class="scale-tabs" role="group" aria-label="Escalas">
@@ -113,7 +113,7 @@
       {/each}
     </div>
     {#if scale}
-      <div class="set-card">
+      <div class="card card-border bg-base-100 px-4 py-2 my-3">
         <label class="field"><span>Nombre de la escala</span><input class="input input-bordered" maxlength="40" bind:value={scale.label} disabled={!s.editable} /></label>
         {#if shown === models.active}
           <p class="meta">Esta es la escala activa.</p>
@@ -126,7 +126,7 @@
       </div>
       {#each columns as col}
         <h3 class="set-title">{col.name}</h3>
-        <div class="set-card">
+        <div class="card card-border bg-base-100 px-4 py-2 my-3">
           {#each Object.keys(roleNames) as r}
             <label class="model-row">
               <span><strong>{roleNames[r]}</strong><small>{roleHints[r]}</small></span>
@@ -145,7 +145,7 @@
       {#if s.editable}
         <div class="save-row"><button class="btn btn-primary btn-lg" onclick={() => saveModels()}>Guardar escalas</button>{@render status('models')}</div>
         <h3 class="set-title">Nueva escala</h3>
-        <form class="set-card inline-form" onsubmit={addScale}>
+        <form class="card card-border bg-base-100 px-4 py-2 my-3 inline-form" onsubmit={addScale}>
           <input class="input input-bordered" maxlength="40" placeholder="Nombre, por ejemplo Ahorro" aria-label="Nombre de la nueva escala" bind:value={newName} />
           <button class="btn" type="submit">Agregar</button>
         </form>
@@ -154,7 +154,7 @@
   {:else}
     <h2 class="set-title">Proyecto</h2>
     <p class="lede">El nombre que ves arriba del menú, un logo opcional y el ícono de la pestaña.</p>
-    <form class="set-card" onsubmit={saveProject}>
+    <form class="card card-border bg-base-100 px-4 py-2 my-3" onsubmit={saveProject}>
       <label class="field"><span>Nombre</span><input class="input input-bordered" maxlength="60" placeholder="Mesa de revisión" bind:value={project.name} disabled={!s.editable} /></label>
       <label class="field"><span>Logo (dirección https de una imagen)</span><input class="input input-bordered" type="url" placeholder="https://…" bind:value={project.logo} disabled={!s.editable} /></label>
       {#if s.project.logo}<img class="logo-preview" src={s.project.logo} alt="Logo actual" />{/if}
@@ -164,7 +164,7 @@
 
     <h2 class="set-title">Apariencia</h2>
     <p class="lede">El color de la mesa. Claro u oscuro sigue a tu dispositivo.</p>
-    <div class="set-card theme-grid" role="group" aria-label="Tema">
+    <div class="card card-border bg-base-100 my-3 theme-grid" role="group" aria-label="Tema">
       {#each s.theme.presets as id}
         <button class="theme-opt" aria-pressed={s.theme.preset === id} disabled={!s.editable} onclick={() => pickTheme(id)}>
           <span class="theme-dot" style:--dot={s.theme.colors[id]}></span>{themeNames[id] ?? id}
@@ -175,10 +175,10 @@
 
     <h2 class="set-title">Etiquetas</h2>
     <p class="lede">El color de cada etiqueta, en los filtros y en cada tarjeta. Los agentes ponen etiquetas al crear una tarjeta; tú las cambias desde la tarjeta.</p>
-    <div class="set-card">
+    <div class="card card-border bg-base-100 px-4 py-2 my-3">
       {#each allTags() as t}
         <fieldset class="tag-color">
-          <legend><span class="tag-chip" data-color={colorOf(t)}>{t}</span></legend>
+          <legend><span class="badge badge-sm tag" data-color={colorOf(t)}>{t}</span></legend>
           {#each TAG_COLORS as col}
             <label class="swatch" data-color={col} title={colorNames[col]}><input type="radio" name="color-{t}" value={col} checked={colorOf(t) === col} onchange={() => setColor(t, col)} /><span class="sr-only">{colorNames[col]}</span></label>
           {/each}
@@ -190,13 +190,13 @@
 
     <h2 class="set-title">Agentes</h2>
     <p class="lede">Los agentes que conectaste a la mesa. Desconectar uno le quita el acceso al instante.</p>
-    <div class="set-card">
+    <div class="card card-border bg-base-100 px-4 py-2 my-3">
       <ul class="agent-list">
         {#each s.agents as a (a.id)}
           <li>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M8 7h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM9 12h.01M15 12h.01M9 16h6" /></svg>
             <span class="agent-text"><strong>{a.name}</strong><small>Conectado {ago(a.since)} · {a.last_used_at ? `último uso ${ago(a.last_used_at)}` : 'sin usar todavía'}</small></span>
-            <button class="icon-btn" aria-label="Desconectar {a.name}" title="Desconectar {a.name}" onclick={() => revoke(a)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            <button class="btn btn-ghost btn-square" aria-label="Desconectar {a.name}" title="Desconectar {a.name}" onclick={() => revoke(a)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </li>
         {:else}
           <li class="meta">Todavía no conectas ningún agente.</li>
@@ -208,16 +208,16 @@
 
     <h2 class="set-title">Escalas de modelo</h2>
     <p class="lede">Activa: <strong>{models.scales[models.active]?.label}</strong>. Qué modelo usa cada agente para juzgar, construir y tareas repetitivas.</p>
-    <div class="set-card"><a class="btn btn-outline" href="#/ajustes/escalas">Ver y cambiar las escalas</a></div>
+    <div class="card card-border bg-base-100 px-4 py-2 my-3"><a class="btn btn-outline" href="#/ajustes/escalas">Ver y cambiar las escalas</a></div>
 
     {#if desk.me.vault_url}
       <h2 class="set-title">Llaves</h2>
       <p class="lede">Las llaves viven en el baúl del proyecto, fuera de la mesa. La mesa nunca ve sus valores.</p>
-      <div class="set-card"><a class="btn btn-outline" href={desk.me.vault_url} target="_blank" rel="noopener noreferrer">Abrir el baúl de llaves</a></div>
+      <div class="card card-border bg-base-100 px-4 py-2 my-3"><a class="btn btn-outline" href={desk.me.vault_url} target="_blank" rel="noopener noreferrer">Abrir el baúl de llaves</a></div>
     {/if}
 
     <h2 class="set-title">Cuenta</h2>
-    <div class="set-card">
+    <div class="card card-border bg-base-100 px-4 py-2 my-3">
       <form method="post" action="/logout"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-ghost" type="submit">Cerrar sesión</button></form>
     </div>
   {/if}

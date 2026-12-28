@@ -64,7 +64,7 @@
   <div class="lightbox" role="dialog" aria-modal="true" aria-label="Imagen {index + 1} de {images.length}" tabindex="-1" bind:this={dialog}>
     <header class="lb-head">
       <p class="lb-count">Imagen {index + 1} de {images.length}{#if images.length > 1 && image === newest}<span class="badge badge-neutral">La más reciente</span>{/if}</p>
-      <button class="icon-btn" onclick={closeImage} aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      <button class="btn btn-ghost btn-square" onclick={closeImage} aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </header>
     <div class="lb-stage">
       {#if images.length > 1}<button class="lb-arrow prev" onclick={() => go(-1)} aria-label="Imagen anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>{/if}
