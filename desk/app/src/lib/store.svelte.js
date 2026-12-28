@@ -224,7 +224,7 @@ export async function refresh() {
 export async function start() {
   readHash();
   addEventListener('hashchange', readHash);
-  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'TEDOS'; desk.loaded = true; return; }
+  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.loaded = true; return; }
   fetch('/app/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) desk.me = me; }).catch(() => {});
   try { await refresh(); } catch (e) { desk.error = e.message; }
   // New cards and new rounds: every 30 seconds while the tab is visible, and when it comes back.
