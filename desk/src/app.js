@@ -92,7 +92,10 @@ async function cardJson(env, card, answers, reads, pre = null) {
   const attachedOf = pre?.attached ?? new Map();
   const list = answers.map((a) => answerOf(a, single, { marks: marksOf.get(a.id), attached: attachedOf.get(a.id) }));
   const last = list.at(-1);
-  const pending = items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id)))).length;
+  // An answer that chose no row and noted no row (a card note only) counts as sent whole, as on the
+  // server-rendered desk: the person said what they had to say about the card as a whole.
+  const noteOnly = last && !single && !Object.keys(last.choices).length && !Object.keys(last.notes).length && !!last.note;
+  const pending = noteOnly ? 0 : items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id)))).length;
   const replaced = card.status === 'closed' && card.replaced_by;
   const state = card.status === 'closed' ? (replaced ? 'replaced' : 'closed') : ASKS_NOTHING.includes(card.kind) ? 'read' : pending ? 'your_turn' : 'sent';
   const proto = pre ? pre.proto : await prototypeUrl(env, card.id);

@@ -84,13 +84,13 @@
   <header class="card-head">
    <div class="hero-in">
     <div class="hero-bar">
-      <a class="icon-btn back" href={desk.list === 'inbox' ? '#/' : `#/${desk.list}`} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+      <a class="btn btn-ghost btn-square back" href={desk.list === 'inbox' ? '#/' : `#/${desk.list}`} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
       <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
-      <button class="link-btn" disabled={step === 0} onclick={() => (step = 0)}>Resumen</button>
+      <button class="btn btn-ghost btn-sm" disabled={step === 0} onclick={() => (step = 0)}>Resumen</button>
       {#if at >= 0}
         <span class="hero-nav">
-          <button class="icon-btn" disabled={at <= 0} aria-label="Tarjeta anterior" title="Tarjeta anterior" onclick={() => go('c', queue[at - 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
-          <button class="icon-btn" disabled={at >= queue.length - 1} aria-label="Tarjeta siguiente" title="Tarjeta siguiente" onclick={() => go('c', queue[at + 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
+          <button class="btn btn-ghost btn-square" disabled={at <= 0} aria-label="Tarjeta anterior" title="Tarjeta anterior" onclick={() => go('c', queue[at - 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
+          <button class="btn btn-ghost btn-square" disabled={at >= queue.length - 1} aria-label="Tarjeta siguiente" title="Tarjeta siguiente" onclick={() => go('c', queue[at + 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
         </span>
       {/if}
     </div>
@@ -108,7 +108,7 @@
 
   <div class="col">
     {#if desk.arrived}
-      <div class="banner" role="status">
+      <div class="alert alert-warning alert-soft items-start" role="status">
         <p><strong>Llegó la ronda {desk.arrived.to}.</strong> Reemplaza a la {desk.arrived.from}, que ya no necesitas contestar. Tus borradores pasaron a esta ronda donde la pregunta sigue igual.</p>
         <button class="btn btn-ghost btn-sm" onclick={() => (desk.arrived = null)}>Entendido</button>
       </div>
@@ -201,7 +201,7 @@
             <label class="opt" class:chosen>
               <input type="radio" name="opt-{item.id}" value={o.label} checked={chosen} onchange={() => setDraft(card, item.id, { choice: o.label })} />
               <span class="opt-main">
-                <span class="opt-label">{o.label}{#if oi === 0}<span class="rec">Recomendada</span>{/if}</span>
+                <span class="opt-label">{o.label}{#if oi === 0}<span class="badge badge-soft badge-success badge-sm ml-2">Recomendada</span>{/if}</span>
                 {#if o.detail}<span class="opt-detail">{o.detail}</span>{/if}
                 {#if o.pros.length || o.cons.length}
                   <ul class="points">
@@ -214,7 +214,7 @@
           {/each}
         </fieldset>
         <label class="note"><span>Nota (opcional)</span>
-          <textarea rows="2" value={d.note ?? s.note ?? ''} oninput={(e) => setDraft(card, item.id, { note: e.currentTarget.value })} placeholder="Qué cambiarías, o por qué"></textarea>
+          <textarea class="textarea w-full" rows="2" value={d.note ?? s.note ?? ''} oninput={(e) => setDraft(card, item.id, { note: e.currentTarget.value })} placeholder="Qué cambiarías, o por qué"></textarea>
         </label>
         <p class="hint">Se guarda en este navegador mientras eliges. Se envía todo junto al final.</p>
       </section>

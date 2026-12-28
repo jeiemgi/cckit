@@ -82,3 +82,28 @@ test('red is kept for errors: a red primary or tag is refused, a stored one is i
   assert.equal(got.body.preset, 'forest');
   assert.deepEqual(got.body.custom.dark, { 'base-100': '#101010' });
 });
+
+test('every preset reads in both modes: text, buttons and coloured text on each surface', async () => {
+  const { PRESETS, colours, contrast } = await import('../src/theme.js');
+  const pairs = [
+    ['base-100', 'base-content'], ['base-200', 'base-content'], ['base-300', 'base-content'],
+    ['primary', 'primary-content'], ['warning', 'warning-content'], ['success', 'success-content'], ['error', 'error-content'],
+    // Coloured text and outline buttons on the surfaces: "Aprobar todo", "Te faltan", "Contestada".
+    ['base-100', 'primary'], ['base-200', 'primary'], ['base-100', 'warning'], ['base-100', 'success'], ['base-100', 'error'],
+  ];
+  for (const preset of Object.keys(PRESETS)) {
+    for (const mode of ['light', 'dark']) {
+      const c = colours({ preset, custom: {} }, mode);
+      for (const [bg, fg] of pairs) {
+        const r = contrast(c[bg], c[fg]);
+        assert.ok(r >= 4.5, `${preset} ${mode}: ${fg} on ${bg} is ${r.toFixed(2)}:1`);
+      }
+    }
+  }
+});
+
+test('a preset with dark colours applies them in system dark mode, not only under data-theme=dark', async () => {
+  const css = themeCss(parseTheme({ preset: 'midnight' }));
+  assert.match(css, /@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme=light\]\)\{[^}]*--color-base-200:#0b0f14;/);
+  assert.ok(css.indexOf('@media') > css.indexOf(':root,[data-theme=light]'), 'the dark block comes after the light one, so it wins');
+});

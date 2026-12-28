@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, colorOf } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
@@ -33,12 +33,34 @@
   $effect(() => setItem('desk:side', collapsed ? 'closed' : 'open'));
 
   const base = $derived(listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox());
-  const tags = $derived([...new Set(base.flatMap(tagsOf))]);
+  // Tag filters: one per tag whatever its case, most used first. The first few are chips on one line;
+  // the rest sit behind "Más". A tag picked from "Más" takes the last chip's place.
+  const TOP_TAGS = 1;
+  const tags = $derived.by(() => {
+    const m = new Map();
+    for (const c of base) for (const t of tagsOf(c)) {
+      const k = tagKey(t);
+      const e = m.get(k) ?? { key: k, label: t, n: 0 };
+      e.n++;
+      m.set(k, e);
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  });
+  const chips = $derived.by(() => {
+    const top = tags.slice(0, TOP_TAGS);
+    const picked = tags.find((t) => t.key === filter);
+    return picked && !top.includes(picked) ? [...top.slice(0, TOP_TAGS - 1), picked] : top;
+  });
+  const moreTags = $derived(tags.filter((t) => !chips.includes(t)));
+  function pick(f) {
+    filter = f;
+    document.activeElement?.blur?.();
+  }
   const list = $derived.by(() => {
     const all = base;
     if (filter === 'all') return all;
     if (filter === 'review') return all.filter((c) => c.kind !== 'judge_label');
-    return all.filter((c) => tagsOf(c).includes(filter));
+    return all.filter((c) => tagsOf(c).some((t) => tagKey(t) === filter));
   });
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
   const icons = {
@@ -53,13 +75,12 @@
   const groups = $derived([
     { label: 'Tickets', places: [{ view: 'board', label: 'Board' }] },
     { label: desk.me.project || 'Proyecto', places: [
-      { view: 'inbox', label: 'Pendientes', phone: 'Bandeja', count: inbox().length },
+      { view: 'inbox', label: 'Pendientes', count: inbox().length },
       { view: 'borradores', label: 'Borradores', count: 0 },
       { view: 'historial', label: 'Historial', count: 0 },
     ] },
   ]);
   const titles = { mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
-  let menu = $state(false);
   const listView = $derived(desk.route.view === 'c' ? desk.list : desk.route.view);
   $effect(() => { if (listView === 'historial' && !desk.history.loaded && !desk.history.loading) loadHistory().catch(() => {}); });
   let searchTimer;
@@ -76,42 +97,50 @@
   <nav class="side" aria-label="Secciones">
     <div class="brand">
       <strong>Mesa</strong>
-      <button class="icon-btn" aria-label={collapsed ? 'Abrir menú' : 'Cerrar menú'} title={collapsed ? 'Abrir menú' : 'Cerrar menú'} onclick={() => (collapsed = !collapsed)}>
+      <button class="btn btn-ghost btn-square btn-sm" aria-label={collapsed ? 'Abrir menú' : 'Cerrar menú'} title={collapsed ? 'Abrir menú' : 'Cerrar menú'} onclick={() => (collapsed = !collapsed)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14" /></svg>
       </button>
     </div>
-    {#each groups as g}
-      <p class="group">{g.label}</p>
-      {#each g.places as p}
-        <a class="nav-{p.view}" href={p.view === 'inbox' ? '#/' : `#/${p.view}`} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
-          {#if p.phone}<span class="desk-only">{p.label}</span><span class="phone-only">{p.phone}</span>{:else}<span>{p.label}</span>{/if}
-          {#if p.count}<em class="dot" aria-label="{p.count} esperan">{p.count}</em>{/if}
-        </a>
+    <ul class="menu w-full">
+      {#each groups as g}
+        <li class="menu-title">{g.label}</li>
+        {#each g.places as p}
+          <li><a href={p.view === 'inbox' ? '#/' : `#/${p.view}`} class:menu-active={listView === p.view} aria-current={listView === p.view ? 'page' : undefined} title={p.label}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[p.view]} /></svg>
+            <span class="label">{p.label}</span>
+            {#if p.count}<span class="badge badge-warning badge-sm count" aria-label="{p.count} esperan">{p.count}</span>{/if}
+          </a></li>
+        {/each}
       {/each}
-    {/each}
-    <a class="phone-only nav-mas" href="#/mas" aria-current={['mas', 'perfil', 'historial', 'ajustes'].includes(listView) ? 'page' : undefined} title="Más">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.mas} /></svg>
-      <span>Más</span>
-    </a>
-    <hr class="sep" />
-    <a class="nav-ajustes" href="#/ajustes" aria-current={listView === 'ajustes' ? 'page' : undefined} title="Ajustes">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg>
-      <span>Ajustes</span>
-    </a>
-    <div class="account desk-only">
-      <button class="account-btn" aria-expanded={menu} aria-haspopup="menu" onclick={() => (menu = !menu)} title="Cuenta">
+    </ul>
+    <div class="divider my-0"></div>
+    <ul class="menu w-full">
+      <li><a href="#/ajustes" class:menu-active={listView === 'ajustes'} aria-current={listView === 'ajustes' ? 'page' : undefined} title="Ajustes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.ajustes} /></svg><span class="label">Ajustes</span>
+      </a></li>
+    </ul>
+    <div class="dropdown dropdown-top account">
+      <div tabindex="0" role="button" class="btn btn-ghost w-full justify-start font-normal account-btn" title="Cuenta">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" /></svg>
-        <span>Cuenta</span>
-      </button>
-      {#if menu}
-        <div class="account-menu" role="menu">
-          {#if desk.me.role}<p class="who-am-i">Sesión: {desk.me.role}</p>{/if}
-          <a role="menuitem" href="/">Mesa actual</a>
-          <form method="post" action="/logout"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button role="menuitem" type="submit">Cerrar sesión</button></form>
-        </div>
-      {/if}
+        <span class="label">Cuenta</span>
+      </div>
+      <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-30 w-56 p-2 shadow-lg">
+        {#if desk.me.role}<li class="menu-title">Sesión: {desk.me.role}</li>{/if}
+        <li><a href="/">Mesa actual</a></li>
+        <li><form method="post" action="/logout" class="p-0"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button type="submit" class="w-full text-left px-3 py-1.5">Cerrar sesión</button></form></li>
+      </ul>
     </div>
+  </nav>
+
+  <!-- Phone: daisyUI dock with Bandeja · Board · Borradores · Más; Historial, Ajustes and Perfil live under Más. -->
+  <nav class="dock dock-md" aria-label="Secciones">
+    {#each [['inbox', '#/', 'Bandeja', inbox().length], ['board', '#/board', 'Board', 0], ['borradores', '#/borradores', 'Borradores', 0], ['mas', '#/mas', 'Más', 0]] as [v, href, label, n]}
+      {@const on = v === 'mas' ? ['mas', 'perfil', 'historial', 'ajustes'].includes(listView) : listView === v}
+      <a {href} class:dock-active={on} aria-current={on ? 'page' : undefined}>
+        <span class="indicator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg>{#if n}<span class="indicator-item badge badge-warning badge-xs" aria-label="{n} esperan">{n}</span>{/if}</span>
+        <span class="dock-label">{label}</span>
+      </a>
+    {/each}
   </nav>
 
   <section class="inbox" aria-label={titles[listView]}>
@@ -124,15 +153,15 @@
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
     {#if listView === 'mas'}
-      <ul class="more-list">
+      <ul class="menu menu-lg w-full more-list">
         {#each [['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
-          <li><a href="#/{v}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg><span><strong>{l}</strong><small>{d}</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></li>
+          <li><a href="#/{v}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg><span class="grid flex-1"><strong>{l}</strong><small class="text-sm opacity-70">{d}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></li>
         {/each}
       </ul>
     {:else if listView === 'perfil'}
       <div class="settings">
         <h2 class="set-title">Sesión</h2>
-        <div class="set-card">
+        <div class="card card-border bg-base-100 px-4 py-2 my-3">
           {#if desk.me.role}<p class="meta">Rol: {desk.me.role}</p>{/if}
           <p class="save-row"><a class="btn" href="/">Abrir la mesa actual</a></p>
           <form method="post" action="/logout" class="save-row"><input type="hidden" name="csrf" value={desk.me.logout_csrf} /><button class="btn btn-error btn-outline" type="submit">Cerrar sesión</button></form>
@@ -144,9 +173,23 @@
       <Settings />
     {:else}
       <div class="filters" role="group" aria-label="Filtrar">
-        <button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>Todos</button>
-        <button aria-pressed={filter === 'review'} onclick={() => (filter = 'review')}>Revisión</button>
-        {#each tags as t}<button class="tag" data-color={colorOf(t)} aria-pressed={filter === t} onclick={() => (filter = t)}>{t}</button>{/each}
+        <div class="filter-chips">
+        <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'all'} class:btn-ghost={filter !== 'all'} aria-pressed={filter === 'all'} onclick={() => pick('all')}>Todos</button>
+        <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'review'} class:btn-ghost={filter !== 'review'} aria-pressed={filter === 'review'} onclick={() => pick('review')}>Revisión</button>
+        {#each chips as t (t.key)}
+          <button class="btn btn-sm rounded-full tag-filter" class:btn-neutral={filter === t.key} class:btn-outline={filter !== t.key} data-color={colorOf(t.label)} aria-pressed={filter === t.key} title={t.label} onclick={() => pick(t.key)}><span class="truncate">{t.label}</span></button>
+        {/each}
+        </div>
+        {#if moreTags.length}
+          <div class="dropdown dropdown-end flex-none">
+            <div tabindex="0" role="button" class="btn btn-sm btn-ghost rounded-full">Más <span class="badge badge-sm">{moreTags.length}</span></div>
+            <ul tabindex="-1" class="dropdown-content menu bg-base-100 rounded-box border border-base-300 z-30 w-72 max-h-80 overflow-y-auto flex-nowrap p-2 shadow-lg">
+              {#each moreTags as t (t.key)}
+                <li><button onclick={() => pick(t.key)}><span class="badge badge-sm tag" data-color={colorOf(t.label)}>{t.n}</span><span class="truncate">{t.label}</span></button></li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
       </div>
       {#if !desk.loaded && !desk.proto}<p class="empty" role="status">{desk.error ? `No se pudo cargar (${desk.error}).` : 'Cargando…'}</p>{/if}
       <ul class="rows">
@@ -161,7 +204,7 @@
                 {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
                 {#if c.items.some((it) => isDirty(c, it.id))}<span class="unsent">{plural(c.items.filter((it) => isDirty(c, it.id)).length, 'guardada', 'guardadas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
-                {#each tagsOf(c) as t}<span class="tag-chip" data-color={colorOf(t)}>{t}</span>{/each}
+                {#each tagsOf(c) as t}<span class="badge badge-sm tag" data-color={colorOf(t)}>{t}</span>{/each}
               </span>
             </a>
           </li>

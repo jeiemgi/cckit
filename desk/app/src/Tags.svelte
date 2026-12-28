@@ -22,7 +22,7 @@
 
 <div class="tags" aria-label="Etiquetas">
   {#each tags as t}
-    <span class="tag-chip" data-color={colorOf(t)}>{t}<button type="button" aria-label="Quitar la etiqueta {t}" title="Quitar" onclick={() => save(tags.filter((x) => x !== t))}>×</button></span>
+    <span class="badge badge-sm tag" data-color={colorOf(t)}>{t}<button type="button" aria-label="Quitar la etiqueta {t}" title="Quitar" onclick={() => save(tags.filter((x) => x !== t))}>×</button></span>
   {/each}
   {#if adding}
     <form onsubmit={add}><input class="input input-bordered input-sm" maxlength="24" placeholder="Nueva etiqueta" aria-label="Nueva etiqueta" bind:value onblur={add} /></form>

@@ -41,7 +41,14 @@ export function sentOn(card) {
 
 // A row counts as answered once a choice or a note for it was sent, as on the server.
 export const answered = (card, id) => Boolean(sentOn(card)[id]?.choice || sentOn(card)[id]?.note);
+// A last answer with only a note for the whole card counts as sent whole, as on the server and the
+// desk: the person answered the card itself, not its rows.
+const noteOnly = (card) => {
+  const last = card.answers?.at(-1);
+  return Boolean(last?.note && !Object.keys(last.choices || {}).length && !Object.keys(last.notes || {}).length);
+};
 export function pendingOf(card) {
+  if (noteOnly(card)) return [];
   return card.items.filter((it) => !answered(card, it.id));
 }
 
@@ -63,9 +70,18 @@ export const drafts = () => answeredPlans().filter((c) => !newerPlan(c));
 export const likelyReplaced = () => answeredPlans().filter((c) => newerPlan(c));
 
 /** A card's tags: what its agent or the reader set, else the agent's name, so older cards still filter. */
-export const tagsOf = (card) => (card.tags?.length ? card.tags : [card.author].filter(Boolean));
-export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'red', 'purple', 'teal', 'pink'];
-export const colorOf = (tag) => desk.me.tag_colors?.[tag] ?? 'gray';
+// A card's tags as agents or the person set them. The author is not a tag: it is shown on the row's
+// first line already, and as a filter it gave chips like a script name or a whole thread title.
+export const tagsOf = (card) => card.tags ?? [];
+// Tags compare without regard to case, so "Claude" and "claude" are one filter.
+export const tagKey = (tag) => String(tag).trim().toLowerCase();
+export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'purple', 'teal', 'pink'];
+export const colorOf = (tag) => {
+  const set = desk.me.tag_colors ?? {};
+  if (set[tag]) return set[tag];
+  const hit = Object.keys(set).find((k) => tagKey(k) === tagKey(tag));
+  return hit ? set[hit] : 'gray';
+};
 
 async function put(path, body) {
   const res = await fetch(path, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
