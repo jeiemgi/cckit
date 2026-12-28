@@ -565,7 +565,7 @@ function appPage(env, themeCss, themeHash, project) {
   const icon = project.favicon ? `<link rel="icon" href="${project.favicon.replace(/[<&"]/g, '')}">` : '';
   const theme = themeCss ? `<style>${themeCss}</style>` : '';
   return new Response(
-    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title>${icon}<link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
+    `<!doctype html><html lang="${env.DESK_LANG === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title.replace(/[<&"]/g, '')}</title>${icon}<script src="/static/app-mode.js"></script><link rel="stylesheet" href="/static/app.css">${theme}<script type="module" src="/static/app.js"></script></head><body><div id="app"></div></body></html>`,
     {
       headers: {
         'content-type': 'text/html; charset=utf-8',

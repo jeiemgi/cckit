@@ -56,11 +56,38 @@
     try {
       if (!desk.proto) await call('PUT', '/app/api/settings/theme', { preset: id });
       s.theme.preset = id;
+      s.theme.hue = null;
       reloadTheme();
       refreshMe().catch(() => {});
       flash('theme');
     } catch (err) { fail(err); }
   }
+  // The primary colour from a hue slider (src/theme.js HUE_MIN..HUE_MAX, OKLCH): the hue previews while
+  // it moves and is saved when it is let go. Picking a preset clears it.
+  const HUE_MIN = 50, HUE_MAX = 330;
+  let hue = $state(null);
+  $effect(() => { if (s && hue === null) hue = s.theme.hue ?? 160; });
+  const hueTrack = `linear-gradient(to right, ${Array.from({ length: 12 }, (_, i) => `oklch(0.6 0.15 ${HUE_MIN + ((HUE_MAX - HUE_MIN) * i) / 11})`).join(', ')})`;
+  async function pickHue() {
+    try {
+      if (!desk.proto) await call('PUT', '/app/api/settings/theme', { preset: s.theme.preset, hue });
+      s.theme.hue = hue;
+      reloadTheme();
+      refreshMe().catch(() => {});
+      flash('theme');
+    } catch (err) { fail(err); }
+  }
+  // Light, dark or the device's setting: kept on this device (static/app-mode.js applies it before paint).
+  const MODE_KEY = 'desk-theme';
+  const readMode = () => { try { return localStorage.getItem(MODE_KEY) || 'system'; } catch { return 'system'; } };
+  let mode = $state(readMode());
+  function pickMode(m) {
+    mode = m;
+    try { if (m === 'system') localStorage.removeItem(MODE_KEY); else localStorage.setItem(MODE_KEY, m); } catch { /* private mode: this page only */ document.documentElement.dataset.theme = m === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m; }
+    window.dispatchEvent(new Event('desk-mode'));
+  }
+  const modeNames = { system: 'Sistema', light: 'Claro', dark: 'Oscuro' };
+
   async function revoke(a) {
     try {
       s.agents = desk.proto ? s.agents.filter((x) => x.id !== a.id) : (await call('POST', `/app/api/agents/${encodeURIComponent(a.id)}/revoke`, {})).agents;
@@ -178,11 +205,29 @@
     <section class="set-sec">
       <div class="set-head">
         <h2 class="set-title">Apariencia</h2>
-        <p class="lede">El color de la mesa. Claro u oscuro sigue a tu dispositivo.</p>
+        <p class="lede">El color de la mesa, para todos. El modo claro u oscuro es de este dispositivo.</p>
+      </div>
+      <div class="card card-border bg-base-100 set-card">
+        <div class="field">
+          <span id="mode-label">Modo</span>
+          <div class="join" role="group" aria-labelledby="mode-label">
+            {#each Object.entries(modeNames) as [m, name]}
+              <button type="button" class="btn join-item" class:btn-primary={mode === m} aria-pressed={mode === m} onclick={() => pickMode(m)}>{name}</button>
+            {/each}
+          </div>
+        </div>
+        <label class="field">
+          <span>Color propio</span>
+          <span class="hue-row">
+            <span class="theme-dot" style:--dot="oklch(0.5 0.15 {hue ?? 160})" aria-hidden="true"></span>
+            <input class="range hue-range" type="range" min={HUE_MIN} max={HUE_MAX} step="1" bind:value={hue} style:--hue-track={hueTrack} disabled={!s.editable} onchange={pickHue} aria-valuetext="Tono {hue}" />
+          </span>
+          <small class="meta">{s.theme.hue != null ? 'En uso. Elige un tema abajo para volver a sus colores.' : 'Muévelo para usar tu propio color en vez del tema.'}</small>
+        </label>
       </div>
       <div class="card card-border bg-base-100 set-card theme-grid" role="group" aria-label="Tema">
         {#each s.theme.presets as id}
-          <button class="theme-opt" aria-pressed={s.theme.preset === id} disabled={!s.editable} onclick={() => pickTheme(id)}>
+          <button class="theme-opt" aria-pressed={s.theme.preset === id && s.theme.hue == null} disabled={!s.editable} onclick={() => pickTheme(id)}>
             <span class="theme-dot" style:--dot={s.theme.colors[id]}></span>{themeNames[id] ?? id}
           </button>
         {/each}

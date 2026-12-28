@@ -34,6 +34,9 @@ test('the page loads the app script and stylesheet; signed out, it goes to sign-
   assert.equal(page.status, 200);
   assert.ok(page.body.includes('<script type="module" src="/static/app.js"></script>'));
   assert.ok(page.body.includes('href="/static/app.css"'));
+  // The mode script runs before the stylesheet, so <html data-theme> is set before the page paints.
+  assert.ok(page.body.indexOf('<script src="/static/app-mode.js"></script>') < page.body.indexOf('href="/static/app.css"'));
+  assert.ok(page.body.includes('<script src="/static/app-mode.js"></script>'));
   assert.match(page.res.headers.get('content-security-policy'), /script-src 'self'/);
   const out = await send(d, 'GET', '/app');
   assert.equal(out.status, 302);
@@ -43,6 +46,9 @@ test('the page loads the app script and stylesheet; signed out, it goes to sign-
   const js = await send(d, 'GET', '/static/app.js');
   assert.equal(js.status, 200);
   assert.equal(js.res.headers.get('content-type'), 'text/javascript');
+  const mode = await send(d, 'GET', '/static/app-mode.js');
+  assert.equal(mode.status, 200);
+  assert.match(mode.text, /root\.dataset\.theme =/);
   const css = await send(d, 'GET', '/static/app.css');
   assert.equal(css.res.headers.get('content-type'), 'text/css; charset=utf-8');
 });

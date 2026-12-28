@@ -57,6 +57,7 @@ const STATIC = {
   '/static/proto-notes.js': 'protoNotes',
   '/static/app.js': 'appJs',
   '/static/app-board.js': 'appBoardJs',
+  '/static/app-mode.js': 'appMode',
 };
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const FIRST_PARTY_CACHE = 'public, max-age=300';

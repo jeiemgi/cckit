@@ -4,6 +4,7 @@
   "badge",
   "btn",
   "btn-accent",
+  "btn-active",
   "btn-dash",
   "btn-error",
   "btn-ghost",
@@ -21,9 +22,14 @@
   "dropdown",
   "dropdown-content",
   "input",
+  "join",
+  "join-item",
   "menu",
+  "menu-active",
   "menu-title",
   "modal",
+  "modal-box",
+  "range",
   "select",
   "textarea",
   "tooltip"
@@ -204,6 +210,10 @@
   "wide": "Shell layout: the three-pane grid, the resizer and the phone/desktop switch; daisyUI has no app-shell or split-pane component.",
   "window": "Device frame around a screenshot or prototype: window, phone or crop, sized with the image; daisyUI mockups have a fixed look and no matching heights.",
   "lb-scroll": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
-  "tall": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks."
+  "tall": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
+  "hue-row": "The hue slider's row: its swatch beside a daisyUI range; daisyUI has no colour slider.",
+  "hue-range": "The daisyUI range whose track shows the hues it picks; daisyUI has no colour slider.",
+  "popover": "The surface of every dropdown and dialog, a level above page and card; daisyUI's dropdown has no surface of its own.",
+  "tip-off": "Hides a rail tooltip once its icon is clicked, until the pointer leaves; daisyUI's tooltip shows on hover and focus only."
  }
 }
