@@ -11,6 +11,8 @@ export const desk = $state({
   cards: [],
   drafts: load(), // { `${topic}/${item}`: { choice, note } }
   sending: {}, // { `${cardId}/${item}`: true } while a send is in flight
+  files: {}, // { cardId: File[] } images attached to the next answer; files cannot live in localStorage
+  lightbox: null, // { cardId, index } while an image is open
   arrived: null, // { from, to } when a newer round replaced the card that is open
   route: { view: 'inbox', id: null },
   list: 'inbox', // the list the open card was picked from
@@ -163,14 +165,28 @@ async function post(card, items) {
     if (d.choice) choices[id] = d.choice;
     if (d.note) notes[id] = d.note;
   }
+  const v = visualOf(card);
+  const files = filesOf(card);
+  const data = {
+    choices, notes, version: card.version,
+    ...(noteDirty(card) ? { note: cardNoteOf(card) } : {}),
+    ...(v.marks.length ? { marks: v.marks } : {}),
+    ...(Object.keys(v.image_notes).length ? { image_notes: v.image_notes } : {}),
+    ...(v.proto_notes.length ? { proto_notes: v.proto_notes } : {}),
+  };
   if (desk.proto) {
     await new Promise((r) => setTimeout(r, 350));
-    card.answers = [...(card.answers || []), { at: new Date().toISOString(), choices, notes }];
+    card.answers = [...(card.answers || []), { id: `a${Date.now()}`, by: desk.me.id, at: new Date().toISOString(), choices, notes, marks: v.marks.map((m, i) => ({ ...m, n: i + 1 })), image_notes: v.image_notes, proto_notes: v.proto_notes, attached: files.map((f, i) => ({ n: i + 1, src: URL.createObjectURL(f) })) }];
   } else {
-    const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/answer`, {
-      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ choices, notes, version: card.version, ...(noteDirty(card) ? { note: cardNoteOf(card) } : {}) }),
-    });
+    let body;
+    let headers = { 'content-type': 'application/json' };
+    if (files.length) {
+      body = new FormData();
+      body.set('data', JSON.stringify(data));
+      for (const f of files) body.append('images', f);
+      headers = {};
+    } else body = JSON.stringify(data);
+    const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/answer`, { method: 'POST', credentials: 'same-origin', headers, body });
     if (res.status === 401) { location.href = '/login?next=/app'; throw new Error('sesión vencida'); }
     if (res.status === 409) {
       // The agent changed the card after it was loaded: show the new version, keep the drafts.
@@ -183,6 +199,8 @@ async function post(card, items) {
   }
   for (const id of items) delete desk.drafts[key(card, id)];
   delete desk.drafts[key(card, CARD_NOTE)];
+  delete desk.drafts[vkey(card)];
+  delete desk.files[card.id];
 }
 
 async function call(method, url) {
@@ -207,7 +225,55 @@ export async function send(card, items) {
   try { await post(card, items); } finally { ks.forEach((k) => delete desk.sending[k]); }
 }
 export const sendAll = (card) => send(card, card.items.filter((it) => isDirty(card, it.id)).map((it) => it.id));
-export const toSend = (card) => card.items.filter((it) => isDirty(card, it.id)).length + (noteDirty(card) ? 1 : 0);
+export const toSend = (card) => card.items.filter((it) => isDirty(card, it.id)).length + (noteDirty(card) ? 1 : 0) + visualCount(card);
+
+// What the person puts on the card's images and prototype before sending: new marks, image notes and
+// pins, kept per card (image ids belong to one card, not to the topic) in localStorage.
+const vkey = (card) => `visual:${card.id}`;
+const EMPTY_VISUAL = { marks: [], image_notes: {}, proto_notes: [] };
+export const visualOf = (card) => desk.drafts[vkey(card)] || EMPTY_VISUAL;
+export function setVisual(card, patch) {
+  const next = { ...visualOf(card), ...patch };
+  if (!next.marks.length && !Object.keys(next.image_notes).length && !next.proto_notes.length) delete desk.drafts[vkey(card)];
+  else desk.drafts[vkey(card)] = next;
+}
+/** The image note the person last sent, or ''. */
+export const sentImageNote = (card, imageId) => [...(card.answers || [])].reverse().find((a) => a.by === desk.me.id && a.image_notes?.[imageId] !== undefined)?.image_notes[imageId] ?? '';
+export const imageNoteOf = (card, imageId) => visualOf(card).image_notes[imageId] ?? sentImageNote(card, imageId);
+export function setImageNote(card, imageId, note) {
+  const notes = { ...visualOf(card).image_notes };
+  if (note === sentImageNote(card, imageId)) delete notes[imageId];
+  else notes[imageId] = note;
+  setVisual(card, { image_notes: notes });
+}
+export const filesOf = (card) => desk.files[card.id] || [];
+export function setFiles(card, files) {
+  if (files.length) desk.files[card.id] = files;
+  else delete desk.files[card.id];
+}
+export const MAX_FILES = 5;
+export const visualCount = (card) => {
+  const v = visualOf(card);
+  return v.marks.length + Object.keys(v.image_notes).length + (v.proto_notes.length ? 1 : 0) + filesOf(card).length;
+};
+/** Marks the person sent earlier and did not take back, for one image. */
+export const sentMarks = (card, imageId) => (card.answers || []).flatMap((a) => (a.marks || []).filter((m) => m.image_id === imageId).map((m) => ({ ...m, answer_id: a.id, mine: a.by === desk.me.id })));
+
+export async function withdrawMark(card, mark) {
+  if (desk.proto) {
+    for (const a of card.answers) if (a.id === mark.answer_id) a.marks = a.marks.filter((m) => !(m.image_id === mark.image_id && m.n === mark.n));
+    return;
+  }
+  const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/marks/withdraw`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ answer_id: mark.answer_id, image_id: mark.image_id, n: mark.n }),
+  });
+  if (res.status === 401) { location.href = '/login?next=/app'; throw new Error('sesión vencida'); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  Object.assign(card, await res.json());
+}
+export const openImage = (card, index) => (desk.lightbox = { cardId: card.id, index });
+export const closeImage = () => (desk.lightbox = null);
 
 export function go(view, id = null) {
   location.hash = view === 'inbox' ? '#/' : `#/${view}${id ? '/' + id : ''}`;

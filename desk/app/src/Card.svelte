@@ -1,6 +1,8 @@
 <script>
   import Tags from './Tags.svelte';
-  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend } from './lib/store.svelte.js';
+  import Lightbox from './Lightbox.svelte';
+  import Prototype from './Prototype.svelte';
+  import { desk, sentOn, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
@@ -35,6 +37,22 @@
   const mark = (it) => (isDirty(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note ? 'done' : 'todo');
   const current = (it) => ({ choice: draftOf(card, it.id).choice ?? sent[it.id]?.choice, note: draftOf(card, it.id).note ?? sent[it.id]?.note });
   const recommended = (it) => it.options[0]?.label;
+  const imageIndex = (im) => (card.images || []).indexOf(im);
+  const newMarks = (im) => visualOf(card).marks.filter((m) => m.image_id === im.id).length;
+  const visual = $derived(visualOf(card));
+  const files = $derived(filesOf(card));
+  const previews = $derived(files.map((f) => URL.createObjectURL(f)));
+  const attachedBefore = $derived((card.answers || []).flatMap((a) => a.attached || []));
+  let fileError = $state('');
+  function addFiles(e) {
+    fileError = '';
+    const chosen = [...e.currentTarget.files].filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+    e.currentTarget.value = '';
+    if (chosen.some((f) => f.size > 5 * 1024 * 1024)) fileError = 'Cada imagen puede pesar hasta 5 MB.';
+    const next = [...files, ...chosen.filter((f) => f.size <= 5 * 1024 * 1024)];
+    if (next.length > MAX_FILES) fileError = `Puedes adjuntar hasta ${MAX_FILES} imágenes.`;
+    setFiles(card, next.slice(0, MAX_FILES));
+  }
 
   // "Aprobar todo": every row nobody answered yet takes its recommended option (agents list it first),
   // then the send step shows the result. Nothing is sent until "Enviar decisiones".
@@ -50,6 +68,17 @@
     finally { sending = false; }
   }
 </script>
+
+{#snippet shot(im)}
+  {@const fresh = newMarks(im)}
+  {@const old = sentMarks(card, im.id).length}
+  <figure class="shot">
+    <button class="shot-btn" onclick={() => openImage(card, imageIndex(im))} aria-label="Abrir {im.alt}{card.status === 'open' ? ' para marcarla' : ''}">
+      <img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" />
+    </button>
+    {#if fresh || old}<figcaption class="meta">{[fresh && `${fresh === 1 ? '1 marca' : `${fresh} marcas`} sin enviar`, old && `${old === 1 ? '1 marca enviada' : `${old} marcas enviadas`}`].filter(Boolean).join(' · ')}</figcaption>{/if}
+  </figure>
+{/snippet}
 
 <article class="card-view" aria-labelledby="card-title">
   <header class="card-head">
@@ -132,9 +161,9 @@
           </ul>
         {/if}
         {#each (card.images || []).filter((im) => !im.item_id || !card.items.some((it) => it.id === im.item_id)) as im}
-          <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
+          {@render shot(im)}
         {/each}
-        {#if card.prototype}<p><a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener">Abrir el prototipo</a></p>{/if}
+        {#if card.prototype}<Prototype {card} />{/if}
         <ol class="review">
           {#each card.items as it, i}
             {@const c = current(it)}
@@ -163,7 +192,7 @@
         <h3 id="q-{item.id}">{item.label}</h3>
         {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
         {#each (card.images || []).filter((im) => im.item_id === item.id) as im}
-          <figure class="shot"><a href={im.src} target="_blank" rel="noopener"><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></a></figure>
+          {@render shot(im)}
         {/each}
         <fieldset class="opts">
           <legend class="sr">Elige una opción</legend>
@@ -211,6 +240,26 @@
           </label>
           {#if noteDirty(card)}<p class="draft">Nota guardada en este navegador, sin enviar.</p>{/if}
         {/if}
+        {#if card.status === 'open'}
+          <div class="field attach">
+            <span>Imágenes para tu respuesta (opcional, hasta {MAX_FILES})</span>
+            {#if files.length}
+              <ul class="attached">
+                {#each files as f, i}<li><img src={previews[i]} alt="Imagen adjunta {i + 1}" /><button class="btn btn-ghost btn-sm" onclick={() => setFiles(card, files.filter((x) => x !== f))}>Quitar</button></li>{/each}
+              </ul>
+            {/if}
+            {#if files.length < MAX_FILES}<label class="btn btn-outline">Adjuntar imágenes<input class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onchange={addFiles} /></label>{/if}
+            {#if fileError}<p class="error" role="alert">{fileError}</p>{/if}
+          </div>
+        {/if}
+        {#if visual.marks.length || Object.keys(visual.image_notes).length || visual.proto_notes.length}
+          <p class="draft">Sin enviar también: {[visual.marks.length && `${visual.marks.length === 1 ? '1 marca' : `${visual.marks.length} marcas`} en imágenes`, Object.keys(visual.image_notes).length && `${Object.keys(visual.image_notes).length === 1 ? '1 nota' : `${Object.keys(visual.image_notes).length} notas`} de imagen`, visual.proto_notes.length && `${visual.proto_notes.length === 1 ? '1 nota' : `${visual.proto_notes.length} notas`} en el prototipo`].filter(Boolean).join(' · ')}.</p>
+        {/if}
+        {#if attachedBefore.length}
+          <div class="field"><span>Imágenes que enviaste antes</span>
+            <ul class="attached">{#each attachedBefore as a}<li><a href={a.src} target="_blank" rel="noopener"><img src={a.src} alt="Imagen enviada {a.n}" loading="lazy" /></a></li>{/each}</ul>
+          </div>
+        {/if}
         {#if !count}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado desde el resumen.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
       </section>
     {/if}
@@ -250,3 +299,5 @@
     </div>
   </footer>
 </article>
+
+{#if desk.lightbox?.cardId === card.id}<Lightbox {card} />{/if}
