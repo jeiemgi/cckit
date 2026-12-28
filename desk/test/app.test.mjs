@@ -62,7 +62,8 @@ test('the inbox lists live cards with their rows, state and the rounds they repl
   assert.equal(byId[two.id].round, 2);
   assert.equal(byId[one.id].status, 'replaced');
   assert.equal(byId[one.id].answers.length, 1);
-  const b = byId[two.id].items[1];
+  // The inbox carries summaries; the card read whole has each row's text and option details.
+  const b = (await get(`/app/api/cards/${two.id}`)).body.items[1];
   assert.equal(b.body_html.includes('<strong>text</strong>'), true);
   assert.deepEqual(b.options[0], { label: 'yes', detail: 'Do it.', pros: ['Fast.'], cons: [] });
   // A card without rows is one question.
@@ -375,4 +376,28 @@ test('with DESK_APP_MAIN=1 the inbox and card links open the app; a query keeps 
   assert.equal(res.headers.get('location'), `/app#/c/${card.id}`);
   assert.equal((await get('/?classic=1')).status, 200);
   assert.equal((await get('/?view=history')).status, 200);
+});
+
+test('the inbox sends summaries with an ETag; the opened card is read whole', async () => {
+  const { create, get, d, jar } = await desk();
+  const one = await create({ title: 'Long card', body_md: 'Some **long** text.', items: ITEMS });
+  const { body, res } = await get('/app/api/inbox');
+  const card = body.cards.find((c) => c.id === one.id);
+  assert.equal(card.full, false);
+  assert.equal(card.why_html, '');
+  assert.equal(card.items.length, 2);
+  assert.equal(card.items[1].body_html, '');
+  assert.equal(card.items[1].options[0].detail, null);
+  assert.deepEqual(card.images, []);
+  assert.equal(card.prototype, null);
+  const etag = res.headers.get('etag');
+  assert.match(etag, /^"[0-9a-f]{24}"$/);
+  const again = await d.handler.fetch(new Request(`${ORIGIN}/app/api/inbox`, { headers: { cookie: cookie(jar), 'if-none-match': `W/${etag}` } }), d.env, d.ctx);
+  assert.equal(again.status, 304);
+  assert.equal(await again.text(), '');
+  const whole = (await get(`/app/api/cards/${one.id}`)).body;
+  assert.equal(whole.full, true);
+  assert.match(whole.why_html, /<strong>long<\/strong>/);
+  assert.match(whole.items[1].body_html, /<strong>text<\/strong>/);
+  assert.equal(whole.items[1].options[0].detail, 'Do it.');
 });

@@ -321,7 +321,13 @@ export async function refresh() {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const fresh = (await res.json()).cards;
   const open = desk.route.view === 'c' ? desk.cards.find((c) => c.id === desk.route.id) : null;
-  desk.cards = fresh;
+  // The inbox sends summaries. A card already read whole stays whole while nothing in it changed.
+  const old = new Map(desk.cards.map((c) => [c.id, c]));
+  desk.cards = fresh.map((c) => {
+    const o = old.get(c.id);
+    if (!o || o.full === false || o.version !== c.version || o.state !== c.state || (o.answers?.length ?? 0) !== (c.answers?.length ?? 0)) return c;
+    return Object.assign(o, { tags: c.tags, status: c.status, round: c.round, topic: c.topic, agent_read: c.agent_read, drafts: c.drafts, replaced_by: c.replaced_by });
+  });
   desk.loaded = true;
   if (open) {
     const newer = fresh.find((c) => c.replaces === open.id);
@@ -329,6 +335,23 @@ export async function refresh() {
       desk.arrived = { from: open.round, to: newer.round };
       go('c', newer.id);
     }
+  }
+}
+
+// The whole card (text, images, prototype), read when it is opened: the inbox carries summaries.
+const reading = new Set();
+export async function ensureFull(card) {
+  if (!card || card.full !== false || reading.has(card.id)) return;
+  reading.add(card.id);
+  try {
+    const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}`, { credentials: 'same-origin' });
+    if (res.status === 401) { location.href = '/login?next=/app'; return; }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const whole = await res.json();
+    const live = desk.cards.find((c) => c.id === card.id) ?? card;
+    Object.assign(live, whole, { round: live.round ?? whole.round, topic: live.topic ?? whole.topic });
+  } finally {
+    reading.delete(card.id);
   }
 }
 

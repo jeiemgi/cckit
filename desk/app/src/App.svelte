@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, isDirty, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull } from './lib/store.svelte.js';
   import { ago, plural, place } from './lib/text.js';
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
@@ -64,6 +64,13 @@
     return all.filter((c) => tagsOf(c).some((t) => tagKey(t) === filter));
   });
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
+  // The inbox carries summaries: the opened card is read whole before it is shown.
+  let openError = $state('');
+  $effect(() => {
+    if (open?.full !== false) return;
+    openError = '';
+    ensureFull(open).catch((e) => { openError = `No se pudo abrir la tarjeta (${e.message}).`; });
+  });
 
   // Scroll is kept per list and per card, so back and forward return to where the person was. On a
   // desk screen the list and the card scroll inside their panes; on a phone the page scrolls.
@@ -257,7 +264,12 @@
   <div class="resizer" role="separator" aria-orientation="vertical" aria-label="Ancho de la lista" title="Arrastra para cambiar el ancho" tabindex="0" aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={listW} onpointerdown={dragList} onkeydown={keyList} ondblclick={() => (listW = 384)}></div>
 
   <main class="read" bind:this={readEl}>
-    {#if open}
+    {#if open && open.full === false}
+      <div class="placeholder" aria-busy={!openError}>
+        {#if openError}<p class="alert alert-error alert-soft">{openError} <button class="btn btn-sm" onclick={() => { openError = ''; ensureFull(open).catch((e) => (openError = `No se pudo abrir la tarjeta (${e.message}).`)); }}>Reintentar</button></p>
+        {:else}<h1>{open.title}</h1><p class="loading loading-dots loading-md" aria-label="Cargando la tarjeta"></p>{/if}
+      </div>
+    {:else if open}
       {#key open.id}<Card card={open} />{/key}
     {:else}
       <div class="placeholder"><p>Elige una tarjeta de la lista.</p></div>
