@@ -45,7 +45,7 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => loadHistory().catch(() => {}), 300);
   }
-  const colorNames = { gray: 'Gris', blue: 'Azul', green: 'Verde', amber: 'Ámbar', red: 'Rojo', purple: 'Morado', teal: 'Turquesa', pink: 'Rosa' };
+  const colorNames = { gray: 'Gris', blue: 'Azul', green: 'Verde', amber: 'Ámbar', purple: 'Morado', teal: 'Turquesa', pink: 'Rosa' };
   const stateLabel = { sent: 'Enviada', read: 'Leída', closed: 'Cerrada', your_turn: 'Te toca', replaced: 'Reemplazada' };
 </script>
 

@@ -286,7 +286,7 @@ input[type=file]{font:inherit;min-height:44px;max-width:100%}
 .marklist{margin:.25rem 0;padding-left:1.5rem;font-size:.9rem}
 .marklist li{margin:.25rem 0}.marklist li>span{margin-right:.5rem}
 .withdraw{display:inline}
-button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);border-radius:.6rem;background:color-mix(in srgb,var(--bad) 8%,transparent);color:var(--bad);font-weight:600;white-space:nowrap}
+button.remove,button[type=submit].remove{margin:0;min-height:44px;padding:0 .9rem;border:1px solid var(--line);border-radius:.6rem;background:transparent;color:var(--text);font-weight:600;white-space:nowrap}
 /* Phone-first redesign (cckit #820). Later rules win over the ones above. */
 :root{--bg:var(--color-base-200);--act:var(--color-primary);--wait:var(--color-warning);--soft:color-mix(in oklab,var(--color-base-content) 6%,var(--color-base-100));font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=dark]{--bg:var(--color-base-200);--soft:color-mix(in oklab,var(--color-base-content) 9%,var(--color-base-100))}
@@ -370,7 +370,7 @@ details.connect[open]>summary{margin-bottom:.75rem}
 .row-points{display:flex;flex-direction:column;gap:.5rem;margin:.25rem 0}
 .row-points .opt-points{font-size:1rem}
 .row-tip{margin:0}
-.opt-points .con .opt-sign{background:var(--color-error);color:var(--color-error-content,#fff)}
+.opt-points .con .opt-sign{background:var(--color-warning);color:var(--color-warning-content,#000)}
 .tag.wait,.facts .tag{white-space:nowrap}
 @media (max-width:640px){
 nav.filters{flex-wrap:wrap;overflow:visible}

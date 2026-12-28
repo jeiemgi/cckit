@@ -227,7 +227,7 @@ export function deskTools(call) {
     {
       name: 'set_theme',
       description:
-        "Set the desk's colour theme for everyone. preset is one of forest (default), ocean, grape, rose, graphite, midnight. custom is optional: {light: {primary: '#1d4ed8', ...}, dark: {...}} with keys from get_theme's keys; each colour #rrggbb. A colour that leaves text under 4.5:1 contrast is refused with the pair and the ratio. Returns the stored theme.",
+        "Set the desk's colour theme for everyone. preset is one of forest (default), ocean, grape, graphite, midnight. Red is kept for errors: a custom colour other than error may not be red. custom is optional: {light: {primary: '#1d4ed8', ...}, dark: {...}} with keys from get_theme's keys; each colour #rrggbb. A colour that leaves text under 4.5:1 contrast is refused with the pair and the ratio. Returns the stored theme.",
       shape: {
         preset: z.enum(PRESET_IDS),
         custom: z.object({ light: z.record(z.string(), z.string()).optional(), dark: z.record(z.string(), z.string()).optional() }).optional(),

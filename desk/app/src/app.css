@@ -71,7 +71,10 @@ h1,h2,h3{font-weight:700}a{color:inherit;text-decoration:none}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 }
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Hidden labels sit inside their own box: positioned against the page, one deep in a scrolled card
+   made the whole page taller than the window and the page itself scrolled. */
+.opts,.q,.read,.inbox,.card-view{position:relative}
 
 .btn.btn-lg{min-height:3rem}
 .icon-btn{display:inline-grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:.625rem;border:0;background:transparent;cursor:pointer}
@@ -121,7 +124,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .need{color:var(--warn);font-weight:600}.ok{color:var(--ok);font-weight:600}
 .replaces{color:var(--muted)}
 .tag-chip,.filters button.tag,.swatch{--tc:#6b7280}
-[data-color=blue]{--tc:#2563eb}[data-color=green]{--tc:#16a34a}[data-color=amber]{--tc:#d97706}[data-color=red]{--tc:#dc2626}
+[data-color=blue]{--tc:#2563eb}[data-color=green]{--tc:#16a34a}[data-color=amber]{--tc:#d97706}
 [data-color=purple]{--tc:#7c3aed}[data-color=teal]{--tc:#0d9488}[data-color=pink]{--tc:#db2777}
 .tag-chip{display:inline-flex;align-items:center;gap:.25rem;padding:0 .5rem;border-radius:1rem;font-size:.75rem;font-weight:600;line-height:1.5rem;
   background:color-mix(in oklab,var(--tc) 16%,var(--surface));color:color-mix(in oklab,var(--tc) 70%,var(--text))}
@@ -174,7 +177,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .points{list-style:none;margin:.25rem 0 0;padding:0;display:grid;gap:.25rem;font-size:.9375rem}
 .points li{display:flex;gap:.5rem;align-items:flex-start}
 .points svg{width:1rem;height:1rem;margin-top:.2rem;stroke-width:2.5}
-.points .pro svg{color:var(--ok)}.points .con svg{color:var(--bad)}
+.points .pro svg{color:var(--ok)}.points .con svg{color:var(--warn)}
 .note{display:grid;gap:.375rem;font-size:.875rem;color:var(--muted)}
 .note textarea{font:inherit;font-size:1rem;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:.75rem;padding:.625rem .75rem;resize:vertical}
 .q>.btn{justify-self:stretch}
@@ -200,7 +203,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 
 /* Desktop: side menu, list and card side by side, flush; the menu folds to icons. */
 @media (min-width:64rem){
-  .shell{display:grid;grid-template-columns:15rem 24rem 1fr;padding:0;height:100dvh}
+  .shell{display:grid;grid-template-columns:15rem 24rem 1fr;grid-template-rows:100dvh;padding:0;height:100dvh;overflow:hidden}
   .shell.side-closed{grid-template-columns:4rem 24rem 1fr}
   /* Board and Ajustes are whole pages: no card column beside them. */
   .desk-only{display:revert}.phone-only,.side a.phone-only{display:none}.side .account.desk-only{display:block}
@@ -239,7 +242,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .rows .replaced-row>a{padding:0}.rows .replaced-row>a:hover{background:none}
 .rows .replaced-actions a.btn{display:inline-flex;padding:0 .75rem}
 
-.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr-only{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bad{color:var(--bad);font-size:.75rem}
 
 .page-title{font-size:1.375rem;font-weight:700;margin:.5rem 0 .25rem}

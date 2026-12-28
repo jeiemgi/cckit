@@ -13,7 +13,7 @@
   const sub = $derived(desk.route.id);
 
   const colorNames = { gray: 'Gris', blue: 'Azul', green: 'Verde', amber: 'Ámbar', red: 'Rojo', purple: 'Morado', teal: 'Turquesa', pink: 'Rosa' };
-  const themeNames = { forest: 'Bosque', ocean: 'Océano', grape: 'Uva', rose: 'Rosa', graphite: 'Grafito', midnight: 'Medianoche' };
+  const themeNames = { forest: 'Bosque', ocean: 'Océano', grape: 'Uva', graphite: 'Grafito', midnight: 'Medianoche' };
   const roleNames = { judge: 'Juez', build: 'Construcción', mechanical: 'Mecánico' };
   const roleHints = { judge: 'Revisa y califica', build: 'Construye y resuelve', mechanical: 'Tareas repetitivas' };
   const clientNames = { 'claude-code': 'Claude Code', codex: 'Codex', 'grok-build': 'Grok Build' };
@@ -30,7 +30,7 @@
 
   async function load() {
     if (desk.proto) {
-      s = { editable: true, project: { name: 'TEDOS', logo: null, favicon: null }, theme: { preset: 'forest', presets: Object.keys(themeNames), colors: { forest: '#166534', ocean: '#1d4ed8', grape: '#6d28d9', rose: '#be123c', graphite: '#27272a', midnight: '#0f766e' } },
+      s = { editable: true, project: { name: 'TEDOS', logo: null, favicon: null }, theme: { preset: 'forest', presets: Object.keys(themeNames), colors: { forest: '#166534', ocean: '#1d4ed8', grape: '#6d28d9', graphite: '#27272a', midnight: '#0f766e' } },
         agents: [{ id: 'g1', name: 'Claude Code', since: '2026-12-20T10:00:00Z', last_used_at: '2026-12-27T09:00:00Z' }, { id: 'g2', name: 'Codex', since: '2026-12-21T10:00:00Z', last_used_at: null }], connect_url: '/connect',
         model_choices: { usage: { 'claude-code': ['claude-fable-5-2', 'claude-opus-5-6', 'claude-haiku-5-5'], codex: [], 'grok-build': [] }, api: ['claude-fable-5-2', 'claude-opus-5-6', 'claude-haiku-5-5'] } };
       models = { active: 'standard', scales: { standard: { label: 'Estándar', usage: { 'claude-code': { judge: 'claude-fable-5-2', build: 'claude-opus-5-6', mechanical: 'claude-haiku-5-5' }, codex: { judge: null, build: null, mechanical: null }, 'grok-build': { judge: null, build: null, mechanical: null } }, api: { judge: 'claude-fable-5-2', build: 'claude-opus-5-6', mechanical: 'claude-haiku-5-5' } } } };

@@ -48,10 +48,6 @@ export const PRESETS = {
     light: { primary: '#6d28d9', 'primary-content': '#ffffff' },
     dark: { primary: '#c4b5fd', 'primary-content': '#1e1036' },
   },
-  rose: {
-    light: { primary: '#be123c', 'primary-content': '#ffffff' },
-    dark: { primary: '#fda4af', 'primary-content': '#3b0711' },
-  },
   graphite: {
     light: { primary: '#27272a', 'primary-content': '#ffffff' },
     dark: { primary: '#e4e4e7', 'primary-content': '#18181b' },
@@ -66,6 +62,22 @@ export const PRESETS = {
   },
 };
 export const PRESET_IDS = Object.keys(PRESETS);
+
+// Red means an error and nothing else (the maintainer, 2026-12-28): only `error` may be red, so a
+// primary, a badge or a tag never reads as a failure. A colour is red when its hue is within 20° of
+// pure red and it is saturated enough to look red rather than grey or brown-grey.
+const RED_ALLOWED = new Set(['error', 'error-content']);
+export function isRed(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (max === 0 || d / max < 0.35 || max < 0.25) return false;
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return h <= 20 || h >= 340;
+}
+const redKey = (k, v) => !RED_ALLOWED.has(k) && !k.endsWith('-content') && isRed(v);
 export const DEFAULT_THEME = { preset: 'forest', custom: { light: {}, dark: {} } };
 
 // WCAG relative luminance and contrast ratio of two #rrggbb colours.
@@ -106,6 +118,7 @@ export function parseTheme(data) {
     for (const [k, v] of Object.entries(set)) {
       if (!THEME_KEYS.includes(k)) throw new HttpError(400, `unknown colour custom.${m}.${k}: use ${THEME_KEYS.join(', ')}`);
       if (typeof v !== 'string' || !HEX.test(v)) throw new HttpError(400, `custom.${m}.${k} must be a colour like #1d4ed8`);
+      if (redKey(k, v)) throw new HttpError(400, `custom.${m}.${k} is red: red is kept for errors, pick another colour`);
       custom[m][k] = v.toLowerCase();
     }
   }
@@ -130,7 +143,9 @@ export async function readTheme(db) {
     stored = {};
   }
   const preset = PRESET_IDS.includes(stored.preset) ? stored.preset : 'forest';
-  return { preset, custom: { light: stored.custom?.light ?? {}, dark: stored.custom?.dark ?? {} }, updated_at: row.updated_at, updated_by: row.updated_by };
+  // A stored red colour outside `error` (saved before the rule) is dropped, so the default shows.
+  const clean = (set) => Object.fromEntries(Object.entries(set ?? {}).filter(([k, v]) => typeof v === 'string' && HEX.test(v) && !redKey(k, v)));
+  return { preset, custom: { light: clean(stored.custom?.light), dark: clean(stored.custom?.dark) }, updated_at: row.updated_at, updated_by: row.updated_by };
 }
 
 export async function writeTheme(db, theme, by, at) {

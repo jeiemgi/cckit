@@ -54,7 +54,6 @@ export default {
   theme_forest: 'Bosque',
   theme_ocean: 'Océano',
   theme_grape: 'Uva',
-  theme_rose: 'Rosa',
   theme_graphite: 'Grafito',
   theme_midnight: 'Medianoche',
   lookTitle: 'Apariencia',

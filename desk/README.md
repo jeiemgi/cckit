@@ -28,7 +28,7 @@ Any option, on the card or in an item, is a string or an object `{label, detail,
 | `label` | 200 chars on the card, 60 in an item | the choice; the answer names it |
 | `detail` | 500 chars, optional | a line under the label: what the option does |
 | `pros` | up to 5 lines of 160 chars | one line each, after a green plus |
-| `cons` | up to 5 lines of 160 chars | one line each, after a red minus |
+| `cons` | up to 5 lines of 160 chars | one line each, after an amber minus |
 
 A row (item) may also carry its own `pros`, `cons` (same limits) and `suggestion` (500 chars): they are drawn under the row's text with the same marks, then "Suggestion:" in bold. Use these instead of emoji in `body_md`.
 
@@ -213,7 +213,7 @@ The main list holds only what asks you for a decision: open, unanswered cards of
 
 The list reads like a mail client: flush rows split by hairlines, edge to edge on a phone. Blocking open cards (see `blocking`) come first, under "An agent is waiting for you", each with a chip that says so; the rest follow under "When you can", grouped as before. The arrows on a card follow the same order. Each row starts with a square in the kind's colour and icon (Font Awesome Free regular: file-lines, star, note-sticky, pen-to-square), then who asked and when (the hour today, else the day), the full title, and two lines of the card's text. Every filter shows its icon and its name; on a narrow list they wrap rather than scroll. A kind filter shows a note on what the kind is; its ✕ closes it for good on that browser (`static/theme.js`, localStorage `desk-hints-closed`). The search field sits above the list on a wide screen and in the bottom bar on a phone.
 
-Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. Every pill shows its icon and its name at every width, and the chosen one is filled. A pill's width does not depend on which one is chosen, so switching filters moves nothing; on a narrow list the pills wrap onto a second line. Under the pills a note says what the chosen filter shows ("All kinds" included) and keeps the same height for every filter, so the list starts at the same place; closing it closes it for every filter. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, red means it can't be undone, blue means sent, grey means closed or not read yet; a kind keeps its own colour.
+Each kind filter is a pill, as in a mail app, with no number: a small amber dot marks a kind with cards left to answer (its count is read to a screen reader), and a kind with none left is hidden unless it is the one chosen. Every pill shows its icon and its name at every width, and the chosen one is filled. A pill's width does not depend on which one is chosen, so switching filters moves nothing; on a narrow list the pills wrap onto a second line. Under the pills a note says what the chosen filter shows ("All kinds" included) and keeps the same height for every filter, so the list starts at the same place; closing it closes it for every filter. Tags share one shape (a 22 px rounded rectangle, 12 px semibold, sentence case, never wrapped) and one colour rule: amber means an agent waits for you, a dark tag means it can't be undone, blue means sent, red is never used (it is kept for errors), grey means closed or not read yet; a kind keeps its own colour.
 
 **Priority while you answer.** A card whose last send chose some rows and left others stays in the inbox, marked `Partly sent · <n> of <m>`, and comes first in its group (with a blocking one, first under "An agent is waiting"); untouched cards follow, newest first. A send that chose no row (a note only) counts as sent whole. A card sent whole stays 10 more minutes at the foot of its group (`GRACE_MS` in `src/pages.js`), marked `Sent · <when>`, so it can still be corrected from the list. When every card left is sent, the list says "Nothing to decide" above them under "Just sent, still open to correct". The ▲ ▼ arrows follow this order; "next" skips cards sent whole.
 
@@ -437,11 +437,10 @@ The desk's colours are one theme for everyone, stored in D1 (`settings`, key `th
 | `forest` | the default: forest green to act |
 | `ocean` | blue |
 | `grape` | purple |
-| `rose` | red-pink |
 | `graphite` | black and white |
 | `midnight` | a terminal look: teal, near-black surfaces at night |
 
-A preset changes only the primary colour (and `midnight` the surfaces); the waiting amber and the red of an irreversible card stay. Custom colours use the daisyUI colour names (`primary`, `primary-content`, `base-100` … `error-content`, listed by `GET /api/settings/theme` as `keys`), as `#rrggbb`, per mode:
+A preset changes only the primary colour (and `midnight` the surfaces); the waiting amber stays. **Red is for errors only:** no preset is red, a custom colour other than `error` is refused when it is red (hue within 20° of red, saturated), and a red one stored before the rule is ignored. The `rose` preset was removed for this; a desk that had it shows `forest`. Custom colours use the daisyUI colour names (`primary`, `primary-content`, `base-100` … `error-content`, listed by `GET /api/settings/theme` as `keys`), as `#rrggbb`, per mode:
 
 ```json
 { "preset": "ocean", "custom": { "light": { "primary": "#0e7490" }, "dark": { "primary": "#67e8f9", "primary-content": "#083344" } } }

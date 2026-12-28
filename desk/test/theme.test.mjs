@@ -63,6 +63,22 @@ test('a person who may not set models sees the theme but cannot change it', asyn
   const page = await send(d, 'GET', '/preferences', { jar });
   assert.match(page.text, /<span class="theme-opt" aria-current="true">/);
   assert.equal(page.text.includes('action="/preferences/theme"'), false);
-  const r = await d.call('PUT', '/api/settings/theme', { token: await d.personToken('trainer'), body: { preset: 'rose' } });
+  const r = await d.call('PUT', '/api/settings/theme', { token: await d.personToken('trainer'), body: { preset: 'grape' } });
   assert.equal(r.status, 403);
+});
+
+test('red is kept for errors: a red primary or tag is refused, a stored one is ignored', async () => {
+  const d = await makeDesk();
+  const token = await d.personToken('admin');
+  const red = await d.call('PUT', '/api/settings/theme', { token, body: { preset: 'forest', custom: { light: { primary: '#be123c' } } } });
+  assert.equal(red.status, 400);
+  assert.match(red.body.error, /red is kept for errors/);
+  const ok = await d.call('PUT', '/api/settings/theme', { token, body: { preset: 'forest', custom: { light: { error: '#991b1b' } } } });
+  assert.equal(ok.status, 200);
+  assert.equal((await d.call('PUT', '/api/settings/theme', { token, body: { preset: 'rose' } })).status, 400);
+  await d.db.prepare("INSERT OR REPLACE INTO settings (key, value_json, updated_at, updated_by) VALUES ('theme', ?, '2026-12-01', 'x')")
+    .bind(JSON.stringify({ preset: 'rose', custom: { dark: { primary: '#e11d48', 'base-100': '#101010' } } })).run();
+  const got = await d.call('GET', '/api/settings/theme', { token });
+  assert.equal(got.body.preset, 'forest');
+  assert.deepEqual(got.body.custom.dark, { 'base-100': '#101010' });
 });

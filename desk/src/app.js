@@ -253,12 +253,14 @@ async function setTags(request, env, session, id) {
   return json(await oneCard(env, id));
 }
 
-export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'red', 'purple', 'teal', 'pink'];
+// No red: red is kept for errors. A tag saved as red before that shows with no colour.
+export const TAG_COLORS = ['gray', 'blue', 'green', 'amber', 'purple', 'teal', 'pink'];
 const COLORS_KEY = 'tag_colors';
 
 async function readColors(db) {
   const row = await db.prepare('SELECT value_json FROM settings WHERE key = ?').bind(COLORS_KEY).first();
-  return row ? parse(row.value_json, {}) : {};
+  const stored = row ? parse(row.value_json, {}) : {};
+  return Object.fromEntries(Object.entries(stored).filter(([, c]) => TAG_COLORS.includes(c)));
 }
 
 // One tag's colour, kept for every card that carries the tag. `color: null` drops it (grey again).
