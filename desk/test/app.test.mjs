@@ -1,7 +1,7 @@
 // The desk app at /app: its page, the JSON it reads, and sending rows from it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeDesk } from './helpers.mjs';
+import { makeDesk, png } from './helpers.mjs';
 import { ORIGIN, send, signIn } from './session-helpers.mjs';
 
 const ITEMS = [
@@ -271,4 +271,67 @@ test('an answer an agent drafted shows on the card and the person confirms or di
   const discarded = await act('dr2', 'discard');
   assert.deepEqual(discarded.body.drafts, []);
   assert.equal((await act('dr2', 'discard')).status, 409);
+});
+
+test('marks, image notes, prototype notes and attached images go with an answer, and a mark can be taken back', async () => {
+  const { d, token, create, get, post, jar } = await desk();
+  const card = await create({ items: ITEMS });
+  const up = (await d.upload(card.id, png(200, 100), { token })).body;
+  const img = up.id ?? up.image?.id;
+  assert.ok(img, JSON.stringify(up));
+  const shown = (await get(`/app/api/cards/${card.id}`)).body;
+  assert.equal(shown.images[0].id, img);
+  assert.ok(shown.images[0].created_at);
+
+  // JSON: two marks, an image note and a prototype pin, with no row chosen.
+  const marks = [{ image_id: img, kind: 'point', x: 0.5, y: 0.5, note: 'Here' }, { image_id: img, kind: 'box', x: 0.1, y: 0.1, w: 0.2, h: 0.3, note: '' }];
+  const sent = await post(card.id, { marks, image_notes: { [img]: 'Whole image' }, proto_notes: [{ id: 'n1', page: '/', x: 0.1, y: 0.2, target: 'Button', note: 'Bigger' }] });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const a = sent.body.answers.at(-1);
+  assert.deepEqual(a.marks.map((m) => [m.n, m.kind]), [[1, 'point'], [2, 'box']]);
+  assert.equal(a.image_notes[img], 'Whole image');
+  assert.equal(a.proto_notes[0].note, 'Bigger');
+
+  // A row later keeps the image note and does not send the marks again.
+  const later = await post(card.id, { choices: { a: 'yes' } });
+  assert.equal(later.body.answers.at(-1).image_notes[img], 'Whole image');
+  assert.deepEqual(later.body.answers.at(-1).marks, []);
+
+  // A mark on an image of another card is refused.
+  assert.equal((await post(card.id, { marks: [{ image_id: 'nope', kind: 'point', x: 0.1, y: 0.1 }] })).status, 400);
+
+  // Multipart: the same JSON in `data` and an image attached.
+  const form = new FormData();
+  form.set('data', JSON.stringify({ choices: { b: 'no' } }));
+  form.append('images', new Blob([png(10, 10)], { type: 'image/png' }), 'shot.png');
+  const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/cards/${card.id}/answer`, { method: 'POST', headers: { cookie: cookie(jar), origin: ORIGIN }, body: form }), d.env, d.ctx);
+  assert.equal(res.status, 200);
+  const withImage = (await res.json()).answers.at(-1);
+  assert.equal(withImage.attached.length, 1);
+  assert.match(withImage.attached[0].src, new RegExp(`^/cards/${card.id}/answers/${withImage.id}/images/1$`));
+  const file = await d.handler.fetch(new Request(`${ORIGIN}${withImage.attached[0].src}`, { headers: { cookie: cookie(jar) } }), d.env, d.ctx);
+  assert.equal(file.status, 200);
+
+  // Taking back a mark hides it; only who placed it may, and only from the same site.
+  const withdraw = (body, headers = {}) => d.handler.fetch(new Request(`${ORIGIN}/app/api/cards/${card.id}/marks/withdraw`, { method: 'POST', headers: { cookie: cookie(jar), 'content-type': 'application/json', origin: ORIGIN, ...headers }, body: JSON.stringify(body) }), d.env, d.ctx);
+  assert.equal((await withdraw({ answer_id: a.id, image_id: img, n: 1 }, { origin: 'https://evil.example' })).status, 403);
+  const gone = await withdraw({ answer_id: a.id, image_id: img, n: 1 });
+  assert.equal(gone.status, 200);
+  const after = (await gone.json()).answers.find((x) => x.id === a.id);
+  assert.deepEqual(after.marks.map((m) => m.n), [2]);
+  assert.equal((await withdraw({ answer_id: a.id, image_id: img, n: 9 })).status, 404);
+  const me = (await get('/app/api/me')).body;
+  assert.ok(me.id);
+});
+
+test('a form with images from another site, or with no origin, is refused', async () => {
+  const { d, create, jar } = await desk();
+  const card = await create({ items: ITEMS });
+  for (const origin of ['https://evil.example', null]) {
+    const form = new FormData();
+    form.set('data', JSON.stringify({ choices: { a: 'yes' } }));
+    const headers = { cookie: cookie(jar), ...(origin ? { origin } : {}) };
+    const res = await d.handler.fetch(new Request(`${ORIGIN}/app/api/cards/${card.id}/answer`, { method: 'POST', headers, body: form }), d.env, d.ctx);
+    assert.equal(res.status, 403);
+  }
 });

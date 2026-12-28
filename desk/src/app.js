@@ -16,6 +16,8 @@ import { grantsOf, revokeGrant } from './oauth.js';
 import { prototypeUrl } from './prototype.js';
 import { listImages } from './images.js';
 import { csrfToken } from './session.js';
+import { publicAnswerImage, readAnswerImages } from './answer-images.js';
+import { parseProtoNotes } from './proto-notes.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
@@ -57,17 +59,27 @@ function itemsOf(card) {
   return [{ id: ONE, label: card.title, body_html: '', options: options.map((o) => option(o, details)), final: false }];
 }
 
-function answerOf(a, single) {
-  if (single) {
-    return { at: a.created_at, by: a.answered_by, choices: a.choice ? { [ONE]: a.choice } : {}, notes: a.note ? { [ONE]: a.note } : {} };
-  }
-  return { at: a.created_at, by: a.answered_by, choices: parse(a.choices_json, {}), notes: parse(a.item_notes_json, {}), note: a.note ?? null };
+// `extra` carries what the answer put on the card's images and prototype, and the images it attached.
+function answerOf(a, single, extra = {}) {
+  const base = {
+    id: a.id,
+    at: a.created_at,
+    by: a.answered_by,
+    marks: extra.marks ?? [],
+    image_notes: parse(a.image_notes_json, {}),
+    proto_notes: parseProtoNotes(a.proto_notes_json),
+    attached: extra.attached ?? [],
+  };
+  if (single) return { ...base, choices: a.choice ? { [ONE]: a.choice } : {}, notes: a.note ? { [ONE]: a.note } : {} };
+  return { ...base, choices: parse(a.choices_json, {}), notes: parse(a.item_notes_json, {}), note: a.note ?? null };
 }
 
 async function cardJson(env, card, answers, reads, pre = null) {
   const single = parse(card.items_json, []).length === 0;
   const items = itemsOf(card);
-  const list = answers.map((a) => answerOf(a, single));
+  const marksOf = pre?.marks ?? new Map();
+  const attachedOf = pre?.attached ?? new Map();
+  const list = answers.map((a) => answerOf(a, single, { marks: marksOf.get(a.id), attached: attachedOf.get(a.id) }));
   const last = list.at(-1);
   const pending = items.filter((i) => !(last && (Object.hasOwn(last.choices, i.id) || Object.hasOwn(last.notes, i.id)))).length;
   const replaced = card.status === 'closed' && card.replaced_by;
@@ -81,6 +93,7 @@ async function cardJson(env, card, answers, reads, pre = null) {
     alt: `Imagen ${i + 1} de ${imgs.length}`,
     width: img.width,
     height: img.height,
+    created_at: img.created_at,
     item_id: img.item_id ?? null,
   }));
   return {
@@ -164,16 +177,36 @@ async function withRounds(env, list, session = null) {
   // One query per table for every card, and the prototype checks side by side: the inbox used to
   // make four round trips per card, one after the other.
   const now = new Date().toISOString();
-  const [answers, reads, images, protos, versions, drafts] = await Promise.all([
+  const [answers, reads, images, protos, versions, drafts, marks, attached] = await Promise.all([
     groupBy(env.DB, 'SELECT * FROM answers WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     groupBy(env.DB, 'SELECT a.card_id, r.answer_id, r.read_at FROM answer_reads r JOIN answers a ON a.id = r.answer_id WHERE a.card_id IN ({ids})', ids, 'card_id'),
     groupBy(env.DB, 'SELECT * FROM images WHERE card_id IN ({ids}) ORDER BY created_at, rowid', ids, 'card_id'),
     Promise.all(ids.map((id) => prototypeUrl(env, id))),
     groupBy(env.DB, 'SELECT card_id, version, note, edited_at FROM card_versions WHERE card_id IN ({ids}) ORDER BY version', ids, 'card_id'),
     session ? groupBy(env.DB, 'SELECT * FROM answer_drafts WHERE card_id IN ({ids}) AND confirmed_at IS NULL AND discarded_at IS NULL ORDER BY created_at', ids, 'card_id') : new Map(),
+    groupBy(
+      env.DB,
+      `SELECT m.*, a.card_id FROM answer_marks m JOIN answers a ON a.id = m.answer_id WHERE a.card_id IN ({ids})
+         AND NOT EXISTS (SELECT 1 FROM withdrawn_marks w WHERE w.answer_id = m.answer_id AND w.image_id = m.image_id AND w.n = m.n)
+         ORDER BY m.answer_id, m.image_id, m.n`,
+      ids,
+      'card_id',
+    ),
+    groupBy(env.DB, 'SELECT i.*, a.card_id FROM answer_images i JOIN answers a ON a.id = i.answer_id WHERE a.card_id IN ({ids}) ORDER BY i.answer_id, i.n', ids, 'card_id'),
   ]);
+  // answer id -> rows, per card.
+  const byAnswer = (rows, shape) => {
+    const out = new Map();
+    for (const r of rows ?? []) {
+      if (!out.has(r.answer_id)) out.set(r.answer_id, []);
+      out.get(r.answer_id).push(shape(r));
+    }
+    return out;
+  };
+  const markOf = (r) => ({ image_id: r.image_id, n: r.n, kind: r.kind, x: r.x, y: r.y, w: r.w, h: r.h, note: r.note });
+  const imageOf = (cardId) => (r) => ({ ...publicAnswerImage(cardId, r), src: `/cards/${encodeURIComponent(cardId)}/answers/${encodeURIComponent(r.answer_id)}/images/${r.n}` });
   const mine = (id) => (drafts.get(id) ?? []).filter((d) => d.person_id === session?.id && d.expires_at > now);
-  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id) }));
+  const cards = rows.map((c, i) => cardJson(env, c, answers.get(c.id) ?? [], new Map((reads.get(c.id) ?? []).map((r) => [r.answer_id, r.read_at])), { images: images.get(c.id) ?? [], proto: protos[i], versions: versions.get(c.id) ?? [], drafts: mine(c.id), marks: byAnswer(marks.get(c.id), markOf), attached: byAnswer(attached.get(c.id), imageOf(c.id)) }));
   return topics(await Promise.all(cards));
 }
 
@@ -361,9 +394,12 @@ async function settingsRoute(pathname, request, env, session, deps) {
 
 // JSON from this desk's own page only: a cross-site form cannot send application/json without a
 // preflight the desk never allows, and a browser's same-origin fetch says so in Sec-Fetch-Site.
-function sameOrigin(request) {
+// A form with images can be sent cross-site without a preflight, so it must name this desk as its Origin.
+function sameOrigin(request, { files = false } = {}) {
   const type = request.headers.get('content-type') ?? '';
-  if (!type.startsWith('application/json')) throw new HttpError(415, 'send application/json');
+  const multipart = files && type.startsWith('multipart/form-data');
+  if (!type.startsWith('application/json') && !multipart) throw new HttpError(415, 'send application/json');
+  if (multipart && request.headers.get('origin') !== new URL(request.url).origin) throw new HttpError(403, 'cross-site request');
   const site = request.headers.get('sec-fetch-site');
   if (site && site !== 'same-origin') throw new HttpError(403, 'cross-site request');
   const origin = request.headers.get('origin');
@@ -373,13 +409,24 @@ function sameOrigin(request) {
 // Sends some rows. The stored answer is the person's whole answer at that moment, so the rows sent
 // before are kept and these replace theirs.
 async function answer(request, env, ctx, session, deps, id) {
-  sameOrigin(request);
+  sameOrigin(request, { files: true });
+  // JSON, or a form with the same JSON in `data` and up to five `images` attached to the answer.
   let data;
+  let files = [];
+  const multipart = (request.headers.get('content-type') ?? '').startsWith('multipart/form-data');
   try {
-    data = JSON.parse(await request.text());
+    if (multipart) {
+      const form = await request.formData();
+      data = JSON.parse(String(form.get('data') ?? '{}'));
+      files = form.getAll('images');
+    } else {
+      data = JSON.parse(await request.text());
+    }
   } catch {
     throw new HttpError(400, 'body must be JSON');
   }
+  if (!data || typeof data !== 'object') throw new HttpError(400, 'body must be JSON');
+  const attachedImages = await readAnswerImages(files);
   const who = { type: 'person', id: session.id, role: session.role };
   const card = await loadAnswerableCard(id, env, who);
   const single = parse(card.items_json, []).length === 0;
@@ -388,21 +435,56 @@ async function answer(request, env, ctx, session, deps, id) {
   const sentChoices = data.choices && typeof data.choices === 'object' ? data.choices : {};
   const sentNotes = data.notes && typeof data.notes === 'object' ? data.notes : {};
   const version = data.version ?? card.version;
+  // Marks, prototype notes and images belong to the answer they come with, so they are not carried
+  // over; image notes are kept like row notes, and replaced one by one.
+  const sentImageNotes = data.image_notes && typeof data.image_notes === 'object' && !Array.isArray(data.image_notes) ? data.image_notes : {};
+  const extra = {
+    marks: Array.isArray(data.marks) && data.marks.length ? data.marks : undefined,
+    proto_notes: Array.isArray(data.proto_notes) && data.proto_notes.length ? data.proto_notes : undefined,
+    image_notes: Object.keys(sentImageNotes).length || own?.image_notes_json ? { ...parse(own?.image_notes_json, {}), ...sentImageNotes } : undefined,
+  };
   const body = single
-    ? { choice: sentChoices[ONE] ?? own?.choice ?? null, note: sentNotes[ONE] ?? own?.note ?? null, version }
+    ? { choice: sentChoices[ONE] ?? own?.choice ?? null, note: sentNotes[ONE] ?? own?.note ?? null, version, ...extra }
     : {
         choices: { ...parse(own?.choices_json, {}), ...sentChoices },
         item_notes: { ...parse(own?.item_notes_json, {}), ...sentNotes },
         note: typeof data.note === 'string' ? data.note.slice(0, 4000) || null : own?.note ?? null,
         version,
+        ...extra,
       };
   try {
-    await insertAnswer(card, body, env, ctx, who, deps, [], { partial: true });
+    await insertAnswer(card, body, env, ctx, who, deps, attachedImages, { partial: true });
   } catch (e) {
     if (e instanceof StaleCardError) return json({ error: 'stale', card: await oneCard(env, id, session) }, 409);
     if (e instanceof MissingItemsError) throw new HttpError(400, e.message);
     throw e;
   }
+  return json(await oneCard(env, id, session));
+}
+
+// The person who placed a mark takes it back: {answer_id, image_id, n}. The mark row stays and a
+// withdrawn_marks row hides it, as on the card page.
+async function withdrawMark(request, env, session, deps, id) {
+  sameOrigin(request);
+  let data;
+  try {
+    data = JSON.parse(await request.text());
+  } catch {
+    throw new HttpError(400, 'body must be JSON');
+  }
+  const card = await env.DB.prepare('SELECT id, status FROM cards WHERE id = ?').bind(id).first();
+  if (!card) throw new HttpError(404, 'no such card');
+  if (card.status === 'closed') throw new HttpError(409, 'card is closed');
+  const n = Number(data.n);
+  if (!Number.isInteger(n) || typeof data.answer_id !== 'string' || typeof data.image_id !== 'string') throw new HttpError(400, 'answer_id, image_id and n are required');
+  const answer = await env.DB.prepare('SELECT card_id, answered_by FROM answers WHERE id = ?').bind(data.answer_id).first();
+  if (!answer || answer.card_id !== id) throw new HttpError(404, 'no such answer');
+  if (answer.answered_by !== session.id) throw new HttpError(403, 'only who placed a mark can remove it');
+  const mark = await env.DB.prepare('SELECT 1 FROM answer_marks WHERE answer_id = ? AND image_id = ? AND n = ?').bind(data.answer_id, data.image_id, n).first();
+  if (!mark) throw new HttpError(404, 'no such mark');
+  await env.DB.prepare('INSERT OR IGNORE INTO withdrawn_marks (answer_id, image_id, n, withdrawn_by, withdrawn_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(data.answer_id, data.image_id, n, session.id, deps.now().toISOString())
+    .run();
   return json(await oneCard(env, id, session));
 }
 
@@ -432,7 +514,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   // Who is signed in and what the app's frame shows: the project's name and the sign-out token.
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env);
-    return json({ project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
+    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));
@@ -453,6 +535,8 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
     if (!(await revokeGrant(env, deps, session.id, decodeURIComponent(revoke[1])))) throw new HttpError(404, 'not found');
     return json({ agents: await agentsOf(env, session) });
   }
+  const withdrawn = /^\/app\/api\/cards\/([^/]+)\/marks\/withdraw$/.exec(pathname);
+  if (withdrawn && method === 'POST') return withdrawMark(request, env, session, deps, decodeURIComponent(withdrawn[1]));
   const sent = /^\/app\/api\/cards\/([^/]+)\/answer$/.exec(pathname);
   if (sent && method === 'POST') return answer(request, env, ctx, session, deps, decodeURIComponent(sent[1]));
   throw new HttpError(404, 'not found');
