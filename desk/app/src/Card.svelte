@@ -3,6 +3,7 @@
   import Lightbox from './Lightbox.svelte';
   import Prototype from './Prototype.svelte';
   import Frame from './Frame.svelte';
+  import Postpone from './Postpone.svelte';
   import { groupImages, groupVars, imageVars, frameOf } from './lib/images.js';
   import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
@@ -124,6 +125,7 @@
           <button class="btn btn-ghost btn-square" disabled={at >= queue.length - 1} aria-label="Tarjeta siguiente" title="Tarjeta siguiente" onclick={() => go('c', queue[at + 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
         </span>
       {/if}
+      {#if !card.postponed}<Postpone {card} />{/if}
     </div>
     <h2 id="card-title">{card.title}</h2>
     <Tags {card} />
@@ -138,6 +140,7 @@
   </header>
 
   <div class="col">
+    {#if card.postponed}<Postpone {card} />{/if}
     {#if count && step !== last}
       <div class="alert alert-info alert-soft unsent-note" role="status">
         <p><strong>{count === 1 ? 'Tienes 1 cosa sin enviar.' : `Tienes ${count} cosas sin enviar.`}</strong> Queda guardado en este navegador y nadie lo ve hasta que lo envíes.</p>

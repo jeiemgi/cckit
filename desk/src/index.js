@@ -15,6 +15,7 @@ import { expireImages, listImages, markedSvg, serializeImages, deleteImage, repl
 import { answerMarks, marksByAnswer } from './marks.js';
 import { annotatedRows, imageRows } from './annotated.js';
 import { healthReport } from './health.js';
+import { inForce, today } from './postpone.js';
 import { HttpError, json } from './http.js';
 import { myPending, proposeAnswer } from './drafts.js';
 import { serveInstall } from './install.js';
@@ -193,8 +194,14 @@ async function readCard(id, env, who = null, deps = {}) {
   // Rows the person marked or noted on their images without choosing an option: feedback, not approval.
   const itemIds = JSON.parse(card.items_json || '[]').map((it) => it.id);
   const rows = imageRows(images, itemIds);
+  // Who put the card off and until when: a person's choice to answer later, never an answer.
+  const { results: later } = await env.DB.prepare('SELECT * FROM card_postponements WHERE card_id = ? ORDER BY created_at, rowid').bind(id).all();
+  const byPerson = Map.groupBy(later, (r) => r.person_id);
+  const day = today(env, deps?.now?.() ?? new Date());
+  const postponed = [...byPerson.values()].map((list) => inForce(list, day)).filter(Boolean);
   return json({
     ...serializeCard(card),
+    postponed,
     versions: (await listVersions(env.DB, id)).map(({ version, note, edited_at }) => ({ version, note, edited_at })),
     ...(prototype ? { prototype } : {}),
     images: serializeImages(images),

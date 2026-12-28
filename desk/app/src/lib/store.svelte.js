@@ -61,8 +61,14 @@ export function pendingOf(card) {
 export const liveCards = () => desk.cards.filter((c) => c.status === 'open');
 // A card with something saved and not sent (a choice, a note, a mark on an image) stays in Pendientes
 // even when every row was answered before, so the draft is never out of sight.
-export const inbox = () => liveCards().filter((c) => pendingOf(c).length > 0 || toSend(c) > 0)
+// A card the reader put off waits in Pospuestas until its day, out of Pendientes and its count; the
+// server drops `postponed` on that day (the desk's time zone), so it comes back by itself.
+const waiting = (c) => pendingOf(c).length > 0 || toSend(c) > 0;
+export const inbox = () => liveCards().filter((c) => !c.postponed && waiting(c))
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
+/** Cards put off, the soonest day first. */
+export const postponedCards = () => liveCards().filter((c) => c.postponed && waiting(c))
+  .sort((a, b) => a.postponed.until.localeCompare(b.postponed.until) || b.created_at.localeCompare(a.created_at));
 // Pendientes is every card waiting for the reader. Borradores holds plans the reader already answered
 // that are still open: drafts until the agent files them as tickets or closes them.
 export const pending = inbox;
@@ -143,6 +149,17 @@ export async function markReplaced(card, newer) {
   if (res.status === 401) { location.href = '/login?next=/app'; return; }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   Object.assign(card, await res.json());
+}
+/** Put a card off until a day (YYYY-MM-DD), or bring it back with null. Not an answer. */
+export async function postpone(card, until) {
+  if (desk.proto) { card.postponed = until ? { until, at: new Date().toISOString() } : null; return; }
+  const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/postpone`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ until }),
+  });
+  if (res.status === 401) { location.href = '/login?next=/app'; return; }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const fresh = await res.json();
+  card.postponed = fresh.postponed;
 }
 /** Every card the app holds: the live ones and the History pages loaded so far. */
 export const allCards = () => {

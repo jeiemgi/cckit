@@ -16,3 +16,17 @@ export function place(c) {
   if (/^https:\/\//.test(from)) { try { return `${c.author} · ${new URL(from).host}`; } catch { return c.author; } }
   return from ? `${c.author} · ${from}` : c.author;
 }
+
+/** A local day as YYYY-MM-DD, `n` days after today. */
+export function dayAfter(n, from = new Date()) {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+/** Next Monday, never today. */
+export const nextMonday = (from = new Date()) => dayAfter(((8 - from.getDay()) % 7) || 7, from);
+/** A YYYY-MM-DD day as people read it: "mañana", "el lunes 4 de enero". */
+export function dayName(day) {
+  if (day === dayAfter(1)) return 'mañana';
+  const [y, m, d] = day.split('-').map(Number);
+  return `el ${new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(y, m - 1, d))}`;
+}
