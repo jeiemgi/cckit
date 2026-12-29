@@ -34,6 +34,7 @@
   "step",
   "steps",
   "textarea",
+  "toast",
   "tooltip"
  ],
  "handmade": {
@@ -222,6 +223,9 @@
   "who": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
   "why": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
   "wide": "Shell layout: the three-pane grid, the resizer and the phone/desktop switch; daisyUI has no app-shell or split-pane component.",
-  "window": "Device frame around a screenshot or prototype: window, phone or crop, sized with the image; daisyUI mockups have a fixed look and no matching heights."
+  "window": "Device frame around a screenshot or prototype: window, phone or crop, sized with the image; daisyUI mockups have a fixed look and no matching heights.",
+  "quick": "One-press answer row: option buttons under an inbox row or in the summary; daisyUI has no answer-row component.",
+  "quick-wait": "Status line while a one-press answer waits out its undo window, beside its Deshacer button.",
+  "same-group": "Bar above the inbox that answers several alike cards at once; daisyUI has no grouped-list header."
  }
 }

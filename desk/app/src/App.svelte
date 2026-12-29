@@ -1,5 +1,6 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone, quickOptions, quickGroups, undoQuick, flushAllQuick } from './lib/store.svelte.js';
+  import QuickAnswer from './QuickAnswer.svelte';
   import { ago, plural, place, dayName } from './lib/text.js';
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
@@ -252,6 +253,14 @@
         {/if}
       </div>
       {#if !desk.loaded && !desk.proto}<p class="empty" role="status">{desk.error ? `No se pudo cargar (${desk.error}).` : 'Cargando…'}</p>{/if}
+      {#if listView === 'inbox'}
+        {#each quickGroups(list) as g (g[0].id)}
+          <div class="same-group">
+            <p><strong>{g.length} iguales</strong> · {g[0].title}</p>
+            <QuickAnswer cards={g} group />
+          </div>
+        {/each}
+      {/if}
       <ul class="rows">
         {#each list as c (c.id)}
           {@const left = pendingOf(c).length}
@@ -267,6 +276,7 @@
                 {#each tagsOf(c) as t}<span class="badge badge-sm tag" data-color={colorOf(t)}>{t}</span>{/each}
               </span>
             </a>
+            {#if listView === 'inbox' && (quickOptions(c) || desk.queued[c.id])}<QuickAnswer cards={[c]} />{/if}
           </li>
         {:else}
           {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
@@ -327,3 +337,18 @@
     {/if}
   </main>
 </div>
+
+<svelte:window onpagehide={flushAllQuick} />
+{#if Object.keys(desk.queued).length}
+  {@const n = Object.keys(desk.queued).length}
+  <div class="toast toast-center z-40">
+    <div class="alert" role="status">
+      <span>{n === 1 ? `Contestaste «${Object.values(desk.queued)[0]}».` : `Contestaste ${n} tarjetas.`} Se envía en unos segundos.</span>
+      <button type="button" class="btn btn-sm" onclick={undoQuick}>Deshacer</button>
+    </div>
+  </div>
+{:else if desk.error.startsWith('No se envió')}
+  <div class="toast toast-center z-40">
+    <div class="alert alert-error alert-soft" role="alert"><span>{desk.error}</span><button type="button" class="btn btn-sm btn-ghost" onclick={() => (desk.error = '')}>Cerrar</button></div>
+  </div>
+{/if}

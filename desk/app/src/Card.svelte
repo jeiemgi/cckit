@@ -4,8 +4,9 @@
   import Prototype from './Prototype.svelte';
   import Frame from './Frame.svelte';
   import Postpone from './Postpone.svelte';
+  import QuickAnswer from './QuickAnswer.svelte';
   import { groupImages, groupVars, imageVars, frameOf } from './lib/images.js';
-  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName } from './lib/store.svelte.js';
+  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName, quickOptions } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
@@ -161,6 +162,7 @@
           {#if left.length}<strong>{card.items.length === 1 ? 'Te toca decidir.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length} decisiones.`}</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
           {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
         </p>
+        {#if quickOptions(card) || desk.queued[card.id]}<QuickAnswer cards={[card]} />{/if}
         {#if card.irreversible || card.blocking}
           <p class="marks">
             {#if card.irreversible}<span class="badge badge-neutral">No se puede deshacer</span>{/if}
