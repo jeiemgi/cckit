@@ -100,6 +100,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .side{display:none}
 .dock{z-index:20;background:var(--shell)}
 .filters{display:flex;flex-wrap:nowrap;align-items:center;gap:.375rem;padding:.5rem 1rem .75rem;border-bottom:1px solid var(--line)}
+/* In the list's head the filters are its last row: no line of their own, the head's border closes the band. */
+.list-head .filters{padding:.75rem 0 0;border-bottom:0}
 .filter-chips{display:flex;gap:.375rem;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none}
 .tag-filter{flex:none;max-width:8rem}
 .tag-filter.btn-outline{border-color:color-mix(in oklab,var(--tc) 45%,var(--line));color:color-mix(in oklab,var(--tc) 70%,var(--text))}
@@ -292,6 +294,18 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .later{bottom:0}
   .read{display:block;overflow:auto;min-height:0;view-transition-name:read}
   .list-head{position:sticky;top:0;z-index:10;background:var(--shell);border-bottom:1px solid var(--line)}
+  /* Persistent bands line up across columns: the list head and the card head share one height
+     (--top-h, set by lib/align.js to the taller of the two), with their last rows (filters, the
+     step bar) on the band's bottom edge; the Pospuestas footer and the card's action bar share
+     --foot-h. The rail's first and last buttons sit on the centre lines of those bands. */
+  .shell{--foot-h:4.25rem}
+  .list-head,.card-head{display:flex;flex-direction:column;min-height:var(--top-h,0)}
+  .list-head>.head-in,.card-head>.hero-in{flex:1;display:flex;flex-direction:column;width:100%}
+  .list-head>.head-in>:last-child:not(:first-child),.card-head>.hero-in>:last-child{margin-top:auto}
+  .bar{height:var(--foot-h);padding-block:0;display:flex;align-items:center}
+  .bar-in{width:100%}
+  .later-bar{height:var(--foot-h);min-height:0}
+  .side{padding:calc(var(--head-pad) + var(--head-row)/2 - 1.575rem) 0 calc(var(--foot-h)/2 - 1.575rem)}
   .card-view{min-height:100%}
   .card-head{padding:var(--head-pad) 0 .75rem}.hero-in{max-width:44rem;margin:0 auto;padding:0 1rem}
   .hero-bar{margin-left:auto}.back{display:none}

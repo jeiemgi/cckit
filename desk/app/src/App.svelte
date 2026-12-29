@@ -5,6 +5,7 @@
   import Card from './Card.svelte';
   import Settings from './Settings.svelte';
   import { getItem, setItem } from './lib/storage.js';
+  import { alignHeads } from './lib/align.js';
   import { tick } from 'svelte';
 
   let filter = $state('all');
@@ -143,6 +144,8 @@
   // A rail tooltip hides once its icon is clicked, and shows again after the pointer leaves it.
   const tipOff = (e) => e.currentTarget.classList.add('tip-off');
   const tipOn = (e) => e.currentTarget.classList.remove('tip-off');
+  // Neighbouring heads end on one line (desktop).
+  $effect(() => (shellEl ? alignHeads(shellEl) : undefined));
 </script>
 
 <div class="shell" bind:this={shellEl} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
@@ -206,6 +209,7 @@
 
   <section class="inbox" bind:this={inboxEl} aria-label={titles[listView]}>
     <header class="list-head">
+     <div class="head-in">
       <h1>{#if listView === 'inbox'}<span class="desk-only">Pendientes</span><span class="phone-only">Bandeja</span>{:else}{titles[listView]}{/if}</h1>
       {#if listView === 'inbox'}<p class="lede">{inbox().length ? `${plural(inbox().length, 'tarjeta espera', 'tarjetas esperan')} tu decisión.` : 'Nada espera tu decisión.'}</p>{/if}
       {#if listView === 'historial'}
@@ -214,6 +218,28 @@
       {#if listView === 'avisos'}<p class="lede">{notices().length ? `${plural(notices().length, 'aviso sin ver', 'avisos sin ver')}. No preguntan nada.` : 'No hay avisos sin ver.'}</p>{/if}
       {#if listView === 'inbox' && notices().length}<p class="lede"><a class="link" href="#/avisos">{plural(notices().length, 'aviso sin ver', 'avisos sin ver')} en Avisos</a></p>{/if}
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
+      {#if !['mas', 'perfil', 'board', 'ajustes'].includes(listView)}
+      <div class="filters" role="group" aria-label="Filtrar">
+        <div class="filter-chips">
+        <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'all'} class:btn-ghost={filter !== 'all'} aria-pressed={filter === 'all'} onclick={() => pick('all')}>Todos</button>
+        <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'review'} class:btn-ghost={filter !== 'review'} aria-pressed={filter === 'review'} onclick={() => pick('review')}>Revisión</button>
+        {#each chips as t (t.key)}
+          <button class="btn btn-sm rounded-full tag-filter" class:btn-neutral={filter === t.key} class:btn-outline={filter !== t.key} data-color={colorOf(t.label)} aria-pressed={filter === t.key} title={t.label} onclick={() => pick(t.key)}><span class="truncate">{t.label}</span></button>
+        {/each}
+        </div>
+        {#if moreTags.length}
+          <div class="dropdown dropdown-end flex-none">
+            <div tabindex="0" role="button" class="btn btn-sm btn-ghost rounded-full">Más <span class="badge badge-sm">{moreTags.length}</span></div>
+            <ul tabindex="-1" class="dropdown-content menu popover z-30 w-72 max-h-80 overflow-y-auto flex-nowrap">
+              {#each moreTags as t (t.key)}
+                <li><button onclick={() => pick(t.key)}><span class="badge badge-sm tag" data-color={colorOf(t.label)}>{t.n}</span><span class="truncate">{t.label}</span></button></li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+      </div>
+      {/if}
+     </div>
     </header>
     {#if listView === 'mas'}
       {#if desks.length > 1}
@@ -245,25 +271,6 @@
     {:else if listView === 'ajustes'}
       <Settings />
     {:else}
-      <div class="filters" role="group" aria-label="Filtrar">
-        <div class="filter-chips">
-        <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'all'} class:btn-ghost={filter !== 'all'} aria-pressed={filter === 'all'} onclick={() => pick('all')}>Todos</button>
-        <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'review'} class:btn-ghost={filter !== 'review'} aria-pressed={filter === 'review'} onclick={() => pick('review')}>Revisión</button>
-        {#each chips as t (t.key)}
-          <button class="btn btn-sm rounded-full tag-filter" class:btn-neutral={filter === t.key} class:btn-outline={filter !== t.key} data-color={colorOf(t.label)} aria-pressed={filter === t.key} title={t.label} onclick={() => pick(t.key)}><span class="truncate">{t.label}</span></button>
-        {/each}
-        </div>
-        {#if moreTags.length}
-          <div class="dropdown dropdown-end flex-none">
-            <div tabindex="0" role="button" class="btn btn-sm btn-ghost rounded-full">Más <span class="badge badge-sm">{moreTags.length}</span></div>
-            <ul tabindex="-1" class="dropdown-content menu popover z-30 w-72 max-h-80 overflow-y-auto flex-nowrap">
-              {#each moreTags as t (t.key)}
-                <li><button onclick={() => pick(t.key)}><span class="badge badge-sm tag" data-color={colorOf(t.label)}>{t.n}</span><span class="truncate">{t.label}</span></button></li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-      </div>
       {#if !desk.loaded && !desk.proto}<p class="empty" role="status">{desk.error ? `No se pudo cargar (${desk.error}).` : 'Cargando…'}</p>{/if}
       {#if listView === 'inbox'}
         {#each quickGroups(list) as g (g[0].id)}
