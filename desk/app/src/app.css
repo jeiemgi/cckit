@@ -112,7 +112,15 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .reading .inbox{display:none}
 .read{display:none}.reading .read{display:block}.reading .dock{display:none}.reading.shell{padding-bottom:0}
 
-.inbox{background:var(--shell);min-height:100dvh}
+.inbox{background:var(--shell);min-height:100dvh;display:flex;flex-direction:column}
+.later{position:sticky;bottom:4rem;margin-top:auto;z-index:15}
+.later-bar{display:flex;align-items:center;gap:.5rem;width:100%;min-height:3rem;padding:0 1rem;border:0;border-top:1px solid var(--line);background:var(--soft);color:var(--text);font-weight:600;cursor:pointer;text-align:start}
+.later-bar svg{width:1.25rem;height:1.25rem;margin-left:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.later-bar svg.later-up{transform:rotate(180deg)}
+.later-panel{position:absolute;left:.5rem;right:.5rem;bottom:calc(100% + .25rem);max-height:min(60dvh,28rem);overflow:auto;padding:.5rem 0}
+.later-panel .lede{margin:0;padding:.25rem 1rem .5rem;font-size:.875rem}
+.rows .later-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-right:.5rem}
+.later-row .btn svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .list-head{padding:var(--head-pad) 1rem .75rem}
 .list-head h1{font-size:var(--head-title);line-height:var(--head-row);letter-spacing:-.01em;margin:0}
 .lede{color:var(--muted);margin-top:.25rem}
@@ -156,7 +164,10 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .swatch input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
 .swatch:has(input:checked){box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text)}
 .swatch:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:4px}
-.empty{padding:1.5rem 1rem;color:var(--muted)}
+.empty{display:grid;justify-items:center;gap:.75rem;padding:4rem 1.5rem;text-align:center;color:var(--muted)}
+.rows li.empty{border-bottom:0}
+.later-panel .rows li:last-child{border-bottom:0}
+.empty svg{width:2.5rem;height:2.5rem;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
 .more{display:flex;justify-content:center;padding:1rem}
 
 /* Card */
@@ -277,7 +288,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .shell.wide .read{display:none}
   .shell.wide.narrow-page .inbox{padding-inline:max(0px,calc((100% - 48rem)/2))}
   .shell.wide.narrow-page .settings{max-width:none;padding-top:var(--r-group)}
-  .reading .inbox,.inbox{display:block;overflow:auto;border-right:1px solid var(--line);min-height:0}
+  .reading .inbox,.inbox{display:flex;overflow:auto;border-right:1px solid var(--line);min-height:0}
+  .later{bottom:0}
   .read{display:block;overflow:auto;min-height:0;view-transition-name:read}
   .list-head{position:sticky;top:0;z-index:10;background:var(--shell);border-bottom:1px solid var(--line)}
   .card-view{min-height:100%}

@@ -81,6 +81,15 @@ export const sampleCards = [
     tags: ['Llaves'],
     answers: [],
   })),
+  // Two cards put off to another day: they wait folded in the footer of Pendientes.
+  ...['Revisar el texto de bienvenida', 'Elegir la portada del curso'].map((title, i) => ({
+    id: `later-${i + 1}`, topic: `later-${i + 1}`, round: 1, kind: 'review', status: 'open', title, author: 'Hilo de diseño', from: null,
+    created_at: new Date(Date.now() - (i + 2) * 36e5).toISOString(),
+    postponed: { until: new Date(Date.now() + (i + 1) * 864e5).toISOString().slice(0, 10), at: new Date().toISOString() },
+    why: 'La pusiste para otro día.',
+    items: [{ id: '_', label: title, options: [opt('Así está bien'), opt('Cámbialo')] }],
+    answers: [],
+  })),
   // Notices that ask nothing: they wait under Avisos, where several are marked seen at once.
   ...['Se guardó una llave nueva', 'Se renovó una llave', 'Terminó la copia de seguridad'].map((title, i) => ({
     id: `notice-${i + 1}`, topic: `notice-${i + 1}`, round: 1, kind: 'trace_note', status: 'open', title, author: 'Registro de entradas', from: null,
