@@ -229,6 +229,11 @@
   "quick-wait": "Status line while a one-press answer waits out its undo window, beside its Deshacer button.",
   "same-group": "Bar above the inbox that answers several alike cards at once; daisyUI has no grouped-list header.",
   "bulk-bar": "Bar above the notices with «Todos» and the bulk «Marcar como vistos»; daisyUI has no list toolbar.",
+  "later": "Footer that holds the postponed cards folded at the bottom of the list; daisyUI has no sticky list footer.",
+  "later-bar": "The footer's press target with its count and chevron.",
+  "later-panel": "Panel that opens over the list from the footer; it takes the daisyUI popover surface.",
+  "later-row": "A postponed row with its bring-back icon on the right.",
+  "later-up": "Turns the footer chevron to point up while the panel is folded.",
   "notice-row": "A notice row with its checkbox beside the link, so a row can be chosen for a bulk action."
  }
 }
