@@ -39,6 +39,7 @@
   "tooltip"
  ],
  "handmade": {
+  "head-in": "Layout: the inner column of the list head, measured by lib/align.js so neighbouring heads share one height; layout only, no component.",
   "agent-list": "Settings layouts: colour swatches and theme previews (pickers), model rows and the logo preview; daisyUI has no colour picker.",
   "agent-text": "Settings layouts: colour swatches and theme previews (pickers), model rows and the logo preview; daisyUI has no colour picker.",
   "ask": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",

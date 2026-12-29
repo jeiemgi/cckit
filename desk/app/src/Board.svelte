@@ -52,6 +52,17 @@
   const order = (c) => (data?.columns ?? []).findIndex((x) => x.id === c.column);
   const rows = $derived(showBoard ? [] : wide ? [...cards].sort((a, b) => order(a) - order(b)) : cards.filter((c) => c.column === column));
   const colName = (id) => data?.columns.find((c) => c.id === id)?.label ?? id;
+  // A press anywhere on a ticket, or Enter on it, opens it on GitHub: the Kanban card around the
+  // link takes the edges and the keyboard, so it hands them to the link.
+  function openTicket(e) {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest?.('.wx-card');
+    if (!card || e.target.closest('a')) return;
+    const link = card.querySelector('a[href]');
+    if (!link) return;
+    e.preventDefault();
+    window.open(link.href, '_blank', 'noopener');
+  }
 </script>
 
 <div class="board-page">
@@ -78,7 +89,7 @@
   {:else if data.error}
     <p class="empty">GitHub no dejó leer {data.repo}{data.error === 'no_access' ? ': el token no tiene acceso' : ' por ahora'}.</p>
   {:else if showBoard}
-    <div class="kanban-wrap">
+    <div class="kanban-wrap" role="presentation" onclick={openTicket} onkeydown={openTicket}>
       {#if dark}
         <WillowDark fonts={false}><Kanban {cards} {columns} readonly={true} render={{ fixedColumnWidth: false }} card={{}} cardContent={BoardCard} /></WillowDark>
       {:else}
@@ -111,6 +122,7 @@
   /* The board fills the window; each column grows with it up to a readable width. */
   .kanban-wrap :global(.wx-column:not(.wx-collapsed)) { max-width: 26rem; }
   .kanban-wrap :global(.wx-column-header .wx-toggle) { display: none; }
+  .kanban-wrap :global(.wx-card) { cursor: pointer; }
   .kanban-wrap :global(.wx-column-header) { padding-left: 1rem; }
   .board-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
   .board-head .lede { margin: 0; }
