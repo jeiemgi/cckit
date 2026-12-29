@@ -72,6 +72,15 @@ export const sampleCards = [
     items: [{ id: 'veredicto', label: 'Tu veredicto', body: '**Alumno:** «Pagué dos veces el mismo curso.»\n\n**Modelo:** «Te devolvemos el segundo pago en 5 días hábiles.»', options: [opt('Bien'), opt('Le faltó algo'), opt('Mal')], final: true }],
     answers: [],
   },
+  // Three alike sign-in notices: each is one press from the inbox, and the bar above answers all three.
+  ...[1, 2, 3].map((n) => ({
+    id: `entry-${n}`, topic: `entry-${n}`, round: 1, kind: 'trace_note', status: 'open', title: 'Aviso: alguien entró', author: 'Registro de entradas', from: null,
+    created_at: new Date(Date.now() - n * 9e5).toISOString(),
+    why: `Se entró con tu cuenta hoy a las ${8 + n}:05 (hora local). Si no fuiste tú, cambia tus llaves.`,
+    items: [{ id: '_', label: 'Aviso: alguien entró', options: [opt('Fui yo'), opt('No fui yo')] }],
+    tags: ['Llaves'],
+    answers: [],
+  })),
 ];
 
 // The round a "new version" test brings in: the same questions, one changed, one new.

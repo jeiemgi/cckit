@@ -23,6 +23,7 @@ export const desk = $state({
   loaded: false,
   me: { project: '', role: '', logout_csrf: '', tag_colors: {}, desk: 'main', desks: [] },
   error: '',
+  queued: {}, // { cardId: label } one-press answers waiting out their undo window
   proto: import.meta.env.MODE === 'proto',
 });
 
@@ -63,7 +64,7 @@ export const liveCards = () => desk.cards.filter((c) => c.status === 'open');
 // even when every row was answered before, so the draft is never out of sight.
 // A card the reader put off waits in Pospuestas until its day, out of Pendientes and its count; the
 // server drops `postponed` on that day (the desk's time zone), so it comes back by itself.
-const waiting = (c) => pendingOf(c).length > 0 || toSend(c) > 0;
+const waiting = (c) => (pendingOf(c).length > 0 || toSend(c) > 0);
 export const inbox = () => liveCards().filter((c) => !c.postponed && waiting(c))
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
 /** Cards put off, the soonest day first. */
@@ -498,4 +499,81 @@ export async function switchDesk(id) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const slug = desk.me.desks?.find((d) => d.id === id)?.slug ?? id;
   location.assign(`/app/${slug}`);
+}
+
+// One press: a card with one question, at most three options and nothing irreversible is answered
+// from the inbox row or the summary. A note that asks nothing (trace_note) takes «Visto», sent as a
+// note, so it is never read as an approval. The press waits UNDO_MS with a «Deshacer», then sends.
+export const UNDO_MS = 5000;
+export const SEEN = 'Visto';
+const NOTE_KINDS = ['trace_note'];
+export function quickOptions(card) {
+  // Images and a prototype are there to be looked at before answering, so such a card is opened.
+  if (card.status !== 'open' || card.irreversible || card.items.length !== 1 || toSend(card) || card.images?.length || card.prototype) return null;
+  if (pendingOf(card).length === 0) return null;
+  const opts = card.items[0].options.map((o) => o.label);
+  if (opts.length >= 1 && opts.length <= 3) return opts;
+  if (!opts.length && NOTE_KINDS.includes(card.kind)) return [SEEN];
+  return null;
+}
+/** Cards that look alike: the same kind, title, author and one-press options. */
+export const quickGroupKey = (card) => [card.kind, card.title, card.author, (quickOptions(card) || []).join('|')].join('\u0000');
+/** Groups of two or more alike one-press cards among `cards`, in list order. */
+export function quickGroups(cards) {
+  const groups = new Map();
+  for (const c of cards) {
+    if (!quickOptions(c) || desk.queued[c.id]) continue;
+    const k = quickGroupKey(c);
+    groups.set(k, [...(groups.get(k) || []), c]);
+  }
+  return [...groups.values()].filter((g) => g.length > 1);
+}
+
+const timers = {};
+async function postQuick(card, label) {
+  const id = card.items[0].id;
+  const data = label === SEEN && !card.items[0].options.length ? { choices: {}, notes: { [id]: SEEN }, version: card.version } : { choices: { [id]: label }, notes: {}, version: card.version };
+  if (desk.proto) {
+    await new Promise((r) => setTimeout(r, 200));
+    card.answers = [...(card.answers || []), { id: `a${Date.now()}`, by: desk.me.id, at: new Date().toISOString(), choices: data.choices, notes: data.notes }];
+    return;
+  }
+  const res = await fetch(`/app/api/cards/${encodeURIComponent(card.id)}/answer`, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  if (res.status === 401) { location.href = '/login?next=/app'; throw new Error('sesión vencida'); }
+  if (res.status === 409) {
+    const body = await res.json().catch(() => ({}));
+    if (body.card) Object.assign(card, body.card);
+    throw new Error('la tarjeta cambió; ábrela y contesta de nuevo');
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  Object.assign(card, await res.json());
+}
+async function flushQuick(card) {
+  const label = desk.queued[card.id];
+  clearTimeout(timers[card.id]);
+  delete timers[card.id];
+  if (!label) return;
+  try {
+    await postQuick(card, label);
+  } catch (e) {
+    desk.error = `No se envió «${card.title}»: ${e.message}`;
+  } finally {
+    delete desk.queued[card.id];
+  }
+}
+/** Answer each card with `label` after the undo window. */
+export function quickAnswer(cards, label) {
+  for (const c of cards) {
+    desk.queued[c.id] = label;
+    clearTimeout(timers[c.id]);
+    timers[c.id] = setTimeout(() => flushQuick(c), UNDO_MS);
+  }
+}
+/** Take back the presses still waiting. */
+export function undoQuick() {
+  for (const id of Object.keys(desk.queued)) { clearTimeout(timers[id]); delete timers[id]; delete desk.queued[id]; }
+}
+/** Send what is waiting now: the page is being hidden or closed. */
+export function flushAllQuick() {
+  for (const id of Object.keys(desk.queued)) { const c = desk.cards.find((x) => x.id === id); if (c) flushQuick(c); }
 }

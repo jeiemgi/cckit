@@ -431,3 +431,22 @@ test('a row answered by marking its image counts as answered, and the agent sees
   assert.deepEqual(read.answers.map((a) => a.annotated_items), [['b'], ['a']]);
   assert.deepEqual(read.answers[0].choices, {});
 });
+
+// One press from the inbox (cckit #891): a note that asks nothing is cleared with «Visto», sent as a
+// note so it is never read as an approval; a one-question card takes its option directly.
+test('a one-press answer clears a note with «Visto» and a one-question card with its option', async () => {
+  const { create, post, get } = await desk();
+  const note = await create({ kind: 'trace_note', title: 'Vault: signed in' });
+  const sent = await post(note.id, { choices: {}, notes: { _: 'Visto' }, version: note.version });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.pending, 0);
+  assert.equal(sent.body.answers.at(-1).choices._, undefined);
+  assert.equal(sent.body.answers.at(-1).notes._, 'Visto');
+  const ask = await create({ title: 'Was it you?', options: ['Fui yo', 'No fui yo'] });
+  const picked = await post(ask.id, { choices: { _: 'Fui yo' }, notes: {}, version: ask.version });
+  assert.equal(picked.status, 200);
+  assert.equal(picked.body.pending, 0);
+  assert.equal(picked.body.answers.at(-1).choices._, 'Fui yo');
+  const inbox = (await get('/app/api/inbox')).body;
+  for (const c of inbox.cards.filter((c) => [note.id, ask.id].includes(c.id))) assert.equal(c.pending, 0);
+});
