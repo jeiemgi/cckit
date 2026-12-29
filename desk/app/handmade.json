@@ -3,6 +3,7 @@
  "daisyui": [
   "badge",
   "btn",
+  "checkbox",
   "btn-accent",
   "btn-active",
   "btn-dash",
@@ -226,6 +227,8 @@
   "window": "Device frame around a screenshot or prototype: window, phone or crop, sized with the image; daisyUI mockups have a fixed look and no matching heights.",
   "quick": "One-press answer row: option buttons under an inbox row or in the summary; daisyUI has no answer-row component.",
   "quick-wait": "Status line while a one-press answer waits out its undo window, beside its Deshacer button.",
-  "same-group": "Bar above the inbox that answers several alike cards at once; daisyUI has no grouped-list header."
+  "same-group": "Bar above the inbox that answers several alike cards at once; daisyUI has no grouped-list header.",
+  "bulk-bar": "Bar above the notices with «Todos» and the bulk «Marcar como vistos»; daisyUI has no list toolbar.",
+  "notice-row": "A notice row with its checkbox beside the link, so a row can be chosen for a bulk action."
  }
 }

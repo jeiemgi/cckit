@@ -457,4 +457,9 @@ dialog.proto-wrap::backdrop{background:transparent}
 .same-group{display:grid;gap:.5rem;padding:.75rem 1rem 0;border-bottom:1px solid var(--line);background:var(--soft)}
 .same-group p{margin:0;font-size:.875rem}
 .same-group .quick{padding:0 0 .75rem}
+.bulk-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.625rem 1rem;border-bottom:1px solid var(--line);background:var(--soft)}
+.bulk-bar label{display:inline-flex;align-items:center;gap:.5rem;cursor:pointer}
+.rows .notice-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
+.rows .notice-row>.checkbox{margin:1rem 0 0 1rem}
+.rows .notice-row>a{padding-left:.75rem;min-width:0}
 .toast{margin-bottom:4.5rem}/* above the phone dock */
