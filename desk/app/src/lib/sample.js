@@ -81,6 +81,15 @@ export const sampleCards = [
     tags: ['Llaves'],
     answers: [],
   })),
+  // Notices that ask nothing: they wait under Avisos, where several are marked seen at once.
+  ...['Se guardó una llave nueva', 'Se renovó una llave', 'Terminó la copia de seguridad'].map((title, i) => ({
+    id: `notice-${i + 1}`, topic: `notice-${i + 1}`, round: 1, kind: 'trace_note', status: 'open', title, author: 'Registro de entradas', from: null,
+    created_at: new Date(Date.now() - (i + 1) * 6e5).toISOString(),
+    why: 'Solo para que lo sepas: no hace falta hacer nada.',
+    items: [{ id: '_', label: title, options: [] }],
+    tags: ['Llaves'],
+    answers: [],
+  })),
 ];
 
 // The round a "new version" test brings in: the same questions, one changed, one new.

@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone, quickOptions, quickGroups, undoQuick, flushAllQuick } from './lib/store.svelte.js';
+  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone, quickOptions, quickGroups, undoQuick, flushAllQuick, notices, quickAnswer, SEEN } from './lib/store.svelte.js';
   import QuickAnswer from './QuickAnswer.svelte';
   import { ago, plural, place, dayName } from './lib/text.js';
   import Card from './Card.svelte';
@@ -8,6 +8,8 @@
   import { tick } from 'svelte';
 
   let filter = $state('all');
+  // Avisos chosen for a bulk action; ids that left the list drop out by themselves.
+  let chosen = $state([]);
   // The list column's width on a desk screen: dragged by its border, kept between visits.
   const LIST_MIN = 280, LIST_MAX = 640;
   const clampW = (w) => Math.min(LIST_MAX, Math.max(LIST_MIN, Math.round(w)));
@@ -32,7 +34,7 @@
     e.preventDefault();
   }
 
-  const base = $derived(listView === 'historial' ? done() : listView === 'borradores' ? drafts() : inbox());
+  const base = $derived(listView === 'historial' ? done() : listView === 'borradores' ? drafts() : listView === 'avisos' ? notices() : inbox());
   // Tag filters: one per tag whatever its case, most used first. The first few are chips on one line;
   // the rest sit behind "Más". A tag picked from "Más" takes the last chip's place.
   const TOP_TAGS = 1;
@@ -62,6 +64,7 @@
     if (filter === 'review') return all.filter((c) => c.kind !== 'judge_label');
     return all.filter((c) => tagsOf(c).some((t) => tagKey(t) === filter));
   });
+  const picked = $derived(list.filter((c) => chosen.includes(c.id)));
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
   // The inbox carries summaries: the opened card is read whole before it is shown.
   let openError = $state('');
@@ -92,6 +95,7 @@
     mas: 'M5 12h.01M12 12h.01M19 12h.01',
     perfil: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     inbox: 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z',
+    avisos: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
     borradores: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h4',
     historial: 'M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
     ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
@@ -101,11 +105,12 @@
     { label: desk.me.project || 'Proyecto', places: [
       { view: 'board', label: 'Board' },
       { view: 'inbox', label: 'Pendientes', count: inbox().length },
+      { view: 'avisos', label: 'Avisos', count: notices().length },
       { view: 'borradores', label: 'Borradores', count: 0 },
       { view: 'historial', label: 'Historial', count: 0 },
     ] },
   ]);
-  const titles = { mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
+  const titles = { avisos: 'Avisos', mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
   const listView = $derived(desk.route.view === 'c' ? desk.list : desk.route.view);
   $effect(() => { if (listView === 'historial' && !desk.history.loaded && !desk.history.loading) loadHistory().catch(() => {}); });
   let searchTimer;
@@ -186,7 +191,7 @@
   <!-- Phone: daisyUI dock with Bandeja · Board · Borradores · Más; Historial, Ajustes and Perfil live under Más. -->
   <nav class="dock dock-md" aria-label="Secciones">
     {#each [['inbox', '#/', 'Bandeja', inbox().length], ['board', '#/board', 'Board', 0], ['borradores', '#/borradores', 'Borradores', 0], ['mas', '#/mas', 'Más', 0]] as [v, href, label, n]}
-      {@const on = v === 'mas' ? ['mas', 'perfil', 'historial', 'ajustes'].includes(listView) : listView === v}
+      {@const on = v === 'mas' ? ['mas', 'perfil', 'historial', 'ajustes', 'avisos'].includes(listView) : listView === v}
       <a {href} class:dock-active={on} aria-current={on ? 'page' : undefined}>
         <span class="indicator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg>{#if n}<span class="indicator-item badge badge-warning badge-xs" aria-label="{n} esperan">{n}</span>{/if}</span>
         <span class="dock-label">{label}</span>
@@ -201,6 +206,8 @@
       {#if listView === 'historial'}
         <label class="input input-bordered w-full mt-3"><span class="sr">Buscar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar por título" value={desk.history.q} oninput={search} /></label>
       {/if}
+      {#if listView === 'avisos'}<p class="lede">{notices().length ? `${plural(notices().length, 'aviso sin ver', 'avisos sin ver')}. No preguntan nada.` : 'No hay avisos sin ver.'}</p>{/if}
+      {#if listView === 'inbox' && notices().length}<p class="lede"><a class="link" href="#/avisos">{plural(notices().length, 'aviso sin ver', 'avisos sin ver')} en Avisos</a></p>{/if}
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
     </header>
     {#if listView === 'mas'}
@@ -214,7 +221,7 @@
         </ul>
       {/if}
       <ul class="menu menu-lg w-full more-list">
-        {#each [['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
+        {#each [['avisos', `Avisos${notices().length ? ` · ${notices().length}` : ''}`, 'Notas que no preguntan nada; márcalas como vistas'], ['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
           <li><a href="#/{v}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg><span class="grid flex-1"><strong>{l}</strong><small class="text-sm opacity-70">{d}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></li>
         {/each}
       </ul>
@@ -261,16 +268,23 @@
           </div>
         {/each}
       {/if}
+      {#if listView === 'avisos' && list.length}
+        <div class="bulk-bar">
+          <label><input type="checkbox" class="checkbox checkbox-sm" checked={picked.length === list.length} indeterminate={picked.length > 0 && picked.length < list.length} onchange={(e) => (chosen = e.currentTarget.checked ? list.map((c) => c.id) : [])} /> Todos</label>
+          <button type="button" class="btn btn-sm btn-primary" disabled={!picked.length} onclick={() => { quickAnswer(picked, SEEN); chosen = []; }}>Marcar como {picked.length === 1 ? 'visto' : 'vistos'}{#if picked.length}<span class="badge badge-sm">{picked.length}</span>{/if}</button>
+        </div>
+      {/if}
       <ul class="rows">
         {#each list as c (c.id)}
           {@const left = pendingOf(c).length}
           {@const older = roundsBefore(c).length}
-          <li>
+          <li class:notice-row={listView === 'avisos'}>
+            {#if listView === 'avisos'}<input type="checkbox" class="checkbox checkbox-sm" aria-label="Elegir «{c.title}»" checked={chosen.includes(c.id)} onchange={(e) => (chosen = e.currentTarget.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} />{/if}
             <a href="#/c/{c.id}" aria-current={open?.id === c.id ? 'true' : undefined}>
               <span class="row-top"><span class="who">{place(c)}</span><time datetime={c.created_at}>{ago(c.created_at)}</time></span>
               <strong class="row-title">{c.title}</strong>
               <span class="row-meta">
-                {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
+                {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if listView === 'avisos'}<span>Aviso</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
                 {#if toSend(c)}<span class="unsent">{plural(toSend(c), 'cosa guardada', 'cosas guardadas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
                 {#each tagsOf(c) as t}<span class="badge badge-sm tag" data-color={colorOf(t)}>{t}</span>{/each}
@@ -279,7 +293,7 @@
             {#if listView === 'inbox' && (quickOptions(c) || desk.queued[c.id])}<QuickAnswer cards={[c]} />{/if}
           </li>
         {:else}
-          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
+          {#if desk.loaded || desk.proto}<li class="empty">{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : listView === 'avisos' ? 'Viste todos los avisos.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</li>{/if}
         {/each}
       </ul>
       {#if listView === 'inbox' && postponedCards().length}
