@@ -120,7 +120,7 @@
   .stage-more { display: flex; justify-content: center; padding: .25rem 0 .5rem; }
   /* Phone: one stage to a screen, snapping as the person swipes. */
   @media (max-width: 40rem) {
-    .stages { grid-auto-columns: calc(100% - 2rem); scroll-snap-type: x mandatory; height: calc(100dvh - 12rem); }
+    .stages { grid-auto-columns: calc(100% - 2rem); scroll-snap-type: x mandatory; height: calc(100dvh - 17rem); }
     .stage { scroll-snap-align: start; }
   }
 </style>
