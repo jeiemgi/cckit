@@ -38,3 +38,11 @@ test('a refused token reads as no_access, not as an empty board', async () => {
   const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher, now });
   assert.equal(r.error, 'no_access');
 });
+
+test('the built app loads every chunk and its stylesheet from /static/, where the Worker serves them', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const app = await readFile(new URL('../static/app.js', import.meta.url), 'utf8');
+  // Vite's preload helper prefixes each dependency with the build base; '/' asked for /app-board.css (404).
+  assert.match(app, /return`\/static\/`\+e/);
+  assert.doesNotMatch(app, /return`\/`\+e/);
+});

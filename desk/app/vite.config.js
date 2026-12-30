@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => (mode === 'proto'
   ? { plugins: [tailwindcss(), svelte()], base: './', build: { outDir: 'dist-proto', emptyOutDir: true, assetsInlineLimit: 0 } }
   : {
       plugins: [tailwindcss(), svelte()],
+      // The Worker serves the build under /static/, so a chunk's preloaded stylesheet resolves there
+      // (with the default base '/', the Board asked for /app-board.css, got 404 and never opened).
+      base: '/static/',
       build: {
         outDir: '../static',
         emptyOutDir: false,
