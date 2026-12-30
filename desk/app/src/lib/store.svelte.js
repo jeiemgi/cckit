@@ -466,7 +466,7 @@ export async function ensureFull(card) {
 export async function start() {
   applyHash();
   addEventListener('hashchange', readHash);
-  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.me.desks = [{ id: 'main', name: 'Mi proyecto', color: '#166534', text: '#ffffff', color_dark: '#4ade80', text_dark: '#052e16' }, { id: 'lab', name: 'Otro cliente', color: '#6d28d9', text: '#ffffff', color_dark: '#c4b5fd', text_dark: '#1e1036' }]; desk.loaded = true; return; }
+  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.me.agent = true; desk.me.desks = [{ id: 'main', name: 'Mi proyecto', color: '#166534', text: '#ffffff', color_dark: '#4ade80', text_dark: '#052e16' }, { id: 'lab', name: 'Otro cliente', color: '#6d28d9', text: '#ffffff', color_dark: '#c4b5fd', text_dark: '#1e1036' }]; desk.loaded = true; return; }
   fetch('/app/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) desk.me = me; }).catch(() => {});
   try { await refresh(); } catch (e) { desk.error = e.message; }
   // New cards and new rounds: every 30 seconds while the tab is visible, and when it comes back.

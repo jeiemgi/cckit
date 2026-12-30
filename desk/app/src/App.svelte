@@ -3,6 +3,7 @@
   import QuickAnswer from './QuickAnswer.svelte';
   import { ago, plural, place, dayName } from './lib/text.js';
   import Card from './Card.svelte';
+  import Chat from './Chat.svelte';
   import Settings from './Settings.svelte';
   import { getItem, setItem } from './lib/storage.js';
   import { alignHeads } from './lib/align.js';
@@ -97,6 +98,7 @@
   });
   const icons = {
     board: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z',
+    chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
     mas: 'M5 12h.01M12 12h.01M19 12h.01',
     perfil: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     inbox: 'M3 12h5l2 3h4l2-3h5M5 5h14l2 7v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z',
@@ -110,13 +112,14 @@
     // One division: the Board and the project's lists sit together (the maintainer, 2026-12-28).
     { label: desk.me.project || 'Proyecto', places: [
       { view: 'board', label: 'Board' },
+      ...(desk.me.agent ? [{ view: 'chat', label: 'Chat' }] : []),
       { view: 'inbox', label: 'Pendientes', count: inbox().length },
       { view: 'avisos', label: 'Avisos', count: notices().length },
       { view: 'borradores', label: 'Borradores', count: 0 },
       { view: 'historial', label: 'Historial', count: 0 },
     ] },
   ]);
-  const titles = { avisos: 'Avisos', mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board' };
+  const titles = { avisos: 'Avisos', mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board', chat: 'Chat' };
   const listView = $derived(desk.route.view === 'c' ? desk.list : desk.route.view);
   $effect(() => { if (listView === 'historial' && !desk.history.loaded && !desk.history.loading) loadHistory().catch(() => {}); });
   let searchTimer;
@@ -148,7 +151,7 @@
   $effect(() => (shellEl ? alignHeads(shellEl) : undefined));
 </script>
 
-<div class="shell" bind:this={shellEl} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes')} class:narrow-page={listView === 'ajustes'}>
+<div class="shell" bind:this={shellEl} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'ajustes' || listView === 'chat')} class:narrow-page={listView === 'ajustes'}>
   <!-- Desktop: a 48px icon rail. Each icon names itself in a tooltip on hover and focus. -->
   <nav class="side" aria-label="Secciones">
     <ul class="rail">
@@ -199,7 +202,7 @@
   <!-- Phone: daisyUI dock with Bandeja · Board · Borradores · Más; Historial, Ajustes and Perfil live under Más. -->
   <nav class="dock dock-md" aria-label="Secciones">
     {#each [['inbox', '#/', 'Bandeja', inbox().length], ['board', '#/board', 'Board', 0], ['borradores', '#/borradores', 'Borradores', 0], ['mas', '#/mas', 'Más', 0]] as [v, href, label, n]}
-      {@const on = v === 'mas' ? ['mas', 'perfil', 'historial', 'ajustes', 'avisos'].includes(listView) : listView === v}
+      {@const on = v === 'mas' ? ['mas', 'perfil', 'historial', 'ajustes', 'avisos', 'chat'].includes(listView) : listView === v}
       <a {href} class:dock-active={on} aria-current={on ? 'page' : undefined}>
         <span class="indicator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg>{#if n}<span class="indicator-item badge badge-warning badge-xs" aria-label="{n} esperan">{n}</span>{/if}</span>
         <span class="dock-label">{label}</span>
@@ -218,7 +221,7 @@
       {#if listView === 'avisos'}<p class="lede">{notices().length ? `${plural(notices().length, 'aviso sin ver', 'avisos sin ver')}. No preguntan nada.` : 'No hay avisos sin ver.'}</p>{/if}
       {#if listView === 'inbox' && notices().length}<p class="lede"><a class="link" href="#/avisos">{plural(notices().length, 'aviso sin ver', 'avisos sin ver')} en Avisos</a></p>{/if}
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
-      {#if !['mas', 'perfil', 'board', 'ajustes'].includes(listView)}
+      {#if !['mas', 'perfil', 'board', 'ajustes', 'chat'].includes(listView)}
       <div class="filters" role="group" aria-label="Filtrar">
         <div class="filter-chips">
         <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'all'} class:btn-ghost={filter !== 'all'} aria-pressed={filter === 'all'} onclick={() => pick('all')}>Todos</button>
@@ -252,7 +255,7 @@
         </ul>
       {/if}
       <ul class="menu menu-lg w-full more-list">
-        {#each [['avisos', `Avisos${notices().length ? ` · ${notices().length}` : ''}`, 'Notas que no preguntan nada; márcalas como vistas'], ['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
+        {#each [...(desk.me.agent ? [['chat', 'Chat', 'Habla con el agente del proyecto']] : []), ['avisos', `Avisos${notices().length ? ` · ${notices().length}` : ''}`, 'Notas que no preguntan nada; márcalas como vistas'], ['historial', 'Historial', 'Todo lo que ya contestaste o se cerró'], ['ajustes', 'Ajustes', 'Proyecto, apariencia, etiquetas, agentes y modelos'], ['perfil', 'Perfil', 'Tu sesión']] as [v, l, d]}
           <li><a href="#/{v}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg><span class="grid flex-1"><strong>{l}</strong><small class="text-sm opacity-70">{d}</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></li>
         {/each}
       </ul>
@@ -266,6 +269,8 @@
         </div>
         </section>
       </div>
+    {:else if listView === 'chat'}
+      <Chat />
     {:else if listView === 'board'}
       {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el Board. Recarga la página; si sigue igual, la mesa no tiene publicados sus archivos del Board.</p>{/await}
     {:else if listView === 'ajustes'}
