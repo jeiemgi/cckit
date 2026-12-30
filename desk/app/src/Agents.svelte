@@ -58,7 +58,7 @@
           <strong class="leading-snug">#{t.id} {t.title}</strong>
           {@render state(t.state)}
         </div>
-        <p class="text-sm opacity-70">{t.agent} · {t.doing}</p>
+        <p class="text-sm muted">{t.agent} · {t.doing}</p>
         {@render steps(t)}
       </div>
     </a>
@@ -97,57 +97,54 @@
 
   <main class="pane">
     {#if task}
-      <nav class="breadcrumbs text-sm" aria-label="Ruta"><ul><li><a href="#/agentes/agentes">Agentes</a></li><li><a href="#/agentes/agentes">{task.agent}</a></li><li>#{task.id}</li></ul></nav>
+      <header class="pane-head">
+        <button type="button" class="btn btn-ghost btn-square" aria-label="Regresar" onclick={() => history.back()}><svg class="size-6" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
+        <nav class="breadcrumbs text-sm" aria-label="Ruta"><ul><li><a href="#/agentes/agentes">Agentes</a></li><li><a href="#/agentes/agentes">{task.agent}</a></li><li>#{task.id}</li></ul></nav>
+      </header>
+      <div class="pane-body">
       <header class="mb-4">
         <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">#{task.id} {task.title}</h1>{@render state(task.state)}</div>
-        <p class="opacity-70 mt-1">{task.agent} · {task.model}{task.pr ? ` · PR ${task.pr}` : ''}{task.ci ? ` · CI ${task.ci}` : ''} · {ago(task.since)}</p>
+        <p class="muted mt-1">{task.agent} · {task.model}{task.pr ? ` · PR ${task.pr}` : ''}{task.ci ? ` · CI ${task.ci}` : ''} · {ago(task.since)}</p>
       </header>
       <div role="tablist" class="tabs tabs-border mb-4">
         <a role="tab" class="tab" class:tab-active={where.screen === 'tarea'} href="#/agentes/tarea/{task.id}">Resumen</a>
         <a role="tab" class="tab" class:tab-active={where.screen === 'traza'} href="#/agentes/traza/{task.id}">Traza</a>
       </div>
       {#if where.screen === 'traza'}
-        <div class="stats stats-vertical sm:stats-horizontal card-border w-full mb-4">
-          <div class="stat"><div class="stat-title">Duración</div><div class="stat-value text-2xl">{dur(task.trace.minutes)}</div></div>
-          <div class="stat"><div class="stat-title">Llamadas</div><div class="stat-value text-2xl">{task.trace.calls}</div></div>
-          <div class="stat"><div class="stat-title">Tokens</div><div class="stat-value text-2xl">{k(task.trace.tokens)}</div></div>
-          <div class="stat"><div class="stat-title">Errores</div><div class="stat-value text-2xl" class:text-error={task.trace.errors}>{task.trace.errors}</div></div>
-        </div>
         <section class="card card-border bg-base-100">
           <div class="card-body">
-            <h2 class="card-title text-base">Pasos de la sesión</h2>
+            <h2 class="card-title text-base">Qué hizo, paso a paso</h2>
+            <p class="muted text-sm">Leído de su traza. El detalle completo vive en Langfuse.</p>
             {#if task.trace.tree.length}
-              <ul class="menu menu-sm w-full p-0">
-                {#each task.trace.tree as root}
-                  <li><details open><summary class="font-medium">{root.name}<span class="ml-auto opacity-70">{ms(root.ms)}</span></summary>
-                    <ul>{#each root.children as c}<li><span class:text-error={c.bad}>{c.name} ×{c.n}<span class="ml-auto opacity-70">{ms(c.ms)}</span></span></li>{/each}</ul>
-                  </details></li>
+              <ol class="grid gap-2">
+                {#each task.trace.tree[0].children as c}
+                  <li class="flex items-baseline justify-between gap-4 border-b pb-2 rule"><span class:text-error={c.bad}>{c.say}</span><span class="muted text-sm whitespace-nowrap">{c.n} {c.n === 1 ? 'vez' : 'veces'} · {ms(c.ms)}</span></li>
                 {/each}
-              </ul>
-            {:else}<p class="opacity-70">Todavía no hay pasos.</p>{/if}
-            <div class="card-actions justify-end"><a class="btn btn-primary" href={task.trace.url}>Abrir en Langfuse</a></div>
+              </ol>
+            {:else}<p class="muted">Todavía no hay pasos.</p>{/if}
+            <div class="card-actions justify-end"><a class="btn" href={task.trace.url}>Abrir en Langfuse</a></div>
           </div>
         </section>
       {:else}
         {#if task.question}
-          <div role="alert" class="alert alert-warning mb-4">
-            <span><strong>Te pregunta:</strong> {task.question}</span>
+          <div role="alert" class="alert ask mb-4">
+            <svg class="size-6 warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><span><strong>Te pregunta:</strong> {task.question}</span>
             <div class="flex gap-2"><button class="btn btn-sm">Bloquear</button><button class="btn btn-sm">Solo avisar</button></div>
           </div>
         {/if}
-        <div class="grid gap-4 lg:grid-cols-3">
+        <div class="grid gap-4 lg:grid-cols-3 items-start">
           <section class="card card-border bg-base-100 lg:col-span-2">
             <div class="card-body">
               <h2 class="card-title text-base">¿Va bien?</h2>
               <p>{task.doing}</p>
               {@render steps(task)}
               <h3 class="font-medium mt-2">Qué ha pasado</h3>
-              <ul class="timeline timeline-vertical timeline-compact">
+              <ul class="timeline timeline-vertical timeline-compact timeline-snap-icon gap-y-1">
                 {#each task.timeline as e, i}
                   <li>
                     {#if i}<hr />{/if}
                     <div class="timeline-middle"><span class="status" class:status-error={e.bad} class:status-success={!e.bad}></span></div>
-                    <div class="timeline-end timeline-box">{e.what} <span class="opacity-70 text-sm">· {ago(e.at)}</span></div>
+                    <div class="timeline-end timeline-box mb-3">{e.what} <span class="muted text-sm">· {ago(e.at)}</span></div>
                     {#if i < task.timeline.length - 1}<hr />{/if}
                   </li>
                 {/each}
@@ -170,30 +167,35 @@
           </section>
         </div>
       {/if}
-    {:else if where.screen === 'agentes'}
-      <h1 class="text-2xl font-semibold">Agentes</h1>
-      <p class="opacity-70 mb-4">Un bloque por agente: su estado, lo que construye y lo que tiene en cola.</p>
+      </div>
+    {:else}
+      <header class="pane-head px-4 lg:px-8"><h1 class="head-title">{label}</h1></header>
+      <div class="pane-body">
+    {#if where.screen === 'agentes'}
+      <p class="muted mb-4">Un bloque por agente: su estado, lo que construye y lo que tiene en cola.</p>
       <div class="grid gap-4">
         {#each agents as a}
           {@const mine = tasks.filter((t) => t.agent === a.name)}
           <section class="card card-border bg-base-100">
             <div class="card-body gap-3">
               <div class="flex items-center justify-between gap-3"><h2 class="card-title">{a.name}</h2>{@render state(a.state)}</div>
-              <p class="text-sm opacity-70">{mine.length ? `${mine.length} ${mine.length === 1 ? 'tarea' : 'tareas'}` : 'Sin tareas'} · {a.queue} en cola · {a.tokens} M tokens hoy · {money(a.cost)}</p>
+              <p class="text-sm muted">{mine.length ? `${mine.length} ${mine.length === 1 ? 'tarea' : 'tareas'}` : 'Sin tareas'} · {a.queue} en cola · {a.tokens} M tokens hoy · {money(a.cost)}</p>
               {#if mine.length}<ul class="grid gap-3">{#each mine as t}{@render taskRow(t)}{/each}</ul>{/if}
             </div>
           </section>
         {/each}
       </div>
     {:else if where.screen === 'cola'}
-      <h1 class="text-2xl font-semibold">Cola y backlog</h1>
-      <p class="opacity-70 mb-4">Qué sigue para cada agente, y lo que está listo para asignar.</p>
+      <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div><p class="muted">Qué sigue para cada agente, y lo que está listo para asignar.</p></div>
+        <button class="btn btn-primary">Hacer triage y planear corridas</button>
+      </div>
       <section class="card card-border bg-base-100 mb-4">
         <div class="card-body">
           <h2 class="card-title text-base">Siguiente para cada agente</h2>
           <div class="overflow-x-auto"><table class="table">
             <thead><tr><th>Agente</th><th>Siguiente</th><th class="text-right">En cola</th></tr></thead>
-            <tbody>{#each queue.next as q}<tr><td>{q.agent}</td><td>{#if q.id}#{q.id} {q.title}{:else}<span class="opacity-70">Nada asignado</span>{/if}</td><td class="text-right">{q.count}</td></tr>{/each}</tbody>
+            <tbody>{#each queue.next as q}<tr><td>{q.agent}</td><td>{#if q.id}#{q.id} {q.title}{:else}<span class="muted">Nada asignado</span>{/if}</td><td class="text-right">{q.count}</td></tr>{/each}</tbody>
           </table></div>
         </div>
       </section>
@@ -203,7 +205,7 @@
           <div class="overflow-x-auto"><table class="table">
             <thead><tr><th>Prioridad</th><th>Issue</th><th>Agente</th></tr></thead>
             <tbody>{#each queue.ready as r}<tr>
-              <td>{#if r.priority}<span class="badge badge-sm badge-outline">{r.priority}</span>{:else}<span class="opacity-50">—</span>{/if}</td>
+              <td>{#if r.priority}<span class="badge badge-sm badge-outline">{r.priority}</span>{:else}<span class="muted">—</span>{/if}</td>
               <td>#{r.id} {r.title}</td>
               <td>{#if r.agent}{r.agent}{:else}<button class="btn btn-sm">Asignar</button>{/if}</td>
             </tr>{/each}</tbody>
@@ -212,8 +214,7 @@
       </section>
       <div role="alert" class="alert"><span><strong>{queue.unsorted} sin clasificar.</strong> Issues sin etapa: elige Listo, Decidir o cerrar.</span><button class="btn btn-sm">Clasificar</button></div>
     {:else if where.screen === 'entregado'}
-      <h1 class="text-2xl font-semibold">Entregado</h1>
-      <p class="opacity-70 mb-4">Para saber cuánto confiar en cada agente. Últimos 7 días.</p>
+      <p class="muted mb-4">Para saber cuánto confiar en cada agente. Últimos 7 días.</p>
       <section class="card card-border bg-base-100 mb-4">
         <div class="card-body"><div class="overflow-x-auto"><table class="table">
           <thead><tr><th>Agente</th><th class="text-right">Entregadas</th><th class="text-right">Bien a la primera</th><th class="text-right">Tiempo medio</th><th class="text-right">Costo</th></tr></thead>
@@ -223,16 +224,14 @@
       <section class="card card-border bg-base-100">
         <div class="card-body">
           <h2 class="card-title text-base">Últimas entregas</h2>
-          <ul class="list">{#each delivered.latest as l}<li class="list-row"><div><strong>PR {l.pr} {l.title}</strong><p class="text-sm opacity-70">{l.agent} · llegó a {l.where} {ago(l.at)}</p></div><span class="text-sm"><span class="text-success">+{l.plus}</span> <span class="text-error">−{l.minus}</span></span></li>{/each}</ul>
+          <ul class="list">{#each delivered.latest as l}<li class="list-row"><div><strong>PR {l.pr} {l.title}</strong><p class="text-sm muted">{l.agent} · llegó a {l.where} {ago(l.at)}</p></div><span class="text-sm"><span class="text-success">+{l.plus}</span> <span class="text-error">−{l.minus}</span></span></li>{/each}</ul>
         </div>
       </section>
     {:else if where.screen === 'etapas'}
-      <h1 class="text-2xl font-semibold">Etapas</h1>
-      <p class="opacity-70 mb-4">Los tickets por etapa del pipeline.</p>
+      <p class="muted mb-4">Los tickets por etapa del pipeline.</p>
       {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el tablero.</p>{/await}
     {:else}
-      <h1 class="text-2xl font-semibold">Ahora</h1>
-      <p class="opacity-70 mb-4">Lo que necesita de ti y lo que cambió desde tu última visita, hace {since.hours} h.</p>
+      <p class="muted mb-4">Lo que necesita de ti y lo que cambió desde tu última visita, hace {since.hours} h.</p>
       <div class="stats stats-vertical sm:stats-horizontal card-border w-full mb-4">
         <div class="stat"><div class="stat-title">Llegaron a develop</div><div class="stat-value text-2xl">{since.develop}</div></div>
         <div class="stat"><div class="stat-title">A producción</div><div class="stat-value text-2xl">{since.production}</div></div>
@@ -246,17 +245,37 @@
       <h2 class="font-semibold mb-2">Trabajando · {tasks.filter((t) => t.state === 'working').length}</h2>
       <ul class="grid gap-3">{#each tasks.filter((t) => t.state === 'working') as t}{@render taskRow(t)}{/each}</ul>
     {/if}
+      </div>
+    {/if}
   </main>
 </div>
 
 <style>
-  .agents { display: grid; gap: 1rem; padding: 1rem; }
+  /* As in Pendientes: the sub-navigation sits on the shell's grey, the content on the lighter pane,
+     and lines inside the pane use the pane's own line colour so they stay visible in both themes. */
+  .agents { display: grid; min-height: 100%; background: var(--pane); }
   .subnav { display: none; }
-  .pane { min-width: 0; }
+  .subnav-phone { padding: .75rem 1rem 0; }
+  .pane { min-width: 0; background: var(--pane); }
+  .pane-head { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: .25rem; min-height: calc(var(--head-row) + var(--head-pad) * 2); padding: var(--head-pad) 1rem; background: var(--shell); border-bottom: 1px solid var(--line); }
+  .pane-body { padding: 1rem; }
+  .muted { color: var(--muted); }
+  .head-title { font-size: var(--head-title); line-height: var(--head-row); font-weight: 600; margin: 0; }
+  .warn { color: var(--warn-text); fill: none; stroke: currentColor; stroke-width: 2; }
+  .rule { border-color: var(--pane-line); }
+  .pane :global(.card-border), .pane :global(.stats) { border: 1px solid var(--pane-line); background: var(--pane); }
+  .pane :global(.stat) { border-color: var(--pane-line); }
+  /* Steps not reached yet use base-300, which is too faint on the pane in the dark theme. */
+  .pane :global(.steps), .pane :global(.progress) { --color-base-300: var(--pane-line); }
+  .pane :global(.timeline hr) { background: var(--pane-line); }
+  .pane :global(.timeline-box) { border-color: var(--pane-line); background: var(--pane); }
+  .ask { background: var(--shell); border: 1px solid var(--pane-line); color: var(--text); }
+  .subnav :global(svg), .subnav-phone :global(svg) { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   @media (min-width: 64rem) {
-    .agents { grid-template-columns: 15rem minmax(0, 1fr); padding: 0; gap: 0; min-height: 100%; }
-    .subnav { display: block; border-inline-end: 1px solid var(--color-base-300); padding: .75rem .5rem; position: sticky; top: 0; align-self: start; max-height: 100dvh; overflow-y: auto; }
+    .agents { grid-template-columns: 15rem minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+    .subnav { display: block; background: var(--shell); border-inline-end: 1px solid var(--line); padding: .75rem .5rem; overflow-y: auto; }
     .subnav-phone { display: none; }
-    .pane { padding: 1.5rem 2rem; max-width: 72rem; }
+    .pane { overflow-y: auto; }
+    .pane-body { padding: 1.5rem 2rem; max-width: 72rem; }
   }
 </style>

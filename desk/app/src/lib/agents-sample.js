@@ -32,10 +32,10 @@ export const tasks = [
     trace: { calls: 212, errors: 0, minutes: 46, tokens: 410000, url: '#traza-101',
       tree: [
         { name: 'invoke_agent Claude', ms: 2760000, children: [
-          { name: 'execute_tool Read', ms: 1200, n: 38 },
-          { name: 'execute_tool Edit', ms: 900, n: 21 },
-          { name: 'execute_tool Bash · pruebas', ms: 412000, n: 6 },
-          { name: 'execute_tool Bash · git push', ms: 9000, n: 3 },
+          { name: 'execute_tool Read', say: 'Leyó archivos del repositorio', ms: 1200, n: 38 },
+          { name: 'execute_tool Edit', say: 'Editó archivos', ms: 900, n: 21 },
+          { name: 'execute_tool Bash', say: 'Corrió las pruebas', ms: 412000, n: 6 },
+          { name: 'execute_tool Bash', say: 'Subió sus cambios', ms: 9000, n: 3 },
         ] },
       ] },
   },
@@ -52,8 +52,8 @@ export const tasks = [
     trace: { calls: 488, errors: 3, minutes: 130, tokens: 1100000, url: '#traza-102',
       tree: [
         { name: 'invoke_agent Claude', ms: 7800000, children: [
-          { name: 'execute_tool Bash · pruebas', ms: 1900000, n: 14, bad: true },
-          { name: 'execute_tool Edit', ms: 2400, n: 57 },
+          { name: 'execute_tool Bash', say: 'Corrió las pruebas: siguen 3 en rojo', ms: 1900000, n: 14, bad: true },
+          { name: 'execute_tool Edit', say: 'Editó archivos', ms: 2400, n: 57 },
         ] },
       ] },
   },
