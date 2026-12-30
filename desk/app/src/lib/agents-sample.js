@@ -109,7 +109,7 @@ export const delivered = {
 
 // What each environment runs now, newest first. `ahead` = merged here, not yet in the next one.
 export const envs = [
-  { id: 'develop', label: 'develop', sha: 'a263533', at: ago(25), prs: [
+  { id: 'develop', branch: 'develop', label: 'Desarrollo', sha: 'a263533', at: ago(25), prs: [
     { pr: 202, title: 'Un solo correo después de una compra', agent: 'Claude' },
     { pr: 201, title: 'Etiquetas de etapa únicas', agent: 'Claude' },
     { pr: 199, title: 'Filtro por repositorio', agent: 'Grok' },
@@ -119,7 +119,7 @@ export const envs = [
     { pr: 194, title: 'Portada generada para cursos', agent: 'Grok' },
     { pr: 193, title: 'Fecha de vencimiento en constancias', agent: 'Claude' },
   ] },
-  { id: 'staging', label: 'Staging', sha: '9f1c2e0', at: ago(180), prs: [
+  { id: 'staging', branch: 'staging', label: 'Pruebas', sha: '9f1c2e0', at: ago(180), prs: [
     { pr: 199, title: 'Filtro por repositorio', agent: 'Grok' },
     { pr: 197, title: 'Recordatorio de clase en vivo', agent: 'Claude' },
     { pr: 196, title: 'Exportar alumnos a CSV', agent: 'Codex' },
@@ -127,7 +127,7 @@ export const envs = [
     { pr: 194, title: 'Portada generada para cursos', agent: 'Grok' },
     { pr: 193, title: 'Fecha de vencimiento en constancias', agent: 'Claude' },
   ] },
-  { id: 'production', label: 'Producción', sha: '4d07b1a', at: ago(1500), prs: [
+  { id: 'production', branch: 'main', label: 'Producción', sha: '4d07b1a', at: ago(1500), prs: [
     { pr: 198, title: 'Columnas ordenables', agent: 'Grok' },
     { pr: 197, title: 'Recordatorio de clase en vivo', agent: 'Claude' },
     { pr: 196, title: 'Exportar alumnos a CSV', agent: 'Codex' },

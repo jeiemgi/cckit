@@ -37,6 +37,12 @@
     : t.state === 'input-required'
       ? { ok: null, text: 'Espera tu respuesta' }
       : { ok: true, text: t.step > 0 ? `${STEPS[t.step - 1]} completado` : 'Tomado' };
+  // Ambientes: a local filter per environment, and the PR summary opened in a side panel.
+  let find = $state({});
+  let pick = $state(null);
+  let panel;
+  const openPr = (p, e) => { pick = { ...p, env: e }; panel.showModal(); };
+  const where_ = (p) => envs.filter((e) => e.prs.some((q) => q.pr === p.pr)).map((e) => e.branch);
   const money = (v) => `$${v.toFixed(2)}`;
 </script>
 
@@ -76,12 +82,28 @@
 {/snippet}
 
 {#snippet envCard(e, i)}
+  {@const next = envs[i + 1]}
+  {@const waiting = (p) => next && !next.prs.some((q) => q.pr === p.pr)}
+  {@const shown = e.prs.filter((p) => `${p.pr} ${p.title} ${p.agent}`.toLowerCase().includes((find[e.id] ?? '').toLowerCase()))}
   <section class="card card-border bg-base-100">
     <div class="card-body gap-2 p-4">
-      <div class="flex items-baseline justify-between gap-2"><h2 class="sec-title mb-0">{e.label}</h2><span class="sec-meta">{e.sha} · {ago(e.at)}</span></div>
-      {#if i < envs.length - 1}<p class="sec-meta grow-0">{#each [e.prs.filter((p) => !envs[i + 1].prs.some((q) => q.pr === p.pr)).length] as n}{n} {n === 1 ? 'cambio aún no llega' : 'cambios aún no llegan'} a {envs[i + 1].label}{/each}</p>{/if}
-      <p class="sec-meta grow-0 mt-1">Últimos merges</p>
-      <ul class="env-list scroll-area env-tall">{#each e.prs as p}<li><span class="font-medium">PR {p.pr}</span> <span>{p.title}</span><span class="sec-meta">&nbsp;· {p.agent}</span></li>{/each}</ul>
+      <h2 class="sec-title mb-0 flex items-center gap-2"><code class="branch">{e.branch}</code><span class="sec-meta font-normal">{e.label}</span></h2>
+      <p class="sec-meta grow-0">{e.sha} · {ago(e.at)}</p>
+      {#if next}
+        {@const n = e.prs.filter(waiting).length}
+        <p class="last grow-0" class:last-ask={n} class:last-ok={!n}><svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d={n ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>{n ? `${n} ${n === 1 ? 'cambio aún no llega' : 'cambios aún no llegan'} a ${next.branch}` : `Todo llegó a ${next.branch}`}</p>
+      {:else}
+        <p class="last last-ok grow-0"><svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Publicado</p>
+      {/if}
+      <label class="input input-sm w-full mt-1"><svg class="size-4 opacity-60" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar en {e.branch}" bind:value={find[e.id]} /></label>
+      <ul class="env-list scroll-area env-tall">
+        {#each shown as p}
+          <li><button type="button" class="env-row" onclick={() => openPr(p, e)}>
+            <svg class="size-4 shrink-0" class:text-success={!waiting(p)} class:warn={waiting(p)} viewBox="0 0 24 24" aria-label={waiting(p) ? `Aún no llega a ${next.branch}` : 'Llegó'}><path d={waiting(p) ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>
+            <span class="min-w-0"><span class="font-medium">PR {p.pr}</span> {p.title}<span class="sec-meta">&nbsp;· {p.agent}</span></span>
+          </button></li>
+        {:else}<li class="sec-meta">Nada coincide.</li>{/each}
+      </ul>
     </div>
   </section>
 {/snippet}
@@ -94,7 +116,7 @@
       {#each screens as s}
         <li><a href="#/agentes/{s.id}" class:menu-active={!task && where.screen === s.id} aria-current={!task && where.screen === s.id ? 'page' : undefined}>
           <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon} /></svg>{s.label}
-          {#if s.id === 'ahora' && needsYou.length + broken.length}<span class="badge badge-sm badge-warning">{needsYou.length + broken.length}</span>{/if}
+          {#if s.id === 'ahora' && needsYou.length + broken.length}<span class="status status-warning" aria-label="Hay tareas que te necesitan"></span>{/if}
         </a></li>
       {/each}
       <li class="menu-title mt-4">En curso</li>
@@ -124,8 +146,8 @@
       <div class="pane-body">
       <header class="mb-4">
         <button type="button" class="btn btn-ghost btn-sm -ml-3 mb-1" onclick={() => history.back()}><svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Regresar</button>
-        <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">#{task.id} {task.title}</h1>{@render state(task.state)}</div>
-        <p class="muted mt-1">{task.agent} · {task.model}{task.pr ? ` · PR ${task.pr}` : ''}{task.ci ? ` · CI ${task.ci}` : ''} · {ago(task.since)}</p>
+        <h1 class="text-2xl font-semibold">#{task.id} {task.title}</h1>
+        <p class="muted mt-1 flex flex-wrap items-center gap-x-2">{@render state(task.state)} {task.agent} · {task.model}{task.pr ? ` · PR ${task.pr}` : ''}{task.ci ? ` · CI ${task.ci}` : ''} · {ago(task.since)}</p>
       </header>
       <div role="tablist" class="tabs tabs-border mb-4">
         <a role="tab" class="tab" class:tab-active={where.screen === 'tarea'} href="#/agentes/tarea/{task.id}">Resumen</a>
@@ -147,15 +169,6 @@
           </div>
         </section>
       {:else}
-        {#if task.question}
-          <section class="card card-border bg-base-100 ask mb-4" aria-label="Te pregunta">
-            <div class="card-body gap-2 p-4">
-              <span class="sec-meta">Te pregunta</span>
-              <p class="font-medium">{task.question}</p>
-              <div class="flex flex-wrap gap-2"><button class="btn btn-sm">Bloquear</button><button class="btn btn-sm">Solo avisar</button></div>
-            </div>
-          </section>
-        {/if}
         <div class="grid gap-4 lg:grid-cols-3 items-stretch">
           <section class="card card-border bg-base-100 lg:col-span-2">
             <div class="card-body">
@@ -167,6 +180,13 @@
                   <li><span class="dot" class:dot-bad={e.bad}></span><span>{e.what}</span><span class="sec-meta ml-auto whitespace-nowrap">{ago(e.at)}</span></li>
                 {/each}
               </ol>
+              {#if task.question}
+                <div class="ask rounded-box p-4 mt-4 grid gap-2" role="group" aria-label="Te pregunta">
+                  <span class="sec-meta">Te pregunta</span>
+                  <p class="font-medium m-0 ask-q">{task.question}</p>
+                  <div class="flex flex-wrap gap-2"><button class="btn btn-sm">Bloquear</button><button class="btn btn-sm">Solo avisar</button></div>
+                </div>
+              {/if}
             </div>
           </section>
           <section class="card card-border bg-base-100">
@@ -175,11 +195,11 @@
               <p class="grow-0">{dur(task.minutes)} · {k(task.tokens)} tokens · {money(task.cost)}</p>
               <h2 class="sec-title mt-2">Qué puedes hacer</h2>
               <div class="grid gap-2">
-                <button class="btn">Darle una indicación</button>
-                <button class="btn">Pausar</button>
-                <button class="btn">Cambiar de agente o modelo</button>
-                <button class="btn">Cambiar prioridad</button>
-                <button class="btn btn-outline btn-error">Cancelar</button>
+                <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>Darle una indicación</button>
+                <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14" /></svg>Pausar</button>
+                <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg>Cambiar de agente o modelo</button>
+                <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>Cambiar prioridad</button>
+                <button class="btn btn-outline btn-error justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>Cancelar</button>
               </div>
             </div>
           </section>
@@ -272,6 +292,27 @@
       </div>
     {/if}
   </main>
+  <!-- The PR summary slides in from the right: a native dialog in daisyUI's modal-end placement. -->
+  <dialog class="modal modal-end" bind:this={panel} aria-label="Resumen del PR">
+    <div class="modal-box popover h-full max-h-none w-full max-w-md rounded-none">
+      {#if pick}
+        <form method="dialog"><button class="btn btn-ghost btn-sm btn-square absolute right-3 top-3" aria-label="Cerrar"><svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></form>
+        <p class="sec-meta">PR {pick.pr} · {pick.agent}</p>
+        <h2 class="text-lg font-semibold mt-1 mb-4">{pick.title}</h2>
+        <h3 class="sec-title">Dónde está</h3>
+        <ul class="grid gap-2 mb-4 list-none p-0">
+          {#each envs as e}
+            {@const on = where_(pick).includes(e.branch)}
+            <li class="flex items-center gap-2"><svg class="size-4" class:text-success={on} class:warn={!on} viewBox="0 0 24 24" aria-hidden="true"><path d={on ? 'M5 12l5 5 9-10' : 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'} /></svg><code class="branch">{e.branch}</code><span class="sec-meta">{on ? 'llegó' : 'aún no'}</span></li>
+          {/each}
+        </ul>
+        <h3 class="sec-title">Qué cambia</h3>
+        <p class="mb-4">{pick.title}. Resumen escrito por el agente al abrir el PR.</p>
+        <a class="btn btn-sm" href="#/agentes/ambientes">Abrir en GitHub</a>
+      {/if}
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>Cerrar</button></form>
+  </dialog>
 </div>
 
 <style>
@@ -294,7 +335,12 @@
   /* Every task card is the same height in all three columns; text is clamped to two lines. */
   .ticket { min-height: 10.5rem; }
   .env-tall { min-height: 14rem; max-height: 22rem; }
-  .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; }
+  .branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; padding: .125rem .375rem; border-radius: .375rem; background: var(--shell); border: 1px solid var(--pane-line); }
+  .env-row { display: flex; gap: .5rem; align-items: baseline; width: 100%; text-align: left; padding: .375rem .5rem; border-radius: .5rem; }
+  .env-row:hover { background: var(--shell); }
+  .env-row svg, .act { fill: none; stroke: currentColor; stroke-width: 2; align-self: center; }
+  .ask-q { color: var(--text); }
+  .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; align-content: start; font-size: .875rem; }
   /* A long history scrolls inside its card instead of stretching the page. */
   .scroll-area { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
   .sec-title { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
