@@ -151,3 +151,11 @@ test('a refused search carries GitHub\'s reason in detail', async () => {
   assert.equal(r.error, 'no_access');
   assert.equal(r.detail, 'GitHub 422: Validation Failed');
 });
+
+test('detail lists the reasons GitHub gives under errors', async () => {
+  clearBoardCache();
+  const body = { message: 'Validation Failed', errors: [{ message: 'The listed users cannot be searched' }, { code: 'invalid' }] };
+  const fetcher = async () => new Response(JSON.stringify(body), { status: 422 });
+  const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher, now });
+  assert.equal(r.detail, 'GitHub 422: Validation Failed · The listed users cannot be searched · invalid');
+});
