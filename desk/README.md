@@ -15,6 +15,8 @@ Plain ES modules, no build step. The only dependencies are the MCP packages (see
 | `trace_note` | note on a trace |
 | `kit_change` | approve a change to the kit itself |
 
+Agents never post an issue draft for review: the person decides plans and decisions, not issues. An agent writes and checks the issue itself and asks only the decision it needs. Tables in card text show cell spacing, a line under each row and a header band; a wide table scrolls inside itself.
+
 `body_md` and answer notes are Markdown, a safe subset (`src/markdown.js`): headings `#` to `####`, horizontal rules, block quotes, nested and task lists, tables, fenced code blocks, bold, italic, strikethrough, inline code, and `https` or `mailto` links. Raw HTML is shown as text. A fenced block gets a Copy button, and colors when tagged `json`, `bash`, `sh`, `shell`, `console`, `javascript`, `typescript`, `sql`, `diff` or `yaml`.
 
 ### Diagrams and code in a card

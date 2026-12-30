@@ -69,6 +69,7 @@ export const sampleCards = [
     id: 'one-1', topic: 'one-1', round: 1, kind: 'plan', status: 'open', title: 'Borrador de issue: ordenar los avisos', author: 'Claude', from: 'Hilo «Avisos»',
     created_at: new Date(Date.now() - 21 * 36e5).toISOString(),
     why: 'El issue ordena los avisos por fecha y junta los iguales. Si te parece bien, lo abro tal cual.',
+    why_html: '<p>Los avisos se ordenan por fecha y los iguales se juntan.</p><table><thead><tr><th>Qué cambia</th><th>Botón</th><th>Qué hace</th></tr></thead><tbody><tr><td>Avisos repetidos</td><td><strong>Juntar</strong></td><td>Deja uno solo con el número de veces</td></tr><tr><td>Avisos viejos</td><td><strong>Archivar</strong></td><td>Los pasa a Historial después de 7 días</td></tr></tbody></table>',
     items: [{ id: 'one', label: 'Borrador de issue: ordenar los avisos', options: [opt('Ábrelo así'), opt('Tengo notas')], final: false }],
     answers: [],
   },
