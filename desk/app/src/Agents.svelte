@@ -1,0 +1,262 @@
+<script>
+  // Agentes: what each agent is building and how far each task has got. A sub-navigation on the left
+  // (a dropdown on a phone) opens seven screens: Ahora, Agentes, Cola y backlog, Entregado, Etapas,
+  // and each task's Resumen and Traza. States are A2A task states. A trace is summarised here and
+  // opened in Langfuse; the desk does not copy it. The prototype build reads lib/agents-sample.js.
+  import { desk } from './lib/store.svelte.js';
+  import { STEPS, STATE, tasks, agents, since, queue, delivered } from './lib/agents-sample.js';
+  import { ago } from './lib/text.js';
+
+  // #/agentes/<screen>[/<task id>]
+  const where = $derived.by(() => {
+    void desk.route;
+    const [, , screen = 'ahora', id = ''] = location.hash.split('/');
+    return { screen, id: Number(id) || null };
+  });
+  const task = $derived(where.id ? tasks.find((t) => t.id === where.id) : null);
+
+  const screens = [
+    { id: 'ahora', label: 'Ahora', icon: 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' },
+    { id: 'agentes', label: 'Agentes', icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6' },
+    { id: 'cola', label: 'Cola y backlog', icon: 'M4 6h16M4 12h16M4 18h10' },
+    { id: 'entregado', label: 'Entregado', icon: 'M5 12l5 5 9-10' },
+    { id: 'etapas', label: 'Etapas', icon: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z' },
+  ];
+  const label = $derived(task ? `#${task.id} ${task.title}` : screens.find((s) => s.id === where.screen)?.label ?? 'Ahora');
+  const needsYou = tasks.filter((t) => t.state === 'input-required');
+  const broken = tasks.filter((t) => t.state === 'failed');
+  const active = tasks.filter((t) => ['working', 'input-required', 'failed'].includes(t.state));
+  const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : `${Math.round(n / 1000)} k`);
+  const dur = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+  const ms = (v) => (v >= 60000 ? dur(Math.round(v / 60000)) : `${(v / 1000).toFixed(1)} s`);
+  const pct = (v) => `${Math.round(v * 100)} %`;
+  const money = (v) => `$${v.toFixed(2)}`;
+</script>
+
+{#snippet state(s)}
+  <span class="badge badge-sm {STATE[s].badge} whitespace-nowrap">{STATE[s].label}</span>
+{/snippet}
+
+{#snippet steps(t)}
+  <!-- Phone: one line and a bar; six steps side by side do not fit 390px without sideways scroll. -->
+  <div class="sm:hidden grid gap-1">
+    <p class="text-sm">Paso {t.step + 1} de {STEPS.length} · <strong class:text-error={t.state === 'failed'}>{STEPS[t.step]}</strong></p>
+    <progress class="progress w-full" class:progress-primary={t.state !== 'failed'} class:progress-error={t.state === 'failed'} value={t.step + 1} max={STEPS.length}></progress>
+  </div>
+  <ul class="steps steps-horizontal w-full text-xs max-sm:hidden" aria-label="Avance">
+    {#each STEPS as s, i}
+      <li class="step" class:step-primary={i < t.step || (i === t.step && t.state !== 'failed')} class:step-error={i === t.step && t.state === 'failed'} aria-current={i === t.step ? 'step' : undefined}>{s}</li>
+    {/each}
+  </ul>
+{/snippet}
+
+{#snippet taskRow(t)}
+  <li class="min-w-0">
+    <a class="card card-border bg-base-100 hover:bg-base-200 transition-colors" href="#/agentes/tarea/{t.id}">
+      <div class="card-body gap-2 p-4">
+        <div class="flex items-start justify-between gap-3">
+          <strong class="leading-snug">#{t.id} {t.title}</strong>
+          {@render state(t.state)}
+        </div>
+        <p class="text-sm opacity-70">{t.agent} · {t.doing}</p>
+        {@render steps(t)}
+      </div>
+    </a>
+  </li>
+{/snippet}
+
+<div class="agents">
+  <!-- Desktop: the sub-navigation, as in Supabase. Phone: the same list in a dropdown. -->
+  <aside class="subnav" aria-label="Agentes">
+    <ul class="menu w-full">
+      <li class="menu-title">Agentes</li>
+      {#each screens as s}
+        <li><a href="#/agentes/{s.id}" class:menu-active={!task && where.screen === s.id} aria-current={!task && where.screen === s.id ? 'page' : undefined}>
+          <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon} /></svg>{s.label}
+          {#if s.id === 'ahora' && needsYou.length + broken.length}<span class="badge badge-sm badge-warning">{needsYou.length + broken.length}</span>{/if}
+        </a></li>
+      {/each}
+      <li class="menu-title mt-4">En curso</li>
+      {#each active as t}
+        <li><a href="#/agentes/tarea/{t.id}" class:menu-active={task?.id === t.id} aria-current={task?.id === t.id ? 'page' : undefined}>
+          <span class="status" class:status-info={t.state === 'working'} class:status-warning={t.state === 'input-required'} class:status-error={t.state === 'failed'} aria-label={STATE[t.state].label}></span>
+          <span class="truncate">#{t.id} {t.title}</span>
+        </a></li>
+      {/each}
+    </ul>
+  </aside>
+
+  <div class="subnav-phone dropdown w-full">
+    <div tabindex="0" role="button" class="btn w-full justify-between">{label}<svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></div>
+    <ul tabindex="-1" class="dropdown-content menu popover z-30 w-full">
+      {#each screens as s}<li><a href="#/agentes/{s.id}" class:menu-active={!task && where.screen === s.id}>{s.label}</a></li>{/each}
+      <li class="menu-title">En curso</li>
+      {#each active as t}<li><a href="#/agentes/tarea/{t.id}" class:menu-active={task?.id === t.id}>#{t.id} {t.title}</a></li>{/each}
+    </ul>
+  </div>
+
+  <main class="pane">
+    {#if task}
+      <nav class="breadcrumbs text-sm" aria-label="Ruta"><ul><li><a href="#/agentes/agentes">Agentes</a></li><li><a href="#/agentes/agentes">{task.agent}</a></li><li>#{task.id}</li></ul></nav>
+      <header class="mb-4">
+        <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">#{task.id} {task.title}</h1>{@render state(task.state)}</div>
+        <p class="opacity-70 mt-1">{task.agent} · {task.model}{task.pr ? ` · PR ${task.pr}` : ''}{task.ci ? ` · CI ${task.ci}` : ''} · {ago(task.since)}</p>
+      </header>
+      <div role="tablist" class="tabs tabs-border mb-4">
+        <a role="tab" class="tab" class:tab-active={where.screen === 'tarea'} href="#/agentes/tarea/{task.id}">Resumen</a>
+        <a role="tab" class="tab" class:tab-active={where.screen === 'traza'} href="#/agentes/traza/{task.id}">Traza</a>
+      </div>
+      {#if where.screen === 'traza'}
+        <div class="stats stats-vertical sm:stats-horizontal card-border w-full mb-4">
+          <div class="stat"><div class="stat-title">Duración</div><div class="stat-value text-2xl">{dur(task.trace.minutes)}</div></div>
+          <div class="stat"><div class="stat-title">Llamadas</div><div class="stat-value text-2xl">{task.trace.calls}</div></div>
+          <div class="stat"><div class="stat-title">Tokens</div><div class="stat-value text-2xl">{k(task.trace.tokens)}</div></div>
+          <div class="stat"><div class="stat-title">Errores</div><div class="stat-value text-2xl" class:text-error={task.trace.errors}>{task.trace.errors}</div></div>
+        </div>
+        <section class="card card-border bg-base-100">
+          <div class="card-body">
+            <h2 class="card-title text-base">Pasos de la sesión</h2>
+            {#if task.trace.tree.length}
+              <ul class="menu menu-sm w-full p-0">
+                {#each task.trace.tree as root}
+                  <li><details open><summary class="font-medium">{root.name}<span class="ml-auto opacity-70">{ms(root.ms)}</span></summary>
+                    <ul>{#each root.children as c}<li><span class:text-error={c.bad}>{c.name} ×{c.n}<span class="ml-auto opacity-70">{ms(c.ms)}</span></span></li>{/each}</ul>
+                  </details></li>
+                {/each}
+              </ul>
+            {:else}<p class="opacity-70">Todavía no hay pasos.</p>{/if}
+            <div class="card-actions justify-end"><a class="btn btn-primary" href={task.trace.url}>Abrir en Langfuse</a></div>
+          </div>
+        </section>
+      {:else}
+        {#if task.question}
+          <div role="alert" class="alert alert-warning mb-4">
+            <span><strong>Te pregunta:</strong> {task.question}</span>
+            <div class="flex gap-2"><button class="btn btn-sm">Bloquear</button><button class="btn btn-sm">Solo avisar</button></div>
+          </div>
+        {/if}
+        <div class="grid gap-4 lg:grid-cols-3">
+          <section class="card card-border bg-base-100 lg:col-span-2">
+            <div class="card-body">
+              <h2 class="card-title text-base">¿Va bien?</h2>
+              <p>{task.doing}</p>
+              {@render steps(task)}
+              <h3 class="font-medium mt-2">Qué ha pasado</h3>
+              <ul class="timeline timeline-vertical timeline-compact">
+                {#each task.timeline as e, i}
+                  <li>
+                    {#if i}<hr />{/if}
+                    <div class="timeline-middle"><span class="status" class:status-error={e.bad} class:status-success={!e.bad}></span></div>
+                    <div class="timeline-end timeline-box">{e.what} <span class="opacity-70 text-sm">· {ago(e.at)}</span></div>
+                    {#if i < task.timeline.length - 1}<hr />{/if}
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          </section>
+          <section class="card card-border bg-base-100">
+            <div class="card-body">
+              <h2 class="card-title text-base">Cuánto lleva</h2>
+              <p>{dur(task.minutes)} · {k(task.tokens)} tokens · {money(task.cost)}</p>
+              <h2 class="card-title text-base mt-2">Qué puedes hacer</h2>
+              <div class="grid gap-2">
+                <button class="btn">Darle una indicación</button>
+                <button class="btn">Pausar</button>
+                <button class="btn">Cambiar de agente o modelo</button>
+                <button class="btn">Cambiar prioridad</button>
+                <button class="btn btn-outline btn-error">Cancelar</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      {/if}
+    {:else if where.screen === 'agentes'}
+      <h1 class="text-2xl font-semibold">Agentes</h1>
+      <p class="opacity-70 mb-4">Un bloque por agente: su estado, lo que construye y lo que tiene en cola.</p>
+      <div class="grid gap-4">
+        {#each agents as a}
+          {@const mine = tasks.filter((t) => t.agent === a.name)}
+          <section class="card card-border bg-base-100">
+            <div class="card-body gap-3">
+              <div class="flex items-center justify-between gap-3"><h2 class="card-title">{a.name}</h2>{@render state(a.state)}</div>
+              <p class="text-sm opacity-70">{mine.length ? `${mine.length} ${mine.length === 1 ? 'tarea' : 'tareas'}` : 'Sin tareas'} · {a.queue} en cola · {a.tokens} M tokens hoy · {money(a.cost)}</p>
+              {#if mine.length}<ul class="grid gap-3">{#each mine as t}{@render taskRow(t)}{/each}</ul>{/if}
+            </div>
+          </section>
+        {/each}
+      </div>
+    {:else if where.screen === 'cola'}
+      <h1 class="text-2xl font-semibold">Cola y backlog</h1>
+      <p class="opacity-70 mb-4">Qué sigue para cada agente, y lo que está listo para asignar.</p>
+      <section class="card card-border bg-base-100 mb-4">
+        <div class="card-body">
+          <h2 class="card-title text-base">Siguiente para cada agente</h2>
+          <div class="overflow-x-auto"><table class="table">
+            <thead><tr><th>Agente</th><th>Siguiente</th><th class="text-right">En cola</th></tr></thead>
+            <tbody>{#each queue.next as q}<tr><td>{q.agent}</td><td>{#if q.id}#{q.id} {q.title}{:else}<span class="opacity-70">Nada asignado</span>{/if}</td><td class="text-right">{q.count}</td></tr>{/each}</tbody>
+          </table></div>
+        </div>
+      </section>
+      <section class="card card-border bg-base-100 mb-4">
+        <div class="card-body">
+          <h2 class="card-title text-base">Listo para construir · {queue.ready.length}</h2>
+          <div class="overflow-x-auto"><table class="table">
+            <thead><tr><th>Prioridad</th><th>Issue</th><th>Agente</th></tr></thead>
+            <tbody>{#each queue.ready as r}<tr>
+              <td>{#if r.priority}<span class="badge badge-sm badge-outline">{r.priority}</span>{:else}<span class="opacity-50">—</span>{/if}</td>
+              <td>#{r.id} {r.title}</td>
+              <td>{#if r.agent}{r.agent}{:else}<button class="btn btn-sm">Asignar</button>{/if}</td>
+            </tr>{/each}</tbody>
+          </table></div>
+        </div>
+      </section>
+      <div role="alert" class="alert"><span><strong>{queue.unsorted} sin clasificar.</strong> Issues sin etapa: elige Listo, Decidir o cerrar.</span><button class="btn btn-sm">Clasificar</button></div>
+    {:else if where.screen === 'entregado'}
+      <h1 class="text-2xl font-semibold">Entregado</h1>
+      <p class="opacity-70 mb-4">Para saber cuánto confiar en cada agente. Últimos 7 días.</p>
+      <section class="card card-border bg-base-100 mb-4">
+        <div class="card-body"><div class="overflow-x-auto"><table class="table">
+          <thead><tr><th>Agente</th><th class="text-right">Entregadas</th><th class="text-right">Bien a la primera</th><th class="text-right">Tiempo medio</th><th class="text-right">Costo</th></tr></thead>
+          <tbody>{#each delivered.byAgent as d}<tr><td>{d.agent}</td><td class="text-right">{d.count}</td><td class="text-right">{pct(d.firstTime)}</td><td class="text-right">{d.hours} h</td><td class="text-right">{money(d.cost)}</td></tr>{/each}</tbody>
+        </table></div></div>
+      </section>
+      <section class="card card-border bg-base-100">
+        <div class="card-body">
+          <h2 class="card-title text-base">Últimas entregas</h2>
+          <ul class="list">{#each delivered.latest as l}<li class="list-row"><div><strong>PR {l.pr} {l.title}</strong><p class="text-sm opacity-70">{l.agent} · llegó a {l.where} {ago(l.at)}</p></div><span class="text-sm"><span class="text-success">+{l.plus}</span> <span class="text-error">−{l.minus}</span></span></li>{/each}</ul>
+        </div>
+      </section>
+    {:else if where.screen === 'etapas'}
+      <h1 class="text-2xl font-semibold">Etapas</h1>
+      <p class="opacity-70 mb-4">Los tickets por etapa del pipeline.</p>
+      {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el tablero.</p>{/await}
+    {:else}
+      <h1 class="text-2xl font-semibold">Ahora</h1>
+      <p class="opacity-70 mb-4">Lo que necesita de ti y lo que cambió desde tu última visita, hace {since.hours} h.</p>
+      <div class="stats stats-vertical sm:stats-horizontal card-border w-full mb-4">
+        <div class="stat"><div class="stat-title">Llegaron a develop</div><div class="stat-value text-2xl">{since.develop}</div></div>
+        <div class="stat"><div class="stat-title">A producción</div><div class="stat-value text-2xl">{since.production}</div></div>
+        <div class="stat"><div class="stat-title">Fallaron</div><div class="stat-value text-2xl text-error">{since.failed}</div></div>
+        <div class="stat"><div class="stat-title">Gastado</div><div class="stat-value text-2xl">{money(since.cost)}</div><div class="stat-desc">{since.traces} trazas nuevas</div></div>
+      </div>
+      <h2 class="font-semibold mb-2">Te necesita · {needsYou.length}</h2>
+      <ul class="grid gap-3 mb-6">{#each needsYou as t}{@render taskRow(t)}{/each}</ul>
+      <h2 class="font-semibold mb-2">Algo se rompió · {broken.length}</h2>
+      <ul class="grid gap-3 mb-6">{#each broken as t}{@render taskRow(t)}{/each}</ul>
+      <h2 class="font-semibold mb-2">Trabajando · {tasks.filter((t) => t.state === 'working').length}</h2>
+      <ul class="grid gap-3">{#each tasks.filter((t) => t.state === 'working') as t}{@render taskRow(t)}{/each}</ul>
+    {/if}
+  </main>
+</div>
+
+<style>
+  .agents { display: grid; gap: 1rem; padding: 1rem; }
+  .subnav { display: none; }
+  .pane { min-width: 0; }
+  @media (min-width: 64rem) {
+    .agents { grid-template-columns: 15rem minmax(0, 1fr); padding: 0; gap: 0; min-height: 100%; }
+    .subnav { display: block; border-inline-end: 1px solid var(--color-base-300); padding: .75rem .5rem; position: sticky; top: 0; align-self: start; max-height: 100dvh; overflow-y: auto; }
+    .subnav-phone { display: none; }
+    .pane { padding: 1.5rem 2rem; max-width: 72rem; }
+  }
+</style>
