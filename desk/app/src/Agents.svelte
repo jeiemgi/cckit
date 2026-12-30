@@ -38,25 +38,28 @@
 {/snippet}
 
 {#snippet steps(t)}
-  <!-- Phone: one line and a bar; six steps side by side do not fit 390px without sideways scroll. -->
-  <div class="sm:hidden grid gap-1">
-    <p class="text-sm">Paso {t.step + 1} de {STEPS.length} · <strong class:text-error={t.state === 'failed'}>{STEPS[t.step]}</strong></p>
-    <progress class="progress w-full" class:progress-primary={t.state !== 'failed'} class:progress-error={t.state === 'failed'} value={t.step + 1} max={STEPS.length}></progress>
+  <!-- One compact element everywhere: a line per delivery step, filled up to where the task is.
+       Labels show under each segment from 40rem; on a phone only the current step is named. -->
+  <div class="track" aria-label="Avance: {STEPS[t.step]}, paso {t.step + 1} de {STEPS.length}">
+    <ol class="grid grid-cols-6 gap-1">
+      {#each STEPS as s, i}
+        <li class="grid gap-1 min-w-0">
+          <span class="seg" class:seg-on={i < t.step || (i === t.step && t.state !== 'failed')} class:seg-bad={i === t.step && t.state === 'failed'}></span>
+          <span class="seg-label max-sm:hidden" class:seg-now={i === t.step}>{s}</span>
+        </li>
+      {/each}
+    </ol>
+    <p class="seg-label seg-now sm:hidden">{STEPS[t.step]} · paso {t.step + 1} de {STEPS.length}</p>
   </div>
-  <ul class="steps steps-horizontal w-full text-xs max-sm:hidden" aria-label="Avance">
-    {#each STEPS as s, i}
-      <li class="step" class:step-primary={i < t.step || (i === t.step && t.state !== 'failed')} class:step-error={i === t.step && t.state === 'failed'} aria-current={i === t.step ? 'step' : undefined}>{s}</li>
-    {/each}
-  </ul>
 {/snippet}
 
-{#snippet taskRow(t)}
+{#snippet taskRow(t, badge = true)}
   <li class="min-w-0">
     <a class="card card-border bg-base-100 hover:bg-base-200 transition-colors" href="#/agentes/tarea/{t.id}">
       <div class="card-body gap-2 p-4">
         <div class="flex items-start justify-between gap-3">
           <strong class="leading-snug">#{t.id} {t.title}</strong>
-          {@render state(t.state)}
+          {#if badge}{@render state(t.state)}{/if}
         </div>
         <p class="text-sm muted">{t.agent} · {t.doing}</p>
         {@render steps(t)}
@@ -98,11 +101,11 @@
   <main class="pane">
     {#if task}
       <header class="pane-head">
-        <button type="button" class="btn btn-ghost btn-square" aria-label="Regresar" onclick={() => history.back()}><svg class="size-6" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>
         <nav class="breadcrumbs text-sm" aria-label="Ruta"><ul><li><a href="#/agentes/agentes">Agentes</a></li><li><a href="#/agentes/agentes">{task.agent}</a></li><li>#{task.id}</li></ul></nav>
       </header>
       <div class="pane-body">
       <header class="mb-4">
+        <button type="button" class="btn btn-ghost btn-sm -ml-3 mb-1" onclick={() => history.back()}><svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Regresar</button>
         <div class="flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">#{task.id} {task.title}</h1>{@render state(task.state)}</div>
         <p class="muted mt-1">{task.agent} · {task.model}{task.pr ? ` · PR ${task.pr}` : ''}{task.ci ? ` · CI ${task.ci}` : ''} · {ago(task.since)}</p>
       </header>
@@ -113,7 +116,7 @@
       {#if where.screen === 'traza'}
         <section class="card card-border bg-base-100">
           <div class="card-body">
-            <h2 class="card-title text-base">Qué hizo, paso a paso</h2>
+            <h2 class="sec-title">Qué hizo, paso a paso</h2>
             <p class="muted text-sm">Leído de su traza. El detalle completo vive en Langfuse.</p>
             {#if task.trace.tree.length}
               <ol class="grid gap-2">
@@ -127,35 +130,33 @@
         </section>
       {:else}
         {#if task.question}
-          <div role="alert" class="alert ask mb-4">
-            <svg class="size-6 warn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><span><strong>Te pregunta:</strong> {task.question}</span>
-            <div class="flex gap-2"><button class="btn btn-sm">Bloquear</button><button class="btn btn-sm">Solo avisar</button></div>
-          </div>
+          <section class="card card-border bg-base-100 ask mb-4" aria-label="Te pregunta">
+            <div class="card-body gap-2 p-4">
+              <span class="sec-meta">Te pregunta</span>
+              <p class="font-medium">{task.question}</p>
+              <div class="flex flex-wrap gap-2"><button class="btn btn-sm">Bloquear</button><button class="btn btn-sm">Solo avisar</button></div>
+            </div>
+          </section>
         {/if}
-        <div class="grid gap-4 lg:grid-cols-3 items-start">
+        <div class="grid gap-4 lg:grid-cols-3 items-stretch">
           <section class="card card-border bg-base-100 lg:col-span-2">
             <div class="card-body">
-              <h2 class="card-title text-base">¿Va bien?</h2>
-              <p>{task.doing}</p>
+              <h2 class="sec-title">¿Va bien?</h2>
+              <p class="grow-0">{task.doing}</p>
               {@render steps(task)}
-              <h3 class="font-medium mt-2">Qué ha pasado</h3>
-              <ul class="timeline timeline-vertical timeline-compact timeline-snap-icon gap-y-1">
-                {#each task.timeline as e, i}
-                  <li>
-                    {#if i}<hr />{/if}
-                    <div class="timeline-middle"><span class="status" class:status-error={e.bad} class:status-success={!e.bad}></span></div>
-                    <div class="timeline-end timeline-box mb-3">{e.what} <span class="muted text-sm">· {ago(e.at)}</span></div>
-                    {#if i < task.timeline.length - 1}<hr />{/if}
-                  </li>
+              <h3 class="sec-title mt-4">Qué ha pasado</h3>
+              <ol class="events">
+                {#each task.timeline as e}
+                  <li><span class="dot" class:dot-bad={e.bad}></span><span>{e.what}</span><span class="sec-meta ml-auto whitespace-nowrap">{ago(e.at)}</span></li>
                 {/each}
-              </ul>
+              </ol>
             </div>
           </section>
           <section class="card card-border bg-base-100">
             <div class="card-body">
-              <h2 class="card-title text-base">Cuánto lleva</h2>
-              <p>{dur(task.minutes)} · {k(task.tokens)} tokens · {money(task.cost)}</p>
-              <h2 class="card-title text-base mt-2">Qué puedes hacer</h2>
+              <h2 class="sec-title">Cuánto lleva</h2>
+              <p class="grow-0">{dur(task.minutes)} · {k(task.tokens)} tokens · {money(task.cost)}</p>
+              <h2 class="sec-title mt-2">Qué puedes hacer</h2>
               <div class="grid gap-2">
                 <button class="btn">Darle una indicación</button>
                 <button class="btn">Pausar</button>
@@ -192,7 +193,7 @@
       </div>
       <section class="card card-border bg-base-100 mb-4">
         <div class="card-body">
-          <h2 class="card-title text-base">Siguiente para cada agente</h2>
+          <h2 class="sec-title">Siguiente para cada agente</h2>
           <div class="overflow-x-auto"><table class="table">
             <thead><tr><th>Agente</th><th>Siguiente</th><th class="text-right">En cola</th></tr></thead>
             <tbody>{#each queue.next as q}<tr><td>{q.agent}</td><td>{#if q.id}#{q.id} {q.title}{:else}<span class="muted">Nada asignado</span>{/if}</td><td class="text-right">{q.count}</td></tr>{/each}</tbody>
@@ -201,7 +202,7 @@
       </section>
       <section class="card card-border bg-base-100 mb-4">
         <div class="card-body">
-          <h2 class="card-title text-base">Listo para construir · {queue.ready.length}</h2>
+          <h2 class="sec-title">Listo para construir · {queue.ready.length}</h2>
           <div class="overflow-x-auto"><table class="table">
             <thead><tr><th>Prioridad</th><th>Issue</th><th>Agente</th></tr></thead>
             <tbody>{#each queue.ready as r}<tr>
@@ -223,27 +224,25 @@
       </section>
       <section class="card card-border bg-base-100">
         <div class="card-body">
-          <h2 class="card-title text-base">Últimas entregas</h2>
+          <h2 class="sec-title">Últimas entregas</h2>
           <ul class="list">{#each delivered.latest as l}<li class="list-row"><div><strong>PR {l.pr} {l.title}</strong><p class="text-sm muted">{l.agent} · llegó a {l.where} {ago(l.at)}</p></div><span class="text-sm"><span class="text-success">+{l.plus}</span> <span class="text-error">−{l.minus}</span></span></li>{/each}</ul>
         </div>
       </section>
     {:else if where.screen === 'etapas'}
-      <p class="muted mb-4">Los tickets por etapa del pipeline.</p>
-      {#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el tablero.</p>{/await}
+      <div class="fit">{#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el tablero.</p>{/await}</div>
     {:else}
       <p class="muted mb-4">Lo que necesita de ti y lo que cambió desde tu última visita, hace {since.hours} h.</p>
-      <div class="stats stats-vertical sm:stats-horizontal card-border w-full mb-4">
-        <div class="stat"><div class="stat-title">Llegaron a develop</div><div class="stat-value text-2xl">{since.develop}</div></div>
-        <div class="stat"><div class="stat-title">A producción</div><div class="stat-value text-2xl">{since.production}</div></div>
-        <div class="stat"><div class="stat-title">Fallaron</div><div class="stat-value text-2xl text-error">{since.failed}</div></div>
-        <div class="stat"><div class="stat-title">Gastado</div><div class="stat-value text-2xl">{money(since.cost)}</div><div class="stat-desc">{since.traces} trazas nuevas</div></div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        {#each [['Llegaron a develop', since.develop, ''], ['A producción', since.production, ''], ['Con errores', since.failed, 'text-error'], ['Gastado', money(since.cost), '']] as [l, v, c]}
+          <div class="card card-border bg-base-100"><div class="card-body p-4 gap-0"><span class="sec-meta">{l}</span><strong class="text-xl {c}">{v}</strong></div></div>
+        {/each}
       </div>
-      <h2 class="font-semibold mb-2">Te necesita · {needsYou.length}</h2>
-      <ul class="grid gap-3 mb-6">{#each needsYou as t}{@render taskRow(t)}{/each}</ul>
-      <h2 class="font-semibold mb-2">Algo se rompió · {broken.length}</h2>
-      <ul class="grid gap-3 mb-6">{#each broken as t}{@render taskRow(t)}{/each}</ul>
-      <h2 class="font-semibold mb-2">Trabajando · {tasks.filter((t) => t.state === 'working').length}</h2>
-      <ul class="grid gap-3">{#each tasks.filter((t) => t.state === 'working') as t}{@render taskRow(t)}{/each}</ul>
+      <h2 class="sec-title">Revisión · {needsYou.length}</h2>
+      <ul class="grid gap-3 mb-6">{#each needsYou as t}{@render taskRow(t, false)}{/each}</ul>
+      <h2 class="sec-title">Con errores · {broken.length}</h2>
+      <ul class="grid gap-3 mb-6">{#each broken as t}{@render taskRow(t, false)}{/each}</ul>
+      <h2 class="sec-title">En progreso · {tasks.filter((t) => t.state === 'working').length}</h2>
+      <ul class="grid gap-3">{#each tasks.filter((t) => t.state === 'working') as t}{@render taskRow(t, false)}{/each}</ul>
     {/if}
       </div>
     {/if}
@@ -260,6 +259,23 @@
   .pane-head { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: .25rem; min-height: calc(var(--head-row) + var(--head-pad) * 2); padding: var(--head-pad) 1rem; background: var(--shell); border-bottom: 1px solid var(--line); }
   .pane-body { padding: 1rem; }
   .muted { color: var(--muted); }
+  /* Text styles, shared by every screen: a section title and the small grey meta line. */
+  .sec-title { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
+  .sec-meta { font-size: .8125rem; color: var(--muted); }
+  .seg { display: block; height: .375rem; border-radius: 999px; background: var(--pane-line); }
+  .seg-on { background: var(--color-primary); }
+  .seg-bad { background: var(--color-error); }
+  .seg-label { font-size: .75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+  .seg-now { color: var(--text); font-weight: 600; }
+  .track { display: grid; gap: .375rem; }
+  .events { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+  .events li { position: relative; display: flex; align-items: baseline; gap: .75rem; padding: .5rem 0 .5rem 1.25rem; border-bottom: 1px solid var(--pane-line); }
+  .events li:last-child { border-bottom: 0; }
+  .dot { position: absolute; left: .125rem; top: 1rem; width: .5rem; height: .5rem; border-radius: 999px; background: var(--color-success); }
+  .dot-bad { background: var(--color-error); }
+  .fit :global(.board-page) { padding-bottom: 0; }
+  .fit :global(.board-head), .fit :global(.stages) { padding-inline: 0; }
+  .fit :global(.stages) { height: calc(100dvh - 12rem); }
   .head-title { font-size: var(--head-title); line-height: var(--head-row); font-weight: 600; margin: 0; }
   .warn { color: var(--warn-text); fill: none; stroke: currentColor; stroke-width: 2; }
   .rule { border-color: var(--pane-line); }
@@ -269,7 +285,7 @@
   .pane :global(.steps), .pane :global(.progress) { --color-base-300: var(--pane-line); }
   .pane :global(.timeline hr) { background: var(--pane-line); }
   .pane :global(.timeline-box) { border-color: var(--pane-line); background: var(--pane); }
-  .ask { background: var(--shell); border: 1px solid var(--pane-line); color: var(--text); }
+  .pane :global(.ask) { background: var(--shell); }
   .subnav :global(svg), .subnav-phone :global(svg) { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   @media (min-width: 64rem) {
     .agents { grid-template-columns: 15rem minmax(0, 1fr); height: 100dvh; overflow: hidden; }
