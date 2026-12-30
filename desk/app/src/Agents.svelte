@@ -334,7 +334,7 @@
   .last-ask { color: var(--warn-text); }
   /* Every task card is the same height in all three columns; text is clamped to two lines. */
   .ticket { min-height: 10.5rem; }
-  .env-tall { min-height: 14rem; max-height: 22rem; }
+  .env-tall { height: 20rem; }
   .branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; padding: .125rem .375rem; border-radius: .375rem; background: var(--shell); border: 1px solid var(--pane-line); }
   .env-row { display: flex; gap: .375rem; align-items: baseline; padding: .375rem .5rem; border-radius: .5rem; }
   .env-row:hover { background: var(--pane); }
