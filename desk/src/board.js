@@ -87,8 +87,12 @@ async function search(fetcher, token, repo, query, page, now) {
     return hit.body;
   }
   if (!res.ok) {
+    // GitHub's own message (no secret in it) says why a search was refused: a bad qualifier, a
+    // missing permission, a rate limit.
+    const why = await res.json().then((b) => String(b?.message || ''), () => '');
     const err = new Error(`github ${res.status}`);
     err.status = res.status;
+    err.detail = `GitHub ${res.status}${why ? `: ${why.slice(0, 200)}` : ''}`;
     throw err;
   }
   const body = await res.json();
@@ -127,6 +131,6 @@ export async function readBoard(env, { fetcher = fetch, now = Date.now(), stage 
     const pages = await Promise.all(stages.map((s) => search(fetcher, token, repo, s.query, 1, now)));
     return { configured: true, repo, columns: stages.map((s, i) => columnPage(s, pages[i], 1)) };
   } catch (e) {
-    return { configured: true, repo, columns: empty, error: errorCode(e) };
+    return { configured: true, repo, columns: empty, error: errorCode(e), ...(e.detail ? { detail: e.detail } : {}) };
   }
 }
