@@ -8,7 +8,6 @@
     "build:proto": "vite build --mode proto"
   },
   "devDependencies": {
-    "@svar-ui/svelte-kanban": "2.7.0",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@tailwindcss/vite": "4.3.5",
     "daisyui": "5.8.3",

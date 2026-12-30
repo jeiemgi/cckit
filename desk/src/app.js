@@ -651,7 +651,10 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
   if (pathname.startsWith(AGENT_PREFIX)) return proxyAgent(request, env, session);
-  if (pathname === '/app/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));
+  if (pathname === '/app/api/board' && method === 'GET') {
+    const q = new URL(request.url).searchParams;
+    return json(await readBoard(env, { fetcher: deps?.fetch || fetch, stage: q.get('stage') || '', page: q.get('page') || 1 }));
+  }
   if (pathname.startsWith('/app/api/settings')) return settingsRoute(pathname, request, env, session, deps);
   const revoke = /^\/app\/api\/agents\/([^/]+)\/revoke$/.exec(pathname);
   if (revoke && method === 'POST') {

@@ -1,83 +1,75 @@
 <script>
-  // The Board: the project's tickets (GitHub issues and pull requests), read-only, as a board or a list.
-  // GitHub is the source; nothing here is saved, so dragging is off.
-  import { Kanban, Willow, WillowDark } from '@svar-ui/svelte-kanban';
+  // The Board: the project's tickets (GitHub issues and pull requests) by pipeline stage, read-only.
+  // Each column is a stage from the desk config; it shows 25 tickets and loads the next 25 when the
+  // person scrolls to its end. Columns sit side by side; on a narrow screen they scroll sideways and
+  // snap one to a screen (the maintainer's one exception to no sideways scroll, 2026-12-30).
   import BoardCard from './BoardCard.svelte';
   import { desk } from './lib/store.svelte.js';
 
+  const sample = (id, n, kind = 'issue') => Array.from({ length: n }, (_, i) => ({
+    id: 900 + i, column: id, kind, title: `Ticket de ejemplo ${i + 1}`, labels: i % 3 ? [] : ['kind:feat'], url: '#',
+  }));
   const SAMPLE = {
     configured: true, repo: 'ejemplo/proyecto',
-    columns: [{ id: 'open', label: 'Abiertos' }, { id: 'review', label: 'En revisión' }, { id: 'done', label: 'Cerrados' }],
-    cards: [
-      { id: 836, column: 'done', kind: 'issue', title: 'La tarjeta abre con un resumen', labels: ['kind:feat'], url: '#' },
-      { id: 842, column: 'open', kind: 'issue', title: 'Board con vista de tablero y de lista', labels: ['kind:feat'], url: '#' },
-      { id: 843, column: 'open', kind: 'issue', title: 'La app pasa a la dirección principal', labels: ['kind:feat'], url: '#' },
-      { id: 851, column: 'review', kind: 'pr', title: 'feat(desk): settings and model scales in the app', labels: [], url: '#' },
+    columns: [
+      { id: 'decide', label: 'Decidir', total: 2, page: 1, has_more: false, cards: sample('decide', 2) },
+      { id: 'ready', label: 'Listo', total: 30, page: 1, has_more: true, cards: sample('ready', 25) },
+      { id: 'review', label: 'En revisión', total: 3, page: 1, has_more: false, cards: sample('review', 3, 'pr') },
     ],
   };
 
   let data = $state(null);
   let error = $state('');
-  let view = $state(localStorage.getItem('desk.board.view') || 'board');
-  let column = $state('open');
-  // The mode is <html data-theme>, set by static/app-mode.js from the person's pick or the system.
-  const isDark = () => document.documentElement.dataset.theme === 'dark';
-  let dark = $state(isDark());
-  let wide = $state(matchMedia('(min-width: 64rem)').matches);
-  $effect(() => {
-    const m = new MutationObserver(() => (dark = isDark()));
-    m.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    const w = matchMedia('(min-width: 64rem)');
-    const b = () => (wide = w.matches);
-    w.addEventListener('change', b);
-    return () => { m.disconnect(); w.removeEventListener('change', b); };
-  });
-  $effect(() => localStorage.setItem('desk.board.view', view));
+  let loading = $state({});
+
+  async function get(query = '') {
+    const res = await fetch(`/app/api/board${query}`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
 
   async function load() {
     error = '';
-    if (desk.proto) { data = SAMPLE; return; }
-    try {
-      const res = await fetch('/app/api/board', { credentials: 'same-origin' });
-      if (!res.ok) throw new Error(String(res.status));
-      data = await res.json();
-    } catch (e) { error = e.message; }
+    if (desk.proto) { data = structuredClone(SAMPLE); return; }
+    try { data = await get(); } catch (e) { error = e.message; }
   }
   load();
 
-  const cards = $derived((data?.cards ?? []).map((c) => ({ ...c, label: c.title })));
-  const count = (id) => cards.filter((c) => c.column === id).length;
-  const columns = $derived((data?.columns ?? []).map((c) => ({ ...c, label: `${c.label} · ${count(c.id)}` })));
-  const showBoard = $derived(wide && view === 'board');
-  const order = (c) => (data?.columns ?? []).findIndex((x) => x.id === c.column);
-  const rows = $derived(showBoard ? [] : wide ? [...cards].sort((a, b) => order(a) - order(b)) : cards.filter((c) => c.column === column));
-  const colName = (id) => data?.columns.find((c) => c.id === id)?.label ?? id;
-  // A press anywhere on a ticket, or Enter on it, opens it on GitHub: the Kanban card around the
-  // link takes the edges and the keyboard, so it hands them to the link.
-  function openTicket(e) {
-    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
-    const card = e.target.closest?.('.wx-card');
-    if (!card || e.target.closest('a')) return;
-    const link = card.querySelector('a[href]');
-    if (!link) return;
-    e.preventDefault();
-    window.open(link.href, '_blank', 'noopener');
+  // The next page of one column, once at a time.
+  async function more(col) {
+    if (!col.has_more || loading[col.id]) return;
+    loading[col.id] = true;
+    try {
+      if (desk.proto) {
+        col.cards = [...col.cards, ...sample(col.id, 5).map((c, i) => ({ ...c, id: 950 + i }))];
+        col.has_more = false;
+        return;
+      }
+      const r = await get(`?stage=${encodeURIComponent(col.id)}&page=${col.page + 1}`);
+      if (!r.column) { col.has_more = false; return; }
+      const have = new Set(col.cards.map((c) => c.kind + c.id));
+      col.cards = [...col.cards, ...r.column.cards.filter((c) => !have.has(c.kind + c.id))];
+      col.page = r.column.page;
+      col.has_more = r.column.has_more;
+    } catch {
+      col.has_more = false;
+    } finally {
+      loading[col.id] = false;
+    }
+  }
+
+  // Loads the next page when the end of a column comes into view inside its own scroll.
+  function atEnd(node, col) {
+    const io = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting)) more(col); }, { root: node.parentElement, rootMargin: '200px' });
+    io.observe(node);
+    return { destroy: () => io.disconnect() };
   }
 </script>
 
 <div class="board-page">
   <div class="board-head">
-    <p class="lede">{data?.repo ? `Issues y pull requests de ${data.repo}. Se abren en GitHub.` : 'Los tickets del proyecto en GitHub.'}</p>
-    {#if wide}
-      <div class="join" role="group" aria-label="Vista">
-        <button class="btn btn-sm join-item" aria-pressed={view === 'board'} onclick={() => (view = 'board')}>Tablero</button>
-        <button class="btn btn-sm join-item" aria-pressed={view === 'list'} onclick={() => (view = 'list')}>Lista</button>
-      </div>
-    {:else if data?.columns}
-      <div class="filters" role="group" aria-label="Columna">
-        {#each data.columns as c}<button aria-pressed={column === c.id} onclick={() => (column = c.id)}>{c.label} · {count(c.id)}</button>{/each}
-      </div>
-    {/if}
+    <p class="lede">{data?.repo ? `Tickets de ${data.repo} por etapa. Se abren en GitHub.` : 'Los tickets del proyecto en GitHub, por etapa.'}</p>
+    {#if data?.configured && !data.error}<button class="btn btn-sm btn-ghost" onclick={load}>Actualizar</button>{/if}
   </div>
 
   {#if error}
@@ -85,59 +77,50 @@
   {:else if !data}
     <p class="empty" role="status">Cargando…</p>
   {:else if !data.configured}
-    <p class="empty">La mesa todavía no lee los tickets de GitHub. Hace falta indicar el repositorio y un token de solo lectura en la configuración de la mesa.</p>
+    <p class="empty">La mesa todavía no lee los tickets de GitHub. Hace falta indicar el repositorio y una llave de GitHub en la configuración de la mesa.</p>
   {:else if data.error}
-    <p class="empty">GitHub no dejó leer {data.repo}{data.error === 'no_access' ? ': el token no tiene acceso' : ' por ahora'}.</p>
-  {:else if showBoard}
-    <div class="kanban-wrap" role="presentation" onclick={openTicket} onkeydown={openTicket}>
-      {#if dark}
-        <WillowDark fonts={false}><Kanban {cards} {columns} readonly={true} render={{ fixedColumnWidth: false }} card={{}} cardContent={BoardCard} /></WillowDark>
-      {:else}
-        <Willow fonts={false}><Kanban {cards} {columns} readonly={true} render={{ fixedColumnWidth: false }} card={{}} cardContent={BoardCard} /></Willow>
-      {/if}
-    </div>
+    <p class="empty">GitHub no dejó leer {data.repo}{data.error === 'no_access' ? ': la llave no tiene acceso' : ' por ahora'}.</p>
   {:else}
-    <ul class="rows">
-      {#each rows as c (c.kind + c.id)}
-        <li>
-          <a href={c.url} target="_blank" rel="noopener">
-            <span class="row-meta">{c.kind === 'pr' ? `PR ${c.id}` : `#${c.id}`}{wide ? ` · ${colName(c.column)}` : ''}</span>
-            <strong class="row-title">{c.title}</strong>
-            {#if c.labels?.length}<span class="row-tags">{#each c.labels as l}<span class="badge badge-sm badge-ghost">{l}</span>{/each}</span>{/if}
-          </a>
-        </li>
-      {:else}
-        <li class="empty">No hay tickets aquí.</li>
+    <div class="stages" role="list" aria-label="Etapas">
+      {#each data.columns as col (col.id)}
+        <section class="stage" role="listitem" aria-labelledby={`stage-${col.id}`}>
+          <h2 class="stage-head" id={`stage-${col.id}`}>{col.label} <span class="badge badge-sm badge-ghost">{col.total}</span></h2>
+          <ul class="stage-list">
+            {#each col.cards as c (c.kind + c.id)}
+              <li><BoardCard card={c} /></li>
+            {:else}
+              <li class="stage-empty">Nada en esta etapa.</li>
+            {/each}
+            {#if col.has_more}
+              <li class="stage-more" use:atEnd={col}>
+                <button class="btn btn-sm btn-ghost" disabled={loading[col.id]} onclick={() => more(col)}>{loading[col.id] ? 'Cargando…' : `Ver más (${col.total - col.cards.length})`}</button>
+              </li>
+            {/if}
+          </ul>
+        </section>
       {/each}
-    </ul>
+    </div>
   {/if}
 </div>
 
 <style>
-  .board-page { display: flex; flex-direction: column; gap: .75rem; padding-bottom: 1rem; }
-  .board-head { padding: 0 1rem; }
-  .board-head .filters { padding: 0; border: 0; }
-  .kanban-wrap { margin: 0 1rem; }
-  .kanban-wrap :global(.wx-board) { padding: 0; }
-  /* The board fills the window; each column grows with it up to a readable width. */
-  .kanban-wrap :global(.wx-column:not(.wx-collapsed)) { max-width: 26rem; }
-  .kanban-wrap :global(.wx-column-header .wx-toggle) { display: none; }
-  .kanban-wrap :global(.wx-card) { cursor: pointer; }
-  .kanban-wrap :global(.wx-column-header) { padding-left: 1rem; }
-  .board-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
+  .board-page { display: flex; flex-direction: column; gap: .75rem; padding-bottom: 1rem; min-height: 0; }
+  .board-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: 0 1rem; }
   .board-head .lede { margin: 0; }
-  .join [aria-pressed='true'] { background: var(--text); color: var(--surface); }
-  .kanban-wrap { height: calc(100dvh - 9rem); min-height: 24rem; }
-  .kanban-wrap :global(.wx-willow-theme), .kanban-wrap :global(.wx-willow-dark-theme) {
-    height: 100%;
-    font-family: inherit;
-    --wx-font-family: inherit;
-    --wx-kanban-bg: transparent;
-    --wx-background: transparent;
-    background: transparent;
-    --wx-kanban-column-bg: var(--bg);
-    --wx-kanban-card-bg: var(--surface);
-    --wx-kanban-border-color: var(--line);
+  /* Columns side by side; each scrolls on its own, so a long stage never pushes the others down. */
+  .stages {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(16rem, 22rem); gap: .75rem;
+    overflow-x: auto; padding: 0 1rem .5rem; height: calc(100dvh - 9rem); min-height: 24rem;
+    scroll-padding-inline: 1rem;
   }
-  .row-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; }
+  .stage { display: flex; flex-direction: column; min-height: 0; background: var(--bg); border: 1px solid var(--line); border-radius: .75rem; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0; padding: .75rem 1rem; font-size: .875rem; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .stage-list { list-style: none; margin: 0; padding: .5rem; display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
+  .stage-empty { padding: .75rem; font-size: .875rem; opacity: .7; }
+  .stage-more { display: flex; justify-content: center; padding: .25rem 0 .5rem; }
+  /* Phone: one stage to a screen, snapping as the person swipes. */
+  @media (max-width: 40rem) {
+    .stages { grid-auto-columns: calc(100% - 2rem); scroll-snap-type: x mandatory; height: calc(100dvh - 17rem); }
+    .stage { scroll-snap-align: start; }
+  }
 </style>

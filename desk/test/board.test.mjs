@@ -1,7 +1,7 @@
 // The Board reads GitHub issues read-only and says when it is not configured or has no access.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boardConfig, readBoard } from '../src/board.js';
+import { boardConfig, boardStages, clearBoardCache, readBoard } from '../src/board.js';
 
 const now = Date.parse('2026-12-27T12:00:00Z');
 const issue = (n, extra = {}) => ({ number: n, title: `t${n}`, html_url: `https://github.com/o/r/issues/${n}`, labels: [{ name: 'kind:feat' }], updated_at: '2026-12-26T00:00:00Z', ...extra });
@@ -9,7 +9,7 @@ const issue = (n, extra = {}) => ({ number: n, title: `t${n}`, html_url: `https:
 test('not configured without a repo or a token', async () => {
   const r = await readBoard({}, { now });
   assert.equal(r.configured, false);
-  assert.deepEqual(r.cards, []);
+  assert.ok(r.columns.every((c) => c.cards.length === 0));
   assert.equal(boardConfig({ DESK_BOARD_REPO: 'bad repo', DESK_BOARD_TOKEN: 'x' }).repo, '');
 });
 
@@ -18,22 +18,76 @@ test('the token secret can be named by DESK_BOARD_TOKEN_SECRET', () => {
   assert.deepEqual(c, { repo: 'o/r', token: 'tok', app: null });
 });
 
-test('issues, pull requests and recently closed issues land in their columns', async () => {
+const found = (items, total = items.length) => new Response(JSON.stringify({ total_count: total, items }), { status: 200, headers: { etag: '"e1"' } });
+
+test('with no stage list: open issues, open pull requests and recently closed issues, one search each', async () => {
+  clearBoardCache();
   const calls = [];
   const fetcher = async (url, init) => {
-    calls.push([url, init.headers.authorization]);
-    const body = url.includes('state=open')
-      ? [issue(1), issue(2, { pull_request: {} })]
-      : [issue(3, { closed_at: '2026-12-25T00:00:00Z' }), issue(4, { pull_request: {}, closed_at: '2026-12-25T00:00:00Z' })];
-    return new Response(JSON.stringify(body), { status: 200 });
+    const q = new URL(url).searchParams.get('q');
+    calls.push([q, init.headers.authorization]);
+    if (q.includes('is:pr')) return found([issue(2, { pull_request: {} })]);
+    if (q.includes('is:closed')) return found([issue(3, { closed_at: '2026-12-25T00:00:00Z' })]);
+    return found([issue(1)]);
   };
   const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher, now });
   assert.equal(r.configured, true);
-  assert.deepEqual(r.cards.map((c) => [c.id, c.column, c.kind]), [[1, 'open', 'issue'], [2, 'review', 'pr'], [3, 'done', 'issue']]);
-  assert.ok(calls.every(([u, a]) => u.startsWith('https://api.github.com/repos/o/r/issues?') && a === 'Bearer tok'));
+  assert.deepEqual(r.columns.map((c) => [c.id, c.cards.map((x) => [x.id, x.kind])]), [['open', [[1, 'issue']]], ['review', [[2, 'pr']]], ['done', [[3, 'issue']]]]);
+  assert.deepEqual(calls.map(([q]) => q), ['repo:o/r is:issue is:open', 'repo:o/r is:pr is:open', 'repo:o/r is:issue is:closed closed:>=2026-12-13']);
+  assert.ok(calls.every(([, a]) => a === 'Bearer tok'));
+});
+
+test('DESK_BOARD_STAGES sets the columns; bad entries are dropped and a bad list falls back', () => {
+  const stages = boardStages({ DESK_BOARD_STAGES: JSON.stringify([
+    { id: 'decide', title: 'Decidir', query: 'is:open label:needs-decision' },
+    { id: 'bad id', title: 'x', query: 'y' },
+    { id: 'ready', title: 'Listo' },
+    { id: 'decide', title: 'Twice', query: 'z' },
+    { id: 'ready', title: 'Listo', query: 'is:open label:roadmap:next' },
+  ]) }, now);
+  assert.deepEqual(stages.map((s) => s.id), ['decide', 'ready']);
+  assert.deepEqual(boardStages({ DESK_BOARD_STAGES: 'not json' }, now).map((s) => s.id), ['open', 'review', 'done']);
+  assert.deepEqual(boardStages({ DESK_BOARD_STAGES: '[]' }, now).map((s) => s.id), ['open', 'review', 'done']);
+});
+
+test('a column reads 25 at a time and says when there is more; a page beyond is asked by stage', async () => {
+  clearBoardCache();
+  const asked = [];
+  const fetcher = async (url) => {
+    const p = new URL(url).searchParams;
+    asked.push([p.get('q'), p.get('page'), p.get('per_page')]);
+    const page = Number(p.get('page'));
+    return found(Array.from({ length: page === 1 ? 25 : 5 }, (_, i) => issue((page - 1) * 25 + i + 1)), 30);
+  };
+  const env = { DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok', DESK_BOARD_STAGES: JSON.stringify([{ id: 'ready', title: 'Listo', query: 'is:open label:roadmap:next' }]) };
+  const first = await readBoard(env, { fetcher, now });
+  assert.deepEqual([first.columns[0].total, first.columns[0].cards.length, first.columns[0].has_more], [30, 25, true]);
+  const second = await readBoard(env, { fetcher, now, stage: 'ready', page: '2' });
+  assert.deepEqual([second.column.page, second.column.cards.length, second.column.has_more, second.column.cards[0].id], [2, 5, false, 26]);
+  assert.deepEqual(asked, [['repo:o/r is:open label:roadmap:next', '1', '25'], ['repo:o/r is:open label:roadmap:next', '2', '25']]);
+  assert.equal((await readBoard(env, { fetcher, now, stage: 'nope' })).error, 'no_stage');
+});
+
+test('a column page is kept 5 minutes, then asked again with its ETag; a 304 keeps it', async () => {
+  clearBoardCache();
+  const seen = [];
+  let n = 0;
+  const fetcher = async (url, init) => {
+    seen.push(init.headers['if-none-match'] || '');
+    n += 1;
+    return n === 1 ? found([issue(1)]) : new Response(null, { status: 304 });
+  };
+  const env = { DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok', DESK_BOARD_STAGES: JSON.stringify([{ id: 'a', title: 'A', query: 'is:open' }]) };
+  await readBoard(env, { fetcher, now });
+  await readBoard(env, { fetcher, now: now + 60000 });
+  assert.equal(seen.length, 1, 'within 5 minutes GitHub is not asked');
+  const later = await readBoard(env, { fetcher, now: now + 6 * 60000 });
+  assert.deepEqual(seen, ['', '"e1"']);
+  assert.deepEqual(later.columns[0].cards.map((c) => c.id), [1]);
 });
 
 test('a refused token reads as no_access, not as an empty board', async () => {
+  clearBoardCache();
   const fetcher = async () => new Response('{}', { status: 401 });
   const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher, now });
   assert.equal(r.error, 'no_access');
@@ -61,12 +115,13 @@ test('with an app id and key the Board reads as the GitHub App, and reuses its i
     calls.push([init.method || 'GET', url.replace('https://api.github.com', ''), auth]);
     if (url.endsWith('/repos/o/r/installation')) return new Response(JSON.stringify({ id: 77 }), { status: 200 });
     if (url.endsWith('/app/installations/77/access_tokens')) return new Response(JSON.stringify({ token: 'inst-tok', expires_at: new Date(now + 3600000).toISOString() }), { status: 201 });
-    return new Response(JSON.stringify([issue(1)]), { status: 200 });
+    return found([issue(1)]);
   };
+  clearBoardCache();
   const env = { DESK_BOARD_REPO: 'o/r', DESK_BOARD_APP_ID: '123', DESK_BOARD_APP_KEY: pem, DESK_BOARD_TOKEN: 'old' };
   const r = await readBoard(env, { fetcher, now });
   assert.equal(r.error, undefined);
-  assert.deepEqual(r.cards.map((c) => c.id), [1]);
+  assert.deepEqual(r.columns[0].cards.map((c) => c.id), [1]);
   const [jwtCall, tokCall, ...reads] = calls;
   assert.deepEqual([jwtCall[0], jwtCall[1]], ['GET', '/repos/o/r/installation']);
   assert.deepEqual([tokCall[0], tokCall[1]], ['POST', '/app/installations/77/access_tokens']);
