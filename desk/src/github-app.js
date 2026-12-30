@@ -4,7 +4,7 @@
 
 const API = 'https://api.github.com';
 const REUSE_MARGIN_MS = 5 * 60 * 1000;
-const cache = new Map(); // `${appId}:${owner}` -> {token, expires}
+const cache = new Map(); // `${appId}:${owner}` -> {token, expires, permissions}
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const text64 = (s) => b64url(new TextEncoder().encode(s));
@@ -64,8 +64,14 @@ export async function installationToken({ appId, key, repo }, { fetcher = fetch,
   const jwt = await appJwt(appId, key, now);
   const inst = await call(fetcher, `/repos/${repo}/installation`, jwt);
   const tok = await call(fetcher, `/app/installations/${inst.id}/access_tokens`, jwt, 'POST');
-  cache.set(id, { token: tok.token, expires: Date.parse(tok.expires_at) || now + 3600000 });
+  cache.set(id, { token: tok.token, expires: Date.parse(tok.expires_at) || now + 3600000, permissions: tok.permissions || {} });
   return tok.token;
+}
+
+// The permissions GitHub granted the cached token for `repo`, as "issues:write, metadata:read", or ''.
+export function tokenPermissions({ appId, repo }) {
+  const hit = cache.get(`${appId}:${repo.split('/')[0]}`);
+  return hit ? Object.entries(hit.permissions).map(([k, v]) => `${k}:${v}`).sort().join(', ') : '';
 }
 
 export function clearInstallationTokens() {
