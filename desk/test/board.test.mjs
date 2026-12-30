@@ -159,3 +159,20 @@ test('detail lists the reasons GitHub gives under errors', async () => {
   const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher, now });
   assert.equal(r.detail, 'GitHub 422: Validation Failed · The listed users cannot be searched · invalid');
 });
+
+test('a refused search names the permissions the app token holds and the ones GitHub asks for', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { clearInstallationTokens } = await import('../src/github-app.js');
+  clearInstallationTokens();
+  clearBoardCache();
+  const pem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
+  const fetcher = async (url) => {
+    if (url.endsWith('/repos/o/r/installation')) return new Response(JSON.stringify({ id: 77 }), { status: 200 });
+    if (url.endsWith('/access_tokens')) {
+      return new Response(JSON.stringify({ token: 't', expires_at: new Date(now + 3600000).toISOString(), permissions: { pull_requests: 'write', metadata: 'read' } }), { status: 201 });
+    }
+    return new Response(JSON.stringify({ message: 'Validation Failed' }), { status: 422, headers: { 'x-accepted-github-permissions': 'issues=read' } });
+  };
+  const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_APP_ID: '9', DESK_BOARD_APP_KEY: pem }, { fetcher, now });
+  assert.equal(r.detail, 'GitHub 422: Validation Failed · needs issues=read · token holds metadata:read, pull_requests:write');
+});
