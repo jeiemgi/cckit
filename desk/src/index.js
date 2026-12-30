@@ -401,7 +401,10 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin, who.desk);
   if (pathname === '/api/settings/models') return handleModels(method, request, env, who, deps, readJson);
   if (pathname === '/api/settings/theme') return handleTheme(method, request, env, who, deps, readJson);
-  if (pathname === '/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));
+  if (pathname === '/api/board' && method === 'GET') {
+    const q = new URL(request.url).searchParams;
+    return json(await readBoard(env, { fetcher: deps?.fetch || fetch, stage: q.get('stage') || '', page: q.get('page') || 1 }));
+  }
 
   const proto = /^\/api\/cards\/([^/]+)\/prototype(?:\/(.*))?$/.exec(pathname);
   if (proto) {
