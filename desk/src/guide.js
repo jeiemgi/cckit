@@ -9,12 +9,12 @@ export const SERVER_NAME = 'review-desk';
 
 export const agentInstructions = (origin) => `The review desk is where a person makes the decisions agents ask for. It holds questions and answers only: not tasks, logs, notes or progress.
 
-When to use it: you need a person's decision before going on (approve a plan or an issue before filing it, pick between options, label a judged output, note a trace). Do not post status updates or results; tell the person in your own conversation.
+When to use it: you need a person's decision before going on (approve a plan, pick between options, label a judged output, note a trace). Do not post status updates or results; tell the person in your own conversation. Never post an issue draft for review: the person decides plans and decisions, not issues. Write the issue yourself, check it yourself, and ask only the decision it needs, in plain words.
 
 Before you post: call the \`health\` tool once and reuse the result for about 5 minutes. When ok is false, keep working on what needs no decision, and tell the person in your conversation if you are blocked.
 
 Post a card with the \`code\` tool, calling codemode.cards_create({...}):
-- kind: plan_draft (approve or change a plan or an issue draft), judge_label (label a judged output), trace_note (a note on a trace), kit_change (a change to the kit itself).
+- kind: plan_draft (approve or change a plan), judge_label (label a judged output), trace_note (a note on a trace), kit_change (a change to the kit itself).
 - title: the question, at most 200 characters.
 - body_md: in the person's language. What was asked, what you found with its evidence, what you recommend and why. Markdown. Steps the person takes are a numbered list. A flow is a fenced block tagged flow: one short step per line, at most 7, drawn top to bottom with a start and an end; never draw a diagram with text characters (│ ▼ → boxes) in a code block. Code blocks hold only text to copy or code. The create and edit answers carry warnings when a body breaks this: fix the card with edit_card.
 - options: 2 to 4 short choices, the recommended one first and marked as recommended.

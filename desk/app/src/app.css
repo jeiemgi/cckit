@@ -220,6 +220,11 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .flow-step{display:block;text-align:start;padding:.25rem 0;line-height:1.4}
 .flow-tag{display:block;font-size:.75rem;font-weight:600;color:var(--muted)}
 .body pre,.body table{max-width:100%;overflow-x:auto}
+/* Tables in card text: cells apart, a line under each row, the header on its own band; a wide table scrolls inside itself. */
+.body table{display:block;width:max-content;border-collapse:collapse;margin:.75rem 0;border:1px solid var(--line);border-radius:.5rem;font-size:.9375rem}
+.body th,.body td{padding:.5rem .75rem;text-align:start;vertical-align:top;border-bottom:1px solid var(--line);min-width:6rem;max-width:22rem}
+.body th{background:var(--soft);font-weight:600}
+.body tr:last-child td{border-bottom:0}
 .q,.opt,.opt-main,.opt-label,.opt-detail,.ask{min-width:0;overflow-wrap:anywhere}
 .opts{border:0;margin:0;padding:0;display:grid;gap:.5rem}
 .opts .part{margin-bottom:.5rem;font-weight:700}
