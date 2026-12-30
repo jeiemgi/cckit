@@ -89,10 +89,14 @@ async function search(fetcher, token, repo, query, page, now) {
   if (!res.ok) {
     // GitHub's own message (no secret in it) says why a search was refused: a bad qualifier, a
     // missing permission, a rate limit.
-    const why = await res.json().then((b) => String(b?.message || ''), () => '');
+    const why = await res.json().then(
+      (b) => [b?.message, ...(Array.isArray(b?.errors) ? b.errors.map((x) => x?.message || x?.code) : [])]
+        .filter(Boolean).join(' · '),
+      () => '',
+    );
     const err = new Error(`github ${res.status}`);
     err.status = res.status;
-    err.detail = `GitHub ${res.status}${why ? `: ${why.slice(0, 200)}` : ''}`;
+    err.detail = `GitHub ${res.status}${why ? `: ${why.slice(0, 400)}` : ''}`;
     throw err;
   }
   const body = await res.json();
