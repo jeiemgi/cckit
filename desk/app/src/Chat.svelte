@@ -138,7 +138,7 @@
 <div class="chat-page">
   <nav class="chat-side" aria-label="Conversaciones">
     <button type="button" class="btn btn-sm btn-primary" onclick={fresh}>Nueva conversación</button>
-    <ul class="menu w-full">
+    <ul class="menu w-full p-0">
       {#each conversations as c (c.id)}
         <li><button type="button" class:menu-active={c.id === current} onclick={() => open(c.id)}>{c.title}</button></li>
       {/each}
