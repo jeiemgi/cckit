@@ -98,10 +98,10 @@
       <label class="input input-sm w-full mt-1"><svg class="size-4 opacity-60" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar en {e.branch}" bind:value={find[e.id]} /></label>
       <ul class="env-list scroll-area env-tall">
         {#each shown as p}
-          <li><button type="button" class="env-row" onclick={() => openPr(p, e)}>
-            <svg class="size-4 shrink-0" class:text-success={!waiting(p)} class:warn={waiting(p)} viewBox="0 0 24 24" aria-label={waiting(p) ? `Aún no llega a ${next.branch}` : 'Llegó'}><path d={waiting(p) ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>
-            <span class="min-w-0"><span class="font-medium">PR {p.pr}</span> {p.title}<span class="sec-meta">&nbsp;· {p.agent}</span></span>
-          </button></li>
+          <li class="env-row">
+            <a class="pr-link" href="https://github.com/pulls/{p.pr}" target="_blank" rel="noopener noreferrer" title="Abrir en GitHub"><svg class="size-4" class:text-success={!waiting(p)} class:warn={waiting(p)} viewBox="0 0 24 24" aria-label={waiting(p) ? `Aún no llega a ${next.branch}` : 'Llegó'}><path d={waiting(p) ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>PR {p.pr}</a>
+            <button type="button" class="env-open" onclick={() => openPr(p, e)}>{p.title}<span class="sec-meta">&nbsp;· {p.agent}</span></button>
+          </li>
         {:else}<li class="sec-meta">Nada coincide.</li>{/each}
       </ul>
     </div>
@@ -336,9 +336,13 @@
   .ticket { min-height: 10.5rem; }
   .env-tall { min-height: 14rem; max-height: 22rem; }
   .branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; padding: .125rem .375rem; border-radius: .375rem; background: var(--shell); border: 1px solid var(--pane-line); }
-  .env-row { display: flex; gap: .5rem; align-items: baseline; width: 100%; text-align: left; padding: .375rem .5rem; border-radius: .5rem; }
-  .env-row:hover { background: var(--shell); }
-  .env-row svg, .act { fill: none; stroke: currentColor; stroke-width: 2; align-self: center; }
+  .env-row { display: flex; gap: .375rem; align-items: baseline; padding: .375rem .5rem; border-radius: .5rem; }
+  .env-row:hover { background: var(--pane); }
+  .pr-link { display: inline-flex; align-items: center; gap: .25rem; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+  .env-open { text-align: left; min-width: 0; }
+  /* The PR list is its own scroll area: a framed well with a fixed height. */
+  .env-tall { border: 1px solid var(--pane-line); border-radius: .5rem; background: var(--shell); padding: .25rem; }
+  .pr-link svg, .act { fill: none; stroke: currentColor; stroke-width: 2; align-self: center; }
   .ask-q { color: var(--text); }
   .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; align-content: start; font-size: .875rem; }
   /* A long history scrolls inside its card instead of stretching the page. */
