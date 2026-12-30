@@ -8,7 +8,7 @@
 // is read one page of PAGE tickets at a time with one search, so a column with more tickets than a
 // page loads the rest as the person scrolls. With no list the Board shows three columns: open issues,
 // open pull requests, and issues closed in the last 14 days.
-import { installationToken } from './github-app.js';
+import { installationToken, tokenPermissions } from './github-app.js';
 
 const API = 'https://api.github.com';
 const CLOSED_DAYS = 14;
@@ -96,7 +96,8 @@ async function search(fetcher, token, repo, query, page, now) {
     );
     const err = new Error(`github ${res.status}`);
     err.status = res.status;
-    err.detail = `GitHub ${res.status}${why ? `: ${why.slice(0, 400)}` : ''}`;
+    const needs = res.headers.get('x-accepted-github-permissions') || '';
+    err.detail = `GitHub ${res.status}${why ? `: ${why.slice(0, 400)}` : ''}${needs ? ` · needs ${needs.slice(0, 200)}` : ''}`;
     throw err;
   }
   const body = await res.json();
@@ -135,6 +136,8 @@ export async function readBoard(env, { fetcher = fetch, now = Date.now(), stage 
     const pages = await Promise.all(stages.map((s) => search(fetcher, token, repo, s.query, 1, now)));
     return { configured: true, repo, columns: stages.map((s, i) => columnPage(s, pages[i], 1)) };
   } catch (e) {
-    return { configured: true, repo, columns: empty, error: errorCode(e), ...(e.detail ? { detail: e.detail } : {}) };
+    const held = app && e.detail ? tokenPermissions({ ...app, repo }) : '';
+    const detail = e.detail ? `${e.detail}${held ? ` · token holds ${held}` : ''}` : '';
+    return { configured: true, repo, columns: empty, error: errorCode(e), ...(detail ? { detail } : {}) };
   }
 }
