@@ -63,7 +63,7 @@
 {#snippet taskRow(t)}
   {@const s = last(t)}
   <li class="min-w-0">
-    <a class="card card-border bg-base-100 hover:bg-base-200 transition-colors h-full" href="#/agentes/tarea/{t.id}">
+    <a class="card card-border bg-base-100 hover:bg-base-200 transition-colors h-full ticket" href="#/agentes/tarea/{t.id}">
       <div class="card-body gap-2 p-4">
         <strong class="leading-snug line-clamp-2">#{t.id} {t.title}</strong>
         <p class="sec-meta grow-0 line-clamp-2">{t.agent} · {t.doing}</p>
@@ -80,7 +80,8 @@
     <div class="card-body gap-2 p-4">
       <div class="flex items-baseline justify-between gap-2"><h2 class="sec-title mb-0">{e.label}</h2><span class="sec-meta">{e.sha} · {ago(e.at)}</span></div>
       {#if i < envs.length - 1}<p class="sec-meta grow-0">{#each [e.prs.filter((p) => !envs[i + 1].prs.some((q) => q.pr === p.pr)).length] as n}{n} {n === 1 ? 'cambio aún no llega' : 'cambios aún no llegan'} a {envs[i + 1].label}{/each}</p>{/if}
-      <ul class="env-list">{#each e.prs as p}<li><span class="font-medium">PR {p.pr}</span> <span>{p.title}</span><span class="sec-meta">&nbsp;· {p.agent}</span></li>{/each}</ul>
+      <p class="sec-meta grow-0 mt-1">Últimos merges</p>
+      <ul class="env-list scroll-area env-tall">{#each e.prs as p}<li><span class="font-medium">PR {p.pr}</span> <span>{p.title}</span><span class="sec-meta">&nbsp;· {p.agent}</span></li>{/each}</ul>
     </div>
   </section>
 {/snippet}
@@ -158,7 +159,6 @@
         <div class="grid gap-4 lg:grid-cols-3 items-stretch">
           <section class="card card-border bg-base-100 lg:col-span-2">
             <div class="card-body">
-              <h2 class="sec-title">¿Va bien?</h2>
               <p class="grow-0">{task.doing}</p>
               {@render steps(task)}
               <h3 class="sec-title mt-4">Qué ha pasado</h3>
@@ -291,6 +291,9 @@
   .last-ok { color: var(--color-success); }
   .last-bad { color: var(--color-error); }
   .last-ask { color: var(--warn-text); }
+  /* Every task card is the same height in all three columns; text is clamped to two lines. */
+  .ticket { min-height: 10.5rem; }
+  .env-tall { min-height: 14rem; max-height: 22rem; }
   .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; }
   /* A long history scrolls inside its card instead of stretching the page. */
   .scroll-area { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
