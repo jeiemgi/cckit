@@ -24,8 +24,8 @@ export default defineConfig(({ mode }) => (mode === 'proto'
           // The Board is its own chunk, loaded only when the Board opens.
           output: {
             entryFileNames: 'app.js',
-            chunkFileNames: 'app-board.js',
-            assetFileNames: (a) => ((a.names?.[0] ?? a.name ?? '').includes('Board') ? 'app-board.css' : 'app.css'),
+            chunkFileNames: (c) => (c.name.includes('Agents') ? 'app-agents.js' : 'app-board.js'),
+            assetFileNames: (a) => { const n = a.names?.[0] ?? a.name ?? ''; return n.includes('Agents') ? 'app-agents.css' : n.includes('Board') ? 'app-board.css' : 'app.css'; },
           },
         },
       },

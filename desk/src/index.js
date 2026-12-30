@@ -49,6 +49,7 @@ const OBSERVATION_ID = /^[0-9a-f]{16}$/;
 const STATIC = {
   '/static/app.js': 'appJs',
   '/static/app-board.js': 'appBoardJs',
+  '/static/app-agents.js': 'appAgentsJs',
   '/static/app-mode.js': 'appMode',
 };
 const FIRST_PARTY_CACHE = 'public, max-age=300';
@@ -339,7 +340,7 @@ async function route(request, env, ctx, deps) {
   const method = request.method;
   // First, so that nothing of the desk answers on the prototype host.
   if (isProtoRequest(url, env)) return serveProto(request, url, env, deps);
-  const css = { '/static/app.css': 'appCss', '/static/app-board.css': 'appBoardCss' }[pathname];
+  const css = { '/static/app.css': 'appCss', '/static/app-board.css': 'appBoardCss', '/static/app-agents.css': 'appAgentsCss' }[pathname];
   if (method === 'GET' && css && typeof deps[css] === 'string') {
     return new Response(deps[css], {
       headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': FIRST_PARTY_CACHE, 'x-content-type-options': 'nosniff' },
