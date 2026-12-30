@@ -26,3 +26,11 @@ test('the side bar is an icon rail with tooltips and accessible names', () => {
   const nav = app.slice(app.indexOf('const groups'), app.indexOf(']);', app.indexOf('const groups')));
   assert.equal((nav.match(/places:/g) ?? []).length, 1, 'the Board and Pendientes share one division');
 });
+
+test('sticky heads keep their height, so rows never scroll under them', () => {
+  // The inbox is a flex column: without flex-shrink:0 a long list squeezed the sticky list head
+  // below its own content, and the rows showed through it (the maintainer, 2026-12-30).
+  assert.match(css, /\.list-head\{position:sticky;[^}]*flex-shrink:0/, 'the list head does not shrink');
+  assert.match(css, /\.card-head\{position:sticky;[^}]*flex-shrink:0/, 'the card head does not shrink');
+  assert.match(css, /\.inbox\{scroll-padding-top:[^}]*scroll-padding-bottom:/, 'focus scrolling keeps rows clear of the head and the footer');
+});

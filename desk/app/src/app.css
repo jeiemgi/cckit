@@ -184,7 +184,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 [data-theme=dark]{--shell:var(--color-base-100);--pane:color-mix(in oklab,var(--color-base-content) 14%,var(--color-base-100));--pane-line:color-mix(in oklab,var(--color-base-content) 27%,var(--color-base-100));--pane-deep:var(--color-base-100)}
 [data-theme=dark] .card-view>.col{--color-base-100:var(--pane);--color-base-200:var(--pane-deep);--color-base-300:var(--pane-line);--surface:var(--pane);--line:var(--pane-line);--soft:color-mix(in oklab,var(--pane-line) 50%,var(--pane));--muted:color-mix(in oklab,var(--color-base-content) 76%,var(--pane));color:var(--text)}
 .card-view{min-height:100dvh;display:flex;flex-direction:column;background:var(--pane)}
-.card-head{position:sticky;top:0;z-index:10;background:var(--shell);border-bottom:1px solid var(--line);padding:var(--head-pad) 1rem .75rem}
+.card-head{position:sticky;top:0;z-index:10;flex-shrink:0;background:var(--shell);border-bottom:1px solid var(--line);padding:var(--head-pad) 1rem .75rem}
 .hero-bar{display:flex;align-items:center;gap:.25rem;margin-left:-.5rem;min-height:var(--head-row)}
 .hero-from{flex:1;min-width:0;font-size:.8125rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-nav{display:flex}
@@ -297,8 +297,9 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .shell.wide.narrow-page .settings{max-width:none;padding-top:var(--r-group)}
   .reading .inbox,.inbox{display:flex;overflow:auto;border-right:1px solid var(--line);min-height:0}
   .later{bottom:0}
+  .inbox{scroll-padding-top:calc(var(--top-h,9rem) + .5rem);scroll-padding-bottom:calc(var(--foot-h) + .5rem)}
   .read{display:block;overflow:auto;min-height:0;view-transition-name:read}
-  .list-head{position:sticky;top:0;z-index:10;background:var(--shell);border-bottom:1px solid var(--line)}
+  .list-head{position:sticky;top:0;z-index:10;flex-shrink:0;background:var(--shell);border-bottom:1px solid var(--line)}
   /* Persistent bands line up across columns: the list head and the card head share one height
      (--top-h, set by lib/align.js to the taller of the two), with their last rows (filters, the
      step bar) on the band's bottom edge; the Pospuestas footer and the card's action bar share
