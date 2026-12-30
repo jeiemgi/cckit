@@ -143,3 +143,11 @@ test('an app GitHub refuses reads as no access', async () => {
   const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_APP_ID: '9', DESK_BOARD_APP_KEY: pem }, { fetcher, now });
   assert.equal(r.error, 'no_access');
 });
+
+test('a refused search carries GitHub\'s reason in detail', async () => {
+  clearBoardCache();
+  const fetcher = async () => new Response(JSON.stringify({ message: 'Validation Failed' }), { status: 422 });
+  const r = await readBoard({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher, now });
+  assert.equal(r.error, 'no_access');
+  assert.equal(r.detail, 'GitHub 422: Validation Failed');
+});
