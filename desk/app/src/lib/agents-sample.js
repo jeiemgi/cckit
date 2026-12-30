@@ -106,3 +106,18 @@ export const delivered = {
     { pr: 198, title: 'Columnas ordenables', agent: 'Grok', where: 'producción', at: ago(1500), plus: 88, minus: 12 },
   ],
 };
+
+// What each environment runs now, newest first. `ahead` = merged here, not yet in the next one.
+export const envs = [
+  { id: 'develop', label: 'develop', sha: 'a263533', at: ago(25), prs: [
+    { pr: 202, title: 'Un solo correo después de una compra', agent: 'Claude' },
+    { pr: 201, title: 'Etiquetas de etapa únicas', agent: 'Claude' },
+    { pr: 199, title: 'Filtro por repositorio', agent: 'Grok' },
+  ] },
+  { id: 'staging', label: 'Staging', sha: '9f1c2e0', at: ago(180), prs: [
+    { pr: 199, title: 'Filtro por repositorio', agent: 'Grok' },
+  ] },
+  { id: 'production', label: 'Producción', sha: '4d07b1a', at: ago(1500), prs: [
+    { pr: 198, title: 'Columnas ordenables', agent: 'Grok' },
+  ] },
+];

@@ -4,7 +4,7 @@
   // and each task's Resumen and Traza. States are A2A task states. A trace is summarised here and
   // opened in Langfuse; the desk does not copy it. The prototype build reads lib/agents-sample.js.
   import { desk } from './lib/store.svelte.js';
-  import { STEPS, STATE, tasks, agents, since, queue, delivered } from './lib/agents-sample.js';
+  import { STEPS, STATE, tasks, agents, since, queue, delivered, envs } from './lib/agents-sample.js';
   import { ago } from './lib/text.js';
 
   // #/agentes/<screen>[/<task id>]
@@ -18,6 +18,7 @@
   const screens = [
     { id: 'ahora', label: 'Ahora', icon: 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' },
     { id: 'agentes', label: 'Agentes', icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6' },
+    { id: 'ambientes', label: 'Ambientes', icon: 'M4 5h16v4H4zM4 10h16v4H4zM4 15h16v4H4z' },
     { id: 'cola', label: 'Cola y backlog', icon: 'M4 6h16M4 12h16M4 18h10' },
     { id: 'entregado', label: 'Entregado', icon: 'M5 12l5 5 9-10' },
     { id: 'etapas', label: 'Etapas', icon: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z' },
@@ -30,6 +31,12 @@
   const dur = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
   const ms = (v) => (v >= 60000 ? dur(Math.round(v / 60000)) : `${(v / 1000).toFixed(1)} s`);
   const pct = (v) => `${Math.round(v * 100)} %`;
+  // The one status a task card shows: the last step that finished, or the one that failed.
+  const last = (t) => t.state === 'failed'
+    ? { ok: false, text: `${STEPS[t.step]} falló` }
+    : t.state === 'input-required'
+      ? { ok: null, text: 'Espera tu respuesta' }
+      : { ok: true, text: t.step > 0 ? `${STEPS[t.step - 1]} completado` : 'Tomado' };
   const money = (v) => `$${v.toFixed(2)}`;
 </script>
 
@@ -53,19 +60,29 @@
   </div>
 {/snippet}
 
-{#snippet taskRow(t, badge = true)}
+{#snippet taskRow(t)}
+  {@const s = last(t)}
   <li class="min-w-0">
-    <a class="card card-border bg-base-100 hover:bg-base-200 transition-colors" href="#/agentes/tarea/{t.id}">
+    <a class="card card-border bg-base-100 hover:bg-base-200 transition-colors h-full" href="#/agentes/tarea/{t.id}">
       <div class="card-body gap-2 p-4">
-        <div class="flex items-start justify-between gap-3">
-          <strong class="leading-snug">#{t.id} {t.title}</strong>
-          {#if badge}{@render state(t.state)}{/if}
-        </div>
-        <p class="text-sm muted">{t.agent} · {t.doing}</p>
-        {@render steps(t)}
+        <strong class="leading-snug line-clamp-2">#{t.id} {t.title}</strong>
+        <p class="sec-meta grow-0 line-clamp-2">{t.agent} · {t.doing}</p>
+        <p class="last mt-auto grow-0" class:last-ok={s.ok === true} class:last-bad={s.ok === false} class:last-ask={s.ok === null}>
+          <svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d={s.ok === true ? 'M5 12l5 5 9-10' : s.ok === false ? 'M6 6l12 12M18 6L6 18' : 'M12 7v6M12 17h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'} /></svg>{s.text}
+        </p>
       </div>
     </a>
   </li>
+{/snippet}
+
+{#snippet envCard(e, i)}
+  <section class="card card-border bg-base-100">
+    <div class="card-body gap-2 p-4">
+      <div class="flex items-baseline justify-between gap-2"><h2 class="sec-title mb-0">{e.label}</h2><span class="sec-meta">{e.sha} · {ago(e.at)}</span></div>
+      {#if i < envs.length - 1}<p class="sec-meta grow-0">{#each [e.prs.filter((p) => !envs[i + 1].prs.some((q) => q.pr === p.pr)).length] as n}{n} {n === 1 ? 'cambio aún no llega' : 'cambios aún no llegan'} a {envs[i + 1].label}{/each}</p>{/if}
+      <ul class="env-list">{#each e.prs as p}<li><span class="font-medium">PR {p.pr}</span> <span>{p.title}</span><span class="sec-meta">&nbsp;· {p.agent}</span></li>{/each}</ul>
+    </div>
+  </section>
 {/snippet}
 
 <div class="agents">
@@ -145,7 +162,7 @@
               <p class="grow-0">{task.doing}</p>
               {@render steps(task)}
               <h3 class="sec-title mt-4">Qué ha pasado</h3>
-              <ol class="events">
+              <ol class="events scroll-area">
                 {#each task.timeline as e}
                   <li><span class="dot" class:dot-bad={e.bad}></span><span>{e.what}</span><span class="sec-meta ml-auto whitespace-nowrap">{ago(e.at)}</span></li>
                 {/each}
@@ -186,6 +203,9 @@
           </section>
         {/each}
       </div>
+    {:else if where.screen === 'ambientes'}
+      <p class="muted mb-4">Qué corre en cada ambiente y qué falta por llegar al siguiente.</p>
+      <div class="grid gap-3 lg:grid-cols-3">{#each envs as e, i}{@render envCard(e, i)}{/each}</div>
     {:else if where.screen === 'cola'}
       <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div><p class="muted">Qué sigue para cada agente, y lo que está listo para asignar.</p></div>
@@ -237,12 +257,17 @@
           <div class="card card-border bg-base-100"><div class="card-body p-4 gap-0"><span class="sec-meta">{l}</span><strong class="text-xl {c}">{v}</strong></div></div>
         {/each}
       </div>
-      <h2 class="sec-title">Revisión · {needsYou.length}</h2>
-      <ul class="grid gap-3 mb-6">{#each needsYou as t}{@render taskRow(t, false)}{/each}</ul>
-      <h2 class="sec-title">Con errores · {broken.length}</h2>
-      <ul class="grid gap-3 mb-6">{#each broken as t}{@render taskRow(t, false)}{/each}</ul>
-      <h2 class="sec-title">En progreso · {tasks.filter((t) => t.state === 'working').length}</h2>
-      <ul class="grid gap-3">{#each tasks.filter((t) => t.state === 'working') as t}{@render taskRow(t, false)}{/each}</ul>
+      <div class="flex items-baseline justify-between"><h2 class="sec-title">Dónde está cada cambio</h2><a class="link text-sm" href="#/agentes/ambientes">Ver ambientes</a></div>
+      <div class="grid gap-3 md:grid-cols-3 mb-6">{#each envs as e, i}{@render envCard(e, i)}{/each}</div>
+      <!-- The three groups side by side, so every running task is in view at once. -->
+      <div class="grid gap-4 lg:grid-cols-3 items-start">
+        {#each [['Revisión', needsYou], ['Con errores', broken], ['En progreso', tasks.filter((t) => t.state === 'working')]] as [name, list]}
+          <section>
+            <h2 class="sec-title">{name} · {list.length}</h2>
+            <ul class="grid gap-3 list-none p-0 m-0">{#each list as t}{@render taskRow(t)}{:else}<li class="sec-meta">Nada aquí.</li>{/each}</ul>
+          </section>
+        {/each}
+      </div>
     {/if}
       </div>
     {/if}
@@ -260,6 +285,15 @@
   .pane-body { padding: 1rem; }
   .muted { color: var(--muted); }
   /* Text styles, shared by every screen: a section title and the small grey meta line. */
+  .cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); list-style: none; margin-top: 0; padding: 0; }
+  .last { display: flex; align-items: center; gap: .375rem; font-size: .875rem; font-weight: 600; margin: 0; }
+  .last svg { fill: none; stroke: currentColor; stroke-width: 2.5; }
+  .last-ok { color: var(--color-success); }
+  .last-bad { color: var(--color-error); }
+  .last-ask { color: var(--warn-text); }
+  .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .375rem; font-size: .875rem; }
+  /* A long history scrolls inside its card instead of stretching the page. */
+  .scroll-area { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
   .sec-title { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
   .sec-meta { font-size: .8125rem; color: var(--muted); }
   .seg { display: block; height: .375rem; border-radius: 999px; background: var(--pane-line); }
