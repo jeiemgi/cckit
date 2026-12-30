@@ -66,6 +66,13 @@ export const sampleCards = [
     answers: [],
   },
   {
+    id: 'one-1', topic: 'one-1', round: 1, kind: 'plan', status: 'open', title: 'Borrador de issue: ordenar los avisos', author: 'Claude', from: 'Hilo «Avisos»',
+    created_at: new Date(Date.now() - 21 * 36e5).toISOString(),
+    why: 'El issue ordena los avisos por fecha y junta los iguales. Si te parece bien, lo abro tal cual.',
+    items: [{ id: 'one', label: 'Borrador de issue: ordenar los avisos', options: [opt('Ábrelo así'), opt('Tengo notas')], final: false }],
+    answers: [],
+  },
+  {
     id: 'judge-1', topic: 'judge-1', round: 1, kind: 'judge_label', status: 'open', title: '¿Acertó el juez en la respuesta sobre un reembolso?', author: 'Grok', from: 'Revisión de respuestas',
     created_at: new Date(Date.now() - 26 * 36e5).toISOString(),
     why: 'Califica lo que respondió el modelo, para que las siguientes corridas aprendan de tu veredicto.',

@@ -231,7 +231,7 @@
           {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{:else if annotatedDraft(card, item.id)}<span class="draft">· Notas en la imagen, sin enviar</span>{:else if !s.choice && annotatedSent(card, item.id)}<span class="ok">· Notas enviadas, sin opción</span>{/if}
         </p>
         <h3 id="q-{item.id}">{item.label}</h3>
-        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
+        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{:else if card.items.length === 1 && card.why_html}<div class="body why">{@html card.why_html}</div>{:else if card.items.length === 1 && card.why}<p class="why">{card.why}</p>{/if}
         {@render points(item.pros ?? [], item.cons ?? [])}
         {#if item.suggestion}<p class="tip"><strong>Sugerencia:</strong> {item.suggestion}</p>{/if}
         {@render shots(imagesOf(item))}
