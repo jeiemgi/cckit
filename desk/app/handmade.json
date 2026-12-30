@@ -36,7 +36,16 @@
   "steps",
   "textarea",
   "toast",
-  "tooltip"
+  "tooltip",
+  "chat",
+  "chat-start",
+  "chat-end",
+  "chat-bubble",
+  "chat-bubble-primary",
+  "alert",
+  "alert-warning",
+  "loading",
+  "loading-dots"
  ],
  "handmade": {
   "head-in": "Layout: the inner column of the list head, measured by lib/align.js so neighbouring heads share one height; layout only, no component.",
@@ -235,6 +244,12 @@
   "later-panel": "Panel that opens over the list from the footer; it takes the daisyUI popover surface.",
   "later-row": "A postponed row with its bring-back icon on the right.",
   "later-up": "Turns the footer chevron to point up while the panel is folded.",
-  "notice-row": "A notice row with its checkbox beside the link, so a row can be chosen for a bulk action."
+  "notice-row": "A notice row with its checkbox beside the link, so a row can be chosen for a bulk action.",
+  "chat-page": "The Chat view grid: conversations beside the log on a wide screen, stacked on a phone; daisyUI has no page layout.",
+  "chat-side": "The column of conversations and the spend left; a plain grid daisyUI has no component for.",
+  "chat-main": "The log, the alert and the message box stacked with the log taking the free height; a layout, not a component.",
+  "chat-log": "The scrolling list of daisyUI chat bubbles, kept at the bottom as a reply streams in.",
+  "chat-text": "Keeps the line breaks of a model reply inside a daisyUI chat bubble and wraps long words.",
+  "chat-form": "The message box beside its send button; daisyUI join would merge their borders."
  }
 }

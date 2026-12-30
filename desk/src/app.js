@@ -2,6 +2,7 @@
 // It sits beside the server-rendered pages and uses the same session, cards and answers. A card's state
 // (your turn, sent, replaced) comes from the stored answers, as on the card page.
 import { readBoard } from './board.js';
+import { PREFIX as AGENT_PREFIX, hasAgent, proxyAgent } from './agent.js';
 import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } from './answers.js';
 import { HttpError } from './http.js';
 import { renderMarkdown } from './markdown.js';
@@ -634,7 +635,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   }
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env, session.desk);
-    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), desk: session.desk, desks: await deskChoices(env, session) });
+    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: session.desk, desks: await deskChoices(env, session) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));
@@ -649,6 +650,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
+  if (pathname.startsWith(AGENT_PREFIX)) return proxyAgent(request, env, session);
   if (pathname === '/app/api/board' && method === 'GET') return json(await readBoard(env, { fetcher: deps?.fetch || fetch }));
   if (pathname.startsWith('/app/api/settings')) return settingsRoute(pathname, request, env, session, deps);
   const revoke = /^\/app\/api\/agents\/([^/]+)\/revoke$/.exec(pathname);
