@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => (mode === 'proto'
         modulePreload: false,
         rollupOptions: {
           input: 'src/main.js',
-          // The Board (SVAR Kanban) is its own chunk, loaded only when the Board opens.
+          // The Board is its own chunk, loaded only when the Board opens.
           output: {
             entryFileNames: 'app.js',
             chunkFileNames: 'app-board.js',
