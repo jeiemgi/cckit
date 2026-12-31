@@ -2,6 +2,9 @@
 // service worker: nothing of the desk is cached on the device, so no page or API answer can be served stale.
 
 import { copy } from './lang.js';
+import { MAIN } from './desks.js';
+import { readTheme } from './theme.js';
+import { themeIcon } from './theme-icon.js';
 
 export const ICON_SIZES = [180, 512];
 export const MANIFEST_PATH = '/manifest.webmanifest';
@@ -28,10 +31,14 @@ function manifest(env) {
 }
 
 // The deploy's own icon, fetched by the Worker so it stays on the desk's origin. Null when it is unusable.
+// The main desk's theme icon (DESK_THEME_ICONS) comes first, so the installed app matches its colour.
 async function ownIcon(env, deps) {
-  if (!env.APP_ICON_URL?.startsWith('https://')) return null;
+  let url = null;
+  try { url = env.DB ? themeIcon(env, await readTheme(env.DB, MAIN)) : null; } catch { url = null; }
+  url ||= env.APP_ICON_URL;
+  if (!url?.startsWith('https://')) return null;
   try {
-    const res = await deps.fetch(env.APP_ICON_URL);
+    const res = await deps.fetch(url);
     if (!res.ok || !(res.headers.get('content-type') || '').startsWith('image/png')) return null;
     const bytes = await res.arrayBuffer();
     return bytes.byteLength <= MAX_ICON_BYTES ? bytes : null;

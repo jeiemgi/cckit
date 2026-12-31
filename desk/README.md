@@ -203,6 +203,8 @@ The addresses of the old server-rendered desk open the app:
 
 The project's name and logo come from Ajustes › Proyecto, else from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses). They are deployment settings, so a project's name never sits in this code. When a desk has a logo, the desk switcher at the top of the rail shows it in place of the desk's coloured initial.
 
+`DESK_THEME_ICONS` (optional) gives the desk an icon per theme: a JSON object from a preset id (`forest`, `ocean`, `grape`, `graphite`, `midnight`) to an `https://` PNG, or to `{url, hue}` with the OKLCH hue the image stands for. A desk on a preset uses that preset's image; on a slider colour, the image with the nearest hue. It replaces the browser tab icon and the switcher logo, follows a theme change in Ajustes at once, and the main desk's one is the installed app's icon (ahead of `APP_ICON_URL`, at most 1 MiB).
+
 ### Language and time zone
 
 | Var | Value |
