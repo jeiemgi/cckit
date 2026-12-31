@@ -424,6 +424,7 @@
     .subnav { display: block; background: var(--shell); border-inline-end: 1px solid var(--line); padding: .75rem .5rem; overflow-y: auto; }
     .subnav-phone { display: none; }
     .pane { overflow-y: auto; }
-    .pane-body { padding: 1.5rem 2rem; max-width: 72rem; }
+    /* Every Agentes page centres its content in the pane, at the same width, so nothing jumps between pages. */
+    .pane-body { padding: 1.5rem 2rem; max-width: 72rem; margin-inline: auto; }
   }
 </style>
