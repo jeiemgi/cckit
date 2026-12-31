@@ -82,3 +82,39 @@ test('a GitHub refusal reads as no_access', async () => {
   const r = await readEnvironments({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_TOKEN: 'tok' }, { fetcher: async () => new Response('{}', { status: 403 }), now });
   assert.equal(r.error, 'no_access');
 });
+
+test('an app refused on branches falls back to the token, which reads them', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { clearInstallationTokens } = await import('../src/github-app.js');
+  clearInstallationTokens();
+  clearEnvironmentCache();
+  const pem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
+  const calls = [];
+  const inner = fake(calls);
+  const fetcher = async (url, init) => {
+    const auth = init?.headers?.authorization || '';
+    if (url.endsWith('/repos/o/r/installation')) return ok({ id: 77 });
+    if (url.endsWith('/app/installations/77/access_tokens')) return new Response(JSON.stringify({ token: 'inst-tok', expires_at: new Date(now + 3600000).toISOString() }), { status: 201 });
+    if (auth === 'Bearer inst-tok') return new Response('{"message":"Resource not accessible by integration"}', { status: 403 });
+    return inner(url, init);
+  };
+  const env = { DESK_BOARD_REPO: 'o/r', DESK_BOARD_APP_ID: '123', DESK_BOARD_APP_KEY: pem, DESK_BOARD_TOKEN: 'tok' };
+  const r = await readEnvironments(env, { fetcher, now });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.environments.map((e) => e.branch), ['develop', 'main']);
+});
+
+test('an app refused with no token set reports no access', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { clearInstallationTokens } = await import('../src/github-app.js');
+  clearInstallationTokens();
+  clearEnvironmentCache();
+  const pem = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
+  const fetcher = async (url) => {
+    if (url.endsWith('/repos/o/r/installation')) return ok({ id: 77 });
+    if (url.endsWith('/access_tokens')) return new Response(JSON.stringify({ token: 'inst-tok', expires_at: new Date(now + 3600000).toISOString() }), { status: 201 });
+    return new Response('{}', { status: 403 });
+  };
+  const r = await readEnvironments({ DESK_BOARD_REPO: 'o/r', DESK_BOARD_APP_ID: '123', DESK_BOARD_APP_KEY: pem }, { fetcher, now });
+  assert.equal(r.error, 'no_access');
+});

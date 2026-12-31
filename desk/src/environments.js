@@ -106,8 +106,7 @@ export async function readEnvironments(env, { fetcher = fetch, now = Date.now(),
   const list = environmentList(env);
   if (!repo || (!given && !app)) return { configured: false, repo, environments: [] };
   const n = Math.max(1, Math.min(Math.floor(Number(page)) || 1, 50));
-  try {
-    const token = app ? await installationToken({ ...app, repo }, { fetcher, now }) : given;
+  const read = async (token) => {
     const live = await existing(fetcher, token, repo, list, now);
     if (branch) {
       const i = live.findIndex((x) => x.e.branch === branch);
@@ -116,6 +115,20 @@ export async function readEnvironments(env, { fetcher = fetch, now = Date.now(),
     }
     const all = await Promise.all(live.map((x, i) => one(fetcher, token, repo, x.e, x.head, live[i + 1]?.e.branch, 1, now)));
     return { configured: true, repo, environments: all };
+  };
+  try {
+    if (!app) return await read(given);
+    try {
+      const out = await read(await installationToken({ ...app, repo }, { fetcher, now }));
+      // A private repo answers 404 on branches the app may not read: try the token too.
+      if (given && (out.error === 'no_branch' || (out.environments && !out.environments.length))) return await read(given);
+      return out;
+    } catch (e) {
+      // A GitHub App without Contents: read is refused on branches and commits; the token, when
+      // one is set, may still read them.
+      if (!given || ![401, 403, 404].includes(e.status)) throw e;
+      return await read(given);
+    }
   } catch (e) {
     const code = [401, 403, 404, 422].includes(e.status) ? 'no_access' : 'unavailable';
     return { configured: true, repo, environments: [], error: code };
