@@ -503,3 +503,19 @@ dialog.proto-wrap::backdrop{background:transparent}
 .chat-log{overflow-y:auto;max-height:60dvh;display:grid;align-content:start;gap:.25rem}
 .chat-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .chat-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;align-items:end}
+
+/* Installed on a computer (window controls overlay): the desk fills the title bar in its own colour and
+   keeps a strip to drag the window by, clear of the window buttons. Elsewhere this block does nothing. */
+@media (display-mode: window-controls-overlay) {
+  :root { --tb: env(titlebar-area-height, 0px); }
+  body { padding-top: var(--tb); }
+  /* Full-height layouts lose the title bar's height so nothing runs under the window's bottom edge. */
+  .shell, .inbox, .card-view, .placeholder { min-height: calc(100dvh - var(--tb)); }
+  .shell { height: calc(100dvh - var(--tb)) !important; grid-template-rows: calc(100dvh - var(--tb)) !important; }
+  .agents { height: calc(100dvh - var(--tb)) !important; }
+  body::before {
+    content: ''; position: fixed; z-index: 50; top: 0;
+    left: env(titlebar-area-x, 0px); width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 0px);
+    background: var(--bg); -webkit-app-region: drag; app-region: drag;
+  }
+}

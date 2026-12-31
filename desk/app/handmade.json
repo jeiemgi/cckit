@@ -250,6 +250,7 @@
   "chat-main": "The log, the alert and the message box stacked with the log taking the free height; a layout, not a component.",
   "chat-log": "The scrolling list of daisyUI chat bubbles, kept at the bottom as a reply streams in.",
   "chat-text": "Keeps the line breaks of a model reply inside a daisyUI chat bubble and wraps long words.",
-  "chat-form": "The message box beside its send button; daisyUI join would merge their borders."
+  "chat-form": "The message box beside its send button; daisyUI join would merge their borders.",
+  "agents": "The Agentes section layout (Agents.svelte); app.css only takes the title bar height off it in an installed window."
  }
 }

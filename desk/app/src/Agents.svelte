@@ -216,7 +216,7 @@
             <div class="card-body">
               <p class="grow-0">{task.doing}</p>
               {@render steps(task)}
-              <h3 class="sec-title mt-4">Qué ha pasado</h3>
+              <h3 class="sec-title sec-next">Qué ha pasado</h3>
               <ol class="events scroll-area">
                 {#each task.timeline as e}
                   <li><span class="dot" class:dot-bad={e.bad}></span><span>{e.what}</span><span class="sec-meta ml-auto whitespace-nowrap">{ago(e.at)}</span></li>
@@ -235,7 +235,7 @@
             <div class="card-body">
               <h2 class="sec-title">Cuánto lleva</h2>
               <p class="grow-0">{dur(task.minutes)} · {k(task.tokens)} tokens · {money(task.cost)}</p>
-              <h2 class="sec-title mt-2">Qué puedes hacer</h2>
+              <h2 class="sec-title sec-next">Qué puedes hacer</h2>
               <div class="grid gap-2">
                 <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>Darle una indicación</button>
                 <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14" /></svg>Pausar</button>
@@ -393,6 +393,8 @@
   /* A long history scrolls inside its card instead of stretching the page. */
   .scroll-area { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
   .sec-title { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
+  /* A heading after other content in the same card keeps clear of it. */
+  .sec-title.sec-next { margin-top: 1.5rem; }
   .sec-meta { font-size: .8125rem; color: var(--muted); }
   .seg { display: block; height: .375rem; border-radius: 999px; background: var(--pane-line); }
   .seg-on { background: var(--color-primary); }
