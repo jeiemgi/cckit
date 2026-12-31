@@ -2,6 +2,7 @@
 // It sits beside the server-rendered pages and uses the same session, cards and answers. A card's state
 // (your turn, sent, replaced) comes from the stored answers, as on the card page.
 import { readBoard } from './board.js';
+import { readEnvironments } from './environments.js';
 import { PREFIX as AGENT_PREFIX, hasAgent, proxyAgent } from './agent.js';
 import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } from './answers.js';
 import { HttpError } from './http.js';
@@ -651,6 +652,10 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
   if (pathname.startsWith(AGENT_PREFIX)) return proxyAgent(request, env, session);
+  if (pathname === '/app/api/environments' && method === 'GET') {
+    const q = new URL(request.url).searchParams;
+    return json(await readEnvironments(env, { fetcher: deps?.fetch || fetch, branch: q.get('branch') || '', page: q.get('page') || 1 }));
+  }
   if (pathname === '/app/api/board' && method === 'GET') {
     const q = new URL(request.url).searchParams;
     return json(await readBoard(env, { fetcher: deps?.fetch || fetch, stage: q.get('stage') || '', page: q.get('page') || 1 }));
