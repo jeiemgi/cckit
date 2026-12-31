@@ -439,12 +439,13 @@ async function setColor(request, env, session, deps) {
   return json({ tag_colors: colors });
 }
 
-// The desks a person may use: id, name (its project name) and the primary colour of its theme in each mode.
+// The desks a person may use: id, name (its project name), its logo (an https image or null) and the
+// primary colour of its theme in each mode.
 async function deskChoices(env, session) {
   return Promise.all((await desksOf(env, session)).map(async (d) => {
     const [p, t] = await Promise.all([readProject(env, d.id), readTheme(env.DB, d.id)]);
     const [light, dark] = [colours(t, 'light'), colours(t, 'dark')];
-    return { id: d.id, slug: deskSlug(env, d.id), name: p.name || d.name || d.id, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
+    return { id: d.id, slug: deskSlug(env, d.id), name: p.name || d.name || d.id, logo: p.logo || null, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
   }));
 }
 

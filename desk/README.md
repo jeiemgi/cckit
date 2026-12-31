@@ -201,7 +201,7 @@ The addresses of the old server-rendered desk open the app:
 - Forms carry a token that is an HMAC of the session id and its purpose (`logout` for sign-out). A wrong token, or an `Origin` header that is missing or not the desk's own, gets 403.
 - Every HTML response sets `Content-Security-Policy` (`default-src 'self'`, `script-src 'self'` so no inline script and no `eval`, `img-src 'self'`, styles only from the desk and the inline CSS allowed by hash, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (with `no-referrer` Chrome sends `Origin: null` on a plain form POST, which the form check refuses) and `Cache-Control: no-store`.
 
-The project's name and logo come from Ajustes › Proyecto, else from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses). They are deployment settings, so a project's name never sits in this code.
+The project's name and logo come from Ajustes › Proyecto, else from three optional `vars`: `DESK_PROJECT_NAME` (at most 60 characters), `DESK_PROJECT_LOGO` and `DESK_FAVICON` (both `https://` image addresses). They are deployment settings, so a project's name never sits in this code. When a desk has a logo, the desk switcher at the top of the rail shows it in place of the desk's coloured initial.
 
 ### Language and time zone
 
