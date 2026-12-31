@@ -4,7 +4,7 @@
   "name": "review-desk",
   "main": "src/worker.js",
   // The app's scripts and styles (static/*.js, static/*.css) are served from text modules.
-  "rules": [{ "type": "Text", "globs": ["**/static/*.js", "**/static/vendor/daisyui/*.css", "**/static/app.css", "**/static/app-board.css"], "fallthrough": true }, { "type": "Data", "globs": ["**/static/icons/*.png"], "fallthrough": true }],
+  "rules": [{ "type": "Text", "globs": ["**/static/*.js", "**/static/vendor/daisyui/*.css", "**/static/app.css", "**/static/app-board.css", "**/static/app-agents.css"], "fallthrough": true }, { "type": "Data", "globs": ["**/static/icons/*.png"], "fallthrough": true }],
   "compatibility_date": "2026-11-01",
   // nodejs_compat: the MCP SDK and @cloudflare/codemode use Node built-ins. LOADER runs agent code in a
   // Dynamic Worker (see README, MCP).

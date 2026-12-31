@@ -7,6 +7,8 @@ import appCss from '../static/app.css';
 import appBoardJs from '../static/app-board.js';
 import appMode from '../static/app-mode.js';
 import appBoardCss from '../static/app-board.css';
+import appAgentsJs from '../static/app-agents.js';
+import appAgentsCss from '../static/app-agents.css';
 import protoPins from '../static/proto-pins.js';
 import icon180 from '../static/icons/icon-180.png';
 import icon512 from '../static/icons/icon-512.png';
@@ -47,6 +49,8 @@ export default createHandler({
   appBoardJs,
   appMode,
   appBoardCss,
+  appAgentsJs,
+  appAgentsCss,
   daisyui: [themesCss, DESK_THEMES, buttonCss, badgeCss, alertCss, textareaCss, radioCss, tabCss, cardCss, navbarCss, dockCss, menuCss, collapseCss, listCss, fieldsetCss, labelCss, inputCss, selectCss, checkboxCss, toggleCss, loadingCss, dividerCss, statusCss, linkCss, skeletonCss, dropdownCss].join('\n'),
   icons: { 180: icon180, 512: icon512 },
   makeExecutor: (env) => new DynamicWorkerExecutor(sandboxOptions(env)),
