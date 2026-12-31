@@ -4,7 +4,7 @@
   // and each task's Resumen and Traza. States are A2A task states. A trace is summarised here and
   // opened in Langfuse; the desk does not copy it. The prototype build reads lib/agents-sample.js.
   import { desk } from './lib/store.svelte.js';
-  import { STEPS, STATE, tasks, agents, since, queue, delivered, envs } from './lib/agents-sample.js';
+  import { STEPS, STATE, tasks, agents, since, queue, delivered, envs as sampleEnvs, moreSample } from './lib/agents-sample.js';
   import { ago } from './lib/text.js';
 
   // #/agentes/<screen>[/<task id>]
@@ -37,12 +37,50 @@
     : t.state === 'input-required'
       ? { ok: null, text: 'Espera tu respuesta' }
       : { ok: true, text: t.step > 0 ? `${STEPS[t.step - 1]} completado` : 'Tomado' };
-  // Ambientes: a local filter per environment, and the PR summary opened in a side panel.
+  // Ambientes: each environment branch read live from /app/api/environments (the prototype reads the
+  // sample), a local filter per environment, «Ver más» for older PRs and the PR summary in a side panel.
+  // A link is drawn only for a real address; the sample has none.
+  const https = (u) => typeof u === 'string' && u.startsWith('https://');
+  let envs = $state([]);
+  let envError = $state('');
+  let envLoading = $state({});
+  async function envGet(query = '') {
+    const res = await fetch(`/app/api/environments${query}`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  }
+  async function loadEnvs() {
+    if (desk.proto) { envs = structuredClone(sampleEnvs); return; }
+    try {
+      const r = await envGet();
+      envs = r.environments || [];
+      envError = r.error || (r.configured ? '' : 'not_configured');
+    } catch (e) { envError = e.message; }
+  }
+  loadEnvs();
+  async function moreEnv(e) {
+    if (!e.has_more || envLoading[e.branch]) return;
+    envLoading[e.branch] = true;
+    try {
+      if (desk.proto) { e.prs = [...e.prs, ...moreSample(e)]; e.has_more = false; return; }
+      const r = await envGet(`?branch=${encodeURIComponent(e.branch)}&page=${e.page + 1}`);
+      const got = r.environment;
+      if (got) { e.prs = [...e.prs, ...got.prs.filter((p) => !e.prs.some((q) => q.pr === p.pr))]; e.page = got.page; e.has_more = got.has_more; }
+    } finally { envLoading[e.branch] = false; }
+  }
+  // A PR is waiting when the next branch does not have it yet: the server lists them in `waiting`.
+  const isWaiting = (e, p) => (e.waiting ?? []).includes(p.pr);
   let find = $state({});
   let pick = $state(null);
   let panel;
   const openPr = (p, e) => { pick = { ...p, env: e }; panel.showModal(); };
-  const where_ = (p) => envs.filter((e) => e.prs.some((q) => q.pr === p.pr)).map((e) => e.branch);
+  // Where a PR is: every branch up to the one it was opened from, then each next branch it has reached.
+  const where_ = (p) => {
+    const at = envs.findIndex((e) => e.branch === p.env.branch);
+    const on = envs.slice(0, at + 1).map((e) => e.branch);
+    for (let i = at; i < envs.length - 1 && !isWaiting(envs[i], p); i++) on.push(envs[i + 1].branch);
+    return on;
+  };
   const money = (v) => `$${v.toFixed(2)}`;
 </script>
 
@@ -83,26 +121,30 @@
 
 {#snippet envCard(e, i)}
   {@const next = envs[i + 1]}
-  {@const waiting = (p) => next && !next.prs.some((q) => q.pr === p.pr)}
-  {@const shown = e.prs.filter((p) => `${p.pr} ${p.title} ${p.agent}`.toLowerCase().includes((find[e.id] ?? '').toLowerCase()))}
+  {@const waiting = (p) => next && isWaiting(e, p)}
+  {@const shown = e.prs.filter((p) => `${p.pr} ${p.title} ${p.author}`.toLowerCase().includes((find[e.branch] ?? '').toLowerCase()))}
   <section class="card card-border bg-base-100">
     <div class="card-body gap-2 p-4">
-      <h2 class="sec-title mb-0 flex items-center gap-2"><code class="branch">{e.branch}</code><span class="sec-meta font-normal">{e.label}</span></h2>
+      <h2 class="sec-title mb-0 flex items-center gap-2">{#if https(e.url)}<a href={e.url} target="_blank" rel="noopener noreferrer" title="Abrir la rama en GitHub"><code class="branch">{e.branch}</code></a>{:else}<code class="branch">{e.branch}</code>{/if}<span class="sec-meta font-normal">{e.label}</span></h2>
       <p class="sec-meta grow-0">{e.sha} · {ago(e.at)}</p>
       {#if next}
-        {@const n = e.prs.filter(waiting).length}
+        {@const n = (e.waiting ?? []).length}
         <p class="last grow-0" class:last-ask={n} class:last-ok={!n}><svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d={n ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>{n ? `${n} ${n === 1 ? 'cambio aún no llega' : 'cambios aún no llegan'} a ${next.branch}` : `Todo llegó a ${next.branch}`}</p>
       {:else}
         <p class="last last-ok grow-0"><svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>Publicado</p>
       {/if}
-      <label class="input input-sm w-full mt-1"><svg class="size-4 opacity-60" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar en {e.branch}" bind:value={find[e.id]} /></label>
+      <label class="input input-sm w-full mt-1"><svg class="size-4 opacity-60" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar en {e.branch}" bind:value={find[e.branch]} /></label>
       <ul class="env-list scroll-area env-tall">
         {#each shown as p}
           <li class="env-row">
-            <a class="pr-link" href="https://github.com/pulls/{p.pr}" target="_blank" rel="noopener noreferrer" title="Abrir en GitHub"><svg class="size-4" class:text-success={!waiting(p)} class:warn={waiting(p)} viewBox="0 0 24 24" aria-label={waiting(p) ? `Aún no llega a ${next.branch}` : 'Llegó'}><path d={waiting(p) ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>PR {p.pr}</a>
-            <button type="button" class="env-open" onclick={() => openPr(p, e)}>{p.title}<span class="sec-meta">&nbsp;· {p.agent}</span></button>
+            <svg class="size-4 env-icon" class:text-success={!waiting(p)} class:warn={waiting(p)} viewBox="0 0 24 24" role="img" aria-label={waiting(p) ? `Aún no llega a ${next.branch}` : 'Llegó'}><path d={waiting(p) ? 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z' : 'M5 12l5 5 9-10'} /></svg>
+            {#if https(p.url)}<a class="pr-link" href={p.url} target="_blank" rel="noopener noreferrer" title="Abrir PR {p.pr} en GitHub">PR {p.pr}</a>{:else}<span class="pr-link pr-plain">PR {p.pr}</span>{/if}
+            <button type="button" class="env-open" onclick={() => openPr(p, e)}>{p.title}{#if p.author}<span class="sec-meta">&nbsp;· {p.author}</span>{/if}</button>
           </li>
         {:else}<li class="sec-meta">Nada coincide.</li>{/each}
+        {#if e.has_more && !(find[e.branch] ?? '')}
+          <li class="env-more"><button type="button" class="btn btn-sm btn-ghost w-full" disabled={envLoading[e.branch]} onclick={() => moreEnv(e)}>{envLoading[e.branch] ? 'Cargando…' : 'Ver más'}</button></li>
+        {/if}
       </ul>
     </div>
   </section>
@@ -165,7 +207,7 @@
                 {/each}
               </ol>
             {:else}<p class="muted">Todavía no hay pasos.</p>{/if}
-            <div class="card-actions justify-end"><a class="btn" href={task.trace.url}>Abrir en Langfuse</a></div>
+            {#if https(task.trace.url)}<div class="card-actions justify-end"><a class="btn" href={task.trace.url} target="_blank" rel="noopener noreferrer">Abrir en Langfuse</a></div>{:else}<p class="sec-meta">Dato de ejemplo: esta traza no existe en Langfuse.</p>{/if}
           </div>
         </section>
       {:else}
@@ -174,7 +216,7 @@
             <div class="card-body">
               <p class="grow-0">{task.doing}</p>
               {@render steps(task)}
-              <h3 class="sec-title mt-4">Qué ha pasado</h3>
+              <h3 class="sec-title sec-next">Qué ha pasado</h3>
               <ol class="events scroll-area">
                 {#each task.timeline as e}
                   <li><span class="dot" class:dot-bad={e.bad}></span><span>{e.what}</span><span class="sec-meta ml-auto whitespace-nowrap">{ago(e.at)}</span></li>
@@ -193,7 +235,7 @@
             <div class="card-body">
               <h2 class="sec-title">Cuánto lleva</h2>
               <p class="grow-0">{dur(task.minutes)} · {k(task.tokens)} tokens · {money(task.cost)}</p>
-              <h2 class="sec-title mt-2">Qué puedes hacer</h2>
+              <h2 class="sec-title sec-next">Qué puedes hacer</h2>
               <div class="grid gap-2">
                 <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>Darle una indicación</button>
                 <button class="btn justify-start"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14" /></svg>Pausar</button>
@@ -225,6 +267,7 @@
       </div>
     {:else if where.screen === 'ambientes'}
       <p class="muted mb-4">Qué corre en cada ambiente y qué falta por llegar al siguiente.</p>
+      {#if envError}<p role="alert" class="alert alert-warning mb-4">{envError === 'no_access' ? 'GitHub no dejó leer las ramas con la llave de la mesa.' : envError === 'not_configured' ? 'La mesa no tiene repositorio configurado.' : 'No se pudieron leer los ambientes.'}</p>{/if}
       <div class="grid gap-3 lg:grid-cols-3">{#each envs as e, i}{@render envCard(e, i)}{/each}</div>
     {:else if where.screen === 'cola'}
       <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
@@ -297,7 +340,7 @@
     <div class="modal-box popover h-full max-h-none w-full max-w-md rounded-none">
       {#if pick}
         <form method="dialog"><button class="btn btn-ghost btn-sm btn-square absolute right-3 top-3" aria-label="Cerrar"><svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></form>
-        <p class="sec-meta">PR {pick.pr} · {pick.agent}</p>
+        <p class="sec-meta">PR {pick.pr}{#if pick.author} · {pick.author}{/if}</p>
         <h2 class="text-lg font-semibold mt-1 mb-4">{pick.title}</h2>
         <h3 class="sec-title">Dónde está</h3>
         <ul class="grid gap-2 mb-4 list-none p-0">
@@ -306,9 +349,7 @@
             <li class="flex items-center gap-2"><svg class="size-4" class:text-success={on} class:warn={!on} viewBox="0 0 24 24" aria-hidden="true"><path d={on ? 'M5 12l5 5 9-10' : 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'} /></svg><code class="branch">{e.branch}</code><span class="sec-meta">{on ? 'llegó' : 'aún no'}</span></li>
           {/each}
         </ul>
-        <h3 class="sec-title">Qué cambia</h3>
-        <p class="mb-4">{pick.title}. Resumen escrito por el agente al abrir el PR.</p>
-        <a class="btn btn-sm" href="#/agentes/ambientes">Abrir en GitHub</a>
+        {#if https(pick.url)}<a class="btn btn-sm" href={pick.url} target="_blank" rel="noopener noreferrer">Abrir PR {pick.pr} en GitHub</a>{:else}<p class="sec-meta">Dato de ejemplo: sin dirección en GitHub.</p>{/if}
       {/if}
     </div>
     <form method="dialog" class="modal-backdrop"><button>Cerrar</button></form>
@@ -336,10 +377,14 @@
   .ticket { min-height: 10.5rem; }
   .env-tall { height: 20rem; }
   .branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; padding: .125rem .375rem; border-radius: .375rem; background: var(--shell); border: 1px solid var(--pane-line); }
-  .env-row { display: flex; gap: .375rem; align-items: baseline; padding: .375rem .5rem; border-radius: .5rem; }
+  /* Icon, PR number and title share the first line: every part is one 1.25rem line box, top-aligned. */
+  .env-row { display: flex; gap: .375rem; align-items: flex-start; padding: .375rem .5rem; border-radius: .5rem; line-height: 1.25rem; }
+  .env-icon { flex: none; margin-top: .125rem; fill: none; stroke: currentColor; stroke-width: 2; }
+  .env-more { padding: .25rem; }
   .env-row:hover { background: var(--pane); }
-  .pr-link { display: inline-flex; align-items: center; gap: .25rem; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
-  .env-open { text-align: left; min-width: 0; }
+  .pr-plain { text-decoration: none !important; }
+  .pr-link { flex: none; line-height: 1.25rem; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+  .env-open { text-align: left; min-width: 0; font: inherit; line-height: 1.25rem; padding: 0; }
   /* The PR list is its own scroll area: a framed well with a fixed height. */
   .env-tall { border: 1px solid var(--pane-line); border-radius: .5rem; background: var(--shell); padding: .25rem; }
   .pr-link svg, .act { fill: none; stroke: currentColor; stroke-width: 2; align-self: center; }
@@ -348,6 +393,8 @@
   /* A long history scrolls inside its card instead of stretching the page. */
   .scroll-area { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
   .sec-title { font-size: 1rem; font-weight: 600; margin: 0 0 .5rem; }
+  /* A heading after other content in the same card keeps clear of it. */
+  .sec-title.sec-next { margin-top: 1.5rem; }
   .sec-meta { font-size: .8125rem; color: var(--muted); }
   .seg { display: block; height: .375rem; border-radius: 999px; background: var(--pane-line); }
   .seg-on { background: var(--color-primary); }
@@ -379,6 +426,7 @@
     .subnav { display: block; background: var(--shell); border-inline-end: 1px solid var(--line); padding: .75rem .5rem; overflow-y: auto; }
     .subnav-phone { display: none; }
     .pane { overflow-y: auto; }
-    .pane-body { padding: 1.5rem 2rem; max-width: 72rem; }
+    /* Every Agentes page centres its content in the pane, at the same width, so nothing jumps between pages. */
+    .pane-body { padding: 1.5rem 2rem; max-width: 72rem; margin-inline: auto; }
   }
 </style>

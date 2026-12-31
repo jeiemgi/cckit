@@ -18,6 +18,8 @@ function manifest(env) {
   const name = env.APP_NAME || copy.title;
   return {
     id: '/', start_url: '/', scope: '/', display: 'standalone',
+    // Installed on a computer, the desk draws its own title bar (app.css) in the theme's colour.
+    display_override: ['window-controls-overlay', 'standalone'],
     name, short_name: env.APP_SHORT_NAME || name,
     background_color: THEME_COLORS.light, theme_color: THEME_COLORS.light,
     // One square PNG set in APP_ICON_URL answers for every size.
