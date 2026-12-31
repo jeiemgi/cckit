@@ -1,12 +1,12 @@
 // Ambientes: what each environment branch runs, read live from GitHub through the Board's access
 // (src/board.js boardConfig: the GitHub App, else the token). DESK_ENVIRONMENTS is a JSON list of
 // {branch, label}, oldest stage first; without it the desk shows `develop` (Desarrollo) and `main`
-// (Producción). A branch the repository does not have is left out.
+// (Producción). A branch with no merged PR is left out.
 //
-// A branch's rows are its commits, newest first, PAGE at a time: a squash-merged PR's commit names it
-// as "(#N)" at the end of its subject, so each row is a real PR with its own GitHub address. Merge
-// commits (a release merged into main) are skipped; the PRs they bring show as their own commits.
-// `waiting` lists the PRs on a branch that the next existing branch does not have yet (GitHub's compare).
+// A branch's rows are the pull requests merged into it, newest first, PAGE at a time, each with its own
+// GitHub address. They come from the pulls API, which needs only Pull requests: read; the branch and
+// commit endpoints need Contents: read, which the Board's GitHub App does not have. `waiting` lists the
+// PRs merged into a branch after the newest PR merged into the next branch: not there yet.
 import { boardConfig } from './board.js';
 import { installationToken } from './github-app.js';
 
@@ -54,49 +54,45 @@ export function prOf(subject) {
   return { pr: Number(m[1]), title };
 }
 
-function rows(repo, commits) {
-  return (commits || [])
-    .filter((c) => (c.parents || []).length < 2)
-    .map((c) => {
-      const subject = String(c.commit?.message || '').split('\n')[0];
-      const p = prOf(subject);
-      return p && {
-        ...p,
-        url: `https://github.com/${repo}/pull/${p.pr}`,
-        author: c.author?.login || c.commit?.author?.name || '',
-        at: c.commit?.committer?.date || null,
-      };
-    })
-    .filter(Boolean);
+// Closed PRs into `branch`, most recently updated first; only the merged ones become rows.
+async function merged(fetcher, token, repo, branch, page, now) {
+  const list = await get(fetcher, token, `/repos/${repo}/pulls?state=closed&base=${encodeURIComponent(branch)}&sort=updated&direction=desc&per_page=${ENV_PAGE}&page=${page}`, now);
+  return { more: (list || []).length === ENV_PAGE, prs: (list || []).filter((p) => p.merged_at) };
 }
 
-async function waitingOf(fetcher, token, repo, branch, next, now) {
-  if (!next) return [];
-  const cmp = await get(fetcher, token, `/repos/${repo}/compare/${encodeURIComponent(next)}...${encodeURIComponent(branch)}`, now);
-  return rows(repo, cmp?.commits).map((r) => r.pr);
+function row(repo, p) {
+  const title = String(p.title || '').replace(/\s*\[[^\]]*\]\s*$/, '').replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, '').trim();
+  return { pr: p.number, title, url: `https://github.com/${repo}/pull/${p.number}`, author: p.user?.login || '', at: p.merged_at };
 }
 
-async function one(fetcher, token, repo, e, head, next, page, now) {
-  const commits = await get(fetcher, token, `/repos/${repo}/commits?sha=${encodeURIComponent(e.branch)}&per_page=${ENV_PAGE}&page=${page}`, now);
-  const waiting = page === 1 ? await waitingOf(fetcher, token, repo, e.branch, next, now) : undefined;
+const newest = (prs) => prs.reduce((m, p) => (p.merged_at > m ? p.merged_at : m), '');
+
+async function one(fetcher, token, repo, e, first, next, page, now) {
+  const got = page === 1 ? first : await merged(fetcher, token, repo, e.branch, page, now);
+  const prs = got.prs.slice().sort((x, y) => (x.merged_at < y.merged_at ? 1 : -1));
+  let waiting;
+  if (page === 1) {
+    const cut = next ? newest(next.prs) : '';
+    waiting = next ? prs.filter((p) => p.merged_at > cut).map((p) => p.number) : [];
+  }
   return {
     branch: e.branch,
     label: e.label,
-    sha: String(head.commit?.sha || '').slice(0, 7),
-    at: head.commit?.commit?.committer?.date || null,
+    sha: String(prs[0]?.merge_commit_sha || '').slice(0, 7),
+    at: prs[0]?.merged_at || null,
     url: `https://github.com/${repo}/tree/${encodeURIComponent(e.branch)}`,
-    next: next || null,
+    next: next ? next.e.branch : null,
     ...(waiting ? { waiting } : {}),
     page,
-    has_more: (commits || []).length === ENV_PAGE,
-    prs: rows(repo, commits),
+    has_more: got.more,
+    prs: prs.map((p) => row(repo, p)),
   };
 }
 
-// The configured branches the repository has, each with its head commit, in order.
+// The configured branches with at least one merged PR, each with its first page, in order.
 async function existing(fetcher, token, repo, list, now) {
-  const heads = await Promise.all(list.map((e) => get(fetcher, token, `/repos/${repo}/branches/${encodeURIComponent(e.branch)}`, now)));
-  return list.map((e, i) => ({ e, head: heads[i] })).filter((x) => x.head);
+  const firsts = await Promise.all(list.map((e) => merged(fetcher, token, repo, e.branch, 1, now)));
+  return list.map((e, i) => ({ e, first: firsts[i] })).filter((x) => x.first.prs.length);
 }
 
 // Without `branch`: {configured, repo, environments: [...]}, page 1 of each. With `branch` and
@@ -111,21 +107,20 @@ export async function readEnvironments(env, { fetcher = fetch, now = Date.now(),
     if (branch) {
       const i = live.findIndex((x) => x.e.branch === branch);
       if (i < 0) return { configured: true, repo, error: 'no_branch' };
-      return { configured: true, repo, environment: await one(fetcher, token, repo, live[i].e, live[i].head, live[i + 1]?.e.branch, n, now) };
+      return { configured: true, repo, environment: await one(fetcher, token, repo, live[i].e, live[i].first, live[i + 1] ? { e: live[i + 1].e, prs: live[i + 1].first.prs } : null, n, now) };
     }
-    const all = await Promise.all(live.map((x, i) => one(fetcher, token, repo, x.e, x.head, live[i + 1]?.e.branch, 1, now)));
+    const all = await Promise.all(live.map((x, i) => one(fetcher, token, repo, x.e, x.first, live[i + 1] ? { e: live[i + 1].e, prs: live[i + 1].first.prs } : null, 1, now)));
     return { configured: true, repo, environments: all };
   };
   try {
     if (!app) return await read(given);
     try {
       const out = await read(await installationToken({ ...app, repo }, { fetcher, now }));
-      // A private repo answers 404 on branches the app may not read: try the token too.
+      // Nothing found as the app: the token, when one is set, may see more.
       if (given && (out.error === 'no_branch' || (out.environments && !out.environments.length))) return await read(given);
       return out;
     } catch (e) {
-      // A GitHub App without Contents: read is refused on branches and commits; the token, when
-      // one is set, may still read them.
+      // Refused as the app: try the token, when one is set.
       if (!given || ![401, 403, 404].includes(e.status)) throw e;
       return await read(given);
     }
