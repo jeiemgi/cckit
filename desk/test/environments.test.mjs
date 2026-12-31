@@ -5,11 +5,7 @@ import { ENV_PAGE, clearEnvironmentCache, environmentList, prOf, readEnvironment
 
 const now = Date.parse('2026-12-31T01:00:00Z');
 const ok = (body) => new Response(JSON.stringify(body), { status: 200 });
-const commit = (subject, parents = 1, login = 'dev') => ({
-  commit: { message: `${subject}\n\nbody`, committer: { date: '2026-12-30T00:00:00Z' }, author: { name: 'Dev' } },
-  author: { login },
-  parents: Array.from({ length: parents }, () => ({})),
-});
+const pr = (number, title, merged_at, extra = {}) => ({ number, title, merged_at, merge_commit_sha: `abcdef${number}`, user: { login: 'dev' }, ...extra });
 
 test('a squash subject gives the PR number and a clean title', () => {
   assert.deepEqual(prOf('fix: Raise Meta purchase match quality [#6802] (#6808)'), { pr: 6808, title: 'Raise Meta purchase match quality' });
@@ -31,18 +27,17 @@ function fake(calls) {
   return async (url) => {
     const u = new URL(url);
     calls.push(u.pathname + u.search);
-    if (u.pathname === '/repos/o/r/branches/staging') return new Response('{}', { status: 404 });
-    if (u.pathname.startsWith('/repos/o/r/branches/')) return ok({ commit: { sha: 'abcdef1234', commit: { committer: { date: '2026-12-31T00:00:00Z' } } } });
-    if (u.pathname === '/repos/o/r/compare/main...develop') return ok({ commits: [commit('feat: New thing [#10] (#11)')] });
-    if (u.pathname === '/repos/o/r/commits') {
-      const page = Number(u.searchParams.get('page'));
-      if (u.searchParams.get('sha') === 'develop') {
-        const list = Array.from({ length: ENV_PAGE }, (_, i) => commit(`fix: Item ${page}-${i} (#${1000 - (page - 1) * ENV_PAGE - i})`));
-        return ok(page === 1 ? [commit('feat: New thing [#10] (#11)'), ...list.slice(1)] : list.slice(0, 3));
-      }
-      return ok([commit('Merge pull request #12 from o/develop', 2), commit('fix: Old fix (#9)')]);
+    if (u.pathname !== '/repos/o/r/pulls') return new Response('{}', { status: 500 });
+    const base = u.searchParams.get('base');
+    const page = Number(u.searchParams.get('page'));
+    if (base === 'staging') return ok([]);
+    if (base === 'main') return ok([pr(12, 'Release 1.4', '2026-12-29T00:00:00Z'), pr(9, 'fix: Old fix', '2026-12-20T00:00:00Z'), pr(8, 'Closed unmerged', null)]);
+    if (base === 'develop') {
+      if (page > 1) return ok([pr(900, 'fix: Item a', '2026-12-01T00:00:00Z'), pr(899, 'fix: Item b', '2026-12-01T00:00:00Z'), pr(898, 'fix: Item c', '2026-12-01T00:00:00Z')]);
+      const list = Array.from({ length: ENV_PAGE - 1 }, (_, i) => pr(1000 - i, `fix: Item ${i}`, `2026-12-28T0${i % 10}:00:00Z`));
+      return ok([pr(11, 'feat: New thing [#10]', '2026-12-30T00:00:00Z'), ...list]);
     }
-    return new Response('{}', { status: 500 });
+    return ok([]);
   };
 }
 
@@ -56,12 +51,13 @@ test('each branch lists its PRs with their own GitHub address, newest first, and
   assert.equal(dev.prs[0].url, 'https://github.com/o/r/pull/11');
   assert.equal(dev.prs[0].title, 'New thing');
   assert.equal(dev.sha, 'abcdef1');
+  assert.equal(dev.prs[0].author, 'dev');
   assert.equal(dev.next, 'main');
   assert.deepEqual(dev.waiting, [11]);
   assert.equal(main.next, null);
   assert.equal(dev.has_more, true);
   assert.equal(main.has_more, false);
-  assert.deepEqual(main.prs.map((p) => p.pr), [9], 'merge commits are skipped');
+  assert.deepEqual(main.prs.map((p) => p.pr), [12, 9], 'closed unmerged PRs are skipped');
   assert.ok(dev.prs.every((p) => p.url === `https://github.com/o/r/pull/${p.pr}`));
 });
 
@@ -83,7 +79,7 @@ test('a GitHub refusal reads as no_access', async () => {
   assert.equal(r.error, 'no_access');
 });
 
-test('an app refused on branches falls back to the token, which reads them', async () => {
+test('an app refused on pulls falls back to the token, which reads them', async () => {
   const { generateKeyPairSync } = await import('node:crypto');
   const { clearInstallationTokens } = await import('../src/github-app.js');
   clearInstallationTokens();
