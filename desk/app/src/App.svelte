@@ -134,6 +134,8 @@
   const desks = $derived(desk.me.desks ?? []);
   const here = $derived(desks.find((d) => d.id === desk.me.desk) ?? desks[0]);
   const initial = (d) => (d?.name || d?.id || '?').trim().charAt(0).toUpperCase();
+  // A desk with a logo shows it in place of its coloured initial.
+  const logoOf = (d) => (String(d?.logo || '').startsWith('https://') ? d.logo : '');
   // The desk's own colour, set through the CSSOM: the page's CSP refuses style attributes.
   const tint = (d) => (el) => {
     for (const [k, v] of [['--desk-c', d.color], ['--desk-t', d.text], ['--desk-c-dark', d.color_dark ?? d.color], ['--desk-t-dark', d.text_dark ?? d.text]]) if (v) el.style.setProperty(k, v);
@@ -161,12 +163,12 @@
         <li class="dropdown dropdown-right desk-switch">
           <!-- No tooltip: the coloured initial already names the desk, and the menu lists them. -->
           <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label={`Mesa: ${here.name}. Cambiar de mesa`} aria-haspopup="menu">
-            <span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>
+            {#if logoOf(here)}<img class="desk-mark desk-logo" src={logoOf(here)} alt="" />{:else}<span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>{/if}
           </div>
           <ul tabindex="-1" class="dropdown-content menu popover z-40 w-64" role="menu">
             <li class="menu-title">Mesas</li>
             {#each desks as d (d.id)}
-              <li role="none"><button type="button" role="menuitemradio" aria-checked={d.id === here.id} class:menu-active={d.id === here.id} onclick={() => pickDesk(d.id)}><span class="desk-mark desk-mark-sm" {@attach tint(d)} aria-hidden="true">{initial(d)}</span><span class="flex-1 truncate">{d.name}</span>{#if d.id === here.id}<svg class="desk-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{/if}</button></li>
+              <li role="none"><button type="button" role="menuitemradio" aria-checked={d.id === here.id} class:menu-active={d.id === here.id} onclick={() => pickDesk(d.id)}>{#if logoOf(d)}<img class="desk-mark desk-mark-sm desk-logo" src={logoOf(d)} alt="" />{:else}<span class="desk-mark desk-mark-sm" {@attach tint(d)} aria-hidden="true">{initial(d)}</span>{/if}<span class="flex-1 truncate">{d.name}</span>{#if d.id === here.id}<svg class="desk-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{/if}</button></li>
             {/each}
             {#if deskError}<li class="text-error text-sm px-3 py-1" role="alert">{deskError}</li>{/if}
           </ul>
@@ -253,7 +255,7 @@
         <h2 class="set-title px-4 mt-2">Mesa</h2>
         <ul class="menu menu-lg w-full more-list" aria-label="Mesas">
           {#each desks as d (d.id)}
-            <li><button type="button" aria-pressed={d.id === here?.id} onclick={() => pickDesk(d.id)}><span class="desk-mark" {@attach tint(d)} aria-hidden="true">{initial(d)}</span><span class="grid flex-1 text-left"><strong>{d.name}</strong>{#if d.id === here?.id}<small class="text-sm opacity-70">Estás aquí</small>{/if}</span></button></li>
+            <li><button type="button" aria-pressed={d.id === here?.id} onclick={() => pickDesk(d.id)}>{#if logoOf(d)}<img class="desk-mark desk-logo" src={logoOf(d)} alt="" />{:else}<span class="desk-mark" {@attach tint(d)} aria-hidden="true">{initial(d)}</span>{/if}<span class="grid flex-1 text-left"><strong>{d.name}</strong>{#if d.id === here?.id}<small class="text-sm opacity-70">Estás aquí</small>{/if}</span></button></li>
           {/each}
           {#if deskError}<li class="text-error text-sm px-4" role="alert">{deskError}</li>{/if}
         </ul>
