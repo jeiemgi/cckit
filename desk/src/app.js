@@ -1,6 +1,7 @@
 // The desk app at /app: one page that loads static/app.js (Svelte, built from app/) and the JSON it reads.
 // It sits beside the server-rendered pages and uses the same session, cards and answers. A card's state
 // (your turn, sent, replaced) comes from the stored answers, as on the card page.
+import { themeIcon } from './theme-icon.js';
 import { readBoard } from './board.js';
 import { readEnvironments } from './environments.js';
 import { PREFIX as AGENT_PREFIX, hasAgent, proxyAgent } from './agent.js';
@@ -439,13 +440,14 @@ async function setColor(request, env, session, deps) {
   return json({ tag_colors: colors });
 }
 
-// The desks a person may use: id, name (its project name), its logo (an https image or null) and the
-// primary colour of its theme in each mode.
+// The desks a person may use: id, name (its project name), its theme icon (src/theme-icon.js, or null),
+// its logo (the theme icon, else the project logo, else null) and the primary colour of its theme in
+// each mode.
 async function deskChoices(env, session) {
   return Promise.all((await desksOf(env, session)).map(async (d) => {
     const [p, t] = await Promise.all([readProject(env, d.id), readTheme(env.DB, d.id)]);
     const [light, dark] = [colours(t, 'light'), colours(t, 'dark')];
-    return { id: d.id, slug: deskSlug(env, d.id), name: p.name || d.name || d.id, logo: p.logo || null, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
+    return { id: d.id, slug: deskSlug(env, d.id), name: p.name || d.name || d.id, icon: themeIcon(env, t), logo: themeIcon(env, t) || p.logo || null, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
   }));
 }
 
@@ -606,7 +608,10 @@ function appPage(env, themeCss, themeHash, project, deskId) {
 export async function handleApp(request, env, ctx, deps, session, { themeCss = '', themeHash = '' } = {}) {
   const { pathname } = new URL(request.url);
   const method = request.method;
-  if ((pathname === '/app' || pathname === '/app/' || APP_DESK_PATH.test(pathname)) && method === 'GET') return appPage(env, themeCss, themeHash, await readProject(env, session.desk), session.desk);
+  if ((pathname === '/app' || pathname === '/app/' || APP_DESK_PATH.test(pathname)) && method === 'GET') {
+    const [p, t] = await Promise.all([readProject(env, session.desk), readTheme(env.DB, session.desk)]);
+    return appPage(env, themeCss, themeHash, { ...p, favicon: themeIcon(env, t) || p.favicon }, session.desk);
+  }
   // Every card route checks the card's desk first: another desk's card answers 404 (desks.js).
   const anyCard = /^\/app\/api\/cards\/([^/]+)(?:\/|$)/.exec(pathname);
   if (anyCard) {
@@ -637,7 +642,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   }
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env, session.desk);
-    return json({ id: session.id, project: p.name || '', logo: p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: session.desk, desks: await deskChoices(env, session) });
+    return json({ id: session.id, project: p.name || '', logo: themeIcon(env, await readTheme(env.DB, session.desk)) || p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: session.desk, desks: await deskChoices(env, session) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));

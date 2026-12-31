@@ -136,6 +136,14 @@
   const initial = (d) => (d?.name || d?.id || '?').trim().charAt(0).toUpperCase();
   // A desk with a logo shows it in place of its coloured initial.
   const logoOf = (d) => (String(d?.logo || '').startsWith('https://') ? d.logo : '');
+  // The tab icon follows the current desk's theme icon when the deployment sets one (DESK_THEME_ICONS).
+  $effect(() => {
+    const u = String(here?.icon || '');
+    if (!u.startsWith('https://')) return;
+    let link = document.querySelector('link[rel="icon"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.append(link); }
+    if (link.href !== u) link.href = u;
+  });
   // The desk's own colour, set through the CSSOM: the page's CSP refuses style attributes.
   const tint = (d) => (el) => {
     for (const [k, v] of [['--desk-c', d.color], ['--desk-t', d.text], ['--desk-c-dark', d.color_dark ?? d.color], ['--desk-t-dark', d.text_dark ?? d.text]]) if (v) el.style.setProperty(k, v);
