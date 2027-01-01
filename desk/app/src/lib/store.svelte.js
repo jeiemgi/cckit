@@ -3,8 +3,7 @@
 // localStorage, so they survive moving between questions, reloads and a new round arriving.
 import { sampleCards, nextRound } from './sample.js';
 import { getItem, setItem } from './storage.js';
-import { flushSync, tick } from 'svelte';
-import { groupImages } from './images.js';
+import { tick } from 'svelte';
 import { flatten } from './flatten.js';
 import { tagKey, tidyTag } from '../../../src/tag-rules.js';
 
@@ -17,7 +16,6 @@ export const desk = $state({
   sending: {}, // { `${cardId}/${item}`: true } while a send is in flight
   files: {}, // { cardId: File[] } images attached to the next answer; files cannot live in localStorage
   lightbox: null, // { cardId, imageId } while an image is open, from the address `#/c/<card>/img/<image>`
-  morph: [], // ids of the images that grow into the lightbox, or shrink back, during the transition
   arrived: null, // { from, to } when a newer round replaced the card that is open
   route: { view: 'inbox', id: null },
   list: 'inbox', // the list the open card was picked from
@@ -404,39 +402,20 @@ export function closeImage() {
   readHash();
 }
 
-/** Opens or closes the lightbox; the image and its pair travel between the card and the lightbox. */
-function setLightbox(next, moved = false) {
+/** Opens or closes the lightbox, at once; closing gives the focus back to the image it was opened from. */
+function setLightbox(next) {
   const was = desk.lightbox;
   if (was?.cardId === next?.cardId && was?.imageId === next?.imageId) return;
-  const { cardId, imageId } = next ?? was;
-  const back = () => { if (was && !next) tick().then(() => document.getElementById(`shot-${imageId}`)?.focus({ preventScroll: true })); };
-  const images = desk.cards.find((c) => c.id === cardId)?.images ?? [];
-  if (Boolean(was) === Boolean(next) || moved || !images.length || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    desk.lightbox = next;
-    back();
-    return;
-  }
-  desk.morph = (groupImages(images).find((g) => g.some((im) => im.id === imageId)) ?? []).map((im) => im.id);
-  flushSync();
-  const run = document.startViewTransition(() => { desk.lightbox = next; flushSync(); back(); });
-  run.ready.catch(() => {}); // skipped, as when the tab is hidden: the change itself still happens
-  run.finished.finally(() => { desk.morph = []; });
+  desk.lightbox = next;
+  if (was && !next) tick().then(() => document.getElementById(`shot-${was.imageId}`)?.focus({ preventScroll: true }));
 }
-export const morphName = (im) => (desk.morph.includes(im.id) ? `shot-${im.id}` : 'none');
 
 export function go(view, id = null) {
   location.hash = view === 'inbox' ? '#/' : `#/${view}${id ? '/' + id : ''}`;
 }
-// Screen changes cross-fade with a View Transition where the browser has them and motion is not
-// reduced; elsewhere the screen swaps at once.
+// A screen change swaps at once: no cross-fade.
 function readHash() {
-  const swap = () => applyHash();
-  // Same card, only the image changed: the lightbox has its own transition (setLightbox).
-  const [, view = '', id = null] = location.hash.split('/');
-  if (view === 'c' && desk.route.view === 'c' && desk.route.id === id) return swap();
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!document.startViewTransition || calm || !desk.loaded) return swap();
-  document.startViewTransition(() => flushSync(swap));
+  applyHash();
 }
 function applyHash() {
   const [, view = '', id = null, sub, image] = location.hash.split('/');
