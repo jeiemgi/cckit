@@ -296,7 +296,7 @@
     {#if card.postponed}<Postpone {card} />{/if}
     {#if count && step !== last}
       <div class="alert alert-info alert-soft unsent-note" role="status">
-        <p><strong>{count === 1 ? 'Tienes 1 cosa sin enviar.' : `Tienes ${count} cosas sin enviar.`}</strong> Queda guardado en este navegador y nadie lo ve hasta que lo envíes.</p>
+        <p><strong>{count === 1 ? 'Tienes 1 respuesta sin enviar.' : `Tienes ${count} respuestas sin enviar.`}</strong> Se guarda en este navegador y nadie la ve hasta que la envíes.</p>
         <button class="btn btn-primary btn-sm" onclick={() => (step = last)}>Revisar y enviar</button>
       </div>
     {/if}
@@ -312,7 +312,6 @@
         <p class="q-count">Resumen</p>
         <p class="ask">
           {#if left.length}<strong>Te {left.length === 1 ? 'falta' : 'faltan'} {left.length} de {card.items.length} decisiones.</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
-          {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
         </p>
         {@render context()}
         <h3 class="part">Lo que decides, en {card.items.length} preguntas</h3>
@@ -338,7 +337,7 @@
       {@const d = draftOf(card, item.id)}
       {@const s = sent[item.id] || {}}
       <section class="q" aria-labelledby="q-{item.id}">
-        <p class="q-count">{#if single}Tu decisión{:else}Pregunta {step} de {card.items.length}{/if}
+        <p class="q-count">{#if single}Decisión única{:else}Pregunta {step} de {card.items.length}{/if}
           {#if s.choice && !isDirty(card, item.id)}<span class="ok">· Enviada {ago(s.at)}</span>{/if}
           {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{:else if annotatedDraft(card, item.id)}<span class="draft">· Notas en la imagen, sin enviar</span>{:else if !s.choice && annotatedSent(card, item.id)}<span class="ok">· Notas enviadas, sin opción</span>{/if}
         </p>
@@ -425,7 +424,7 @@
     <div class="bar-in">
       {#if back !== null}<button class="btn btn-lg" onclick={() => (step = back)}>Atrás</button>{/if}
       {#if step < last}
-        <button class="btn grow btn-primary btn-lg" onclick={() => (step = nextStep(step))}>{step === 0 ? 'Empezar' : nextStep(step) === last ? 'Revisar y enviar' : 'Siguiente'}</button>
+        <button class="btn grow btn-primary btn-lg" onclick={() => (step = nextStep(step))}>{step === 0 ? (Object.keys(sent).length ? 'Continuar' : 'Empezar') : nextStep(step) === last ? 'Revisar y enviar' : 'Siguiente'}</button>
       {:else if !count && !left.length}
         <a class="btn grow btn-lg" href="#/">Volver a Pendientes</a>
       {:else}
