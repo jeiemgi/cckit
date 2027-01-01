@@ -68,9 +68,9 @@ export const liveCards = () => desk.cards.filter((c) => c.status === 'open');
 // A card the reader put off waits in Pospuestas until its day, out of Pendientes and its count; the
 // server drops `postponed` on that day (the desk's time zone), so it comes back by itself.
 const waiting = (c) => (pendingOf(c).length > 0 || toSend(c) > 0);
-// A notice asks nothing: a note with no options. It waits under Avisos, not in Pendientes, until it is
-// marked seen (a «Visto» note), alone or many at once.
-export const isNotice = (c) => NOTE_KINDS.includes(c.kind) && c.items.length === 1 && !c.items[0].options.length;
+// A notice is a note with one question and nothing to look at: it asks nothing (marked seen with a «Visto»
+// note) or takes one press (up to three options). It waits under Avisos, never in Pendientes.
+export const isNotice = (c) => NOTE_KINDS.includes(c.kind) && c.items.length === 1 && c.items[0].options.length <= 3 && !c.images?.length && !c.prototype;
 export const notices = () => liveCards().filter((c) => isNotice(c) && pendingOf(c).length > 0 && !desk.queued[c.id])
   .sort((a, b) => b.created_at.localeCompare(a.created_at));
 export const inbox = () => liveCards().filter((c) => !isNotice(c) && !c.postponed && waiting(c))
@@ -546,7 +546,7 @@ export async function switchDesk(id) {
 
 const NOTE_KINDS = ['trace_note'];
 // One press: a card with one question, at most three options and nothing irreversible is answered
-// from the inbox row or the summary. A note that asks nothing (trace_note) takes «Visto», sent as a
+// from its row in the list or the summary. A note that asks nothing (trace_note) takes «Visto», sent as a
 // note, so it is never read as an approval. The press waits UNDO_MS with a «Deshacer», then sends.
 export const UNDO_MS = 5000;
 export const SEEN = 'Visto';

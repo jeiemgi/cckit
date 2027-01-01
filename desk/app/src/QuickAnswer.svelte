@@ -1,5 +1,5 @@
 <script>
-  // One-press answer: the card's options as buttons, on an inbox row, in the card's summary, or for a
+  // One-press answer: the card's options as buttons, inside a list row, in the card's summary, or for a
   // group of alike cards at once. The press waits out the undo window (store.svelte.js quickAnswer).
   import { desk, quickOptions, quickAnswer, undoQuick } from './lib/store.svelte.js';
   let { cards, group = false } = $props();

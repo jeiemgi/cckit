@@ -95,7 +95,7 @@ export const sampleCards = [
     items: [{ id: 'veredicto', label: 'Tu veredicto', body: '**Alumno:** «Pagué dos veces el mismo curso.»\n\n**Modelo:** «Te devolvemos el segundo pago en 5 días hábiles.»', options: [opt('Bien'), opt('Le faltó algo'), opt('Mal')], final: true }],
     answers: [],
   },
-  // Three alike sign-in notices: each is one press from the inbox, and the bar above answers all three.
+  // Three alike sign-in notices: each is one press from its row in Avisos, and the bar above answers all three.
   ...[1, 2, 3].map((n) => ({
     id: `entry-${n}`, topic: `entry-${n}`, round: 1, kind: 'trace_note', status: 'open', title: 'Aviso: alguien entró', author: 'Registro de entradas', from: null,
     created_at: new Date(Date.now() - n * 9e5).toISOString(),

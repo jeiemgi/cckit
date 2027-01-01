@@ -106,7 +106,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .tag-filter{flex:none;max-width:8rem}
 .tag-filter.btn-outline{border-color:color-mix(in oklab,var(--tc) 45%,var(--line));color:color-mix(in oklab,var(--tc) 70%,var(--text))}
 .tag-filter.btn-neutral{background:var(--tc);border-color:var(--tc);color:#fff}
-.badge.tag{background-color:color-mix(in oklab,var(--tc) 18%,var(--surface));color:color-mix(in oklab,var(--tc) 72%,var(--text));border-color:transparent;font-weight:600;max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge.tag{background-color:color-mix(in oklab,var(--tc) 12%,var(--surface));color:color-mix(in oklab,var(--tc) 50%,var(--text));border:1px solid color-mix(in oklab,var(--tc) 40%,var(--line));font-weight:600;max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge.tag button{border:0;background:none;color:inherit;font-size:1rem;line-height:1;cursor:pointer;padding:0 .125rem;min-width:1.5rem;min-height:1.5rem}
 .row-top .who{min-width:0}.row-top time{flex:none;white-space:nowrap}
 
@@ -131,6 +131,21 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .rows a{display:grid;gap:.25rem;padding:.875rem 1rem}
 .rows a:hover{background:var(--soft)}
 .rows a[aria-current]{background:color-mix(in oklab,var(--primary) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--primary)}
+/* A list row holds its own controls: the checkbox, the link and the one-press answers share one surface. */
+.rows li.row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
+.rows li.row:hover{background:var(--soft)}
+.rows li.row.on{background:color-mix(in oklab,var(--primary) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--primary)}
+.rows li.row a,.rows li.row a:hover,.rows li.row a[aria-current]{background:none;box-shadow:none}
+.row-check{margin:1rem 0 0 1rem}
+/* The checkbox reads on every row surface: a square with a firm edge on the pane's own white; chosen, it fills
+   with the primary colour and its row takes a tint and an edge line. */
+.row-check,.row-check-all{border-radius:.3125rem;border:1.5px solid color-mix(in oklab,var(--text) 55%,var(--surface));background-color:var(--surface)}
+.row-check:checked,.row-check-all:checked,.row-check-all:indeterminate{border-color:var(--primary);background-color:var(--primary);color:#fff}
+.rows li.row:has(.row-check:checked){background:color-mix(in oklab,var(--primary) 8%,var(--surface));box-shadow:inset 3px 0 0 color-mix(in oklab,var(--primary) 55%,var(--surface))}
+.row-main{grid-column:2;min-width:0}.row-main:first-child{grid-column:1/-1}
+.row-check+.row-main>a{padding-left:.75rem}
+.row-main .quick{padding:0 1rem .75rem}.row-check+.row-main .quick{padding-left:.75rem}
+.row-main .quick .btn{min-height:0}
 .row-top{display:flex;justify-content:space-between;gap:.75rem;font-size:.8125rem;color:var(--muted)}
 .row-title{font-size:1rem;line-height:1.35}
 .row-meta{display:flex;flex-wrap:wrap;gap:.375rem .75rem;align-items:center;font-size:.8125rem;color:var(--muted)}
@@ -514,10 +529,8 @@ img.desk-logo,[data-theme=dark] img.desk-logo{background:transparent;object-fit:
 .same-group p{margin:0;font-size:.875rem}
 .same-group .quick{padding:0 0 .75rem}
 .bulk-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.625rem 1rem;border-bottom:1px solid var(--line);background:var(--soft)}
-.bulk-bar label{display:inline-flex;align-items:center;gap:.5rem;cursor:pointer}
-.rows .notice-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
-.rows .notice-row>.checkbox{margin:1rem 0 0 1rem}
-.rows .notice-row>a{padding-left:.75rem;min-width:0}
+.bulk-bar label{display:inline-flex;align-items:center;gap:.5rem;cursor:pointer;font-size:.875rem}
+.bulk-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.375rem;min-height:2rem}
 .toast{margin-bottom:4.5rem}/* above the phone dock */
 /* Chat with the deployment's agent: conversations on the side, the log above the message box. */
 .chat-page{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:1rem 1rem 6rem;max-width:64rem;margin:0 auto;width:100%}
