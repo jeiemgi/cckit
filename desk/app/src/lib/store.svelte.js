@@ -417,12 +417,17 @@ export function go(view, id = null) {
 function readHash() {
   applyHash();
 }
+// The screens that list cards: only these stay in the list column while a card is open.
+const CARD_LISTS = ['inbox', 'avisos', 'borradores', 'historial'];
 function applyHash() {
   const [, view = '', id = null, sub, image] = location.hash.split('/');
   const moved = desk.route.view !== (view || 'inbox') || desk.route.id !== id;
   desk.route = { view: view || 'inbox', id };
   if (view && view !== 'c') desk.list = view;
   if (!view) desk.list = 'inbox';
+  // A card opened by its address from a screen that is not a list of cards (Agentes, the Board, Chat,
+  // Ajustes, Más, Perfil) sits beside Pendientes: such a screen does not fit the list column (#954).
+  if (view === 'c' && !CARD_LISTS.includes(desk.list)) desk.list = 'inbox';
   setLightbox(view === 'c' && sub === 'img' && image ? { cardId: id, imageId: decodeURIComponent(image) } : null, moved);
 }
 
