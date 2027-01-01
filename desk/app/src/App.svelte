@@ -9,7 +9,10 @@
   import { alignHeads } from './lib/align.js';
   import { tick } from 'svelte';
 
+  // The list's filter: everything, cards to review, cards with no tag, cards with any tag, or cards that
+  // carry every tag in `picks` (tags combine: each one picked narrows the list).
   let filter = $state('all');
+  let picks = $state([]);
   // Avisos chosen for a bulk action; ids that left the list drop out by themselves.
   let chosen = $state([]);
   // The postponed footer: folded at the bottom of the list, open over it until a press outside or Escape.
@@ -54,21 +57,26 @@
     }
     return [...m.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   });
-  const chips = $derived.by(() => {
-    const top = tags.slice(0, TOP_TAGS);
-    const picked = tags.find((t) => t.key === filter);
-    return picked && !top.includes(picked) ? [...top.slice(0, TOP_TAGS - 1), picked] : top;
-  });
-  const moreTags = $derived(tags.filter((t) => !chips.includes(t)));
+  // The chips on the line: the tags picked, or the most used one while none is.
+  const chips = $derived(picks.length ? picks.map((k) => tags.find((t) => t.key === k) ?? { key: k, label: k, n: 0 }) : tags.slice(0, TOP_TAGS));
+  const untagged = $derived(base.filter((c) => !tagsOf(c).length).length);
   function pick(f) {
     filter = f;
+    picks = [];
     document.activeElement?.blur?.();
+  }
+  // Picking a tag adds it to the ones picked, picking it again takes it out; the menu stays open.
+  function toggleTag(k) {
+    picks = picks.includes(k) ? picks.filter((x) => x !== k) : [...picks, k];
+    filter = picks.length ? 'tags' : 'all';
   }
   const list = $derived.by(() => {
     const all = base;
-    if (filter === 'all') return all;
     if (filter === 'review') return all.filter((c) => c.kind !== 'judge_label');
-    return all.filter((c) => tagsOf(c).some((t) => tagKey(t) === filter));
+    if (filter === 'none') return all.filter((c) => !tagsOf(c).length);
+    if (filter === 'any') return all.filter((c) => tagsOf(c).length);
+    if (filter === 'tags') return all.filter((c) => picks.every((k) => tagsOf(c).some((t) => tagKey(t) === k)));
+    return all;
   });
   const picked = $derived(list.filter((c) => chosen.includes(c.id)));
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
@@ -240,15 +248,18 @@
         <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'all'} class:btn-ghost={filter !== 'all'} aria-pressed={filter === 'all'} onclick={() => pick('all')}>Todos</button>
         <button class="btn btn-sm rounded-full flex-none" class:btn-neutral={filter === 'review'} class:btn-ghost={filter !== 'review'} aria-pressed={filter === 'review'} onclick={() => pick('review')}>Revisión</button>
         {#each chips as t (t.key)}
-          <button class="btn btn-sm rounded-full tag-filter" class:btn-neutral={filter === t.key} class:btn-outline={filter !== t.key} data-color={colorOf(t.label)} aria-pressed={filter === t.key} title={t.label} onclick={() => pick(t.key)}><span class="truncate">{t.label}</span></button>
+          <button class="btn btn-sm rounded-full tag-filter" class:btn-neutral={picks.includes(t.key)} class:btn-outline={!picks.includes(t.key)} data-color={colorOf(t.label)} aria-pressed={picks.includes(t.key)} title={t.label} onclick={() => toggleTag(t.key)}><span class="truncate">{t.label}</span></button>
         {/each}
         </div>
-        {#if moreTags.length}
+        {#if tags.length}
           <div class="dropdown dropdown-end flex-none">
-            <div tabindex="0" role="button" class="btn btn-sm btn-ghost rounded-full">Más <span class="badge badge-sm">{moreTags.length}</span></div>
-            <ul tabindex="-1" class="dropdown-content menu popover z-30 w-72 max-h-80 overflow-y-auto flex-nowrap">
-              {#each moreTags as t (t.key)}
-                <li><button onclick={() => pick(t.key)}><span class="badge badge-sm tag" data-color={colorOf(t.label)}>{t.n}</span><span class="truncate">{t.label}</span></button></li>
+            <div tabindex="0" role="button" class="btn btn-sm rounded-full" class:btn-neutral={filter === 'none' || filter === 'any'} class:btn-ghost={filter !== 'none' && filter !== 'any'} aria-haspopup="menu">{filter === 'none' ? 'Sin etiqueta' : filter === 'any' ? 'Con etiqueta' : 'Etiquetas'}{#if picks.length > 1}<span class="badge badge-sm">{picks.length}</span>{/if}</div>
+            <ul tabindex="-1" class="dropdown-content menu popover z-30 w-72 max-h-80 overflow-y-auto flex-nowrap" role="menu">
+              <li role="none"><button role="menuitemradio" aria-checked={filter === 'any'} class:menu-active={filter === 'any'} onclick={() => pick(filter === 'any' ? 'all' : 'any')}><span class="badge badge-sm">{base.length - untagged}</span><span>Con etiqueta</span></button></li>
+              <li role="none"><button role="menuitemradio" aria-checked={filter === 'none'} class:menu-active={filter === 'none'} onclick={() => pick(filter === 'none' ? 'all' : 'none')}><span class="badge badge-sm">{untagged}</span><span>Sin etiqueta</span></button></li>
+              <li class="menu-title">Combinar etiquetas</li>
+              {#each tags as t (t.key)}
+                <li role="none"><label><input type="checkbox" class="checkbox checkbox-sm" checked={picks.includes(t.key)} onchange={() => toggleTag(t.key)} /><span class="badge badge-sm tag" data-color={colorOf(t.label)}>{t.n}</span><span class="truncate">{t.label}</span></label></li>
               {/each}
             </ul>
           </div>
@@ -326,7 +337,7 @@
             {#if listView === 'inbox' && (quickOptions(c) || desk.queued[c.id])}<QuickAnswer cards={[c]} />{/if}
           </li>
         {:else}
-          {#if desk.loaded || desk.proto}<li class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[listView] ?? icons.inbox} /></svg><span>{listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : listView === 'avisos' ? 'Viste todos los avisos.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</span></li>{/if}
+          {#if desk.loaded || desk.proto}<li class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[listView] ?? icons.inbox} /></svg><span>{filter !== 'all' && base.length ? 'Ninguna tarjeta con este filtro.' : listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : listView === 'avisos' ? 'Viste todos los avisos.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</span></li>{/if}
         {/each}
       </ul>
       {#if listView === 'inbox' && postponedCards().length}
@@ -398,6 +409,10 @@
       <span>{n === 1 ? `Contestaste «${Object.values(desk.queued)[0]}».` : `Contestaste ${n} tarjetas.`} Se envía en unos segundos.</span>
       <button type="button" class="btn btn-sm" onclick={undoQuick}>Deshacer</button>
     </div>
+  </div>
+{:else if desk.toast}
+  <div class="toast toast-center z-40">
+    <div class="alert alert-soft" class:alert-success={desk.toast.tone !== 'error'} class:alert-error={desk.toast.tone === 'error'} role={desk.toast.tone === 'error' ? 'alert' : 'status'}><span>{desk.toast.text}</span></div>
   </div>
 {:else if desk.error.startsWith('No se envió')}
   <div class="toast toast-center z-40">

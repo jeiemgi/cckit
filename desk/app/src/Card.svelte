@@ -4,14 +4,19 @@
   import Prototype from './Prototype.svelte';
   import Frame from './Frame.svelte';
   import Postpone from './Postpone.svelte';
-  import QuickAnswer from './QuickAnswer.svelte';
+  import Annotate from './Annotate.svelte';
   import { groupImages, groupVars, imageVars, frameOf } from './lib/images.js';
-  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName, quickOptions } from './lib/store.svelte.js';
+  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName, notify } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
-  // Step 0 is the summary, 1..n the questions, n + 1 the send step.
-  const last = $derived(card.items.length + 1);
+  // Step 0 is the summary, 1..n the questions, n + 1 the send step. Only a card with more than
+  // SUMMARY_FROM questions has a summary: a shorter one opens on its first unanswered question. A card
+  // with one question is one screen, which also sends (the maintainer, 2026-12-31).
+  const SUMMARY_FROM = 3;
+  const hasSummary = $derived(card.items.length > SUMMARY_FROM);
+  const single = $derived(card.items.length === 1);
+  const last = $derived(single ? 1 : card.items.length + 1);
   const sent = $derived(sentOn(card));
   const left = $derived(pendingOf(card));
   const dirty = $derived(card.items.filter((it) => isDirty(card, it.id)));
@@ -33,7 +38,8 @@
   // An address that opens on an image starts at that image's question, so closing it lands there.
   function firstStep() {
     const linked = desk.lightbox?.cardId === card.id && card.images?.find((im) => im.id === desk.lightbox.imageId);
-    return linked ? card.items.findIndex((it) => imagesOf(it).includes(linked)) + 1 : 0;
+    if (linked) return card.items.findIndex((it) => imagesOf(it).includes(linked)) + 1;
+    return hasSummary ? 0 : walk[0];
   }
   // A picture sits in its question. With one question every picture is that question's; with several, one
   // that names no question is about the whole card and stays in the summary.
@@ -42,15 +48,28 @@
   // The prototype is never in the summary: it opens in its question, the first one when none is named.
   const protoItem = $derived(card.prototype ? (card.prototype_item ?? card.items[0]?.id) : null);
   const holds = (it) => [protoItem === it.id && 'Prototipo', imagesOf(it).length && plural(imagesOf(it).length, 'imagen', 'imágenes')].filter(Boolean).join(' · ');
+  const mark = (it) => (isDirty(card, it.id) || annotatedDraft(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note || annotatedSent(card, it.id) ? 'done' : 'todo');
+  // «Empezar», «Siguiente» and «Atrás» walk the questions nobody had answered when the card was opened,
+  // not all of them; with none left they walk every question. Read once, so a question answered on the
+  // way is still a stop on the way back.
+  const walk = (() => {
+    const todo = card.items.flatMap((it, i) => (mark(it) === 'todo' ? [i + 1] : []));
+    return todo.length ? todo : card.items.map((_, i) => i + 1);
+  })();
+  const nextStep = (from) => walk.find((s) => s > from) ?? last;
+  const prevStep = (from) => walk.findLast((s) => s < from) ?? (hasSummary && from > 0 ? 0 : null);
   let step = $state(firstStep());
   let error = $state('');
   let sending = $state(false);
   $effect(() => { step; document.querySelector('.read')?.scrollTo(0, 0); scrollTo(0, 0); });
   const item = $derived(step >= 1 && step <= card.items.length ? card.items[step - 1] : null);
+  const back = $derived(prevStep(step));
+  const closeHref = $derived(desk.list === 'inbox' ? '#/' : `#/${desk.list}`);
+  // What the summary says about the whole card. A card with no summary shows it in its questions.
+  const hasContext = $derived(Boolean(card.irreversible || card.blocking || card.drafts?.length || lastEdit || card.why_html || card.why || card.links?.length || shared.length));
   const older = $derived(roundsBefore(card));
   const queue = $derived(inbox());
   const at = $derived(queue.findIndex((c) => c.id === card.id));
-  const mark = (it) => (isDirty(card, it.id) || annotatedDraft(card, it.id) ? 'draft' : sent[it.id]?.choice || sent[it.id]?.note || annotatedSent(card, it.id) ? 'done' : 'todo');
   const current = (it) => ({ choice: draftOf(card, it.id).choice ?? sent[it.id]?.choice, note: draftOf(card, it.id).note ?? sent[it.id]?.note });
   // The page marks the first option as recommended, so a label that says it too would say it twice.
   const optName = (label) => label?.replace(/\s*\((recomendad[oa]|recommended)\)\s*$/i, '');
@@ -61,15 +80,55 @@
   const previews = $derived(files.map((f) => URL.createObjectURL(f)));
   const attachedBefore = $derived((card.answers || []).flatMap((a) => a.attached || []));
   let fileError = $state('');
-  function addFiles(e) {
+  // The attached image open in the full-screen editor, where the person marks it and writes notes.
+  let editing = $state(null);
+  // Images come from the file picker, from a drop anywhere on the open card, at any step, or from a
+  // paste. A dropped or pasted image opens in the editor at once; `say` also shows a refusal as a toast,
+  // since the attach box may be on another step.
+  function takeFiles(list, { edit = false, say = false } = {}) {
     fileError = '';
-    const chosen = [...e.currentTarget.files].filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
-    e.currentTarget.value = '';
+    const all = [...list];
+    const chosen = all.filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+    if (all.length && !chosen.length) fileError = 'Solo se adjuntan imágenes PNG, JPEG, WebP o GIF.';
     if (chosen.some((f) => f.size > 5 * 1024 * 1024)) fileError = 'Cada imagen puede pesar hasta 5 MB.';
-    const next = [...files, ...chosen.filter((f) => f.size <= 5 * 1024 * 1024)];
+    const fit = chosen.filter((f) => f.size <= 5 * 1024 * 1024);
+    const next = [...files, ...fit];
     if (next.length > MAX_FILES) fileError = `Puedes adjuntar hasta ${MAX_FILES} imágenes.`;
     setFiles(card, next.slice(0, MAX_FILES));
+    const added = fit.find((f) => next.indexOf(f) < MAX_FILES);
+    if (edit && added) editing = added;
+    if (say && fileError) notify(fileError, 'error');
   }
+  function addFiles(e) {
+    takeFiles(e.currentTarget.files);
+    e.currentTarget.value = '';
+  }
+  // Dragging a file over the page shows where it lands; the drop is taken wherever it falls.
+  let dropping = $state(false);
+  let dropTimer;
+  const carriesFiles = (e) => card.status === 'open' && [...(e.dataTransfer?.types ?? [])].includes('Files');
+  function dragOver(e) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    dropping = true;
+    clearTimeout(dropTimer);
+    dropTimer = setTimeout(() => (dropping = false), 600); // a drag that left the window without a leave event
+  }
+  function dragOut(e) { if (!e.relatedTarget) { clearTimeout(dropTimer); dropping = false; } }
+  function drop(e) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    clearTimeout(dropTimer);
+    dropping = false;
+    takeFiles(e.dataTransfer.files, { edit: true, say: true });
+  }
+  function paste(e) {
+    const pasted = [...(e.clipboardData?.files ?? [])];
+    if (card.status !== 'open' || editing || !pasted.some((f) => f.type.startsWith('image/'))) return;
+    e.preventDefault();
+    takeFiles(pasted, { edit: true, say: true });
+  }
+  const veil = (el) => { el.showPopover?.(); };
 
   // "Aprobar todo": every row nobody answered yet takes its recommended option (agents list it first),
   // then the send step shows the result. Nothing is sent until "Enviar decisiones".
@@ -80,8 +139,12 @@
   }
   async function sendDecisions() {
     error = '';
+    if (!count) { error = 'Elige una opción, escribe una nota o marca una imagen antes de enviar.'; return; }
     sending = true;
-    try { await sendAll(card); }
+    try {
+      await sendAll(card);
+      notify(single ? 'Decisión enviada.' : 'Decisiones enviadas.');
+    }
     catch (e) { error = `No se envió (${e.message}). Tus decisiones siguen guardadas en este navegador; intenta de nuevo.`; }
     finally { sending = false; }
   }
@@ -114,11 +177,78 @@
   {/if}
 {/snippet}
 
+{#snippet context()}
+  {#if card.irreversible || card.blocking}
+    <p class="marks">
+      {#if card.irreversible}<span class="badge badge-neutral">No se puede deshacer</span>{/if}
+      {#if card.blocking}<span class="badge badge-warning">Un agente espera tu respuesta</span>{/if}
+    </p>
+  {/if}
+  {#each card.drafts || [] as d (d.id)}
+    <div class="drafted" role="group" aria-label="Respuesta redactada por {d.by}">
+      <p><strong>{d.by} redactó una respuesta</strong> · {ago(d.at)}</p>
+      <p class="drafted-answer">{d.choice ?? 'Sin opción'}{#if d.note}{' · '}“{d.note}”{/if}</p>
+      {#if d.stale}<p class="hint">La tarjeta cambió después del borrador; revísala antes de confirmar.</p>{/if}
+      <div class="drafted-actions">
+        <button class="btn btn-primary" disabled={draftBusy === d.id} onclick={() => onDraft(d, 'confirm')}>Confirmar</button>
+        <button class="btn" disabled={draftBusy === d.id} onclick={() => onDraft(d, 'discard')}>Descartar</button>
+      </div>
+    </div>
+  {/each}
+  {#if lastEdit}
+    <div class="edited">
+      <p><strong>El agente editó esta tarjeta</strong> · versión {lastEdit.version + 1}{#if lastEdit.note}: {lastEdit.note}{/if}</p>
+      {#if earlier}
+        <details open class="earlier">
+          <summary>Versión {earlier.version}, como se preguntó antes</summary>
+          <p><strong>{earlier.title}</strong></p>
+          {#if earlier.why_html}<div class="body">{@html earlier.why_html}</div>{/if}
+          <ul>{#each earlier.items as it}<li>{it.label}: {it.options.map((o) => o.label).join(' · ')}</li>{/each}</ul>
+        </details>
+      {:else}
+        <button class="btn btn-ghost btn-sm" onclick={showEarlier}>Ver la versión anterior</button>
+      {/if}
+      {#if earlierError}<p class="error" role="alert">{earlierError}</p>{/if}
+    </div>
+  {/if}
+  {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+  {#if card.links?.length}
+    <ul class="links" aria-label="Enlaces">
+      {#each card.links as l}<li><a href={l} target="_blank" rel="noopener">{l.replace(/^https:\/\//, '')}</a></li>{/each}
+    </ul>
+  {/if}
+  {@render shots(shared)}
+{/snippet}
+
+{#snippet attachBox()}
+  {#if card.status === 'open'}
+    <div class="field attach">
+      <span>Imágenes para tu respuesta (opcional, hasta {MAX_FILES})</span>
+      {#if files.length}
+        <ul class="attached">
+          {#each files as f, i}<li><button type="button" class="attached-open" onclick={() => (editing = f)} aria-label="Abrir la imagen adjunta {i + 1} para marcarla" title="Marcar y anotar"><img src={previews[i]} alt="Imagen adjunta {i + 1}" /></button><button class="btn btn-ghost btn-sm" onclick={() => setFiles(card, files.filter((x) => x !== f))}>Quitar</button></li>{/each}
+        </ul>
+      {/if}
+      {#if files.length < MAX_FILES}<label class="btn btn-outline">Adjuntar imágenes<input class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onchange={addFiles} /></label>{/if}
+      <p class="hint">También puedes soltar o pegar una imagen en cualquier parte de la tarjeta: se abre para que la marques y le dejes notas.</p>
+      {#if fileError}<p class="error" role="alert">{fileError}</p>{/if}
+    </div>
+  {/if}
+  {#if visual.marks.length || Object.keys(visual.image_notes).length || visual.proto_notes.length}
+    <p class="draft">Sin enviar también: {[visual.marks.length && `${visual.marks.length === 1 ? '1 marca' : `${visual.marks.length} marcas`} en imágenes`, Object.keys(visual.image_notes).length && `${Object.keys(visual.image_notes).length === 1 ? '1 nota' : `${Object.keys(visual.image_notes).length} notas`} de imagen`, visual.proto_notes.length && `${visual.proto_notes.length === 1 ? '1 nota' : `${visual.proto_notes.length} notas`} en el prototipo`].filter(Boolean).join(' · ')}.</p>
+  {/if}
+  {#if attachedBefore.length}
+    <div class="field"><span>Imágenes que enviaste antes</span>
+      <ul class="attached">{#each attachedBefore as a}<li><a href={a.src} target="_blank" rel="noopener"><img src={a.src} alt="Imagen enviada {a.n}" loading="lazy" /></a></li>{/each}</ul>
+    </div>
+  {/if}
+{/snippet}
+
 <article class="card-view" aria-labelledby="card-title">
   <header class="card-head">
    <div class="hero-in">
     <div class="hero-bar">
-      <a class="btn btn-ghost btn-square back" href={desk.list === 'inbox' ? '#/' : `#/${desk.list}`} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+      <a class="btn btn-ghost btn-square back" href={closeHref} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
       <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
       {#if at >= 0}
         <span class="hero-nav">
@@ -127,16 +257,19 @@
         </span>
       {/if}
       {#if !card.postponed}<Postpone {card} />{/if}
+      <a class="btn btn-ghost btn-square close-card" href={closeHref} aria-label="Cerrar la tarjeta" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></a>
     </div>
     <h2 id="card-title">{card.title}</h2>
     <Tags {card} />
+    {#if !single}
     <ol class="qbar" aria-label="Avance">
-      <li><button class="seg-end" aria-current={step === 0 ? 'step' : undefined} onclick={() => (step = 0)}>Resumen</button></li>
+      {#if hasSummary}<li><button class="seg-end" aria-current={step === 0 ? 'step' : undefined} onclick={() => (step = 0)}>Resumen</button></li>{/if}
       {#each card.items as it, i}
         <li class="seg-q"><button class="seg {mark(it)}" class:bare={card.items.length > 8} aria-current={i + 1 === step ? 'step' : undefined} aria-label="Pregunta {i + 1}: {it.label} ({mark(it) === 'done' ? 'enviada' : mark(it) === 'draft' ? 'guardada, sin enviar' : 'pendiente'})" title={it.label} onclick={() => (step = i + 1)}><span aria-hidden="true">{mark(it) === 'done' ? '✓' : i + 1}</span></button></li>
       {/each}
       <li><button class="seg-end" aria-current={step === last ? 'step' : undefined} onclick={() => (step = last)}>Enviar</button></li>
     </ol>
+    {/if}
    </div>
   </header>
 
@@ -159,51 +292,11 @@
       <section class="q" aria-labelledby="q-summary">
         <p class="q-count">Resumen</p>
         <p class="ask">
-          {#if left.length}<strong>{card.items.length === 1 ? 'Te toca decidir.' : `Te ${left.length === 1 ? 'falta' : 'faltan'} ${left.length} de ${card.items.length} decisiones.`}</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
+          {#if left.length}<strong>Te {left.length === 1 ? 'falta' : 'faltan'} {left.length} de {card.items.length} decisiones.</strong>{:else}<strong>Ya enviaste todas las decisiones.</strong>{/if}
           {#if dirty.length}<span class="draft"> {plural(dirty.length, 'decisión guardada', 'decisiones guardadas')} en este navegador, sin enviar.</span>{/if}
         </p>
-        {#if quickOptions(card) || desk.queued[card.id]}<QuickAnswer cards={[card]} />{/if}
-        {#if card.irreversible || card.blocking}
-          <p class="marks">
-            {#if card.irreversible}<span class="badge badge-neutral">No se puede deshacer</span>{/if}
-            {#if card.blocking}<span class="badge badge-warning">Un agente espera tu respuesta</span>{/if}
-          </p>
-        {/if}
-        {#each card.drafts || [] as d (d.id)}
-          <div class="drafted" role="group" aria-label="Respuesta redactada por {d.by}">
-            <p><strong>{d.by} redactó una respuesta</strong> · {ago(d.at)}</p>
-            <p class="drafted-answer">{d.choice ?? 'Sin opción'}{#if d.note}{' · '}“{d.note}”{/if}</p>
-            {#if d.stale}<p class="hint">La tarjeta cambió después del borrador; revísala antes de confirmar.</p>{/if}
-            <div class="drafted-actions">
-              <button class="btn btn-primary" disabled={draftBusy === d.id} onclick={() => onDraft(d, 'confirm')}>Confirmar</button>
-              <button class="btn" disabled={draftBusy === d.id} onclick={() => onDraft(d, 'discard')}>Descartar</button>
-            </div>
-          </div>
-        {/each}
-        {#if lastEdit}
-          <div class="edited">
-            <p><strong>El agente editó esta tarjeta</strong> · versión {lastEdit.version + 1}{#if lastEdit.note}: {lastEdit.note}{/if}</p>
-            {#if earlier}
-              <details open class="earlier">
-                <summary>Versión {earlier.version}, como se preguntó antes</summary>
-                <p><strong>{earlier.title}</strong></p>
-                {#if earlier.why_html}<div class="body">{@html earlier.why_html}</div>{/if}
-                <ul>{#each earlier.items as it}<li>{it.label}: {it.options.map((o) => o.label).join(' · ')}</li>{/each}</ul>
-              </details>
-            {:else}
-              <button class="btn btn-ghost btn-sm" onclick={showEarlier}>Ver la versión anterior</button>
-            {/if}
-            {#if earlierError}<p class="error" role="alert">{earlierError}</p>{/if}
-          </div>
-        {/if}
-        {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
-        {#if card.links?.length}
-          <ul class="links" aria-label="Enlaces">
-            {#each card.links as l}<li><a href={l} target="_blank" rel="noopener">{l.replace(/^https:\/\//, '')}</a></li>{/each}
-          </ul>
-        {/if}
-        {@render shots(shared)}
-        <h3 class="part">{card.items.length === 1 ? 'Lo que decides' : `Lo que decides, en ${card.items.length} preguntas`}</h3>
+        {@render context()}
+        <h3 class="part">Lo que decides, en {card.items.length} preguntas</h3>
         <ol class="review">
           {#each card.items as it, i}
             {@const c = current(it)}
@@ -226,12 +319,17 @@
       {@const d = draftOf(card, item.id)}
       {@const s = sent[item.id] || {}}
       <section class="q" aria-labelledby="q-{item.id}">
-        <p class="q-count">Pregunta {step} de {card.items.length}
+        <p class="q-count">{#if single}Tu decisión{:else}Pregunta {step} de {card.items.length}{/if}
           {#if s.choice && !isDirty(card, item.id)}<span class="ok">· Enviada {ago(s.at)}</span>{/if}
           {#if isDirty(card, item.id)}<span class="draft">· Guardada, sin enviar</span>{:else if annotatedDraft(card, item.id)}<span class="draft">· Notas en la imagen, sin enviar</span>{:else if !s.choice && annotatedSent(card, item.id)}<span class="ok">· Notas enviadas, sin opción</span>{/if}
         </p>
-        <h3 id="q-{item.id}">{item.label}</h3>
-        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{:else if card.items.length === 1 && card.why_html}<div class="body why">{@html card.why_html}</div>{:else if card.items.length === 1 && card.why}<p class="why">{card.why}</p>{/if}
+        <!-- A card with one question often asks it in its title: the heading is then kept for screen readers only. -->
+        <h3 id="q-{item.id}" class:sr={single && item.label === card.title}>{item.label}</h3>
+        {#if !hasSummary && hasContext}
+          {#if single}{@render context()}
+          {:else}<details class="older card-context" open={step === walk[0]}><summary>Contexto de la tarjeta</summary>{@render context()}</details>{/if}
+        {/if}
+        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
         {@render points(item.pros ?? [], item.cons ?? [])}
         {#if item.suggestion}<p class="tip"><strong>Sugerencia:</strong> {item.suggestion}</p>{/if}
         {@render shots(imagesOf(item))}
@@ -255,7 +353,8 @@
         <label class="note"><span>Nota (opcional)</span>
           <textarea class="textarea w-full" rows="2" value={d.note ?? s.note ?? ''} oninput={(e) => setDraft(card, item.id, { note: e.currentTarget.value })} placeholder="Qué cambiarías, o por qué"></textarea>
         </label>
-        <p class="hint">Se guarda en este navegador mientras eliges. Se envía todo junto al final.</p>
+        {#if single}{@render attachBox()}{/if}
+        <p class="hint">{single ? 'Se guarda en este navegador hasta que lo envíes.' : 'Se guarda en este navegador mientras eliges. Se envía todo junto al final.'}</p>
       </section>
     {:else}
       <section class="q" aria-labelledby="q-send">
@@ -279,27 +378,11 @@
           </label>
           {#if noteDirty(card)}<p class="draft">Nota guardada en este navegador, sin enviar.</p>{/if}
         {/if}
-        {#if card.status === 'open'}
-          <div class="field attach">
-            <span>Imágenes para tu respuesta (opcional, hasta {MAX_FILES})</span>
-            {#if files.length}
-              <ul class="attached">
-                {#each files as f, i}<li><img src={previews[i]} alt="Imagen adjunta {i + 1}" /><button class="btn btn-ghost btn-sm" onclick={() => setFiles(card, files.filter((x) => x !== f))}>Quitar</button></li>{/each}
-              </ul>
-            {/if}
-            {#if files.length < MAX_FILES}<label class="btn btn-outline">Adjuntar imágenes<input class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onchange={addFiles} /></label>{/if}
-            {#if fileError}<p class="error" role="alert">{fileError}</p>{/if}
-          </div>
+        {@render attachBox()}
+        {#if !count}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
+        {#if !hasSummary && left.some((it) => !current(it).choice && recommended(it))}
+          <button class="btn btn-outline btn-primary btn-lg approve" onclick={approveAll}>Aprobar todo lo recomendado</button>
         {/if}
-        {#if visual.marks.length || Object.keys(visual.image_notes).length || visual.proto_notes.length}
-          <p class="draft">Sin enviar también: {[visual.marks.length && `${visual.marks.length === 1 ? '1 marca' : `${visual.marks.length} marcas`} en imágenes`, Object.keys(visual.image_notes).length && `${Object.keys(visual.image_notes).length === 1 ? '1 nota' : `${Object.keys(visual.image_notes).length} notas`} de imagen`, visual.proto_notes.length && `${visual.proto_notes.length === 1 ? '1 nota' : `${visual.proto_notes.length} notas`} en el prototipo`].filter(Boolean).join(' · ')}.</p>
-        {/if}
-        {#if attachedBefore.length}
-          <div class="field"><span>Imágenes que enviaste antes</span>
-            <ul class="attached">{#each attachedBefore as a}<li><a href={a.src} target="_blank" rel="noopener"><img src={a.src} alt="Imagen enviada {a.n}" loading="lazy" /></a></li>{/each}</ul>
-          </div>
-        {/if}
-        {#if !count}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado desde el resumen.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
       </section>
     {/if}
 
@@ -327,16 +410,20 @@
 
   <footer class="bar">
     <div class="bar-in">
-      {#if step > 0}<button class="btn btn-lg" onclick={() => (step -= 1)}>Atrás</button>{/if}
+      {#if back !== null}<button class="btn btn-lg" onclick={() => (step = back)}>Atrás</button>{/if}
       {#if step < last}
-        <button class="btn grow btn-primary btn-lg" onclick={() => (step += 1)}>{step === 0 ? (card.items.length === 1 ? 'Ver la pregunta' : 'Empezar') : step === last - 1 ? 'Revisar y enviar' : 'Siguiente'}</button>
+        <button class="btn grow btn-primary btn-lg" onclick={() => (step = nextStep(step))}>{step === 0 ? 'Empezar' : nextStep(step) === last ? 'Revisar y enviar' : 'Siguiente'}</button>
       {:else if !count && !left.length}
         <a class="btn grow btn-lg" href="#/">Volver a Pendientes</a>
       {:else}
-        <button class="btn grow btn-primary btn-lg" disabled={!count || sending} onclick={sendDecisions}>{sending ? 'Enviando…' : `Enviar decisiones (${count})`}</button>
+        <button class="btn grow btn-primary btn-lg" disabled={sending} onclick={sendDecisions}>{sending ? 'Enviando…' : single ? 'Enviar decisión' : `Enviar decisiones (${count})`}</button>
       {/if}
     </div>
   </footer>
 </article>
 
 {#if desk.lightbox?.cardId === card.id}<Lightbox {card} />{/if}
+{#if editing}<Annotate {card} file={editing} onpick={(f) => (editing = f)} onclose={() => (editing = null)} />{/if}
+{#if dropping}<div class="drop-veil" popover="manual" aria-hidden="true" {@attach veil}><p>Suelta la imagen: se adjunta y se abre para marcarla</p></div>{/if}
+
+<svelte:window ondragover={dragOver} ondragleave={dragOut} ondrop={drop} onpaste={paste} />

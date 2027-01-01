@@ -125,6 +125,12 @@ export function deskTools(call) {
       run: async (args) => read(await call('POST', '/api/cards', jsonBody(args))),
     },
     {
+      name: 'tags_list',
+      description: 'The desk\'s tags before you tag a card: {rules, suggested, used: [{tag, cards}]}. Reuse a suggested or used tag when it fits; write a new one only when none does, following the rules.',
+      shape: {},
+      run: async () => read(await call('GET', '/api/tags')),
+    },
+    {
       name: 'edit_card',
       description:
         'Change an open, unanswered card this agent created, instead of closing it and posting a new one: the link stays and earlier versions are kept. Give the fields to replace (title, body_md, options, links, items, items_required, with the limits of cards_create) and note, which says what changed (at most 300 characters). An answered card refuses with 409: post a new card.',

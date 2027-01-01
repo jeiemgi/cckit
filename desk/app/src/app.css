@@ -141,6 +141,12 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 [data-color=purple]{--tc:#7c3aed}[data-color=teal]{--tc:#0d9488}[data-color=pink]{--tc:#db2777}
 .tags{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;margin:.5rem 0 .625rem}
 .tags form{display:inline}
+.tags .tag-add{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;flex:1 1 100%}
+.tag-add .input{width:12rem;max-width:100%}
+.tag-offer{cursor:pointer;border:0}
+.tag-offer:hover,.tag-offer:focus-visible{outline:2px solid color-mix(in oklab,var(--tc) 60%,transparent);outline-offset:1px}
+.tag-rule{flex:1 1 100%;margin:0}
+.tag-rules{margin:0;padding-left:1.125rem;display:grid;gap:.25rem;font-size:.875rem;color:var(--muted)}
 /* Ajustes: space says what belongs together, in three steps, each twice the one inside it. --r-item is between
    the parts of one group (a title and its line, a label and its field), --r-group between the groups of a
    section (its heading, its card, the fields in it), --r-region between sections. No part keeps its own margin. */
@@ -188,6 +194,10 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .hero-bar{display:flex;align-items:center;gap:.25rem;margin-left:-.5rem;min-height:var(--head-row)}
 .hero-from{flex:1;min-width:0;font-size:.8125rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-nav{display:flex}
+/* Closing the card: on a desk screen, where the list stays beside it (a phone has the back arrow). In a
+   wide pane it sits in the pane's own corner, outside the reading column. */
+.close-card{display:none}
+@container (min-width:54rem){.close-card{position:absolute;top:var(--head-pad);right:1rem}}
 .card-head h2{font-size:var(--head-title);line-height:1.3;margin:.125rem 0 .625rem}
 .qbar{list-style:none;display:flex;align-items:center;gap:.375rem;margin:.625rem 0 0;padding:0}
 .seg-q{flex:1;min-width:0}
@@ -315,6 +325,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
   .card-view{min-height:100%}
   .card-head{padding:var(--head-pad) 0 .75rem}.hero-in{max-width:44rem;margin:0 auto;padding:0 1rem}
   .hero-bar{margin-left:auto}.back{display:none}
+  .close-card{display:inline-flex}
   .card-head h2{font-size:1.375rem}
 }
 .replaced-box{border-top:1px solid var(--line);padding:1rem 0 .5rem}
@@ -468,6 +479,15 @@ dialog.proto-wrap::backdrop{background:transparent}
 .attach label.btn{position:relative;justify-self:start;min-height:3rem}
 .attached{display:flex;flex-wrap:wrap;gap:.75rem;margin:0;padding:0;list-style:none}
 .attached li{display:grid;gap:.25rem;justify-items:center}
+.attached-open{display:block;padding:0;border:0;background:none;border-radius:.5rem;cursor:zoom-in}
+.attached-open:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* While a file is dragged over the page: the whole window says where it lands. In the top layer (a
+   popover), so it also shows over an open image; it takes no pointer, the drop goes through it. */
+.drop-veil{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:1.5rem;border:.25rem dashed var(--color-primary);background:color-mix(in oklab,var(--color-primary) 16%,color-mix(in oklab,var(--color-base-100) 80%,transparent));color:var(--text);display:grid;place-items:center;pointer-events:none;font-size:1.25rem;font-weight:700;text-align:center}
+.drop-veil::backdrop{background:transparent}
+/* The editor of an attached image says more under the picture than the viewer does. */
+.annotate .lb-group{--h:calc(100dvh - 13.5rem)}
+.card-context{border-top:0;padding-top:0;margin:.25rem 0 .5rem}
 .attached img{display:block;width:6rem;height:6rem;object-fit:cover;border:1px solid var(--line);border-radius:.5rem}
 
 /* Screen changes: a short cross-fade (View Transitions); the rail stays put. */

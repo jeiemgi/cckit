@@ -353,7 +353,7 @@ test('the vault link: only an https DESK_VAULT_URL reaches the app, and the desk
   d.env.DESK_VAULT_URL = 'https://vault.example/keys';
   const me = (await get('/app/api/me')).body;
   assert.equal(me.vault_url, 'https://vault.example/keys');
-  assert.deepEqual(Object.keys(me).sort(), ['agent', 'desk', 'desks', 'id', 'logo', 'logout_csrf', 'project', 'role', 'tag_colors', 'vault_url']);
+  assert.deepEqual(Object.keys(me).sort(), ['agent', 'desk', 'desks', 'id', 'logo', 'logout_csrf', 'project', 'role', 'tag_colors', 'tag_suggestions', 'vault_url']);
 });
 
 test('an answer with only a note for the whole card counts as sent, as on the desk', async () => {
