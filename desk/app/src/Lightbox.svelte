@@ -7,6 +7,7 @@
   import { desk, visualOf, setVisual, sentMarks, withdrawMark, imageNoteOf, setImageNote, showImage, closeImage, morphName } from './lib/store.svelte.js';
 
   import Sizes from './Sizes.svelte';
+  import ShotBar from './ShotBar.svelte';
   import { groupImages, groupVars, imageVars, ratio } from './lib/images.js';
 
   let { card } = $props();
@@ -158,7 +159,15 @@
       <p class="lb-count">{title}{#if groups.length > 1 && group.includes(newest)}<span class="badge badge-neutral">La más reciente</span>{/if}</p>
       <div class="lb-tools">
         {#if pair}<Sizes phone={group[1] === shown[0]} onpick={size} />{/if}
-        {#if editable}<button class="btn btn-sm {marking ? 'btn-primary' : 'btn-outline'}" aria-pressed={marking} onclick={() => { marking = !marking; open = null; }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10a6 6 0 0 1 12 0c0 4.400-6 10-6 10z" /><circle cx="12" cy="11" r="2" /></svg>Marcar</button>{/if}
+        {#if editable}
+          <button class="btn btn-sm btn-square {marking ? 'btn-primary' : 'btn-outline'}" aria-pressed={marking} aria-label="Marcar puntos y cuadros" title="Marcar puntos y cuadros" onclick={() => { marking = !marking; open = null; }}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" /><path d="M12 2v6M12 16v6M2 12h6M16 12h6" /></svg></button>
+          {#each shown as im (im.id)}
+            <div class="dropdown dropdown-end">
+              <button type="button" class="btn btn-sm btn-square {imageNoteOf(card, im.id) ? 'btn-primary' : 'btn-outline'}" aria-label="Nota sobre la imagen entera" title="Nota sobre la imagen entera"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg></button>
+              <div class="dropdown-content lb-note"><textarea class="textarea textarea-bordered" rows="3" aria-label="Nota sobre la imagen entera" value={imageNoteOf(card, im.id)} oninput={(e) => setImageNote(card, im.id, e.currentTarget.value)} placeholder="Nota sobre la imagen entera (opcional)"></textarea></div>
+            </div>
+          {/each}
+        {/if}
       </div>
       <button class="btn btn-ghost btn-square" onclick={closeImage} aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </header>
@@ -168,6 +177,7 @@
         {#each shown as im (im.id)}
           {@const drawing = drag?.id === im.id && dragged(drag.start, drag.now)}
           <div class="lb-item" style="{imageVars(im)};view-transition-class:shot;view-transition-name:{morphName(im)}">
+          <ShotBar {im} />
           <div class="lb-frame" class:editable={editable && marking && !open} class:zoomable={!marking} class:drawing bind:this={frames[im.id]} onclick={click} onpointerdown={(e) => down(e, im.id)} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)} role="presentation">
             <img src={im.src} alt={im.alt} width={im.width} height={im.height} draggable="false" />
             {#each marksOn('before', im.id) as m, i}{@render pin(m, m.n, im.id, 'before', i)}{/each}
@@ -201,19 +211,6 @@
         {/if}
       </div>
     {/if}
-    <div class="lb-side">
-      {#if editable}<p class="hint">{marking ? 'Haz clic para marcar un punto o arrastra para marcar un cuadro.' : 'Haz clic en la imagen para acercarla o alejarla. Para dejar una nota sobre un punto, activa «Marcar».'}{#if unsent}{' '}{unsent === 1 ? '1 marca guardada' : `${unsent} marcas guardadas`} en este navegador, sin enviar: se envían con «Enviar decisiones» al final de la tarjeta.{/if}</p>{/if}
-      <div class="lb-row">
-        {#if editable}
-          {#each shown as im (im.id)}
-            {@const what = 'Nota sobre la imagen entera (opcional)'}
-            <label class="field"><span class="sr">{what}</span>
-              <textarea class="textarea textarea-bordered" rows="1" value={imageNoteOf(card, im.id)} oninput={(e) => setImageNote(card, im.id, e.currentTarget.value)} placeholder={what}></textarea>
-            </label>
-          {/each}
-        {/if}
-        <button class="btn btn-primary" onclick={closeImage}>Listo</button>
-      </div>
-    </div>
+    <p class="lb-hint">{marking ? 'Clic: punto · Arrastrar: cuadro' : `Clic: acercar o alejar${editable ? ' · Activa «Marcar» para dejar puntos y cuadros con nota' : ''}`}{unsent ? ` · ${unsent === 1 ? '1 marca sin enviar: se envía' : `${unsent} marcas sin enviar: se envían`} con la tarjeta` : ''}</p>
   </dialog>
 {/if}

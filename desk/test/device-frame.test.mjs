@@ -25,7 +25,7 @@ test('the frame is 6 px thick and animates between the window and the phone', ()
 });
 
 test('a screen at two sizes shows one at a time behind the size switch', () => {
-  assert.match(src('Sizes.svelte'), />Computadora<[\s\S]*>Teléfono</);
+  assert.match(src('Sizes.svelte'), /aria-label="Computadora" title="Computadora"[\s\S]*aria-label="Teléfono" title="Teléfono"/);
   assert.match(src('Card.svelte'), /phoneOf\[g\[0\]\.id\] \? g\[1\] : g\[0\]/);
   assert.match(src('Lightbox.svelte'), /\{#each shown as im \(im\.id\)\}/);
   assert.match(src('Prototype.svelte'), /<Sizes \{phone\}/);
@@ -37,4 +37,15 @@ test('in the viewer a click zooms; marking starts from the Marcar button', () =>
   assert.match(s, /if \(!editable \|\| !marking \|\| open/);
   assert.match(s, /aria-pressed=\{marking\}/);
   assert.match(s, /if \(!marking && !open && !e\.target\.closest\('\.mk'\)\) zoom = !zoom/);
+});
+
+test('an image has its own frame with what the capture is, and the viewer has no white bar', () => {
+  assert.match(src('ShotBar.svelte'), /NAME\[kind\]\}\{im\.width && im\.height \? ` · \$\{im\.width\} × \$\{im\.height\}`/);
+  assert.match(src('Card.svelte'), /<span class="shot-frame"><ShotBar \{im\} \/>/);
+  const s = src('Lightbox.svelte');
+  assert.match(s, /<ShotBar \{im\} \/>/);
+  assert.doesNotMatch(s, /lb-side/);
+  assert.match(s, /<p class="lb-hint">/);
+  assert.match(s, /aria-label="Marcar puntos y cuadros"/);
+  assert.match(s, /aria-label="Nota sobre la imagen entera" title=/);
 });
