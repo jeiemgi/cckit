@@ -424,10 +424,11 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .shot img{display:block;width:100%;height:auto}
 /* An image's own frame: a thin edge and a strip that says what the capture is. Not the device frame. */
 .ico{width:1rem;height:1rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.shot-frame{display:block;border:1px solid var(--line);border-radius:.625rem;overflow:hidden;background:var(--surface)}
-.shot-bar{display:flex;align-items:center;gap:.5rem;padding:.375rem .625rem;border-bottom:1px solid var(--line);font-size:.75rem;line-height:1.25rem;color:var(--muted);text-align:start}
-.shot-what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text)}
-.shot-dims{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.shot{min-width:min(100%,12rem);max-width:100%}
+.shot-frame{display:block;min-width:0;border:1px solid var(--line);border-radius:.625rem;overflow:hidden;background:var(--surface)}
+.shot-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.375rem .625rem;border-bottom:1px solid var(--line);font-size:.75rem;line-height:1.25rem;color:var(--muted);text-align:start}
+.shot-what{flex:1 1 6rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text)}
+.shot-dims{font-variant-numeric:tabular-nums}
 .lightbox .shot-bar{border:1px solid #2a2f36;border-bottom:0;border-radius:.5rem .5rem 0 0;background:#14171b;color:#aeb4bd}
 .lightbox .shot-what{color:#fff}
 .lightbox .lb-frame{outline:1px solid #2a2f36}
