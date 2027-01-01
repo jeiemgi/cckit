@@ -7,7 +7,7 @@
   import Postpone from './Postpone.svelte';
   import Annotate from './Annotate.svelte';
   import { groupImages, groupVars, imageVars } from './lib/images.js';
-  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName, notify } from './lib/store.svelte.js';
+  import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, notify } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
   let { card } = $props();
@@ -163,7 +163,7 @@
   {@const fresh = newMarks(im)}
   {@const old = sentMarks(card, im.id).length}
   <figure class="shot" style={imageVars(im)}>
-    <button id="shot-{im.id}" class="shot-btn" style:view-transition-class="shot" style:view-transition-name={desk.lightbox ? 'none' : morphName(im)} onclick={() => openImage(card, im)} aria-label="Abrir {im.alt}{card.status === 'open' ? ' para marcarla' : ''}">
+    <button id="shot-{im.id}" class="shot-btn" onclick={() => openImage(card, im)} aria-label="Abrir {im.alt}{card.status === 'open' ? ' para marcarla' : ''}">
       <span class="shot-frame"><ShotBar {im} /><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></span>
     </button>
     {#if fresh || old}<figcaption class="meta">{[fresh && `${fresh === 1 ? '1 marca' : `${fresh} marcas`} sin enviar`, old && `${old === 1 ? '1 marca enviada' : `${old} marcas enviadas`}`].filter(Boolean).join(' · ')}</figcaption>{/if}

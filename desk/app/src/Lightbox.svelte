@@ -4,7 +4,7 @@
   // the image, turns marking on: then a tap marks a point, a drag marks a box. Placing a mark opens its note floating beside it; tapping a mark
   // opens it again. Marks sent before show faded, and the person can take back their own. Arrows (and the
   // ← → keys) move between the card's images; Esc closes the note, then the image, and so does the browser's Back.
-  import { desk, visualOf, setVisual, sentMarks, withdrawMark, imageNoteOf, setImageNote, showImage, closeImage, morphName } from './lib/store.svelte.js';
+  import { desk, visualOf, setVisual, sentMarks, withdrawMark, imageNoteOf, setImageNote, showImage, closeImage } from './lib/store.svelte.js';
 
   import Sizes from './Sizes.svelte';
   import ShotBar from './ShotBar.svelte';
@@ -176,7 +176,7 @@
       <div class="lb-scroll" bind:this={scroller} onscroll={placeNote}><div class="lb-group" style={groupVars(shown)}>
         {#each shown as im (im.id)}
           {@const drawing = drag?.id === im.id && dragged(drag.start, drag.now)}
-          <div class="lb-item" style="{imageVars(im)};view-transition-class:shot;view-transition-name:{morphName(im)}">
+          <div class="lb-item" style={imageVars(im)}>
           <ShotBar {im} />
           <div class="lb-frame" class:editable={editable && marking && !open} class:zoomable={!marking} class:drawing bind:this={frames[im.id]} onclick={click} onpointerdown={(e) => down(e, im.id)} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)} role="presentation">
             <img src={im.src} alt={im.alt} width={im.width} height={im.height} draggable="false" />
