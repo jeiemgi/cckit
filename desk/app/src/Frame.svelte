@@ -1,6 +1,6 @@
 <script>
   // The device frame around a prototype: a window or a phone. Images carry no frame. Design: the
-  // "Device frames" page of the TEDOS-DS Figma file. One element for both kinds, so a change animates.
+  // "Device frames" page of the design file. One element for both kinds, so a change animates.
   let { kind = 'window', label = '', children } = $props();
 </script>
 
