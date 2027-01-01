@@ -2,10 +2,10 @@
   import Tags from './Tags.svelte';
   import Lightbox from './Lightbox.svelte';
   import Prototype from './Prototype.svelte';
-  import Frame from './Frame.svelte';
+  import Sizes from './Sizes.svelte';
   import Postpone from './Postpone.svelte';
   import Annotate from './Annotate.svelte';
-  import { groupImages, groupVars, imageVars, frameOf } from './lib/images.js';
+  import { groupImages, groupVars, imageVars } from './lib/images.js';
   import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, morphName, notify } from './lib/store.svelte.js';
   import { md, ago, plural, place } from './lib/text.js';
 
@@ -148,23 +148,25 @@
     catch (e) { error = `No se envió (${e.message}). Tus decisiones siguen guardadas en este navegador; intenta de nuevo.`; }
     finally { sending = false; }
   }
+  // A screen sent at two sizes shows one at a time: by the desktop image's id, whether the phone one shows.
+  let phoneOf = $state({});
 </script>
 
-{#snippet shot(im, pair)}
+{#snippet shot(im)}
   {@const fresh = newMarks(im)}
   {@const old = sentMarks(card, im.id).length}
   <figure class="shot" style={imageVars(im)}>
     <button id="shot-{im.id}" class="shot-btn" style:view-transition-class="shot" style:view-transition-name={desk.lightbox ? 'none' : morphName(im)} onclick={() => openImage(card, im)} aria-label="Abrir {im.alt}{card.status === 'open' ? ' para marcarla' : ''}">
-      <Frame kind={frameOf(im)} label={pair && frameOf(im) === 'window' ? 'Computadora' : ''}><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></Frame>
+      <img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" />
     </button>
     {#if fresh || old}<figcaption class="meta">{[fresh && `${fresh === 1 ? '1 marca' : `${fresh} marcas`} sin enviar`, old && `${old === 1 ? '1 marca enviada' : `${old} marcas enviadas`}`].filter(Boolean).join(' · ')}</figcaption>{/if}
   </figure>
 {/snippet}
 {#snippet shots(images)}
   {#each groupImages(images) as g}
-    <div class="shots" class:pair={g.length === 2} style={groupVars(g)}>
-      {#each g as im}{@render shot(im, g.length === 2)}{/each}
-    </div>
+    {@const im = phoneOf[g[0].id] ? g[1] : g[0]}
+    {#if g.length === 2}<div class="shots-size"><Sizes phone={!!phoneOf[g[0].id]} onpick={(v) => (phoneOf[g[0].id] = v)} /></div>{/if}
+    <div class="shots" style={groupVars([im])}>{@render shot(im)}</div>
   {/each}
 {/snippet}
 

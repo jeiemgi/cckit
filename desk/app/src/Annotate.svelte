@@ -6,8 +6,7 @@
   // stored as marks of the card. «Listo», Esc or the × keep them; the arrows move between the
   // attached images.
   import { filesOf, setFiles, drawnOf, redraw } from './lib/store.svelte.js';
-  import Frame from './Frame.svelte';
-  import { groupVars, imageVars, frameOf, ratio } from './lib/images.js';
+  import { groupVars, imageVars, ratio } from './lib/images.js';
 
   let { card, file, onpick, onclose } = $props();
   const files = $derived(filesOf(card));
@@ -141,7 +140,7 @@
 <svelte:window onkeydown={key} onresize={placeNote} />
 
 <dialog class="modal lightbox annotate" aria-label="Marcar la imagen adjunta" tabindex="-1" bind:this={dialog} oncancel={cancel}>
-  <header class="lb-head">
+  <header class="lb-head" data-theme="dark">
     <p class="lb-count">Imagen adjunta{files.length > 1 ? ` ${index + 1} de ${files.length}` : ''}</p>
     <button class="btn btn-ghost btn-square" onclick={finish} aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
   </header>
@@ -150,7 +149,7 @@
     <div class="lb-scroll" onscroll={placeNote}><div class="lb-group" style={im ? groupVars([im]) : ''}>
       {#each [src] as shown (shown)}
         {@const drawing = drag && dragged(drag.start, drag.now)}
-        <div class="lb-item" style={im ? imageVars(im) : ''}><Frame kind={im ? frameOf(im) : 'plain'}>
+        <div class="lb-item" style={im ? imageVars(im) : ''}>
           <div class="lb-frame" class:editable={open === null} class:drawing bind:this={frame} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)} role="presentation">
             <img {src} alt="Imagen adjunta {index + 1}" draggable="false" onload={loaded} />
             {#each marks as m, i}
@@ -163,7 +162,7 @@
               <span class="mk new box" style="left:{Math.min(a.x, b.x) * 100}%;top:{Math.min(a.y, b.y) * 100}%;width:{Math.abs(b.x - a.x) * 100}%;height:{Math.abs(b.y - a.y) * 100}%"></span>
             {/if}
           </div>
-        </Frame></div>
+        </div>
       {/each}
     </div></div>
     {#if files.length > 1}<button class="lb-arrow next" onclick={() => go(1)} aria-label="Imagen siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>{/if}
