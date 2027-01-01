@@ -151,6 +151,12 @@
   }
   // A screen sent at two sizes shows one at a time: by the desktop image's id, whether the phone one shows.
   let phoneOf = $state({});
+  // The card's description beside its title: its context when that is one short plain paragraph. Longer or
+  // formatted context stays in the body.
+  const lede = $derived.by(() => {
+    const w = (card.why ?? '').trim();
+    return w && w.length <= 280 && !/\n\s*\n|[`|#*_\[<]|^\s*[-\d]/m.test(w) ? w : '';
+  });
 </script>
 
 {#snippet shot(im)}
@@ -214,7 +220,7 @@
       {#if earlierError}<p class="error" role="alert">{earlierError}</p>{/if}
     </div>
   {/if}
-  {#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}
+  {#if !lede}{#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}{/if}
   {#if card.links?.length}
     <ul class="links" aria-label="Enlaces">
       {#each card.links as l}<li><a href={l} target="_blank" rel="noopener">{l.replace(/^https:\/\//, '')}</a></li>{/each}
@@ -223,20 +229,29 @@
   {@render shots(shared)}
 {/snippet}
 
-{#snippet attachBox()}
-  {#if card.status === 'open'}
-    <div class="field attach">
-      <span>Imágenes para tu respuesta (opcional, hasta {MAX_FILES})</span>
-      {#if files.length}
-        <ul class="attached">
-          {#each files as f, i}<li><button type="button" class="attached-open" onclick={() => (editing = f)} aria-label="Abrir la imagen adjunta {i + 1} para marcarla" title="Marcar y anotar"><img src={previews[i]} alt="Imagen adjunta {i + 1}" /></button><button class="btn btn-ghost btn-sm" onclick={() => setFiles(card, files.filter((x) => x !== f))}>Quitar</button></li>{/each}
-        </ul>
+<!-- The note and the images of an answer, one block: the text, the attached thumbnails and the attach button
+     share one bordered field. `text` is null where there is no note to write, only images. -->
+{#snippet compose(label, text, withFiles)}
+  <div class="compose-field">
+    <span class="compose-label">{label}</span>
+    <div class="compose">
+      {#if text}<textarea class="compose-text" rows="2" aria-label={label} value={text.value} oninput={text.oninput} placeholder={text.placeholder}></textarea>{/if}
+      {#if withFiles && card.status === 'open'}
+        {#if files.length}
+          <ul class="attached">
+            {#each files as f, i}<li><button type="button" class="attached-open" onclick={() => (editing = f)} aria-label="Abrir la imagen adjunta {i + 1} para marcarla" title="Marcar y anotar"><img src={previews[i]} alt="Imagen adjunta {i + 1}" /></button><button type="button" class="attached-x" aria-label="Quitar la imagen adjunta {i + 1}" title="Quitar" onclick={() => setFiles(card, files.filter((x) => x !== f))}>×</button></li>{/each}
+          </ul>
+        {/if}
+        <div class="compose-foot">
+          {#if files.length < MAX_FILES}<label class="btn btn-ghost btn-sm compose-attach"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.500 3.500 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7" /></svg>Adjuntar imagen<input class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onchange={addFiles} /></label>{/if}
+          <span class="compose-hint">{files.length}/{MAX_FILES} · También puedes soltar o pegar una imagen: se abre para marcarla.</span>
+        </div>
       {/if}
-      {#if files.length < MAX_FILES}<label class="btn btn-outline">Adjuntar imágenes<input class="sr" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple onchange={addFiles} /></label>{/if}
-      <p class="hint">También puedes soltar o pegar una imagen en cualquier parte de la tarjeta: se abre para que la marques y le dejes notas.</p>
-      {#if fileError}<p class="error" role="alert">{fileError}</p>{/if}
     </div>
-  {/if}
+    {#if withFiles && fileError}<p class="error" role="alert">{fileError}</p>{/if}
+  </div>
+{/snippet}
+{#snippet attachBox()}
   {#if visual.marks.length || Object.keys(visual.image_notes).length || visual.proto_notes.length}
     <p class="draft">Sin enviar también: {[visual.marks.length && `${visual.marks.length === 1 ? '1 marca' : `${visual.marks.length} marcas`} en imágenes`, Object.keys(visual.image_notes).length && `${Object.keys(visual.image_notes).length === 1 ? '1 nota' : `${Object.keys(visual.image_notes).length} notas`} de imagen`, visual.proto_notes.length && `${visual.proto_notes.length === 1 ? '1 nota' : `${visual.proto_notes.length} notas`} en el prototipo`].filter(Boolean).join(' · ')}.</p>
   {/if}
@@ -249,8 +264,7 @@
 
 <article class="card-view" aria-labelledby="card-title">
   <header class="card-head">
-   <div class="hero-in">
-    <div class="hero-bar">
+    <div class="card-bar">
       <a class="btn btn-ghost btn-square back" href={closeHref} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
       <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
       {#if at >= 0}
@@ -262,7 +276,9 @@
       {#if !card.postponed}<Postpone {card} />{/if}
       <a class="btn btn-ghost btn-square close-card" href={closeHref} aria-label="Cerrar la tarjeta" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></a>
     </div>
+   <div class="hero-in">
     <h2 id="card-title">{card.title}</h2>
+    {#if lede}<p class="card-lede">{lede}</p>{/if}
     <Tags {card} />
     {#if !single}
     <ol class="qbar" aria-label="Avance">
@@ -353,9 +369,7 @@
           {/each}
         </fieldset>
         {/if}
-        <label class="note"><span>Nota (opcional)</span>
-          <textarea class="textarea w-full" rows="2" value={d.note ?? s.note ?? ''} oninput={(e) => setDraft(card, item.id, { note: e.currentTarget.value })} placeholder="Qué cambiarías, o por qué"></textarea>
-        </label>
+        {@render compose(single ? 'Nota e imágenes (opcional)' : 'Nota (opcional)', { value: d.note ?? s.note ?? '', oninput: (e) => setDraft(card, item.id, { note: e.currentTarget.value }), placeholder: 'Qué cambiarías, o por qué' }, single)}
         {#if single}{@render attachBox()}{/if}
         <p class="hint">{single ? 'Se guarda en este navegador hasta que lo envíes.' : 'Se guarda en este navegador mientras eliges. Se envía todo junto al final.'}</p>
       </section>
@@ -375,12 +389,8 @@
             </button></li>
           {/each}
         </ul>
-        {#if withNote}
-          <label class="field card-note"><span>Nota para toda la tarjeta (opcional)</span>
-            <textarea class="textarea textarea-bordered" rows="3" value={cardNoteOf(card) ?? sentNote(card)} oninput={(e) => setCardNote(card, e.currentTarget.value)} placeholder="Algo que valga para todas las decisiones"></textarea>
-          </label>
-          {#if noteDirty(card)}<p class="draft">Nota guardada en este navegador, sin enviar.</p>{/if}
-        {/if}
+        {@render compose(withNote ? 'Nota para toda la tarjeta e imágenes (opcional)' : 'Imágenes para tu respuesta (opcional)', withNote ? { value: cardNoteOf(card) ?? sentNote(card), oninput: (e) => setCardNote(card, e.currentTarget.value), placeholder: 'Algo que valga para todas las decisiones' } : null, true)}
+        {#if withNote && noteDirty(card)}<p class="draft">Nota guardada en este navegador, sin enviar.</p>{/if}
         {@render attachBox()}
         {#if !count}<p class="hint">{left.length ? 'Aún no eliges nada nuevo. Vuelve a las preguntas o aprueba lo recomendado.' : 'Todo está enviado. No tienes que hacer nada más.'}</p>{/if}
         {#if !hasSummary && left.some((it) => !current(it).choice && recommended(it))}
