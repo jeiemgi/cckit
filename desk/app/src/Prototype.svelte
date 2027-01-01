@@ -4,11 +4,13 @@
   // by postMessage; they are kept with the card's other unsent pieces and go with "Enviar decisiones".
   // A message is trusted only from this frame's own window; note text is shown as text.
   import Frame from './Frame.svelte';
+  import Sizes from './Sizes.svelte';
   import { visualOf, setVisual } from './lib/store.svelte.js';
 
   let { card } = $props();
   let frame = $state(null);
   let full = $state(false);
+  let phone = $state(false); // the size the frame shows; it animates to the other
   let box = $state(null);
   $effect(() => {
     if (!box) return;
@@ -53,6 +55,7 @@
 <section class="proto-sec" aria-labelledby="proto-h">
   <div class="proto-top">
     <h4 id="proto-h">Prototipo</h4>
+    <Sizes {phone} onpick={(v) => (phone = v)} />
     <button class="btn btn-outline btn-sm" onclick={() => (full = true)}>Ver en grande</button>
     <a class="btn btn-ghost btn-sm" href={card.prototype} target="_blank" rel="noopener noreferrer">En otra pestaña</a>
   </div>
@@ -61,7 +64,7 @@
        prototype grows above everything without moving in the page, and its frame does not reload. -->
   <dialog class="proto-wrap" class:full aria-label="Prototipo" bind:this={box} onclose={() => (full = false)}>
     {#if full}<button class="btn proto-close" onclick={() => (full = false)}>Cerrar el prototipo</button>{/if}
-    <Frame label="Prototipo"><iframe bind:this={frame} class="proto" src={card.prototype} title="Prototipo" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe></Frame>
+    <Frame kind={phone ? 'phone' : 'window'} label="Prototipo"><iframe bind:this={frame} class="proto" src={card.prototype} title="Prototipo" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe></Frame>
   </dialog>
   {#if notes.length}
     <ol class="lb-marks" aria-label="Tus notas en el prototipo, sin enviar">

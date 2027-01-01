@@ -1,25 +1,32 @@
 <script>
-  // One of the card's images, large, over the card; the desktop and phone images of one screen open side
-  // by side (one at a time on a narrow screen). Over the image the cursor is the point it would
-  // leave: a tap marks a point, a drag marks a box. Placing a mark opens its note floating beside it; tapping a mark
+  // One of the card's images, large, over the card, with no frame. The desktop and phone images of one
+  // screen show one at a time, behind the size switch. A click zooms in and out. "Marcar", a button outside
+  // the image, turns marking on: then a tap marks a point, a drag marks a box. Placing a mark opens its note floating beside it; tapping a mark
   // opens it again. Marks sent before show faded, and the person can take back their own. Arrows (and the
   // ← → keys) move between the card's images; Esc closes the note, then the image, and so does the browser's Back.
   import { desk, visualOf, setVisual, sentMarks, withdrawMark, imageNoteOf, setImageNote, showImage, closeImage, morphName } from './lib/store.svelte.js';
 
-  import { MediaQuery } from 'svelte/reactivity';
-  import Frame from './Frame.svelte';
-  import { groupImages, groupVars, imageVars, frameOf, ratio } from './lib/images.js';
+  import Sizes from './Sizes.svelte';
+  import { groupImages, groupVars, imageVars, ratio } from './lib/images.js';
 
   let { card } = $props();
-  const narrow = new MediaQuery('max-width: 48rem');
   const images = $derived(card.images || []);
   const index = $derived(Math.max(0, images.findIndex((im) => im.id === desk.lightbox?.imageId)));
-  const groups = $derived(narrow.current ? images.map((im) => [im]) : groupImages(images));
+  const groups = $derived(groupImages(images));
   const at = $derived(Math.max(0, groups.findIndex((g) => g.includes(images[index]))));
   const group = $derived(groups[at] ?? []);
   const pair = $derived(group.length === 2);
+  const shown = $derived(images[index] ? [images[index]] : []); // one image at a time
+  let marking = $state(false);
+  let zoom = $state(false);
+  let skip = false; // the click that closed a note does not zoom
+  function size(phone) { zoom = false; open = null; showImage(card, group[phone ? 1 : 0]); }
+  function click(e) {
+    if (skip) { skip = false; return; }
+    if (!marking && !open && !e.target.closest('.mk')) zoom = !zoom;
+  }
   // A tall capture (a whole page) shows at a readable width and scrolls; marks stay on the image.
-  const tall = $derived(group.length === 1 && 1 / ratio(group[0]) > 1.5);
+  const tall = $derived(shown.length === 1 && 1 / ratio(shown[0]) > 1.5);
   let scroller = $state(null);
   const newest = $derived(images.reduce((best, im) => (!best || (im.created_at ?? '') > (best.created_at ?? '') ? im : best), null));
   const mineOn = (id) => visualOf(card).marks.filter((m) => m.image_id === id);
@@ -30,8 +37,7 @@
   let drag = $state(null); // { id, start, now }
   let error = $state('');
   let dialog = $state(null);
-  const SIZES = ['computadora', 'teléfono']; // the order of a pair
-  const title = $derived(pair ? `Computadora y teléfono${groups.length > 1 ? ` · ${at + 1} de ${groups.length}` : ''}` : `Imagen ${at + 1} de ${groups.length}`);
+  const title = $derived(`Imagen ${at + 1} de ${groups.length}`);
   let open = $state(null); // { id, list: 'mine' | 'before', i }: the mark whose note floats beside it
   let pop = $state(null);
   let popAt = $state({ left: 0, top: 0 });
@@ -39,6 +45,7 @@
 
   const go = (d) => {
     open = null;
+    zoom = false;
     error = '';
     showImage(card, groups[(at + d + groups.length) % groups.length][0]);
   };
@@ -49,7 +56,7 @@
   }
   const dragged = (a, b) => Math.hypot(b.px - a.px, b.py - a.py) > 8; // less is a tap that slipped
   function down(e, id) {
-    if (!editable || open || e.button > 0) return; // with a note open, a tap outside only closes it
+    if (!editable || !marking || open || e.button > 0) return; // with a note open, a tap outside only closes it
     frames[id].setPointerCapture(e.pointerId);
     drag = { id, start: spot(e, id), now: spot(e, id) };
   }
@@ -147,17 +154,21 @@
 
 {#if group.length}
   <dialog class="modal lightbox" aria-label={title} tabindex="-1" bind:this={dialog} oncancel={cancel} onclose={() => { if (desk.lightbox) closeImage(); }}>
-    <header class="lb-head">
+    <header class="lb-head" data-theme="dark">
       <p class="lb-count">{title}{#if groups.length > 1 && group.includes(newest)}<span class="badge badge-neutral">La más reciente</span>{/if}</p>
+      <div class="lb-tools">
+        {#if pair}<Sizes phone={group[1] === shown[0]} onpick={size} />{/if}
+        {#if editable}<button class="btn btn-sm {marking ? 'btn-primary' : 'btn-outline'}" aria-pressed={marking} onclick={() => { marking = !marking; open = null; }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10a6 6 0 0 1 12 0c0 4.400-6 10-6 10z" /><circle cx="12" cy="11" r="2" /></svg>Marcar</button>{/if}
+      </div>
       <button class="btn btn-ghost btn-square" onclick={closeImage} aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </header>
-    <div class="lb-stage" class:solo={groups.length === 1} class:tall onpointerdown={() => { if (open) closeNote(); }} role="presentation">
+    <div class="lb-stage" class:solo={groups.length === 1} class:tall={tall && !zoom} class:zoom onpointerdown={() => { if (open) { skip = true; closeNote(); } else skip = false; }} role="presentation">
       {#if groups.length > 1}<button class="lb-arrow prev" onclick={() => go(-1)} aria-label="Imagen anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>{/if}
-      <div class="lb-scroll" bind:this={scroller} onscroll={placeNote}><div class="lb-group" style={groupVars(group)}>
-        {#each group as im (im.id)}
+      <div class="lb-scroll" bind:this={scroller} onscroll={placeNote}><div class="lb-group" style={groupVars(shown)}>
+        {#each shown as im (im.id)}
           {@const drawing = drag?.id === im.id && dragged(drag.start, drag.now)}
-          <div class="lb-item" style="{imageVars(im)};view-transition-class:shot;view-transition-name:{morphName(im)}"><Frame kind={frameOf(im)} label={pair && frameOf(im) === 'window' ? 'Computadora' : ''}>
-          <div class="lb-frame" class:editable={editable && !open} class:drawing bind:this={frames[im.id]} onpointerdown={(e) => down(e, im.id)} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)} role="presentation">
+          <div class="lb-item" style="{imageVars(im)};view-transition-class:shot;view-transition-name:{morphName(im)}">
+          <div class="lb-frame" class:editable={editable && marking && !open} class:zoomable={!marking} class:drawing bind:this={frames[im.id]} onclick={click} onpointerdown={(e) => down(e, im.id)} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)} role="presentation">
             <img src={im.src} alt={im.alt} width={im.width} height={im.height} draggable="false" />
             {#each marksOn('before', im.id) as m, i}{@render pin(m, m.n, im.id, 'before', i)}{/each}
             {#each mineOn(im.id) as m, i}{@render pin(m, i + 1, im.id, 'mine', i)}{/each}
@@ -166,7 +177,7 @@
               <span class="mk new box" style="left:{Math.min(a.x, b.x) * 100}%;top:{Math.min(a.y, b.y) * 100}%;width:{Math.abs(b.x - a.x) * 100}%;height:{Math.abs(b.y - a.y) * 100}%"></span>
             {/if}
           </div>
-          </Frame></div>
+          </div>
         {/each}
       </div></div>
       {#if groups.length > 1}<button class="lb-arrow next" onclick={() => go(1)} aria-label="Imagen siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>{/if}
@@ -191,11 +202,11 @@
       </div>
     {/if}
     <div class="lb-side">
-      {#if editable}<p class="hint">Haz clic para marcar un punto o arrastra para marcar un cuadro.{#if unsent}{' '}{unsent === 1 ? '1 marca guardada' : `${unsent} marcas guardadas`} en este navegador, sin enviar: se envían con «Enviar decisiones» al final de la tarjeta.{/if}</p>{/if}
+      {#if editable}<p class="hint">{marking ? 'Haz clic para marcar un punto o arrastra para marcar un cuadro.' : 'Haz clic en la imagen para acercarla o alejarla. Para dejar una nota sobre un punto, activa «Marcar».'}{#if unsent}{' '}{unsent === 1 ? '1 marca guardada' : `${unsent} marcas guardadas`} en este navegador, sin enviar: se envían con «Enviar decisiones» al final de la tarjeta.{/if}</p>{/if}
       <div class="lb-row">
         {#if editable}
-          {#each group as im, i (im.id)}
-            {@const what = `Nota sobre ${pair ? `la imagen de ${SIZES[i]}` : 'la imagen entera'} (opcional)`}
+          {#each shown as im (im.id)}
+            {@const what = 'Nota sobre la imagen entera (opcional)'}
             <label class="field"><span class="sr">{what}</span>
               <textarea class="textarea textarea-bordered" rows="1" value={imageNoteOf(card, im.id)} oninput={(e) => setImageNote(card, im.id, e.currentTarget.value)} placeholder={what}></textarea>
             </label>

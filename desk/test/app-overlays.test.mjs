@@ -26,11 +26,11 @@ test('no hand-made fixed layer stacks itself with z-index over the page', () => 
   assert.doesNotMatch(css, /:has\(\.lightbox\)/);
 });
 
-test('a tall capture scrolls inside the viewer, and only a pair names its desktop frame', () => {
+test('a tall capture scrolls inside the viewer, and shows no device frame', () => {
   const s = src('Lightbox.svelte');
   assert.match(s, /class:tall/);
   assert.match(s, /class="lb-scroll"[^>]*onscroll=\{placeNote\}/);
-  assert.match(s, /label=\{pair && frameOf\(im\) === 'window' \? 'Computadora' : ''\}/);
+  assert.doesNotMatch(s, /Frame/);
   const css = src('app.css');
   assert.match(css, /\.lb-stage\.tall \.lb-frame\{touch-action:pan-y\}/);
 });

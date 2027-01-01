@@ -380,37 +380,33 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .earlier ul{margin:.5rem 0 0;padding-left:1.25rem;display:grid;gap:.375rem}
 /* Images open in a lightbox to mark them; the prototype sits in the card. */
 .read{container-type:inline-size}
-/* The frame around a screenshot or a prototype, drawn in line only: an outer outline, a gap, and the
-   screen's own outline. Thickness: FRAMES in lib/images.js. */
-/* A solid frame: --fr-body is the device, a soft grey at about 2:1 on the pane (seen, quieter than the screenshot).
+/* The device frame around a prototype (images carry none). Design: "Device frames" in the TEDOS-DS Figma file.
+   One element is the window and the phone, so a change of size animates. A solid frame: --fr-body is the device, a soft grey at about 2:1 on the pane (seen, quieter than the screenshot).
    --fr-soft, for the address and the window dots, is one step from it. --fr-gap is the empty screen inside it, --fr-ink what is written on that. */
 :root{--fr-body:color-mix(in oklab,var(--color-base-content) 32%,var(--color-base-100));--fr-gap:var(--pane);--fr-soft:color-mix(in oklab,var(--fr-body) 55%,var(--fr-gap));--fr-ink:color-mix(in oklab,var(--color-base-content) 90%,var(--color-base-100))}
 [data-theme=dark]{--fr-body:color-mix(in oklab,var(--color-base-content) 38%,var(--color-base-100))}
-.frame{display:block;box-sizing:border-box;padding:10px;background:var(--fr-body);color:var(--fr-ink)}
-.frame-screen{position:relative;display:block}.frame.phone .frame-screen{background:var(--fr-gap)}
-.frame.window{border-radius:1.125rem}.frame.window .frame-screen{border-radius:.625rem}
-.frame-bar{position:relative;display:flex;align-items:center;gap:.375rem;height:34px;padding:0 .75rem .375rem}
+.frame{--fr-move:.4s cubic-bezier(.2,0,0,1);display:block;box-sizing:border-box;max-width:100%;margin-inline:auto;padding:6px;background:var(--fr-body);color:var(--fr-ink);transition:max-width var(--fr-move),border-radius var(--fr-move)}
+.frame-screen{position:relative;display:block;overflow:hidden;transition:border-radius var(--fr-move)}.frame.phone .frame-screen{background:var(--fr-gap)}
+.frame.window{border-radius:.875rem}.frame.window .frame-screen{border-radius:.5rem}
+.frame-bar{position:relative;display:flex;align-items:center;gap:.375rem;height:30px;padding:0 .625rem .25rem}
 .frame-bar i{width:.625rem;height:.625rem;border-radius:50%;background:var(--fr-soft)}
 .frame-bar span{position:absolute;left:50%;top:.25rem;translate:-50% 0;display:grid;place-items:center;width:min(11rem,40%);height:1.25rem;background:var(--fr-soft);border-radius:999px;font-size:.6875rem;font-weight:400;line-height:1;pointer-events:none}
-.frame.window img,.frame .proto{border-radius:0 0 .5625rem .5625rem}
-.frame.phone{border-radius:2.0625rem}.frame.phone .frame-screen{border-radius:1.5rem}
+.frame.phone{max-width:402px;border-radius:2.5rem}.frame.phone .frame-screen{border-radius:2.125rem}
 .phone-top{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 .75rem 0 .875rem;font-size:.6875rem;font-weight:600;line-height:1}
 /* The notch covers the screen's top line and draws its own three sides. */
 .phone-top i{position:absolute;left:50%;top:0;translate:-50% 0;width:min(40%,calc(100% - 7.75rem));height:19px;border-radius:0 0 .75rem .75rem;background:var(--fr-body)}
 .phone-top svg{width:2.875rem;height:.6875rem;fill:currentColor;stroke:none}
 .phone-home{display:grid;place-items:center;height:20px}
 .phone-home::before{content:"";width:36%;height:4px;border-radius:999px;background:var(--fr-ink)}
-.frame.plain{padding:8px;border-radius:.875rem}
-.frame.plain img{border-radius:.375rem}
-/* Images and prototypes may go past the text's width, up to the pane's. The framed images of a group share
+/* Images and prototypes may go past the text's width, up to the pane's. The images of a group share
    one height, --H: the tallest that fits both --h and the width --w. */
 .shots,.proto-wrap{--wide:min(80rem,calc(100cqi - 2rem));position:relative;width:var(--wide);margin-left:50%;translate:-50% 0}
-.shots,.lb-group{--H:min(var(--h),calc((var(--w) - var(--gap)*var(--gaps) - var(--s) + var(--rv))/var(--sum)));display:flex;justify-content:center;align-items:flex-start;gap:var(--gap)}
+.shots,.lb-group{--H:min(var(--h),calc((var(--w) - var(--gap)*var(--gaps))/var(--sum)));display:flex;justify-content:center;align-items:flex-start;gap:var(--gap)}
 .shots{--gap:1.25rem;--w:var(--wide);--h:min(70vh,44rem,var(--natural));margin-block:1rem}
-.shot,.lb-item{flex:none;width:calc(var(--r)*(var(--H) - var(--v)) + var(--side))}
+.shot,.lb-item{flex:none;width:calc(var(--r)*var(--H))}
+.shots-size{display:flex;justify-content:center;margin-top:1rem}.shots-size+.shots{margin-top:.5rem}
 .shot{margin:0;display:grid;gap:.5rem;justify-items:center}
-.shot img{display:block;width:100%;height:auto}
-@container (max-width:40rem){.shots.pair{flex-direction:column;align-items:center}.shots.pair .shot{width:min(100%,calc(var(--r)*(var(--h) - var(--v)) + var(--side)))}}
+.shot img{display:block;width:100%;height:auto;border-radius:.5rem;box-shadow:0 0 0 1px var(--line)}
 .shot-btn{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:.75rem}
 .shot-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .modal.lightbox{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:stretch;align-items:stretch;background:#0b0d10;color:#fff;outline:none;transition:none}
@@ -420,8 +416,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
    so two copies fading over each other would not line up. */
 ::view-transition-old(.shot){animation:none;opacity:0}
 ::view-transition-new(.shot){animation:none;opacity:1;mix-blend-mode:normal}
-.lb-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem 1rem}
-.lb-head .btn{color:#fff}
+.lb-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem 1rem;background:transparent;color:#fff}
+.lb-tools{display:flex;align-items:center;gap:.5rem;margin-left:auto}.lb-tools svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2}
 .lb-count{display:flex;align-items:center;gap:.5rem;margin:0;font-size:.9375rem}
 .lb-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:0 3.25rem}
 .lb-stage.solo{padding:0 1rem}
@@ -434,7 +430,12 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .lb-stage.tall .lb-scroll{align-items:flex-start;height:100%;width:100%}
 .lb-stage.tall .lb-group{--w:min(calc(100vw - 2*var(--pad)),40rem);--h:var(--natural);padding-block:.5rem}
 .lb-stage.tall .lb-frame{touch-action:pan-y}
-.lightbox .frame{--fr-body:#444a53;--fr-gap:#0b0d10;--fr-soft:color-mix(in oklab,var(--fr-body) 55%,var(--fr-gap));--fr-ink:#d5d9df}
+/* Zoomed: twice the size that fits, scrolled in place. */
+.lb-stage.zoom{align-items:stretch}
+.lb-stage.zoom .lb-scroll{display:block;height:100%;width:100%}
+.lb-stage.zoom .lb-group{width:max-content;margin:auto}
+.lb-stage.zoom .lb-item{width:calc(var(--r)*var(--H)*2)}
+.lb-frame.zoomable{cursor:zoom-in;touch-action:auto}.lb-stage.zoom .lb-frame.zoomable{cursor:zoom-out}
 .lb-frame{position:relative;touch-action:none;user-select:none}
 .lb-frame.editable{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='8' fill='%232563eb' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") 12 12,crosshair}
 .lb-frame.editable.drawing{cursor:crosshair}
@@ -468,11 +469,13 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .proto-top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .proto-top h4{margin:0;width:100%;font-size:1rem}
 .proto-top .btn-primary{min-height:3rem}
-.proto-wrap .proto{display:block;width:100%;height:min(75dvh,50rem);border:0;background:#fff}
+.proto-wrap .proto{display:block;width:100%;height:min(75dvh,50rem);border:0;background:#fff;transition:height var(--fr-move)}
+.proto-wrap .frame.phone .proto{height:min(70dvh,47rem)}
 dialog.proto-wrap{display:block;position:relative;inset:auto;max-width:none;max-height:none;height:auto;margin-block:0;margin-right:0;padding:0;border:0;color:inherit;background:transparent;overflow:visible}
 dialog.proto-wrap[open].full{position:fixed;inset:0;width:100vw;height:100dvh;margin:0;translate:none;padding:3.5rem 0 0;background:var(--surface);overflow:hidden}
 dialog.proto-wrap::backdrop{background:transparent}
-.proto-wrap.full .frame{height:100%;padding:0;border:0;border-radius:0}.proto-wrap.full .frame-screen{height:100%;border:0}.proto-wrap.full .frame-bar{display:none}
+.proto-wrap.full .frame{height:100%;padding:0;border:0;border-radius:0}.proto-wrap.full .frame-screen{height:100%;border:0}.proto-wrap.full .frame-bar,.proto-wrap.full .phone-top,.proto-wrap.full .phone-home{display:none}
+.proto-wrap.full .frame.phone{max-width:390px}
 .proto-wrap.full .proto{height:100%;border:0;border-radius:0}
 .proto-close{position:absolute;top:.5rem;right:.5rem;min-height:2.75rem}
 .attach{display:grid;gap:.5rem}
@@ -493,7 +496,7 @@ dialog.proto-wrap::backdrop{background:transparent}
 /* Screen changes: a short cross-fade (View Transitions); the rail stays put. */
 ::view-transition-old(root),::view-transition-new(root),::view-transition-old(read),::view-transition-new(read){animation-duration:160ms}
 ::view-transition-group(rail){animation:none}
-@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}
+@media (prefers-reduced-motion:reduce){.frame,.frame-screen,.proto-wrap .proto{transition:none}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}
 
 /* The desk switcher: each desk is a square in its own theme colour with its initial, in the rail and in Más. */
 .desk-mark{display:inline-grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:.5rem;background:var(--desk-c,var(--primary));color:var(--desk-t,var(--color-primary-content));font-weight:700;font-size:1rem;line-height:1}
