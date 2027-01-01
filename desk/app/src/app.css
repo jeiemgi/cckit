@@ -380,7 +380,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .earlier ul{margin:.5rem 0 0;padding-left:1.25rem;display:grid;gap:.375rem}
 /* Images open in a lightbox to mark them; the prototype sits in the card. */
 .read{container-type:inline-size}
-/* The device frame around a prototype (images carry none). Design: "Device frames" in the TEDOS-DS Figma file.
+/* The device frame around a prototype (images carry none). Design: "Device frames" in the design file.
    One element is the window and the phone, so a change of size animates. A solid frame: --fr-body is the device, a soft grey at about 2:1 on the pane (seen, quieter than the screenshot).
    --fr-soft, for the address and the window dots, is one step from it. --fr-gap is the empty screen inside it, --fr-ink what is written on that. */
 :root{--fr-body:color-mix(in oklab,var(--color-base-content) 32%,var(--color-base-100));--fr-gap:var(--pane);--fr-soft:color-mix(in oklab,var(--fr-body) 55%,var(--fr-gap));--fr-ink:color-mix(in oklab,var(--color-base-content) 90%,var(--color-base-100))}
