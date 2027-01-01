@@ -269,6 +269,13 @@
     "row-check-all": "List rows: the checkbox of the bulk bar that chooses every row.",
     "row-check": "List rows: the checkbox inside a row, on the row grid.",
     "row-main": "List rows: the link and the one-press answers of a row.",
-    "bulk-actions": "List rows: the buttons of the bulk bar for the rows chosen."
+    "bulk-actions": "List rows: the buttons of the bulk bar for the rows chosen.",
+    "ico": "A line icon inside a button or a strip, at the text size; daisyUI has no icon class.",
+    "shot-frame": "An image's own frame: a thin edge around the strip and the image.",
+    "shot-bar": "An image's own frame: the strip with the kind of capture, what it shows and its size.",
+    "shot-what": "An image's own frame: what the image shows, cut with an ellipsis.",
+    "shot-dims": "An image's own frame: the kind of capture and its size in pixels.",
+    "lb-note": "Image viewer and marks: the note on the whole image, opened from its icon.",
+    "lb-hint": "Image viewer and marks: the one subtle line of instructions under the image."
   }
 }

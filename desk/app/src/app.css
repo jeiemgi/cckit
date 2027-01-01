@@ -421,7 +421,16 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .shot,.lb-item{flex:none;width:calc(var(--r)*var(--H))}
 .shots-size{display:flex;justify-content:center;margin-top:1rem}.shots-size+.shots{margin-top:.5rem}
 .shot{margin:0;display:grid;gap:.5rem;justify-items:center}
-.shot img{display:block;width:100%;height:auto;border-radius:.5rem;box-shadow:0 0 0 1px var(--line)}
+.shot img{display:block;width:100%;height:auto}
+/* An image's own frame: a thin edge and a strip that says what the capture is. Not the device frame. */
+.ico{width:1rem;height:1rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.shot-frame{display:block;border:1px solid var(--line);border-radius:.625rem;overflow:hidden;background:var(--surface)}
+.shot-bar{display:flex;align-items:center;gap:.5rem;padding:.375rem .625rem;border-bottom:1px solid var(--line);font-size:.75rem;line-height:1.25rem;color:var(--muted);text-align:start}
+.shot-what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text)}
+.shot-dims{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lightbox .shot-bar{border:1px solid #2a2f36;border-bottom:0;border-radius:.5rem .5rem 0 0;background:#14171b;color:#aeb4bd}
+.lightbox .shot-what{color:#fff}
+.lightbox .lb-frame{outline:1px solid #2a2f36}
 .shot-btn{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in;border-radius:.75rem}
 .shot-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .modal.lightbox{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:stretch;align-items:stretch;background:#0b0d10;color:#fff;outline:none;transition:none}
@@ -432,11 +441,14 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 ::view-transition-old(.shot){animation:none;opacity:0}
 ::view-transition-new(.shot){animation:none;opacity:1;mix-blend-mode:normal}
 .lb-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem 1rem;background:transparent;color:#fff}
-.lb-tools{display:flex;align-items:center;gap:.5rem;margin-left:auto}.lb-tools svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2}
+.lb-tools{display:flex;align-items:center;gap:.5rem;margin-left:auto}
+.lb-note{z-index:2;width:min(20rem,calc(100vw - 2rem));margin-top:.375rem;padding:.5rem;border:1px solid #2a2f36;border-radius:.75rem;background:#14171b;box-shadow:0 8px 28px rgb(0 0 0/.45)}
+.lb-note textarea{width:100%;resize:none}
+.lb-hint{margin:0;padding:.5rem 1rem calc(.5rem + env(safe-area-inset-bottom));text-align:center;font-size:.75rem;line-height:1.25rem;color:#8b929c}
 .lb-count{display:flex;align-items:center;gap:.5rem;margin:0;font-size:.9375rem}
 .lb-stage{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:0 3.25rem}
 .lb-stage.solo{padding:0 1rem}
-.lb-group{--gap:1.5rem;--pad:3.25rem;--w:calc(100vw - 2*var(--pad));--h:calc(100dvh - 11rem)}
+.lb-group{--gap:1.5rem;--pad:3.25rem;--w:calc(100vw - 2*var(--pad));--h:calc(100dvh - 9.5rem)}
 .lb-stage.solo .lb-group{--pad:1rem}
 .lb-scroll{display:flex;justify-content:center;align-items:center;max-height:100%;max-width:100%;overflow:auto;overscroll-behavior:contain}
 /* A tall capture: as wide as it reads well (up to 40rem), its own height, scrolled in place. Taps still
@@ -472,7 +484,7 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .lb-pop p{margin:0}
 .lb-pop-note{overflow-wrap:anywhere;white-space:pre-wrap;max-height:30dvh;overflow:auto}
 .lb-pop-foot{display:flex;justify-content:flex-end;gap:.5rem}
-.lb-side{display:grid;gap:.5rem;padding:.625rem 1rem calc(.625rem + env(safe-area-inset-bottom));background:var(--surface);color:var(--text)}
+.lb-side{display:grid;gap:.5rem;padding:.625rem 1rem calc(.625rem + env(safe-area-inset-bottom));background:transparent;color:#d5d9df}
 .lb-side>*{width:100%;max-width:52rem;margin-inline:auto}
 .lb-side .hint{margin-block:0}
 .lb-row{display:flex;align-items:center;justify-content:flex-end;gap:.75rem}

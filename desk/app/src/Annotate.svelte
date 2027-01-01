@@ -176,7 +176,7 @@
       </div>
     </div>
   {/if}
-  <div class="lb-side">
+  <div class="lb-side" data-theme="dark">
     <p class="hint">Haz clic para marcar un punto o arrastra para marcar un cuadro. Las marcas y sus notas quedan dibujadas en la imagen y se envían con tu respuesta.</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="lb-row">

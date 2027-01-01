@@ -3,6 +3,7 @@
   import Lightbox from './Lightbox.svelte';
   import Prototype from './Prototype.svelte';
   import Sizes from './Sizes.svelte';
+  import ShotBar from './ShotBar.svelte';
   import Postpone from './Postpone.svelte';
   import Annotate from './Annotate.svelte';
   import { groupImages, groupVars, imageVars } from './lib/images.js';
@@ -157,7 +158,7 @@
   {@const old = sentMarks(card, im.id).length}
   <figure class="shot" style={imageVars(im)}>
     <button id="shot-{im.id}" class="shot-btn" style:view-transition-class="shot" style:view-transition-name={desk.lightbox ? 'none' : morphName(im)} onclick={() => openImage(card, im)} aria-label="Abrir {im.alt}{card.status === 'open' ? ' para marcarla' : ''}">
-      <img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" />
+      <span class="shot-frame"><ShotBar {im} /><img src={im.src} alt={im.alt} width={im.width} height={im.height} loading="lazy" /></span>
     </button>
     {#if fresh || old}<figcaption class="meta">{[fresh && `${fresh === 1 ? '1 marca' : `${fresh} marcas`} sin enviar`, old && `${old === 1 ? '1 marca enviada' : `${old} marcas enviadas`}`].filter(Boolean).join(' · ')}</figcaption>{/if}
   </figure>
