@@ -260,7 +260,7 @@
             <div class="card-body gap-3">
               <div class="flex items-center justify-between gap-3"><h2 class="card-title">{a.name}</h2>{@render state(a.state)}</div>
               <p class="text-sm muted">{mine.length ? `${mine.length} ${mine.length === 1 ? 'tarea' : 'tareas'}` : 'Sin tareas'} · {a.queue} en cola · {a.tokens} M tokens hoy · {money(a.cost)}</p>
-              {#if mine.length}<ul class="grid gap-3">{#each mine as t}{@render taskRow(t)}{/each}</ul>{/if}
+              {#if mine.length}<ul class="grid gap-3 in-agent">{#each mine as t}{@render taskRow(t)}{/each}</ul>{/if}
             </div>
           </section>
         {/each}
@@ -374,19 +374,21 @@
   .last-bad { color: var(--color-error); }
   .last-ask { color: var(--warn-text); }
   /* Every task card is the same height in all three columns; text is clamped to two lines. */
-  .ticket { min-height: 10.5rem; }
+  .ticket { min-height: 8.75rem; }
+  /* Inside an agent's block the tasks are a plain stack: each is as tall as its text. */
+  .in-agent :global(.ticket) { min-height: 0; }
   .env-tall { height: 20rem; }
   .branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; padding: .125rem .375rem; border-radius: .375rem; background: var(--shell); border: 1px solid var(--pane-line); }
   /* Icon, PR number and title share the first line: every part is one 1.25rem line box, top-aligned. */
   .env-row { display: flex; gap: .375rem; align-items: flex-start; padding: .375rem .5rem; border-radius: .5rem; line-height: 1.25rem; }
   .env-icon { flex: none; margin-top: .125rem; fill: none; stroke: currentColor; stroke-width: 2; }
   .env-more { padding: .25rem; }
-  .env-row:hover { background: var(--pane); }
+  .env-row:hover { background: var(--panel); }
   .pr-plain { text-decoration: none !important; }
   .pr-link { flex: none; line-height: 1.25rem; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
   .env-open { text-align: left; min-width: 0; font: inherit; line-height: 1.25rem; padding: 0; }
   /* The PR list is its own scroll area: a framed well with a fixed height. */
-  .env-tall { border: 1px solid var(--pane-line); border-radius: .5rem; background: var(--shell); padding: .25rem; }
+  .env-tall { border: 1px solid var(--pane-line); border-radius: .5rem; background: var(--pane); padding: .25rem; }
   .pr-link svg, .act { fill: none; stroke: currentColor; stroke-width: 2; align-self: center; }
   .ask-q { color: var(--text); }
   .env-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; align-content: start; font-size: .875rem; }
@@ -413,7 +415,11 @@
   .head-title { font-size: var(--head-title); line-height: var(--head-row); font-weight: 600; margin: 0; }
   .warn { color: var(--warn-text); fill: none; stroke: currentColor; stroke-width: 2; }
   .rule { border-color: var(--pane-line); }
-  .pane :global(.card-border), .pane :global(.stats) { border: 1px solid var(--pane-line); background: var(--pane); }
+  /* A panel sits on --panel, between the pane's white and the shell's grey, so it reads as a surface; what
+     sits inside a panel (a task, a well) goes back to the pane's white. */
+  .pane :global(.card-border), .pane :global(.stats) { border: 1px solid var(--pane-line); background: var(--panel); }
+  .pane :global(.card-border .card-border), .pane :global(a.card-border) { background: var(--pane); }
+  .pane :global(a.card-border:hover) { background: var(--soft); }
   .pane :global(.stat) { border-color: var(--pane-line); }
   /* Steps not reached yet use base-300, which is too faint on the pane in the dark theme. */
   .pane :global(.steps), .pane :global(.progress) { --color-base-300: var(--pane-line); }

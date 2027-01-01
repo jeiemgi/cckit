@@ -258,8 +258,8 @@
         <label class="input input-bordered w-full mt-3"><span class="sr">Buscar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar por título" value={desk.history.q} oninput={search} /></label>
       {/if}
       {#if listView === 'avisos'}<p class="lede">{notices().length ? `${plural(notices().length, 'aviso sin ver', 'avisos sin ver')}.` : 'No hay avisos sin ver.'}</p>{/if}
-      {#if listView === 'inbox' && notices().length}<p class="lede"><a class="link" href="#/avisos">{plural(notices().length, 'aviso sin ver', 'avisos sin ver')} en Avisos</a></p>{/if}
-      {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
+      {#if listView === 'inbox' && notices().length}<p class="lede"><a class="link" href="#/avisos">{plural(notices().length, 'aviso sin ver', 'avisos sin ver')}</a></p>{/if}
+      {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los convierta en issues.</p>{/if}
       {#if !['mas', 'perfil', 'board', 'agentes', 'ajustes', 'chat'].includes(listView)}
       <div class="filters" role="group" aria-label="Filtrar">
         <div class="filter-chips">
@@ -332,7 +332,7 @@
       {/if}
       {#if bulk && list.length}
         <div class="bulk-bar">
-          <label><input type="checkbox" class="checkbox checkbox-sm checkbox-primary row-check-all" checked={picked.length === list.length} indeterminate={picked.length > 0 && picked.length < list.length} onchange={(e) => (chosen = e.currentTarget.checked ? list.map((c) => c.id) : [])} /> {picked.length ? `${picked.length} de ${list.length}` : 'Todos'}</label>
+          <label><input type="checkbox" class="checkbox checkbox-sm checkbox-primary row-check-all" checked={picked.length === list.length} indeterminate={picked.length > 0 && picked.length < list.length} onchange={(e) => (chosen = e.currentTarget.checked ? list.map((c) => c.id) : [])} /> {picked.length ? `${picked.length} de ${list.length}` : 'Elegir todas'}</label>
           <div class="bulk-actions">
             {#if !picked.length}<span class="meta">Elige varias para contestarlas{listView === 'inbox' ? ' o posponerlas' : ''} juntas.</span>
             {:else}
@@ -356,7 +356,7 @@
               <strong class="row-title">{c.title}</strong>
               <span class="row-meta">
                 {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if listView === 'avisos'}<span>Aviso</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
-                {#if toSend(c)}<span class="unsent">{plural(toSend(c), 'cosa guardada', 'cosas guardadas')} sin enviar</span>{/if}
+                {#if toSend(c)}<span class="unsent">{plural(toSend(c), 'respuesta', 'respuestas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}
                 {#each tagsOf(c) as t}<span class="badge badge-sm tag" data-color={colorOf(t)}>{t}</span>{/each}
               </span>
@@ -424,7 +424,7 @@
     {:else if open}
       {#key open.id}<Card card={open} />{/key}
     {:else}
-      <div class="placeholder"><p>Elige una tarjeta de la lista.</p></div>
+      <div class="placeholder"><p>{listView === 'mas' ? 'Elige una sección del menú.' : list.length ? 'Elige una tarjeta de la lista.' : 'No hay tarjetas en esta lista.'}</p></div>
     {/if}
   </main>
 </div>

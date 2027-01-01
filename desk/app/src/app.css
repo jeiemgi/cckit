@@ -211,6 +211,8 @@ svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.75
 .opt-label .badge{color:var(--ok-text)}
 /* The status colours as text: a little of the ink in them keeps 4.5:1 on the shell's grey and on their own tints. */
 :root{--warn-text:color-mix(in oklab,var(--color-warning) 82%,var(--color-base-content));--ok-text:color-mix(in oklab,var(--color-success) 82%,var(--color-base-content))}
+/* --panel: a surface between the pane and the shell, for a panel that sits on the pane. */
+:root{--panel:color-mix(in oklab,var(--shell) 40%,var(--pane))}
 :root{--pane:var(--color-base-100);--pane-line:color-mix(in oklab,var(--color-base-content) 22%,var(--color-base-100));--shell:color-mix(in oklab,var(--color-base-content) 5%,var(--color-base-200))}
 [data-theme=dark]{--shell:var(--color-base-100);--pane:color-mix(in oklab,var(--color-base-content) 14%,var(--color-base-100));--pane-line:color-mix(in oklab,var(--color-base-content) 27%,var(--color-base-100));--pane-deep:var(--color-base-100)}
 [data-theme=dark] .card-view>.col{--color-base-100:var(--pane);--color-base-200:var(--pane-deep);--color-base-300:var(--pane-line);--surface:var(--pane);--line:var(--pane-line);--soft:color-mix(in oklab,var(--pane-line) 50%,var(--pane));--muted:color-mix(in oklab,var(--color-base-content) 76%,var(--pane));color:var(--text)}
