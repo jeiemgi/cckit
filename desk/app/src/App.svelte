@@ -1,5 +1,5 @@
 <script>
-  import { desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone, quickOptions, quickGroups, undoQuick, flushAllQuick, notices, quickAnswer, SEEN } from './lib/store.svelte.js';
+  import { notify, desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone, quickOptions, quickGroups, undoQuick, flushAllQuick, notices, quickAnswer, SEEN } from './lib/store.svelte.js';
   import QuickAnswer from './QuickAnswer.svelte';
   import { ago, plural, place, dayName } from './lib/text.js';
   import Card from './Card.svelte';
@@ -13,7 +13,7 @@
   // carry every tag in `picks` (tags combine: each one picked narrows the list).
   let filter = $state('all');
   let picks = $state([]);
-  // Avisos chosen for a bulk action; ids that left the list drop out by themselves.
+  // Rows chosen for a bulk action (Pendientes and Avisos); ids that left the list drop out by themselves.
   let chosen = $state([]);
   // The postponed footer: folded at the bottom of the list, open over it until a press outside or Escape.
   let laterOpen = $state(false);
@@ -79,6 +79,23 @@
     return all;
   });
   const picked = $derived(list.filter((c) => chosen.includes(c.id)));
+  const bulk = $derived(listView === 'inbox' || listView === 'avisos');
+  // The one-press answers every chosen row shares, or null: only alike rows are answered together.
+  const common = $derived.by(() => {
+    const keys = picked.map((c) => (quickOptions(c) || []).join('\u0000'));
+    return keys[0] && keys.every((k) => k === keys[0]) ? quickOptions(picked[0]) : null;
+  });
+  function tomorrow() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  async function postponeChosen() {
+    const until = tomorrow();
+    const cards = picked;
+    chosen = [];
+    try { await Promise.all(cards.map((c) => postpone(c, until))); notify(cards.length === 1 ? 'Tarjeta pospuesta a mañana.' : `${cards.length} tarjetas pospuestas a mañana.`); } catch (e) { desk.error = `No se pudo posponer (${e.message}).`; }
+  }
   const open = $derived(desk.route.view === 'c' ? allCards().find((c) => c.id === desk.route.id) : null);
   // The inbox carries summaries: the opened card is read whole before it is shown.
   let openError = $state('');
@@ -131,6 +148,7 @@
   ]);
   const titles = { avisos: 'Avisos', mas: 'Más', perfil: 'Perfil', inbox: 'Pendientes', borradores: 'Borradores', historial: 'Historial', ajustes: 'Ajustes', board: 'Board', agentes: 'Agentes', chat: 'Chat' };
   const listView = $derived(desk.route.view === 'c' ? desk.list : desk.route.view);
+  $effect(() => { listView; chosen = []; }); // a choice belongs to the list it was made in
   $effect(() => { if (listView === 'historial' && !desk.history.loaded && !desk.history.loading) loadHistory().catch(() => {}); });
   let searchTimer;
   function search(e) {
@@ -239,7 +257,7 @@
       {#if listView === 'historial'}
         <label class="input input-bordered w-full mt-3"><span class="sr">Buscar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></svg><input type="search" placeholder="Buscar por título" value={desk.history.q} oninput={search} /></label>
       {/if}
-      {#if listView === 'avisos'}<p class="lede">{notices().length ? `${plural(notices().length, 'aviso sin ver', 'avisos sin ver')}. No preguntan nada.` : 'No hay avisos sin ver.'}</p>{/if}
+      {#if listView === 'avisos'}<p class="lede">{notices().length ? `${plural(notices().length, 'aviso sin ver', 'avisos sin ver')}.` : 'No hay avisos sin ver.'}</p>{/if}
       {#if listView === 'inbox' && notices().length}<p class="lede"><a class="link" href="#/avisos">{plural(notices().length, 'aviso sin ver', 'avisos sin ver')} en Avisos</a></p>{/if}
       {#if listView === 'borradores'}<p class="lede">Planes que ya contestaste y siguen abiertos hasta que el agente los pase a tickets.</p>{/if}
       {#if !['mas', 'perfil', 'board', 'agentes', 'ajustes', 'chat'].includes(listView)}
@@ -304,7 +322,7 @@
       <Settings />
     {:else}
       {#if !desk.loaded && !desk.proto}<p class="empty" role="status">{desk.error ? `No se pudo cargar (${desk.error}).` : 'Cargando…'}</p>{/if}
-      {#if listView === 'inbox'}
+      {#if bulk}
         {#each quickGroups(list) as g (g[0].id)}
           <div class="same-group">
             <p><strong>{g.length} iguales</strong> · {g[0].title}</p>
@@ -312,18 +330,27 @@
           </div>
         {/each}
       {/if}
-      {#if listView === 'avisos' && list.length}
+      {#if bulk && list.length}
         <div class="bulk-bar">
-          <label><input type="checkbox" class="checkbox checkbox-sm" checked={picked.length === list.length} indeterminate={picked.length > 0 && picked.length < list.length} onchange={(e) => (chosen = e.currentTarget.checked ? list.map((c) => c.id) : [])} /> Todos</label>
-          <button type="button" class="btn btn-sm btn-primary" disabled={!picked.length} onclick={() => { quickAnswer(picked, SEEN); chosen = []; }}>Marcar como {picked.length === 1 ? 'visto' : 'vistos'}{#if picked.length}<span class="badge badge-sm">{picked.length}</span>{/if}</button>
+          <label><input type="checkbox" class="checkbox checkbox-sm checkbox-primary row-check-all" checked={picked.length === list.length} indeterminate={picked.length > 0 && picked.length < list.length} onchange={(e) => (chosen = e.currentTarget.checked ? list.map((c) => c.id) : [])} /> {picked.length ? `${picked.length} de ${list.length}` : 'Todos'}</label>
+          <div class="bulk-actions">
+            {#if !picked.length}<span class="meta">Elige varias para contestarlas{listView === 'inbox' ? ' o posponerlas' : ''} juntas.</span>
+            {:else}
+              {#if common}
+                {#each common as o, i (o)}<button type="button" class="btn btn-sm" class:btn-primary={i === 0} onclick={() => { quickAnswer(picked, o); chosen = []; }}>{o === SEEN ? (picked.length === 1 ? 'Marcar como visto' : 'Marcar como vistos') : o}</button>{/each}
+              {:else if listView === 'avisos' || picked.length > 1}<span class="tooltip tooltip-left" data-tip="Solo se contestan juntas las que tienen las mismas respuestas"><button type="button" class="btn btn-sm" disabled>Contestar juntas</button></span>{/if}
+              {#if listView === 'inbox'}<button type="button" class="btn btn-sm btn-ghost" onclick={postponeChosen}>Posponer a mañana</button>{/if}
+            {/if}
+          </div>
         </div>
       {/if}
       <ul class="rows">
         {#each list as c (c.id)}
           {@const left = pendingOf(c).length}
           {@const older = roundsBefore(c).length}
-          <li class:notice-row={listView === 'avisos'}>
-            {#if listView === 'avisos'}<input type="checkbox" class="checkbox checkbox-sm" aria-label="Elegir «{c.title}»" checked={chosen.includes(c.id)} onchange={(e) => (chosen = e.currentTarget.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} />{/if}
+          <li class="row" class:on={open?.id === c.id}>
+            {#if bulk}<input type="checkbox" class="checkbox checkbox-sm checkbox-primary row-check" aria-label="Elegir «{c.title}»" checked={chosen.includes(c.id)} onchange={(e) => (chosen = e.currentTarget.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} />{/if}
+            <div class="row-main">
             <a href="#/c/{c.id}" aria-current={open?.id === c.id ? 'true' : undefined}>
               <span class="row-top"><span class="who">{place(c)}</span><time datetime={c.created_at}>{ago(c.created_at)}</time></span>
               <strong class="row-title">{c.title}</strong>
@@ -334,7 +361,8 @@
                 {#each tagsOf(c) as t}<span class="badge badge-sm tag" data-color={colorOf(t)}>{t}</span>{/each}
               </span>
             </a>
-            {#if listView === 'inbox' && (quickOptions(c) || desk.queued[c.id])}<QuickAnswer cards={[c]} />{/if}
+            {#if bulk && (quickOptions(c) || desk.queued[c.id])}<QuickAnswer cards={[c]} />{/if}
+            </div>
           </li>
         {:else}
           {#if desk.loaded || desk.proto}<li class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[listView] ?? icons.inbox} /></svg><span>{filter !== 'all' && base.length ? 'Ninguna tarjeta con este filtro.' : listView === 'historial' ? (desk.history.q ? 'Ninguna tarjeta coincide.' : desk.history.loaded ? 'Aún no hay tarjetas contestadas.' : 'Cargando…') : listView === 'borradores' ? 'No hay planes en borrador.' : listView === 'avisos' ? 'Viste todos los avisos.' : 'Contestaste todo. Las nuevas aparecen aquí.'}</span></li>{/if}

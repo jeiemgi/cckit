@@ -244,7 +244,6 @@
   "later-panel": "Panel that opens over the list from the footer; it takes the daisyUI popover surface.",
   "later-row": "A postponed row with its bring-back icon on the right.",
   "later-up": "Turns the footer chevron to point up while the panel is folded.",
-  "notice-row": "A notice row with its checkbox beside the link, so a row can be chosen for a bulk action.",
   "chat-page": "The Chat view grid: conversations beside the log on a wide screen, stacked on a phone; daisyUI has no page layout.",
   "chat-side": "The column of conversations and the spend left; a plain grid daisyUI has no component for.",
   "chat-main": "The log, the alert and the message box stacked with the log taking the free height; a layout, not a component.",
@@ -264,6 +263,12 @@
     "lb-tools": "Image viewer and marks: the size switch and the marking button in the viewer's top bar.",
     "zoom": "Image viewer and marks: the image at twice the size that fits, scrolled in place.",
     "zoomable": "Image viewer and marks: marking is off, so a click zooms.",
-    "shots-size": "The size switch above a screen sent at two sizes."
+    "shots-size": "The size switch above a screen sent at two sizes.",
+    "row": "List rows: the row surface that holds the checkbox, the link and the one-press answers.",
+    "on": "List rows: the row of the card that is open.",
+    "row-check-all": "List rows: the checkbox of the bulk bar that chooses every row.",
+    "row-check": "List rows: the checkbox inside a row, on the row grid.",
+    "row-main": "List rows: the link and the one-press answers of a row.",
+    "bulk-actions": "List rows: the buttons of the bulk bar for the rows chosen."
   }
 }
