@@ -570,13 +570,47 @@ img.desk-logo,[data-theme=dark] img.desk-logo{background:transparent;object-fit:
 .bulk-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.375rem;min-height:2rem}
 .toast{margin-bottom:4.5rem}/* above the phone dock */
 /* Chat with the deployment's agent: conversations on the side, the log above the message box. */
-.chat-page{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:1rem 1rem 6rem;max-width:64rem;margin:0 auto;width:100%}
-@media (min-width:48rem){.chat-page{grid-template-columns:14rem minmax(0,1fr);padding-bottom:1rem}.chat-main{min-height:70dvh}}
-.chat-side{display:grid;align-content:start;gap:.5rem}
-.chat-main{display:grid;grid-template-rows:minmax(0,1fr) auto auto;gap:.75rem}
-.chat-log{overflow-y:auto;max-height:60dvh;display:grid;align-content:start;gap:.25rem}
+/* Chat, laid out as a chat tool: the conversations in a side column, the log on the pane's white, and the
+   message box fixed at the bottom. The view fills the height under the list's heading. */
+.inbox:has(.chat-page){height:100dvh}
+.chat-page{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);width:100%;padding-bottom:4.5rem}
+.chat-side{display:none}
+.chat-main{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0;background:var(--pane)}
+.chat-head{display:flex;align-items:center;gap:.75rem;padding:.625rem 1rem;border-bottom:1px solid var(--line)}
+.chat-head h2{flex:1;min-width:0;margin:0;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-pick{flex:none;width:auto;max-width:50%}
+.chat-log{overflow-y:auto;display:flex;flex-direction:column;gap:.25rem;padding:1rem max(1rem,calc((100% - 46rem)/2))}
+.chat-start-here{margin:auto;display:grid;gap:.5rem;justify-items:center;text-align:center;max-width:32rem;color:var(--muted)}
+.chat-start-here h3{margin:0;font-size:1.25rem;color:var(--text)}.chat-start-here p{margin:0}
+.chat-asks{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin-top:.5rem}
+.msg{display:grid;gap:.125rem;max-width:100%}.msg-first{margin-top:.75rem}
+.msg-who{font-size:.75rem;font-weight:600;color:var(--muted)}
+.msg-body{display:grid;gap:.5rem;min-width:0}
+.msg-me{justify-items:end}
+.msg-me .msg-body{max-width:min(80%,34rem);padding:.5rem .75rem;border-radius:1rem 1rem .25rem 1rem;background:color-mix(in oklab,var(--primary) 12%,var(--surface))}
+.msg-agent .msg-body{line-height:1.55}
+.msg-tools{display:flex;align-items:center;gap:.375rem;margin:0;font-size:.8125rem;color:var(--muted)}
 .chat-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-.chat-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;align-items:end}
+.chat-error{margin:0 1rem .5rem}
+.chat-form{display:grid;gap:.25rem;padding:.5rem max(1rem,calc((100% - 46rem)/2)) .625rem}
+.chat-box{display:flex;align-items:flex-end;gap:.5rem;padding:.375rem .375rem .375rem .75rem;border:1px solid color-mix(in oklab,var(--text) 35%,var(--surface));border-radius:1rem;background:var(--surface)}
+.chat-box:focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
+.chat-box textarea{flex:1;min-width:0;min-height:2rem;max-height:40dvh;padding:.3125rem 0;border:0;background:none;color:inherit;font:inherit;line-height:1.4;resize:none;field-sizing:content}
+.chat-box textarea:focus{outline:none}
+.chat-keys{margin:0;font-size:.75rem;color:var(--muted);text-align:center}
+@media (min-width:48rem){
+  .chat-page{grid-template-columns:17rem minmax(0,1fr);padding-bottom:0}
+  .chat-pick{display:none}
+  .chat-side{display:flex;flex-direction:column;gap:.75rem;min-height:0;padding:.75rem;border-right:1px solid var(--line)}
+  .chat-new{justify-content:flex-start;gap:.375rem}
+  .chat-list{flex:1;min-height:0;overflow-y:auto;list-style:none;margin:0;padding:0;display:grid;align-content:start;gap:.125rem}
+  .chat-conv{display:grid;gap:.125rem;width:100%;padding:.5rem .625rem;border:0;border-radius:.5rem;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+  .chat-conv:hover{background:var(--soft)}
+  .chat-conv[aria-current]{background:color-mix(in oklab,var(--primary) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--primary)}
+  .chat-conv-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-conv time,.chat-none,.chat-budget{font-size:.8125rem;color:var(--muted)}
+  .chat-none{padding:.5rem .625rem}.chat-budget{margin:0;padding:.5rem .625rem;border-top:1px solid var(--line)}
+}
 
 /* Installed on a computer (window controls overlay): the desk fills the title bar in its own colour and
    keeps a strip to drag the window by, clear of the window buttons. Elsewhere this block does nothing. */
