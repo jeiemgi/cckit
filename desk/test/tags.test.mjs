@@ -93,5 +93,5 @@ test('agents are told the rules, and the app filters by no tag, any tag and tags
   assert.match(app, /filter === 'none'\) return all\.filter\(\(c\) => !tagsOf\(c\)\.length\)/);
   assert.match(app, /filter === 'any'\) return all\.filter\(\(c\) => tagsOf\(c\)\.length\)/);
   assert.match(app, /picks\.every\(\(k\) => tagsOf\(c\)\.some\(\(t\) => tagKey\(t\) === k\)\)/);
-  assert.match(src('app/src/Tags.svelte'), /tagProblem\(typed\)/);
+  assert.match(src('app/src/Tags.svelte'), /tagProblem\(fresh\)/);
 });

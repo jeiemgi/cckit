@@ -8,9 +8,12 @@ import { wrapLines } from '../app/src/lib/flatten.js';
 
 const src = (f) => readFileSync(new URL(`../app/src/${f}`, import.meta.url), 'utf8');
 
-test('the card has a close button, at the pane\'s corner when the pane is wide', () => {
+test('the card has a close button at the far right of its control bar', () => {
   assert.match(src('Card.svelte'), /class="btn btn-ghost btn-square close-card" href=\{closeHref\} aria-label="Cerrar la tarjeta"/);
-  assert.match(src('app.css'), /@container \(min-width:54rem\)\{\.close-card\{position:absolute;top:var\(--head-pad\);right:1rem\}\}/);
+  const card = src('Card.svelte');
+  assert.match(card, /<div class="card-bar">[\s\S]*close-card[\s\S]*<\/div>\s*<div class="hero-in">\s*<h2 id="card-title">/);
+  assert.match(src('Postpone.svelte'), /class="btn btn-ghost btn-square" aria-label="Posponer esta tarjeta" title="Posponer">\s*<svg[^>]*>.*<\/svg>\s*<\/div>/);
+  assert.match(src('app.css'), /\.card-bar\{display:flex;[^}]*border-bottom:1px solid var\(--line\)\}/);
 });
 
 test('only a card with more than three questions has a summary; one question is one screen that sends', () => {
@@ -57,4 +60,20 @@ test('notes drawn under an image wrap to its width and keep the person\'s line b
   assert.deepEqual(wrapLines('uno dos tres', 7, measure), ['uno dos', 'tres']);
   assert.deepEqual(wrapLines('a\nb', 10, measure), ['a', 'b']);
   assert.deepEqual(wrapLines('abcdefghij', 4, measure), ['abcd', 'efgh', 'ij']);
+});
+
+test('one tag control picks an existing tag or creates one, and the rule shows only when broken', () => {
+  const t = src('Tags.svelte');
+  assert.match(t, /placeholder="Busca o crea una etiqueta"/);
+  assert.match(t, /if \(cur < list\.length\) toggle\(list\[cur\]\); else if \(fresh\) create\(\)/);
+  assert.match(t, /Crear «\{fresh\}»/);
+  assert.doesNotMatch(t, /El área del producto de la que trata la tarjeta, en una a tres palabras/);
+  assert.match(t, /setColor\(t, col\)/);
+});
+
+test('the note and the images of an answer are one block', () => {
+  const card = src('Card.svelte');
+  assert.match(card, /\{#snippet compose\(label, text, withFiles\)\}/);
+  assert.equal(card.match(/\{@render compose\(/g).length, 2);
+  assert.match(src('app.css'), /\.compose:focus-within\{border-color:var\(--focus\)/);
 });

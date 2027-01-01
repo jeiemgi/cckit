@@ -25,9 +25,8 @@
   </div>
 {:else if card.state === 'your_turn' || desk.proto}
   <div class="dropdown dropdown-end">
-    <div tabindex="0" role="button" class="btn btn-ghost btn-sm" aria-label="Posponer esta tarjeta">
-      <svg viewBox="0 0 24 24" aria-hidden="true" class="w-4 h-4"><path d="M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg>
-      Posponer
+    <div tabindex="0" role="button" class="btn btn-ghost btn-square" aria-label="Posponer esta tarjeta" title="Posponer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg>
     </div>
     <ul tabindex="-1" class="dropdown-content menu popover z-30 w-48">
       <li class="menu-title">Volver a verla</li>
