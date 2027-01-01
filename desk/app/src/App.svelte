@@ -338,7 +338,7 @@
             {:else}
               {#if common}
                 {#each common as o, i (o)}<button type="button" class="btn btn-sm" class:btn-primary={i === 0} onclick={() => { quickAnswer(picked, o); chosen = []; }}>{o === SEEN ? (picked.length === 1 ? 'Marcar como visto' : 'Marcar como vistos') : o}</button>{/each}
-              {:else if listView === 'avisos' || picked.length > 1}<span class="tooltip tooltip-left" data-tip="Solo se contestan juntas las que tienen las mismas respuestas"><button type="button" class="btn btn-sm" disabled>Contestar juntas</button></span>{/if}
+              {:else if listView === 'avisos' || picked.length > 1}<span class="tooltip tooltip-bottom" data-tip="Solo se contestan juntas las que tienen las mismas respuestas"><button type="button" class="btn btn-sm" disabled>Contestar juntas</button></span>{/if}
               {#if listView === 'inbox'}<button type="button" class="btn btn-sm btn-ghost" onclick={postponeChosen}>Posponer a mañana</button>{/if}
             {/if}
           </div>
