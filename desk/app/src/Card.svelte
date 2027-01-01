@@ -8,7 +8,8 @@
   import Annotate from './Annotate.svelte';
   import { groupImages, groupVars, imageVars } from './lib/images.js';
   import { desk, sentOn, annotatedSent, annotatedDraft, pendingOf, roundsBefore, draftOf, setDraft, isDirty, sendAll, simulateNewRound, inbox, go, cardNoteOf, setCardNote, noteDirty, sentNote, decideDraft, loadVersion, toSend, visualOf, filesOf, setFiles, MAX_FILES, openImage, sentMarks, notify } from './lib/store.svelte.js';
-  import { md, ago, plural, place } from './lib/text.js';
+  import { md, ago, plural, place, withComment } from './lib/text.js';
+  import SelectComment from './SelectComment.svelte';
 
   let { card } = $props();
   // Step 0 is the summary, 1..n the questions, n + 1 the send step. Only a card with more than
@@ -72,6 +73,14 @@
   const queue = $derived(inbox());
   const at = $derived(queue.findIndex((c) => c.id === card.id));
   const current = (it) => ({ choice: draftOf(card, it.id).choice ?? sent[it.id]?.choice, note: draftOf(card, it.id).note ?? sent[it.id]?.note });
+  // A comment on selected text joins the note it belongs to: the question's own note, or, for the text
+  // of a card with several questions, the note for the whole card. It is sent with the answer.
+  function commentOn(item, quote, comment) {
+    const it = item ?? (card.items.length === 1 ? card.items[0] : null);
+    if (it) setDraft(card, it.id, { note: withComment(current(it).note, quote, comment) });
+    else setCardNote(card, withComment(cardNoteOf(card) ?? sentNote(card), quote, comment));
+    notify('Comentario guardado. Se envía con tu respuesta.');
+  }
   // The page marks the first option as recommended, so a label that says it too would say it twice.
   const optName = (label) => label?.replace(/\s*\((recomendad[oa]|recommended)\)\s*$/i, '');
   const recommended = (it) => optName(it.options[0]?.label);
@@ -220,7 +229,7 @@
       {#if earlierError}<p class="error" role="alert">{earlierError}</p>{/if}
     </div>
   {/if}
-  {#if !lede}{#if card.why_html !== undefined}{#if card.why_html}<div class="body why">{@html card.why_html}</div>{/if}{:else if card.why}<p class="why">{card.why}</p>{/if}{/if}
+  {#if !lede && (card.why_html ?? card.why)}<SelectComment enabled={card.status === 'open'} onadd={(q, t) => commentOn(null, q, t)}>{#if card.why_html !== undefined}<div class="body why">{@html card.why_html}</div>{:else}<p class="why">{card.why}</p>{/if}</SelectComment>{/if}
   {#if card.links?.length}
     <ul class="links" aria-label="Enlaces">
       {#each card.links as l}<li><a href={l} target="_blank" rel="noopener">{l.replace(/^https:\/\//, '')}</a></li>{/each}
@@ -278,7 +287,7 @@
     </div>
    <div class="hero-in">
     <h2 id="card-title">{card.title}</h2>
-    {#if lede}<p class="card-lede">{lede}</p>{/if}
+    {#if lede}<SelectComment enabled={card.status === 'open'} onadd={(q, t) => commentOn(null, q, t)}><p class="card-lede">{lede}</p></SelectComment>{/if}
     <Tags {card} />
     {#if !single}
     <ol class="qbar" aria-label="Avance">
@@ -347,7 +356,7 @@
           {#if single}{@render context()}
           {:else}<details class="older card-context" open={step === walk[0]}><summary>Contexto de la tarjeta</summary>{@render context()}</details>{/if}
         {/if}
-        {#if item.body_html}<div class="body">{@html item.body_html}</div>{:else if item.body}<div class="body">{@html md(item.body)}</div>{/if}
+        {#if item.body_html || item.body}<SelectComment enabled={card.status === 'open'} onadd={(q, t) => commentOn(item, q, t)}><div class="body">{@html item.body_html || md(item.body)}</div></SelectComment>{/if}
         {@render points(item.pros ?? [], item.cons ?? [])}
         {#if item.suggestion}<p class="tip"><strong>Sugerencia:</strong> {item.suggestion}</p>{/if}
         {@render shots(imagesOf(item))}
