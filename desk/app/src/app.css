@@ -625,3 +625,11 @@ img.desk-logo,[data-theme=dark] img.desk-logo{background:transparent;object-fit:
     background: var(--bg); -webkit-app-region: drag; app-region: drag;
   }
 }
+
+/* A comment on selected text: the offer and its form float under the selection, inside the text's own box. */
+.sel-host{position:relative}
+.sel-pop{position:absolute;z-index:20;width:max-content;max-width:min(18rem,100%)}
+.sel-offer{gap:.375rem;box-shadow:var(--popover-shadow)}
+.sel-form{display:grid;gap:.5rem;width:18rem;max-width:100%;padding:.625rem;border:1px solid var(--popover-line);border-radius:var(--r-lg);background:var(--popover);box-shadow:var(--popover-shadow)}
+.sel-quote{margin:0;padding-left:.625rem;border-left:3px solid var(--line);font-size:.8125rem;color:var(--muted);max-height:4.5rem;overflow:auto}
+.sel-actions{display:flex;justify-content:flex-end;gap:.5rem}

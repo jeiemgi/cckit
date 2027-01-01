@@ -28,3 +28,7 @@ export function dayName(day) {
   const [y, m, d] = day.split('-').map(Number);
   return `el ${new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(y, m - 1, d))}`;
 }
+
+// A note with one more comment on a piece of the card's text: the quoted text on a «> » line, the
+// comment under it, after whatever the note already said. An agent reads it as a Markdown quote.
+export const withComment = (note, quote, comment) => `${note?.trim() ? `${note.trim()}\n\n` : ''}> «${quote}»\n${comment}`;
