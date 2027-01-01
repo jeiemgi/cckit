@@ -252,6 +252,15 @@
   "chat-log": "The scrolling list of daisyUI chat bubbles, kept at the bottom as a reply streams in.",
   "chat-text": "Keeps the line breaks of a model reply inside a daisyUI chat bubble and wraps long words.",
   "chat-form": "The message box beside its send button; daisyUI join would merge their borders.",
-  "agents": "The Agentes section layout (Agents.svelte); app.css only takes the title bar height off it in an installed window."
+  "agents": "The Agentes section layout (Agents.svelte); app.css only takes the title bar height off it in an installed window.",
+  "close-card": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
+  "card-context": "Question flow: the summary, the per-question step bar and the option cards with pros and cons; daisyUI steps cannot be tapped per segment and has no option-card with points.",
+  "attached-open": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
+  "annotate": "Image viewer and marks: a full-screen stage with drawn points and boxes; daisyUI modal has no canvas or marks.",
+  "drop-veil": "Drop target: a full-window layer in the top layer (a popover) shown while a file is dragged over the page; daisyUI has no drop zone.",
+  "tag-add": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
+  "tag-offer": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
+  "tag-rule": "List rows: a whole row is one link with title, meta, time and tags stacked; daisyUI list rows are not links and wrap the time.",
+  "tag-rules": "Settings layouts: colour swatches and theme previews (pickers), model rows and the logo preview; daisyUI has no colour picker."
  }
 }

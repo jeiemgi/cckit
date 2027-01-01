@@ -8,7 +8,9 @@ import tailwindcss from '@tailwindcss/vite';
 // deploy needs no build step: run `pnpm build` here after changing src/ and commit both files.
 // `--mode proto` builds a standalone copy with sample data into dist-proto/, for a card's prototype.
 export default defineConfig(({ mode }) => (mode === 'proto'
-  ? { plugins: [tailwindcss(), svelte()], base: './', build: { outDir: 'dist-proto', emptyOutDir: true, assetsInlineLimit: 0 } }
+  // The app imports the tag rules from ../src (one source for the server and the app), so the dev
+  // server may read one folder up.
+  ? { plugins: [tailwindcss(), svelte()], server: { fs: { allow: ['..'] } }, base: './', build: { outDir: 'dist-proto', emptyOutDir: true, assetsInlineLimit: 0 } }
   : {
       plugins: [tailwindcss(), svelte()],
       // The Worker serves the build under /static/, so a chunk's preloaded stylesheet resolves there

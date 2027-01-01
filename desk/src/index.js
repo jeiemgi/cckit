@@ -26,6 +26,7 @@ import { handlePage, isPagePath } from './pages.js';
 import { runDueNotices } from './notice.js';
 import { handleModels } from './settings.js';
 import { handleTheme } from './theme.js';
+import { createTags, tagsGuide } from './tags.js';
 import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
 import { handleSlack, isSlackPath, markBlocking, runSlackSync, scheduleSync } from './slack.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
@@ -99,7 +100,6 @@ async function createCard(request, env, ctx, who, deps) {
   const body = cardBody(data.body_md);
   const [options, optionDetails] = cardOptionsWithDetails(data.options);
   const linkList = cardLinks(data.links);
-  const tags = cardTags(data.tags);
   const items = cardItems(data.items);
   cardShape(body, items);
   const itemsRequired = cardItemsRequired(data.items_required, items);
@@ -111,6 +111,7 @@ async function createCard(request, env, ctx, who, deps) {
   const model = text(data.model, 'model', { max: MAX_MODEL });
   const requestedFrom = text(data.requested_from, 'requested_from', { max: MAX_REQUESTED_FROM });
   const author = text(data.author, 'author', { max: MAX_AUTHOR });
+  const { tags, warnings: tagWarnings } = await createTags(env, who.desk, data.tags, { author, agent: who.type === 'agent' ? who.name : null, kind });
   const conversationId = text(data.conversation_id, 'conversation_id', { max: MAX_CONVERSATION });
   const conversationTitle = text(data.conversation_title, 'conversation_title', { max: MAX_CONVERSATION });
 
@@ -159,7 +160,7 @@ async function createCard(request, env, ctx, who, deps) {
     scheduleSync(env, ctx, deps, replaced.id);
   }
   if (blocking) scheduleSync(env, ctx, deps, id);
-  return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data), 201);
+  return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data, tagWarnings), 201);
 }
 
 async function listCards(url, env, desk) {
@@ -299,8 +300,9 @@ async function patchCard(id, request, env, ctx, who, deps) {
 
 // Diagrams drawn with text and over-long flows in the text an agent just sent: the card is saved
 // anyway, and `warnings` tells the agent what to fix (README § Diagrams and code in a card).
-function withWarnings(card, data) {
+function withWarnings(card, data, more = []) {
   const warnings = [
+    ...more,
     ...diagramWarnings(data?.body_md),
     ...(Array.isArray(data?.items) ? data.items : []).flatMap((it, i) => diagramWarnings(it?.body_md, `items[${i}].body_md`)),
   ];
@@ -397,6 +399,7 @@ async function route(request, env, ctx, deps) {
 
   if (pathname === '/api/cards' && method === 'POST') return createCard(request, env, ctx, who, deps);
   if (pathname === '/api/cards' && method === 'GET') return listCards(url, env, who.desk);
+  if (pathname === '/api/tags' && method === 'GET') return tagsGuide(env, who.desk);
   if (pathname === '/api/laps' && method === 'POST') return createLap(request, env, who, deps);
   if (pathname === '/api/answers/unread' && method === 'GET' && mayRead(who)) return json(await listUnread(env.DB, url.origin, who.desk));
   if (pathname === '/api/me/pending' && method === 'GET') return myPending(env, who, url.origin, who.desk);

@@ -1,7 +1,8 @@
 <script>
   // Ajustes: one section per subject, its title above its card. Each section saves on its own.
   // #/ajustes/escalas opens the model scales page.
-  import { desk, allTags, colorOf, setColor, TAG_COLORS, refreshMe, reloadTheme } from './lib/store.svelte.js';
+  import { desk, allTags, colorOf, setColor, setSuggestions, tagKey, TAG_COLORS, refreshMe, reloadTheme } from './lib/store.svelte.js';
+  import { tagProblem, tidyTag, MAX_TAG, MAX_SUGGESTIONS } from '../../src/tag-rules.js';
   import { ago } from './lib/text.js';
 
   let s = $state(null);
@@ -27,6 +28,21 @@
   }
   const flash = (what) => { saved = what; error = ''; setTimeout(() => { if (saved === what) saved = ''; }, 2500); };
   const fail = (e) => { error = e.message; saved = ''; };
+
+  // The desk's suggested tags: offered first when a card is tagged, and read by agents before they tag.
+  let newTag = $state('');
+  const suggested = $derived(desk.me.tag_suggestions ?? []);
+  async function saveSuggested(next) {
+    try { await setSuggestions(next); flash('tags'); } catch (e) { fail(e); }
+  }
+  function addSuggested(e) {
+    e.preventDefault();
+    const t = tidyTag(newTag);
+    if (!t) return;
+    if (tagProblem(t)) { fail(new Error('Esa etiqueta no sigue las reglas: nombra un área del producto, en una a tres palabras, sin fechas ni números solos.')); return; }
+    newTag = '';
+    if (!suggested.some((x) => tagKey(x) === tagKey(t))) saveSuggested([...suggested, t]);
+  }
 
   async function load() {
     if (desk.proto) {
@@ -238,7 +254,35 @@
     <section class="set-sec">
       <div class="set-head">
         <h2 class="set-title">Etiquetas</h2>
-        <p class="lede">El color de cada etiqueta, en los filtros y en cada tarjeta. Los agentes ponen etiquetas al crear una tarjeta; tú las cambias desde la tarjeta.</p>
+        <p class="lede">Una etiqueta nombra el área del producto de la que trata la tarjeta. Los agentes las ponen al crear una tarjeta; tú las cambias desde la tarjeta.</p>
+      </div>
+      <div class="card card-border bg-base-100 set-card">
+        <h3 class="set-title">Reglas</h3>
+        <ul class="tag-rules">
+          <li>Nombra el área del producto o del proyecto (API, Console, Operator). No es el agente, el modelo, una persona, el tipo de tarjeta, un estado, una fecha ni un número de issue.</li>
+          <li>De una a tres palabras, hasta {MAX_TAG} caracteres.</li>
+          <li>Antes de crear una nueva se usa una que ya exista. Las etiquetas son libres: las sugeridas son un punto de partida, no un límite.</li>
+        </ul>
+        <h3 class="set-title">Sugeridas</h3>
+        <p class="meta">Se ofrecen primero al etiquetar una tarjeta, y los agentes las leen antes de etiquetar.</p>
+        <div class="tags">
+          {#each suggested as t}
+            <span class="badge badge-sm tag" data-color={colorOf(t)}>{t}<button type="button" aria-label="Quitar {t} de las sugeridas" title="Quitar" onclick={() => saveSuggested(suggested.filter((x) => x !== t))}>×</button></span>
+          {:else}
+            <span class="meta">Todavía no hay etiquetas sugeridas.</span>
+          {/each}
+        </div>
+        {#if suggested.length < MAX_SUGGESTIONS}
+          <form class="save-row" onsubmit={addSuggested}>
+            <input class="input input-bordered" maxlength={MAX_TAG} placeholder="API, Console, Operator…" aria-label="Nueva etiqueta sugerida" bind:value={newTag} />
+            <button class="btn" type="submit">Agregar</button>
+            {@render status('tags')}
+          </form>
+        {/if}
+      </div>
+      <div class="set-head">
+        <h3 class="set-title">Colores</h3>
+        <p class="lede">El color de cada etiqueta, en los filtros y en cada tarjeta.</p>
       </div>
       <div class="card card-border bg-base-100 set-card">
         {#each allTags() as t}

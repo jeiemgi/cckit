@@ -12,6 +12,7 @@ import { readsByCard } from './reads.js';
 import { KINDS, canAnswer, canClose, canSetModels } from './roles.js';
 import { scheduleSync } from './slack.js';
 import { cardTags } from './cards.js';
+import { parseSuggestions, personTags, readSuggestions, writeSuggestions } from './tags.js';
 import { readProject, parseProject, writeProject } from './project.js';
 import { colours, handleTheme, readTheme, themeCss as cssOfTheme, PRESETS } from './theme.js';
 import { handleModels, clients, idsFor } from './settings.js';
@@ -389,7 +390,7 @@ async function setTags(request, env, session, id) {
   const card = await env.DB.prepare('SELECT kind FROM cards WHERE id = ?').bind(id).first();
   if (!card) throw new HttpError(404, 'no such card');
   if (!canAnswer(session.role, card.kind)) throw new HttpError(403, 'you may not change this card');
-  const tags = cardTags(data.tags);
+  const tags = await personTags(env, session.desk, data.tags);
   await env.DB.prepare('UPDATE cards SET tags_json = ? WHERE id = ?').bind(tags.length ? JSON.stringify(tags) : null, id).run();
   return json(await oneCard(env, id, session));
 }
@@ -438,6 +439,14 @@ async function setColor(request, env, session, deps) {
     env.DB.prepare('INSERT INTO settings_history (key, value_json, changed_at, changed_by) VALUES (?, ?, ?, ?)').bind(key, value, at, session.id),
   ]);
   return json({ tag_colors: colors });
+}
+
+// The desk's suggested tags (Ajustes › Etiquetas): a start for people and agents, not a limit.
+async function setSuggestions(request, env, session, deps) {
+  const data = await readBody(request);
+  if (!canAnswer(session.role, 'plan_draft')) throw new HttpError(403, 'you may not change the suggested tags');
+  const tags = parseSuggestions(data.tags);
+  return json({ tag_suggestions: await writeSuggestions(env, session.desk, tags, session.id, (deps?.now?.() ?? new Date()).toISOString()) });
 }
 
 // The desks a person may use: id, name (its project name), its theme icon (src/theme-icon.js, or null),
@@ -642,7 +651,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   }
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env, session.desk);
-    return json({ id: session.id, project: p.name || '', logo: themeIcon(env, await readTheme(env.DB, session.desk)) || p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: session.desk, desks: await deskChoices(env, session) });
+    return json({ id: session.id, project: p.name || '', logo: themeIcon(env, await readTheme(env.DB, session.desk)) || p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), tag_suggestions: await readSuggestions(env, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: session.desk, desks: await deskChoices(env, session) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));
@@ -657,6 +666,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   const tagged = /^\/app\/api\/cards\/([^/]+)\/tags$/.exec(pathname);
   if (tagged && method === 'PUT') return setTags(request, env, session, decodeURIComponent(tagged[1]));
   if (pathname === '/app/api/tag-colors' && method === 'PUT') return setColor(request, env, session, deps);
+  if (pathname === '/app/api/tag-suggestions' && method === 'PUT') return setSuggestions(request, env, session, deps);
   if (pathname.startsWith(AGENT_PREFIX)) return proxyAgent(request, env, session);
   if (pathname === '/app/api/environments' && method === 'GET') {
     const q = new URL(request.url).searchParams;

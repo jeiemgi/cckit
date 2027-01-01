@@ -5,6 +5,8 @@ import { sampleCards, nextRound } from './sample.js';
 import { getItem, setItem } from './storage.js';
 import { flushSync, tick } from 'svelte';
 import { groupImages } from './images.js';
+import { flatten } from './flatten.js';
+import { tagKey, tidyTag } from '../../../src/tag-rules.js';
 
 const DRAFTS_KEY = 'desk:drafts:v1';
 const load = () => { try { return JSON.parse(getItem(DRAFTS_KEY) || '{}'); } catch { return {}; } };
@@ -21,9 +23,10 @@ export const desk = $state({
   list: 'inbox', // the list the open card was picked from
   history: { cards: [], next: null, q: '', loading: false, loaded: false },
   loaded: false,
-  me: { project: '', role: '', logout_csrf: '', tag_colors: {}, desk: 'main', desks: [] },
+  me: { project: '', role: '', logout_csrf: '', tag_colors: {}, tag_suggestions: [], desk: 'main', desks: [] },
   error: '',
   queued: {}, // { cardId: label } one-press answers waiting out their undo window
+  toast: null, // { text, tone: 'ok' | 'error' } a short confirmation, gone by itself
   proto: import.meta.env.MODE === 'proto',
 });
 
@@ -93,7 +96,7 @@ export const likelyReplaced = () => answeredPlans().filter((c) => newerPlan(c));
 // A card's tags as agents or the person set them. The author is not a tag: it is shown on the row's
 // first line already, and as a filter it gave chips like a script name or a whole thread title.
 // Tags compare without regard to case, so "Claude" and "claude" are one filter.
-export const tagKey = (tag) => String(tag).trim().toLowerCase();
+export { tagKey };
 // One spelling per tag across the desk: the one most cards use (ties: the first in sort order), so
 // "Mesa" and "mesa" show as one tag in filters, on cards and in Settings. Stored tags stay as written.
 let spellingCache = { cards: null, history: null, n: -1, map: new Map() };
@@ -108,7 +111,7 @@ export function tagLabel(tag) {
     for (const [k, m] of n) map.set(k, [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0]);
     spellingCache = { cards: desk.cards, history: desk.history.cards, n: size, map };
   }
-  return spellingCache.map.get(tagKey(tag)) ?? String(tag).trim();
+  return spellingCache.map.get(tagKey(tag)) ?? (desk.me.tag_suggestions ?? []).find((s) => tagKey(s) === tagKey(tag)) ?? tidyTag(tag);
 }
 // A card's tags in the desk's spelling, one per tag even when the card holds "Mesa" and "mesa".
 export const tagsOf = (card) => [...new Map((card.tags ?? []).map((t) => [tagKey(t), tagLabel(t)])).values()];
@@ -137,6 +140,18 @@ export async function setColor(tag, color) {
   if (desk.proto) { desk.me.tag_colors = { ...desk.me.tag_colors, [tag]: color }; return; }
   const out = await put('/app/api/tag-colors', { tag, color });
   if (out) desk.me.tag_colors = out.tag_colors;
+}
+
+/** The desk's suggested tags (Ajustes › Etiquetas): a start when tagging a card, not a limit. */
+export async function setSuggestions(tags) {
+  if (desk.proto) { desk.me.tag_suggestions = tags; return; }
+  const out = await put('/app/api/tag-suggestions', { tags });
+  if (out) desk.me.tag_suggestions = out.tag_suggestions;
+}
+/** Tags to offer when tagging: the suggested ones, then the ones in use, one per tag. */
+export function offeredTags() {
+  const seen = new Set();
+  return [...(desk.me.tag_suggestions ?? []), ...allTags()].filter((t) => !seen.has(tagKey(t)) && seen.add(tagKey(t)));
 }
 
 /** Every tag on the cards the app knows, most used first. */
@@ -317,6 +332,29 @@ export function setFiles(card, files) {
   else delete desk.files[card.id];
 }
 export const MAX_FILES = 5;
+// What the person drew on an image they attached: the file as picked, its marks and its note. The file
+// that is sent is a copy with them drawn in (lib/flatten.js), so the answer agents read keeps its
+// format; this keeps the editor able to change the marks until the answer is sent.
+const drawn = new WeakMap();
+export const drawnOf = (file) => drawn.get(file) ?? { source: file, marks: [], note: '' };
+/** Replaces an attached image with a copy that carries these marks and this note. Returns the new file. */
+export async function redraw(card, file, marks, note) {
+  const { source } = drawnOf(file);
+  const kept = marks.map((m) => ({ ...m, note: (m.note ?? '').trim() }));
+  const text = (note ?? '').trim();
+  const next = kept.length || text ? await flatten(source, kept, text) : source;
+  if (next !== source) drawn.set(next, { source, marks: kept, note: text });
+  setFiles(card, filesOf(card).map((f) => (f === file ? next : f)));
+  return next;
+}
+
+let toastTimer;
+/** A short confirmation at the bottom of the screen: a send that went through, an image that was refused. */
+export function notify(text, tone = 'ok') {
+  desk.toast = { text, tone };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (desk.toast = null), tone === 'error' ? 6000 : 4000);
+}
 /** The row an image of the card sits in: its own, or the only row when it names none. */
 const rowOfImage = (card, imageId) => {
   const im = (card.images || []).find((i) => i.id === imageId);
@@ -466,7 +504,7 @@ export async function ensureFull(card) {
 export async function start() {
   applyHash();
   addEventListener('hashchange', readHash);
-  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.me.agent = true; desk.me.desks = [{ id: 'main', name: 'Mi proyecto', color: '#166534', text: '#ffffff', color_dark: '#4ade80', text_dark: '#052e16' }, { id: 'lab', name: 'Otro cliente', color: '#6d28d9', text: '#ffffff', color_dark: '#c4b5fd', text_dark: '#1e1036' }]; desk.loaded = true; return; }
+  if (desk.proto) { desk.cards = structuredClone(sampleCards); desk.me.project = 'Mi proyecto'; desk.me.agent = true; desk.me.tag_suggestions = ['API', 'Console', 'Operator']; desk.me.desks = [{ id: 'main', name: 'Mi proyecto', color: '#166534', text: '#ffffff', color_dark: '#4ade80', text_dark: '#052e16' }, { id: 'lab', name: 'Otro cliente', color: '#6d28d9', text: '#ffffff', color_dark: '#c4b5fd', text_dark: '#1e1036' }]; desk.loaded = true; return; }
   fetch('/app/api/me', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((me) => { if (me) desk.me = me; }).catch(() => {});
   try { await refresh(); } catch (e) { desk.error = e.message; }
   // New cards and new rounds: every 30 seconds while the tab is visible, and when it comes back.

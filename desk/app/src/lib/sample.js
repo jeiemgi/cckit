@@ -35,6 +35,7 @@ export const sampleCards = [
     id: 'images-1', topic: 'images', round: 1, kind: 'review', status: 'open', title: 'Lista de cursos: computadora y teléfono', author: 'Claude', from: 'Hilo «Lista de cursos»',
     created_at: new Date(Date.now() - 6e5).toISOString(),
     why: 'Abre cada imagen y marca lo que cambiarías.',
+    tags: ['Operator'],
     images: [
       { id: 'wide', src: screen(1280, 800, 9), alt: 'Lista de cursos en computadora', width: 1280, height: 800, created_at: '2026-01-01T00:00:00Z', item_id: 'lista' },
       { id: 'phone', src: screen(390, 780, 9), alt: 'Lista de cursos en teléfono', width: 390, height: 780, created_at: '2026-01-02T00:00:00Z', item_id: 'lista' },
@@ -48,6 +49,7 @@ export const sampleCards = [
     id: 'screens-6', topic: 'screens', round: 6, kind: 'plan_draft', status: 'open', title: 'Pantallas del curso · ronda 6', author: 'Claude', from: 'Hilo «Ciclo del operador»',
     created_at: new Date(Date.now() - 2 * 36e5).toISOString(),
     why: 'Cinco de seis filas ya están aprobadas. Falta la lista de cursos en vivo.',
+    tags: ['Operator', 'Console'],
     items: [
       { id: 'prep', label: 'Preparación como lista de revisión', options: [opt('Así está bien'), opt('Ajustar')] },
       { id: 'resumen', label: 'Resumen con indicadores', options: [opt('Así está bien'), opt('Ajustar')] },
@@ -62,7 +64,20 @@ export const sampleCards = [
     id: 'key-1', topic: 'key', round: 1, kind: 'kit_change', status: 'open', title: 'Tu paso: llave de la mesa en producción', author: 'Claude', from: 'Hilo «Mesa en producción»',
     created_at: new Date(Date.now() - 20 * 36e5).toISOString(),
     why: 'La API de producción necesita la llave de la mesa para publicar tarjetas. Solo tú puedes ponerla.',
+    tags: ['API'],
     items: [{ id: 'paso', label: '¿Ya pusiste la llave?', body: 'En el panel del servidor, agrega la variable con la llave que te pasé en la tarjeta anterior.', options: [opt('Listo'), opt('Después')], final: true }],
+    answers: [],
+  },
+  {
+    id: 'pair-1', topic: 'pair', round: 1, kind: 'plan_draft', status: 'open', title: 'Correo de bienvenida: asunto y hora de envío', author: 'Codex', from: 'Hilo «Correos»',
+    created_at: new Date(Date.now() - 19 * 36e5).toISOString(),
+    why: 'El correo de bienvenida sale al inscribirse. Faltan dos decisiones para publicarlo.',
+    blocking: true,
+    tags: ['API'],
+    items: [
+      { id: 'asunto', label: 'Asunto del correo', body: 'Hoy dice «Bienvenido». La propuesta nombra el curso.', options: [opt('Con el nombre del curso'), opt('Dejarlo igual')] },
+      { id: 'hora', label: 'Hora de envío', options: [opt('Al inscribirse'), opt('A las 9 del día siguiente')] },
+    ],
     answers: [],
   },
   {

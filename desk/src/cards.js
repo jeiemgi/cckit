@@ -3,6 +3,7 @@
 
 import { text } from './answers.js';
 import { HttpError } from './http.js';
+import { MAX_TAG, MAX_TAGS } from './tag-rules.js';
 
 export const MAX_TITLE = 200;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -102,9 +103,9 @@ export function cardOptionsWithDetails(value) {
   return splitOptions(options, 'options', cardOptionLabel);
 }
 
-export const MAX_TAGS = 5;
-export const MAX_TAG = 24;
-// A card's tags: at most MAX_TAGS short one-line labels, duplicates (any letter case) dropped.
+export { MAX_TAGS, MAX_TAG };
+// A card's tags: at most MAX_TAGS short one-line labels, duplicates (any letter case) dropped. The
+// wording rules (tag-rules.js) are applied by tags.js, which knows the desk's own tags.
 export function cardTags(value) {
   const tags = value ?? [];
   if (!Array.isArray(tags) || tags.length > MAX_TAGS) throw new HttpError(400, `tags must be a list of at most ${MAX_TAGS} labels`);
