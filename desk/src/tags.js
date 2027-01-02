@@ -72,14 +72,14 @@ async function known(env, desk) {
 
 /**
  * The tags of a card being created. The card is never refused over a tag's wording: a tag that breaks
- * a rule, or that is the card's author, agent or kind, is left out and named in `warnings`; a tag the
+ * a rule, or that is the card's author, agent, model or kind, is left out and named in `warnings`; a tag the
  * desk does not know yet is kept and named too, with the tags it could have reused.
  */
-export async function createTags(env, desk, value, { author, agent, kind } = {}) {
+export async function createTags(env, desk, value, { author, agent, model, kind } = {}) {
   const raw = cardTags(value);
   if (!raw.length) return { tags: [], warnings: [] };
   const { all } = await known(env, desk);
-  const notTags = new Map([[author, 'the author'], [agent, 'the agent'], [kind, 'the kind of card']].filter(([v]) => v).map(([v, what]) => [tagKey(v), what]));
+  const notTags = new Map([[author, 'the author'], [agent, 'the agent'], [model, 'the model'], [kind, 'the kind of card']].filter(([v]) => v).map(([v, what]) => [tagKey(v), what]));
   const tags = [];
   const warnings = [];
   for (const t of raw) {

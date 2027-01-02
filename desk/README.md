@@ -71,7 +71,16 @@ Routes are JSON in and out, except the image routes below (image bytes, or an SV
 | `GET /api/me/pending` | MCP sign-in tokens only: the open cards the signed-in person may answer (see Answer from a chat) |
 | `POST /api/cards/:id/drafts` | MCP sign-in tokens only: draft an answer, `choice` and/or `note`; returns `confirm_url` (see Answer from a chat) |
 
-Optional fields of a new card say who asked and where its answer goes. `GET /api/cards/:id` returns them; a bad value is a 400.
+Optional fields of a new card say who asked and where its answer goes. `GET /api/cards` and `GET /api/cards/:id` return them; a bad value is a 400.
+
+Three of them carry the answer back, and an agent's card without one is still saved but answers `warnings` naming it (on create, and again on each edit, since they are set only when the card is created):
+
+| Field | Why it matters when missing |
+| --- | --- |
+| `trace_id` | the answer cannot be scored on the trace of the session that asked (see Langfuse score) |
+| `requested_from` | the person cannot see where the request was made, and the answer cannot be followed back to the conversation that asked |
+| `lap_id` | the card belongs to no lap (`POST /api/laps`), so its answer is not counted with the run of work it came from |
+
 
 | Field | Rule | What it is for |
 | --- | --- | --- |
@@ -80,7 +89,7 @@ Optional fields of a new card say who asked and where its answer goes. `GET /api
 | `observation_id` | 16 lowercase hex characters | one observation of that trace |
 | `model` | string, at most 100 characters | the model id that asked, for example `claude-opus-5-5` |
 | `requested_from` | string, at most 500 characters | where the request was made: an https URL, such as a chat thread link, or plain text |
-| `author` | string, at most 120 characters | the agent or app that created the card, by name only, for example `Codex`; the card header reads `<author> pregunta desde <requested_from>: <conversation_title>` |
+| `author` | string, at most 120 characters | what the agent calls itself, for example `Codex`. Kept as `author_note`, for display only. The card's `author` is set by the desk: the token's name, then ` · <model>` when `model` is sent (`planner · claude-opus-5-5`), so one token reads the same on every card. A person's card has no `author` and shows who created it. The card header reads `<author> pregunta desde <requested_from>: <conversation_title>` |
 | `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
 | `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
 | `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
