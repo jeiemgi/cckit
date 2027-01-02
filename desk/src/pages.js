@@ -1,5 +1,5 @@
-// The pages outside the app (src/app.js): sign-in and sign-out, an agent's sign-in consent, the Slack link and how
-// to connect an agent. The old addresses of the inbox, a card, a drafted answer and the settings open the app.
+// The pages outside the app (src/app.js): sign-in and sign-out, an agent's sign-in consent and how to connect
+// an agent. The old addresses of the inbox, a card, a drafted answer and the settings open the app.
 // Server-rendered HTML with no script beyond static/app-mode.js. Every value that reaches the page goes through `esc`.
 import { serveAnswerImage } from './answer-images.js';
 import { HttpError, redirect } from './http.js';
@@ -15,7 +15,6 @@ import { checkAuthorize, issueCode, redirectWith } from './oauth.js';
 import { canRead } from './roles.js';
 import { DEFAULT_THEME, readTheme, themeCss } from './theme.js';
 import { SIGNED_OUT_PATH, callback, endSessionUrl, login } from './signin.js';
-import { completeLink, linkTokenUser, slackConfigured } from './slack.js';
 import { SESSION_COOKIE, clearCookie, csrfOk, csrfToken, getSession, sessionConfigured } from './session.js';
 
 // Room for 50 marks of 1000 characters each, URL-encoded, beside the answer's own note.
@@ -71,7 +70,7 @@ async function securityHeaders(contentType, frame = null, formTarget = null) {
   });
 }
 
-// The pages left outside the app (sign-in, sign-out, the agent sign-in consent, the Slack link, errors): one
+// The pages left outside the app (sign-in, sign-out, the agent sign-in consent, errors): one
 // column under the project's name, in the desk's colours.
 async function htmlResponse(status, title, inner, { cookies = [], formTarget = null } = {}) {
   const page = `<!doctype html><html lang="${esc(copy.lang)}"><head><meta charset="utf-8">
@@ -159,30 +158,6 @@ async function authorizeDecision(request, url, env, session, deps) {
   return redirect(redirectWith(checked.redirectUri, { code, state: checked.state, iss: url.origin }), { status: 303 });
 }
 
-
-// Linking a Slack user (see README, Slack): the person opens the link the bot sent and confirms.
-async function slackLinkPage(url, env, session, deps) {
-  const token = url.searchParams.get('t') || '';
-  if (!slackConfigured(env)) throw new HttpError(404, 'not found');
-  if (!(await linkTokenUser(env, token, deps))) {
-    return htmlResponse(410, copy.slackLinkTitle, `<p>${esc(copy.slackLinkExpired)}</p>`);
-  }
-  const csrf = await csrfToken(env, session, 'slack-link');
-  const inner = `<div class="panel md"><p>${esc(fill(copy.slackLinkAsk, { person: session.id }))}</p></div>
-<form method="post" action="/slack/link"><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="t" value="${esc(token)}">
-<p><button class="btn" type="submit">${esc(copy.slackLinkConfirm)}</button></p></form>`;
-  return htmlResponse(200, copy.slackLinkTitle, inner);
-}
-
-async function slackLinkDecision(request, env, session, deps) {
-  if (!slackConfigured(env)) throw new HttpError(404, 'not found');
-  const form = await readForm(request);
-  await checkForm(request, env, session, 'slack-link', form);
-  const done = await completeLink(env, form.get('t'), session, deps);
-  const body = done ? copy.slackLinkDone : copy.slackLinkExpired;
-  return htmlResponse(done ? 200 : 410, copy.slackLinkTitle, `<p>${esc(body)}</p>`);
-}
-
 // How to connect an agent: sign-in steps per client first, then token setup folded. Holds no token.
 function connectSteps(origin) {
   const signIn = signInClients(origin)
@@ -212,7 +187,7 @@ async function connectPage(url) {
 
 export const isPagePath = (pathname) =>
   isAppPath(pathname) ||
-  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/slack/link', '/next'].includes(pathname) ||
+  ['/', '/login', '/auth/callback', '/logout', SIGNED_OUT_PATH, '/connect', '/oauth/authorize', '/connections', '/settings', '/preferences', '/next'].includes(pathname) ||
   /^\/drafts\/[^/]+$/.test(pathname) ||
   /^\/cards\/[^/]+(\/images\/[^/]+|\/answers\/[^/]+\/images\/[^/]+)?$/.test(pathname);
 
@@ -270,7 +245,7 @@ async function route(request, env, ctx, deps) {
   const draft = /^\/drafts\/([^/]+)$/.exec(pathname);
   // The classic pages are gone: their addresses open the app, which does what each did.
   const toApp = ['/', '/next', '/settings', '/preferences', '/connections'].includes(pathname);
-  const known = toApp || pathname === '/oauth/authorize' || pathname === '/slack/link' || card || image || attachment || draft;
+  const known = toApp || pathname === '/oauth/authorize' || card || image || attachment || draft;
   if (!known) throw new HttpError(404, 'not found');
   if (!session) {
     // After sign-in the person comes back here, with the query (an MCP sign-in request) intact.
@@ -290,8 +265,6 @@ async function route(request, env, ctx, deps) {
   if (toApp && method === 'GET') return redirect(['/settings', '/preferences', '/connections'].includes(pathname) ? '/app#/ajustes' : '/app');
   if (pathname === '/oauth/authorize' && method === 'GET') return authorizePage(request, url, env, session);
   if (pathname === '/oauth/authorize' && method === 'POST') return authorizeDecision(request, url, env, session, deps);
-  if (pathname === '/slack/link' && method === 'GET') return slackLinkPage(url, env, session, deps);
-  if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
   // A card's link, or a drafted answer's link, opens the card in the app, on the card's desk when the
   // person may use it (desks.js). An image is served only for the desk the person is on.
   session.desk = await personDesk(request, env, session);

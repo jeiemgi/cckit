@@ -92,8 +92,8 @@ Three of them carry the answer back, and an agent's card without one is still sa
 | `author` | string, at most 120 characters | what the agent calls itself, for example `Codex`. Kept as `author_note`, for display only. The card's `author` is set by the desk: the token's name, then ` · <model>` when `model` is sent (`planner · claude-opus-5-5`), so one token reads the same on every card. A person's card has no `author` and shows who created it. The card header reads `<author> pregunta desde <requested_from>: <conversation_title>` |
 | `conversation_id` | string, at most 200 characters | the conversation the card came from (a chat thread, a coding session): a stable key the agent reuses for every card of it, such as the thread link. The page groups cards by it |
 | `conversation_title` | string, at most 200 characters | that conversation's title, shown as the group heading |
-| `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too. Slack gets blocking cards (see Slack) |
-| `irreversible` | `true` or `false` (default) | the decision cannot be undone. Slack shows such a card only as a link to the desk |
+| `blocking` | `true` or `false` (default) | the asking agent cannot go on until the card is answered. Waiting on the card (`/wait`, `desk-wait.sh`, `wait_for_answer`) sets it too |
+| `irreversible` | `true` or `false` (default) | the decision cannot be undone |
 | `replaces` | a card id | this card is a newer proposal on the same topic. The earlier card is closed with `replaced_by` set to this card, and each page links the other. The agent may name only a card it may close (its own); a person needs the close permission for the card's kind. 400 when no such card, 403 otherwise. Cards carry `replaces` and `replaced_by` in every response |
 | `tags` | up to 5 labels of 24 characters | the part of the product the card is about (`API`, `Console`), shown on the card and offered as filters; see Tag rules under The app. A card is never refused over a tag's wording: a tag that breaks a rule, or that is the card's author, agent or kind, is left out, a tag the desk does not know yet is kept, and the create answer names both in `warnings`. Read `GET /api/tags` first (`codemode.tags_list()`): `{rules, suggested, used: [{tag, cards}]}`. A repeat in another letter case is dropped. A card created with `replaces` and no tags keeps the tags of the card it replaces. The person adds or removes tags in the app and picks each tag's colour in Ajustes; the app does not filter by author |
 
@@ -157,7 +157,7 @@ Anything else is a 400 that names the field. `GET /api/cards` and `GET /api/card
 
 **Shape of a long card.** Put the shared context in the card `body_md` and each decision's text in its row's `body_md`. The card `body_md` is the summary the person reads first: a create or an edit is refused (400) when the card has two or more rows and the card `body_md` is longer than 1,500 characters. An edit is checked only when it gives `body_md` or `items`. Saved progress is keyed by row id and option, so an edit that moves the texts into the rows keeps what the person already saved, as long as the row ids and options stay the same.
 
-On the page each row is a group of radio buttons, so it works without JavaScript (the section save is a plain form post too). A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A card with items is not answered from Slack, and a chat draft carries no `choices` (see Answer from a chat).
+On the page each row is a group of radio buttons, so it works without JavaScript (the section save is a plain form post too). A picked row can be changed but not unpicked. An answered card and History list each row with its choice. A chat draft carries no `choices` (see Answer from a chat).
 
 ## Editing a card
 
@@ -189,7 +189,7 @@ The response is the card with its new `version`, one higher than before. A new c
 
 ## The pages
 
-People use the app (see The app). The Worker serves a few plain pages beside it: sign-in and sign-out, the consent page of an agent's sign-in, the Slack link and how to connect an agent. They are daisyUI (`/static/daisyui.css`) with no script but the light/dark mode (`/static/app-mode.js`).
+People use the app (see The app). The Worker serves a few plain pages beside it: sign-in and sign-out, the consent page of an agent's sign-in and how to connect an agent. They are daisyUI (`/static/daisyui.css`) with no script but the light/dark mode (`/static/app-mode.js`).
 
 The addresses of the old server-rendered desk open the app:
 
@@ -222,7 +222,7 @@ The project's name and logo come from Ajustes › Proyecto, else from three opti
 
 | Var | Value |
 | --- | --- |
-| `DESK_LANG` | `en` (default) or `es`: the language of the pages and the Slack messages. A new language is a module with the keys of `src/copy.js`, added in `src/lang.js` |
+| `DESK_LANG` | `en` (default) or `es`: the language of the pages. A new language is a module with the keys of `src/copy.js`, added in `src/lang.js` |
 | `DESK_TIMEZONE` | the IANA zone of the exact times the desk writes, for example `America/Mexico_City`; `UTC` when unset or unknown |
 
 ### On a phone
@@ -437,7 +437,7 @@ One deployment can serve several organizations, each on its own desk: its own ca
 - **Agent tokens.** A token acts on its own desk: `node scripts/new-agent-token.mjs planner --desk lab`. A token can also be given more desks, so one shared token (say, the one a network proxy injects for every cloud session) posts to a client's desk without a second secret: add a row to `agent_token_desks` (migration 0024), `INSERT INTO agent_token_desks (token_id, desk_id, added_at) VALUES ('<agent_tokens.id>', 'lab', '<now>')`. The token then acts on `lab` when it sends `X-Desk: lab` (creating, listing, unread answers; `GET /api/desks` lists its desks), and a card id of a desk it may use is found without the header, so a card moved to another desk keeps its links and waits. Any other `X-Desk` is refused with 403; no header keeps its own desk. Over MCP the request's `X-Desk` header applies to every call. A chat app signed in over OAuth acts on the desk in its `X-Desk` header when the person who approved it may use that desk, else on `main`.
 - **People.** A person acts on the desk they picked: the `X-Desk` header on `/api`, or the switcher in the app, which keeps the choice in the `desk_current` cookie. Anyone with a role may use `main`; a superadmin may use every desk; anyone else needs a row in `desk_members`, set by a superadmin with `PUT /api/desks/<id>/members` `{"person_id": "<email>", "member": true}`. `GET /api/desks` lists the desks the caller may use.
 - **Address.** With more than one desk the app lives at `/app/<slug>`: a desk's id, except `main`, which takes its name (`main:Acme` is `/app/acme`; `/app/main` also opens it). A bare `/app` redirects to the desk last opened, keeping the query; an unknown desk, or one the person may not use, redirects to theirs. Opening an address keeps that desk in the cookie, and the page sends `X-Desk` on every call to `/app/api/`, so two tabs can show two desks. The switcher goes to the other desk's address.
-- **Isolation.** The server checks the desk on every read and write. A card or answer of another desk answers 404, whatever the route (`/api/cards/:id/*`, `/app/api/cards/:id/*`, `/cards/:id/*` images); lists, unread answers and pending cards hold only the caller's desk; replacing a card of another desk is refused. Slack sends a card only to linked people who may use its desk. `test/desks.test.mjs` checks this.
+- **Isolation.** The server checks the desk on every read and write. A card or answer of another desk answers 404, whatever the route (`/api/cards/:id/*`, `/app/api/cards/:id/*`, `/cards/:id/*` images); lists, unread answers and pending cards hold only the caller's desk; replacing a card of another desk is refused. `test/desks.test.mjs` checks this.
 - **Settings.** The theme, the tag colours and the project name (Settings › Project) are per desk; `main` keeps the keys it always had and another desk stores `theme@<id>`, `tag_colors@<id>`, `project@<id>`. A desk without a project name shows its name from `DESKS`. The model scales stay one per deployment.
 - **The app.** When a person may use more than one desk, the first button of the icon rail is the desk switcher: a square in each desk's colour with its initial. On a phone the desks are listed at the top of Más. Picking one reloads the app in that desk's colours.
 - **Old links.** A card link (`/cards/<id>`) of another desk the person may use switches the app to that desk and opens the card.
@@ -709,45 +709,6 @@ A background command lives at most two hours, and a cloud session's container ca
 `GET /api/answers/unread` (MCP `answers_unread`) lists the unread answers, oldest first, with `answer_id`, `answered_at`, `card_id`, `title`, `status`, `requested_from`, `origin`, `author` and `url`; at most 200. The list marks nothing. Whoever coordinates the agents reads it on a schedule and tells each asking thread (`requested_from`) about its answer. Answers given before the list existed count as read.
 
 An agent that asks therefore does two things after posting a blocking card: it starts `desk-wait.sh` in the background, and it schedules a check-in that outlives the container (for a Claude Code cloud session, `send_later`, about 12 hours out, again until the card is answered or closed, at most 7 days). Either one that finds the answer reads the card, which marks it read.
-
-## Slack
-
-Optional. With a Slack app installed, a person answers cards from Slack: each card that blocks an agent arrives as one direct message with its options as buttons, plus "Add a note" (a form with an optional option and a note) and "Open on the desk". The answer goes through the same code as an answer on the page: stored append-only, sent on as notices, scored in Langfuse. The message is then updated in place; it is never sent twice.
-
-### Turning it on
-
-1. Create a Slack app from a manifest at `https://api.slack.com/apps` (Create New App, From a manifest). `slack-manifest.example.json` is one: replace `desk.example.com` with your desk's host. It asks for `chat:write` and `im:write`, sends button clicks to `https://<desk host>/slack/interactions`, and makes the app's messages tab read-only.
-2. Install it to the workspace.
-3. Store its two credentials as Worker secrets:
-
-```bash
-npx wrangler@4 secret put SLACK_BOT_TOKEN        # OAuth & Permissions: Bot User OAuth Token (xoxb-...)
-npx wrangler@4 secret put SLACK_SIGNING_SECRET   # Basic Information: App Credentials, Signing Secret
-```
-
-4. Set vars: `DESK_ORIGIN` (`https://<desk host>`), `SLACK_INVITE_USER_IDS` (comma-separated Slack member ids, from a profile's "Copy member ID"), optionally `SLACK_TEAM_ID` (answers from any other workspace are refused) and `SLACK_SEND` (`all` sends every new card; anything else sends only blocking ones).
-5. Deploy and apply the migrations. Within 5 minutes the cron sends each invited user a link. They open it signed in to the desk and press Link.
-
-Until `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` and `DESK_ORIGIN` are all set, the desk sends nothing and `/slack/interactions` answers 404.
-
-### Who may answer from Slack
-
-An answer from Slack is stored only when all of these hold:
-
-- The request carries Slack's signature (`X-Slack-Signature`, HMAC-SHA256 of `v0:<timestamp>:<body>` with the signing secret) and its timestamp is less than 5 minutes old. Otherwise: 401, nothing stored.
-- The Slack user is linked to a desk person (table `slack_links`). A link is made only through a one-time token the bot sends to that user by direct message, valid for 10 minutes, used by a person signed in to the desk. "Send a new link" in that message makes a new one.
-- The link is fresh: every desk sign-in of the person refreshes the role it answers with. A link not refreshed for 30 days answers nothing until the person signs in again.
-- The person's role may answer the card's kind (see Who can do what).
-
-Agent tokens have no Slack route, and typed messages are never read: only button clicks and the note form count. The answer records `answered_via` (`desk` or `slack`) and the Slack user id.
-
-### What stays on the desk
-
-A card is answered on the desk, and its Slack message holds only a summary and "Open on the desk", when it is `irreversible`, its body is longer than 2,500 characters, or it has items, images or a prototype. A click on such a card is refused too.
-
-### What gets sent
-
-A message goes to every linked person whose role may answer the card's kind, when the card is open and blocking (or always, with `SLACK_SEND=all`). The table `slack_messages` holds one row per card and person with what the message last showed; when the card is answered or closed, or gets an image or a prototype, the message is updated. A post or an update that failed is made by the cron, for cards of the last 7 days.
 
 ## Notices
 
