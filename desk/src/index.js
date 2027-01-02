@@ -109,8 +109,11 @@ async function createCard(request, env, ctx, who, deps) {
 
   const model = text(data.model, 'model', { max: MAX_MODEL });
   const requestedFrom = text(data.requested_from, 'requested_from', { max: MAX_REQUESTED_FROM });
-  const author = text(data.author, 'author', { max: MAX_AUTHOR });
-  const { tags, warnings: tagWarnings } = await createTags(env, who.desk, data.tags, { author, agent: who.type === 'agent' ? who.name : null, kind });
+  // author is who the desk knows asked: the token's name, with the model when given. What the agent calls
+  // itself is kept beside it as author_note, shown but never used to say who asked.
+  const authorNote = text(data.author, 'author', { max: MAX_AUTHOR });
+  const author = who.type === 'agent' ? [who.name, model].filter(Boolean).join(' · ') : null;
+  const { tags, warnings: tagWarnings } = await createTags(env, who.desk, data.tags, { author: authorNote, agent: who.type === 'agent' ? who.name : null, model, kind });
   const conversationId = text(data.conversation_id, 'conversation_id', { max: MAX_CONVERSATION });
   const conversationTitle = text(data.conversation_title, 'conversation_title', { max: MAX_CONVERSATION });
 
@@ -141,14 +144,14 @@ async function createCard(request, env, ctx, who, deps) {
     `INSERT INTO cards (id, kind, title, body_md, options_json, links_json, lap_id, status, callback_url,
                         created_by_kind, created_by, created_at, origin, trace_id, observation_id,
                         model, requested_from, author, conversation_id, conversation_title, blocking, irreversible,
-                        items_json, items_required, option_details_json, replaces, tags_json, desk_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        items_json, items_required, option_details_json, replaces, tags_json, desk_id, author_note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id, kind, title, body, JSON.stringify(options), JSON.stringify(linkList), lapId, callback,
       who.type, who.type === 'agent' ? who.name : who.id, nowIso(deps), origin, traceId, observationId,
       model, requestedFrom, author, conversationId, conversationTitle, blocking, irreversible,
-      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId, tags.length ? JSON.stringify(tags) : replaced?.tags_json ?? null, who.desk,
+      JSON.stringify(items), itemsRequired, optionDetails ? JSON.stringify(optionDetails) : null, replacesId, tags.length ? JSON.stringify(tags) : replaced?.tags_json ?? null, who.desk, authorNote,
     )
     .run();
   if (replaced) {
@@ -157,7 +160,8 @@ async function createCard(request, env, ctx, who, deps) {
       "UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = coalesce(closed_at, ?2), closed_by = coalesce(closed_by, ?3) WHERE id = ?4",
     ).bind(id, nowIso(deps), by, replaced.id).run();
   }
-  return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data, tagWarnings), 201);
+  const card = await loadCard(env.DB, id);
+  return json(withWarnings(serializeCard(card), data, [...originWarnings(card), ...tagWarnings]), 201);
 }
 
 async function listCards(url, env, desk) {
@@ -286,10 +290,25 @@ async function patchCard(id, request, env, ctx, who, deps) {
     if (typeof data.keep_as_example !== 'boolean') throw new HttpError(400, 'keep_as_example must be true or false');
     await loadCard(env.DB, id);
     await env.DB.prepare('UPDATE cards SET keep_as_example = ? WHERE id = ?').bind(data.keep_as_example ? 1 : 0, id).run();
-  } else {
-    await editCard(env.DB, await loadCard(env.DB, id), data, who, deps.now());
+    return json(serializeCard(await loadCard(env.DB, id)));
   }
-  return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data));
+  await editCard(env.DB, await loadCard(env.DB, id), data, who, deps.now());
+  const card = await loadCard(env.DB, id);
+  return json(withWarnings(serializeCard(card), data, originWarnings(card)));
+}
+
+// The fields that carry an answer back to where it was asked and to what it is scored on. A card an agent
+// creates without one is saved anyway; `warnings` names each missing one and why it matters. These fields
+// are set when the card is created, so an edit repeats the warnings and a new card is how to fix them.
+const ORIGIN_FIELDS = [
+  ['trace_id', 'the answer cannot be scored on the trace of the session that asked. Send the 32-hex trace id when the session is traced'],
+  ['requested_from', 'the person cannot see where the request was made, and the answer cannot be followed back to the conversation that asked. Send a link to that conversation, or plain text'],
+  ['lap_id', 'the card belongs to no lap, so its answer is not counted with the run of work it came from. Start one with POST /api/laps and send its id'],
+];
+
+function originWarnings(card) {
+  if (card.created_by_kind !== 'agent') return [];
+  return ORIGIN_FIELDS.filter(([name]) => !card[name]).map(([name, why]) => `${name} is missing: ${why}.`);
 }
 
 // Diagrams drawn with text and over-long flows in the text an agent just sent: the card is saved
