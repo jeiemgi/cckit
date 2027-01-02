@@ -1,8 +1,11 @@
 <script>
   // A comment on selected text. Wraps a piece of a card's text: selecting part of it offers «Agregar
   // comentario», which opens a small form under the selection showing the quoted text. Saving hands the
-  // quote and the comment to `onadd`; the caller keeps them with the card's unsent answer.
+  // quote and the comment to `onadd`; the caller keeps them with the card's unsent answer. The card's text
+  // itself is never edited here: a change is asked for with a comment. The comment is Markdown, written
+  // with the short toolbar (MdToolbar.svelte), which also shows it formatted.
   import { tick } from 'svelte';
+  import MdToolbar from './MdToolbar.svelte';
 
   let { onadd, enabled = true, children } = $props();
   let host = $state();
@@ -11,8 +14,11 @@
   let at = $state(null); // where the offer sits, in the host's own coordinates
   let writing = $state(false);
   let text = $state('');
+  let bar = $state();
+  let preview = $state(false);
 
   const MAX = 300; // a longer selection is quoted up to here
+  const FORM = 336; // the form's width in px (21rem, .sel-form): the eight buttons of the toolbar in one row
 
   function read() {
     if (writing) return; // typing the comment moves the selection: the quote is already taken
@@ -25,7 +31,7 @@
     const range = sel.getRangeAt(0).getBoundingClientRect();
     const box = host.getBoundingClientRect();
     quote = picked.length > MAX ? `${picked.slice(0, MAX)}…` : picked;
-    at = { top: range.bottom - box.top + 6, left: Math.max(0, Math.min(range.left - box.left, box.width - 288)) };
+    at = { top: range.bottom - box.top + 6, left: Math.max(0, Math.min(range.left - box.left, box.width - FORM)) };
   }
   $effect(() => {
     document.addEventListener('selectionchange', read);
@@ -38,13 +44,15 @@
   }
   function close() {
     writing = false;
+    preview = false;
     text = '';
     at = null;
   }
   function save(e) {
     e?.preventDefault();
     const comment = text.trim();
-    if (!comment) { field?.focus(); return; } // the button is never disabled: an empty press goes to the field
+    // the button is never disabled: an empty press goes to the field
+    if (!comment) { preview = false; tick().then(() => field?.focus()); return; }
     onadd(quote, comment);
     document.getSelection()?.removeAllRanges();
     close();
@@ -52,6 +60,7 @@
   function onKey(e) {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(e);
+    else bar?.shortcut(e);
   }
 </script>
 
@@ -62,7 +71,8 @@
       {#if writing}
         <form class="sel-form" onsubmit={save}>
           <blockquote class="sel-quote">{quote}</blockquote>
-          <textarea class="textarea textarea-sm w-full" rows="2" placeholder="Tu comentario sobre este texto" aria-label="Comentario sobre el texto seleccionado" bind:this={field} bind:value={text} onkeydown={onKey}></textarea>
+          <MdToolbar bind:this={bar} {field} bind:value={text} bind:preview label="Formato del comentario" />
+          <textarea class="textarea textarea-sm w-full" hidden={preview} rows="3" placeholder="Tu comentario sobre este texto" aria-label="Comentario sobre el texto seleccionado" bind:this={field} bind:value={text} onkeydown={onKey}></textarea>
           <div class="sel-actions">
             <button type="button" class="btn btn-sm btn-ghost" onclick={close}>Cancelar</button>
             <button type="submit" class="btn btn-sm btn-primary">Guardar comentario</button>
