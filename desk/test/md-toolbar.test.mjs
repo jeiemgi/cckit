@@ -32,83 +32,352 @@ test('the bar has the eight tools the maintainer chose, in order', () => {
   for (const t of TOOLS) assert.ok(t.label, `${t.id} has a name for its button`);
 });
 
-test('bold, italic and code go around the selection, and come off when pressed again', () => {
-  assert.equal(press('bold', 'Falta ', 'el IVA', '.').value, 'Falta **el IVA**.');
-  assert.equal(press('italic', '', 'ya').value, '*ya*');
-  assert.equal(press('code', 'usa ', 'total').value, 'usa `total`');
-  const again = press('bold', 'Falta **', 'el IVA', '**.');
-  assert.deepEqual([again.value, again.picked], ['Falta el IVA.', 'el IVA']);
-  const empty = press('bold', 'a ');
-  assert.deepEqual([empty.value, empty.picked], ['a **texto**', 'texto'], 'with nothing selected a sample word is left selected to type over');
+// --- The table of selection cases ----------------------------------------------------------------------
+// One row per selection, one column per tool. In a row, ‹ › mark the selection and a lone ‸ is a cursor,
+// in the text before the press and in the text after it. A row whose text comes back as it went in is a
+// selection the tool leaves alone. The groups are the ones a person can make: nothing selected, a whole
+// word, part of a word or of a marked run, several lines, the start and the end of the text, and a
+// selection of only a line break.
+const plain = (text) => text.replace(/[‹›‸]/g, '');
+const act = (tool, text) => {
+  const start = text.includes('‸') ? text.indexOf('‸') : text.indexOf('‹');
+  const end = text.includes('‸') ? start : text.indexOf('›') - 1;
+  const r = applyTool(tool, plain(text), start, end);
+  return r.start === r.end ? `${r.value.slice(0, r.start)}‸${r.value.slice(r.start)}` : `${r.value.slice(0, r.start)}‹${r.value.slice(r.start, r.end)}›${r.value.slice(r.end)}`;
+};
+
+// Every inline tool on the same selections. Columns: the text, then bold, italic, code, link.
+const INLINE = [
+  // empty: no text, between words, at the start and the end of the text
+  ['‸', '**‹texto›**', '*‹texto›*', '`‹código›`', '[enlace](‹https://›)'],
+  ['uno ‸ dos', 'uno **‹texto›** dos', 'uno *‹texto›* dos', 'uno `‹código›` dos', 'uno [enlace](‹https://›) dos'],
+  ['‸ uno', '**‹texto›** uno', '*‹texto›* uno', '`‹código›` uno', '[enlace](‹https://›) uno'],
+  ['uno ‸', 'uno **‹texto›**', 'uno *‹texto›*', 'uno `‹código›`', 'uno [enlace](‹https://›)'],
+  // a cursor that touches a word
+  ['un‸o dos', '**‹uno›** dos', '*‹uno›* dos', '`‹uno›` dos', '[uno](‹https://›) dos'],
+  ['‸uno dos', '**‹uno›** dos', '*‹uno›* dos', '`‹uno›` dos', '[uno](‹https://›) dos'],
+  ['uno dos‸', 'uno **‹dos›**', 'uno *‹dos›*', 'uno `‹dos›`', 'uno [dos](‹https://›)'],
+  // a whole word: alone, in the middle, at the start and the end of the text
+  ['‹uno›', '**‹uno›**', '*‹uno›*', '`‹uno›`', '[uno](‹https://›)'],
+  ['uno ‹dos› tres', 'uno **‹dos›** tres', 'uno *‹dos›* tres', 'uno `‹dos›` tres', 'uno [dos](‹https://›) tres'],
+  ['‹uno› dos', '**‹uno›** dos', '*‹uno›* dos', '`‹uno›` dos', '[uno](‹https://›) dos'],
+  ['uno ‹dos›', 'uno **‹dos›**', 'uno *‹dos›*', 'uno `‹dos›`', 'uno [dos](‹https://›)'],
+  // part of a word
+  ['u‹n›o dos', '**‹uno›** dos', '*‹uno›* dos', 'u`‹n›`o dos', 'u[n](‹https://›)o dos'],
+  ['cami‹ón›', '**‹camión›**', '*‹camión›*', 'cami`‹ón›`', 'cami[ón](‹https://›)'],
+  // several words, and spaces picked with them
+  ['‹uno dos›', '**‹uno dos›**', '*‹uno dos›*', '`‹uno dos›`', '[uno dos](‹https://›)'],
+  [' ‹ uno › ', '  **‹uno›**  ', '  *‹uno›*  ', '  `‹uno›`  ', '  [uno](‹https://›)  '],
+  ['año ‹camión›', 'año **‹camión›**', 'año *‹camión›*', 'año `‹camión›`', 'año [camión](‹https://›)'],
+  // across lines: two lines, a blank line between, a line with its line break
+  ['‹uno\ndos›', '**‹uno**\n**dos›**', '*‹uno*\n*dos›*', '```\n‹uno\ndos›\n```', '[uno dos](‹https://›)'],
+  ['a ‹uno\n\ndos› b', 'a **‹uno**\n\n**dos›** b', 'a *‹uno*\n\n*dos›* b', '```\n‹a uno\n\ndos b›\n```', 'a [uno dos](‹https://›) b'],
+  ['‹uno\n›dos', '**‹uno›**\ndos', '*‹uno›*\ndos', '`‹uno›`\ndos', '[uno](‹https://›)\ndos'],
+  ['u‹no\ndo›s', '**‹uno**\n**dos›**', '*‹uno*\n*dos›*', '```\n‹uno\ndos›\n```', 'u[no do](‹https://›)s'],
+  // only a line break or spaces: at the start, in the middle, at the end, two of them, a space
+  ['‹\n›dos', '‹\n›dos', '‹\n›dos', '‹\n›dos', '‹\n›dos'],
+  ['uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos'],
+  ['uno‹\n›', 'uno‹\n›', 'uno‹\n›', 'uno‹\n›', 'uno‹\n›'],
+  ['‹\n\n›', '‹\n\n›', '‹\n\n›', '‹\n\n›', '‹\n\n›'],
+  ['‹ ›', '‹ ›', '‹ ›', '‹ ›', '‹ ›'],
+  ['uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos'],
+  // a link: its name, the whole link, part of its address, one end of it, a cursor in its address
+  ['[‹uno›](https://e.com)', '[**‹uno›**](https://e.com)', '[*‹uno›*](https://e.com)', '[`‹uno›`](https://e.com)', '‹uno›'],
+  ['ver ‹[uno](https://e.com)›', 'ver **‹[uno](https://e.com)›**', 'ver *‹[uno](https://e.com)›*', 'ver `‹[uno](https://e.com)›`', 'ver ‹uno›'],
+  ['[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '‹uno›'],
+  ['[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '‹uno›'],
+  ['‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)'],
+  ['[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '‹uno› dos'],
+  // a cursor against an asterisk or a backtick: nothing to write that would be drawn
+  ['**‸**', '**‸**', '**‸**', '**`‹código›`**', '**[enlace](‹https://›)**'],
+  ['uno *‸', 'uno *‸', 'uno *‸', 'uno *`‹código›`', 'uno *[enlace](‹https://›)'],
+  ['`‸`', '`‸`', '`‸`', '`‸`', '`‸`'],
+  ['**‸uno', '**‸uno', '**‸uno', '**`‹uno›`', '**[uno](‹https://›)'],
+  // in and around a code span: a cursor in it, a word in it, the whole span, one end of it
+  ['`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`'],
+  ['`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`'],
+  ['ver ‹`uno`› ya', 'ver **‹`uno`›** ya', 'ver *‹`uno`›* ya', 'ver ‹uno› ya', 'ver [`uno`](‹https://›) ya'],
+  ['‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`'],
+];
+
+// Bold where the text already has marks.
+const BOLD = [
+  // on its own mark: the word, the word with its marks, several lines
+  ['**‹uno›**', '‹uno›'],
+  ['‹**uno**›', '‹uno›'],
+  ['**un‸o**', '‹uno›'],
+  ['‹**uno**\n**dos**›', '‹uno\ndos›'],
+  ['‹**uno**\ndos›', '**‹uno**\n**dos›**'],
+  // part of a bold run: the middle, the start, the end
+  ['**uno ‹dos› tres**', '**uno** ‹dos› **tres**'],
+  ['**‹uno› dos**', '‹uno› **dos**'],
+  ['**uno ‹dos›**', '**uno** ‹dos›'],
+  // on or in italic, which stays
+  ['*‹uno›*', '***‹uno›***'],
+  ['***‹uno›***', '*‹uno›*'],
+  ['*uno ‹dos› tres*', '*uno **‹dos›** tres*'],
+  ['*‹uno› dos*', '***‹uno›** dos*'],
+  ['*uno ‹dos›*', '*uno **‹dos›***'],
+  ['***uno* ‹dos›**', '***uno*** ‹dos›'],
+  ['***‹uno›* dos**', '*‹uno›* **dos**'],
+  ['**uno *‹dos›* tres**', '**uno** *‹dos›* **tres**'],
+  // next to a bold span: they join, or stay apart across a space
+  ['**uno**‹dos›', '**uno‹dos›**'],
+  ['‹uno›**dos**', '**‹uno›dos**'],
+  ['**uno** ‹dos›', '**uno** **‹dos›**'],
+  // a selection that holds marks
+  ['‹*uno* y *dos*›', '**‹*uno* y *dos*›**'],
+  ['‹**uno** y **dos**›', '**‹uno y dos›**'],
+  ['‹uno **dos** tres›', '**‹uno dos tres›**'],
+  // a selection that cuts through a mark, or a mark with no pair: nothing changes
+  ['**uno ‹dos** tres›', '**uno ‹dos** tres›'],
+  ['**‹uno›', '**‹uno›'],
+  ['‹uno›**', '‹uno›**'],
+  ['‹**›', '‹**›'],
+  ['** ‹uno› dos**', '** ‹uno› dos**'],
+  // asterisks that are not marks: a list, a product, code
+  ['- ‹uno›', '- **‹uno›**'],
+  ['* ‹uno›', '* **‹uno›**'],
+  ['2 * ‹3› * 4', '2 * **‹3›** * 4'],
+  ['`**`‹uno›`**`', '`**`**‹uno›**`**`'],
+];
+
+// Italic where the text already has marks.
+const ITALIC = [
+  // on its own mark: the word, the word with its marks, several lines
+  ['*‹uno›*', '‹uno›'],
+  ['‹*uno*›', '‹uno›'],
+  ['*un‸o*', '‹uno›'],
+  ['‹*uno*\n*dos*›', '‹uno\ndos›'],
+  ['‹*uno*\ndos›', '*‹uno*\n*dos›*'],
+  // part of an italic run: the middle, the start, the end
+  ['*uno ‹dos› tres*', '*uno* ‹dos› *tres*'],
+  ['*‹uno› dos*', '‹uno› *dos*'],
+  ['*uno ‹dos›*', '*uno* ‹dos›'],
+  // on or in bold, which stays
+  ['**‹uno›**', '***‹uno›***'],
+  ['‹**uno**›', '***‹uno›***'],
+  ['***‹uno›***', '**‹uno›**'],
+  ['**uno ‹dos› tres**', '**uno *‹dos›* tres**'],
+  ['**‹uno› dos**', '***‹uno›* dos**'],
+  ['**uno ‹dos›**', '**uno *‹dos›***'],
+  ['***uno ‹dos› tres***', '***uno* ‹dos› *tres***'],
+  ['*uno **‹dos›** tres*', '*uno* **‹dos›** *tres*'],
+  ['**uno *‹dos›***', '**uno ‹dos›**'],
+  ['**uno** *‹dos›*', '**uno** ‹dos›'],
+  // next to an italic span: they join, or stay apart across a space
+  ['*uno*‹dos›', '*uno‹dos›*'],
+  ['‹uno›*dos*', '*‹uno›dos*'],
+  ['*uno* ‹dos›', '*uno* *‹dos›*'],
+  // a selection that holds marks
+  ['‹uno **dos** tres›', '*‹uno **dos** tres›*'],
+  ['‹*uno* y *dos*›', '*‹uno y dos›*'],
+  ['‹*uno* y **dos**›', '*‹uno y **dos**›*'],
+  // a selection that cuts through a mark, or a mark with no pair: nothing changes
+  ['*uno ‹dos* tres›', '*uno ‹dos* tres›'],
+  ['*‹uno›', '*‹uno›'],
+  ['‹uno›*', '‹uno›*'],
+  ['‹*›', '‹*›'],
+  // asterisks that are not marks
+  ['- ‹uno›', '- *‹uno›*'],
+  ['* ‹uno›', '* *‹uno›*'],
+  ['2 * ‹3› * 4', '2 * *‹3›* * 4'],
+];
+
+const CODE = [
+  // on its own mark: the text, the text with its backticks
+  ['`‹uno›`', '‹uno›'],
+  ['‹`uno`›', '‹uno›'],
+  // part of a code span, a cursor in one, a selection that holds one: nothing changes
+  ['`uno ‹dos› tres`', '`uno ‹dos› tres`'],
+  ['`uno ‸ dos`', '`uno ‸ dos`'],
+  ['‹uno `dos`›', '‹uno `dos`›'],
+  // several lines become a block of whole lines, its fence longer than any inside
+  ['a\n‹x = 1\ny = 2›\nb', 'a\n\n```\n‹x = 1\ny = 2›\n```\n\nb'],
+  ['a ‹x\ny› b', '```\n‹a x\ny b›\n```'],
+  ['‹a ``` b\nc›', '````\n‹a ``` b\nc›\n````'],
+];
+
+const LINK = [
+  // on a link: its name, the whole link, a cursor in its address
+  ['[‹uno›](https://e.com)', '‹uno›'],
+  ['‹[uno](https://e.com)›', '‹uno›'],
+  ['[uno](https://‸e.com)', '‹uno›'],
+  // an address, a name with brackets, a word beside another link
+  ['‹https://e.com/a›', '[‹enlace›](https://e.com/a)'],
+  ['‹uno [dos]›', '‹uno [dos]›'],
+  ['ver ‹uno› y [dos](https://e.com)', 'ver [uno](‹https://›) y [dos](https://e.com)'],
+];
+
+// The three line tools on the same selections. Columns: the text, then list, task list, heading.
+const LINES = [
+  // empty: no text, an empty line at the end, an empty line at the start
+  ['‸', '‹- ›', '‹- [ ] ›', '‹## ›'],
+  ['uno\n‸', 'uno\n‹- ›', 'uno\n‹- [ ] ›', 'uno\n‹## ›'],
+  ['‸\ndos', '‹- ›\ndos', '‹- [ ] ›\ndos', '‹## ›\ndos'],
+  // a cursor in a line: at its start, inside, at its end
+  ['‸uno', '‹- uno›', '‹- [ ] uno›', '‹## uno›'],
+  ['u‸no', '‹- uno›', '‹- [ ] uno›', '‹## uno›'],
+  ['uno‸', '‹- uno›', '‹- [ ] uno›', '‹## uno›'],
+  ['uno\nd‸os\ntres', 'uno\n‹- dos›\ntres', 'uno\n‹- [ ] dos›\ntres', 'uno\n‹## dos›\ntres'],
+  // a whole line, and part of one
+  ['‹uno›', '‹- uno›', '‹- [ ] uno›', '‹## uno›'],
+  ['u‹n›o', '‹- uno›', '‹- [ ] uno›', '‹## uno›'],
+  ['cero\n‹uno›\ndos', 'cero\n‹- uno›\ndos', 'cero\n‹- [ ] uno›\ndos', 'cero\n‹## uno›\ndos'],
+  // across lines: whole, from the middle of one to the middle of another, a blank line between
+  ['‹uno\ndos›', '‹- uno\n- dos›', '‹- [ ] uno\n- [ ] dos›', '‹## uno\n## dos›'],
+  ['u‹no\ndo›s', '‹- uno\n- dos›', '‹- [ ] uno\n- [ ] dos›', '‹## uno\n## dos›'],
+  ['‹uno\n\ndos›', '‹- uno\n\n- dos›', '‹- [ ] uno\n\n- [ ] dos›', '‹## uno\n\n## dos›'],
+  // a selection that ends at the start of the next line
+  ['‹uno\n›dos', '‹- uno›\ndos', '‹- [ ] uno›\ndos', '‹## uno›\ndos'],
+  ['cero\n‹uno\ndos\n›tres', 'cero\n‹- uno\n- dos›\ntres', 'cero\n‹- [ ] uno\n- [ ] dos›\ntres', 'cero\n‹## uno\n## dos›\ntres'],
+  ['‹uno\n›', '‹- uno›\n', '‹- [ ] uno›\n', '‹## uno›\n'],
+  // only line breaks: at the start, in the middle, an empty line, at the end, two of them
+  ['‹\n›dos', '‹\n›dos', '‹\n›dos', '‹\n›dos'],
+  ['uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos'],
+  ['uno\n‹\n›dos', 'uno\n‹\n›dos', 'uno\n‹\n›dos', 'uno\n‹\n›dos'],
+  ['uno‹\n›', 'uno‹\n›', 'uno‹\n›', 'uno‹\n›'],
+  ['‹\n\n›', '‹\n\n›', '‹\n\n›', '‹\n\n›'],
+  // lines that have a prefix
+  ['‹- uno\n- dos›', '‹uno\ndos›', '‹- [ ] uno\n- [ ] dos›', '‹## uno\n## dos›'],
+  ['‹- [ ] uno›', '‹- uno›', '‹uno›', '‹## uno›'],
+  ['‹- [x] uno›', '‹- uno›', '‹uno›', '‹## uno›'],
+  ['‹## uno›', '‹- uno›', '‹- [ ] uno›', '‹uno›'],
+  ['‹# uno›', '‹- uno›', '‹- [ ] uno›', '‹uno›'],
+  ['‹1. uno\n2. dos›', '‹- uno\n- dos›', '‹- [ ] uno\n- [ ] dos›', '‹## uno\n## dos›'],
+  ['‹- uno\ndos›', '‹- uno\n- dos›', '‹- [ ] uno\n- [ ] dos›', '‹## uno\n## dos›'],
+  ['‹- uno\n›- dos', '‹uno›\n- dos', '‹- [ ] uno›\n- dos', '‹## uno›\n- dos'],
+];
+
+const TABLES = [
+  // empty, and a cursor at the start, inside and at the end of a line
+  ['‸', '| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+  ['‸uno', 'uno\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+  ['u‸no dos', 'uno dos\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+  ['uno‸', 'uno\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+  // a selection: part of a word, whole lines, a line with its line break
+  ['u‹n›o dos', 'uno dos\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+  ['‹uno\ndos›\ntres', 'uno\ndos\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |\n\ntres'],
+  ['‹uno\n›dos', 'uno\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |\n\ndos'],
+  // only a line break, and after a blank line
+  ['‹\n›dos', '\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |\n\ndos'],
+  ['uno‹\n›', 'uno\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+  ['uno\n\n‸', 'uno\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
+];
+
+const TABLE_OF = [
+  ['bold, italic, code and link on every kind of selection', INLINE, ['bold', 'italic', 'code', 'link']],
+  ['bold on text that already has marks', BOLD, ['bold']],
+  ['italic on text that already has marks', ITALIC, ['italic']],
+  ['code on text that already has code', CODE, ['code']],
+  ['link on text that already has a link', LINK, ['link']],
+  ['list, task list and heading on every kind of selection', LINES, ['list', 'tasks', 'heading']],
+  ['table on every kind of selection', TABLES, ['table']],
+];
+for (const [name, rows, tools] of TABLE_OF) {
+  test(`selection table: ${name}`, () => {
+    for (const [text, ...expected] of rows) {
+      assert.equal(expected.length, tools.length, `a result per tool for ${JSON.stringify(text)}`);
+      tools.forEach((tool, i) => assert.equal(act(tool, text), expected[i], `${tool} on ${JSON.stringify(text)}`));
+    }
+  });
+}
+
+test('the table covers every tool', () => {
+  assert.deepEqual([...new Set(TABLE_OF.flatMap(([, , tools]) => tools))].sort(), TOOLS.map((t) => t.id).sort());
 });
 
-test('bold and italic take off only their own marks and keep the other', () => {
-  const on = (tool, before, picked, after) => { const r = press(tool, before, picked, after); return [r.value, r.picked]; };
-  // italic on a word that is already bold: both, never bold lost
-  assert.deepEqual(on('italic', '**', 'word', '**'), ['***word***', 'word']);
-  assert.deepEqual(on('italic', 'a **', 'word', '** b'), ['a ***word*** b', 'word']);
-  // and back: italic again leaves the bold word, bold again leaves the italic word
-  assert.deepEqual(on('italic', '***', 'word', '***'), ['**word**', 'word']);
-  assert.deepEqual(on('bold', '***', 'word', '***'), ['*word*', 'word']);
-  // bold on a word that is already italic
-  assert.deepEqual(on('bold', '*', 'word', '*'), ['***word***', 'word']);
-  // each tool on its own mark
-  assert.deepEqual(on('italic', '*', 'word', '*'), ['word', 'word']);
-  assert.deepEqual(on('bold', '**', 'word', '**'), ['word', 'word']);
-  // the selection holds the marks themselves
-  assert.deepEqual(on('bold', '', '**word**', ''), ['word', 'word']);
-  assert.deepEqual(on('italic', '', '**word**', ''), ['***word***', 'word']);
-  assert.deepEqual(on('italic', '', '*word*', ''), ['word', 'word']);
-  assert.deepEqual(on('bold', 'a ', '***word***', ' b'), ['a *word* b', 'word']);
-  // part of a bold phrase: the part gets its own marks, the phrase keeps its bold
-  assert.deepEqual(on('italic', '**one ', 'two', ' three**'), ['**one *two* three**', 'two']);
-  // marks on one side only are not a pair
-  assert.deepEqual(on('italic', '**', 'word', ''), ['***word*', 'word']);
-  // a selection of asterisks alone is text like any other
-  assert.deepEqual(on('bold', 'a ', '**', ' b'), ['a ****** b', '**']);
-  // what comes out is drawn as written
-  assert.match(renderMarkdownWith(press('italic', '**', 'word', '**').value, LABELS), /<strong><em>word<\/em><\/strong>|<em><strong>word<\/strong><\/em>/);
-});
-
-test('heading, list and task list stop at the line the selection ends in', () => {
-  for (const [tool, mark] of [['list', '- '], ['tasks', '- [ ] '], ['heading', '## ']]) {
-    // «one» picked with its line break: the selection ends at column one of «two», which is not touched
-    assert.equal(press(tool, '', 'one\n', 'two').value, `${mark}one\ntwo`, `${tool}: one line with its line break`);
-    assert.equal(press(tool, 'zero\n', 'one\ntwo\n', 'three').value, `zero\n${mark}one\n${mark}two\nthree`, `${tool}: two lines with the last line break`);
-    assert.equal(press(tool, '', 'one\n', '').value, `${mark}one\n`, `${tool}: the last line of the text with its line break`);
-    // one character into the next line does take that line
-    assert.equal(press(tool, '', 'one\nt', 'wo').value, `${mark}one\n${mark}two`, `${tool}: a selection that reaches into the next line`);
-    // a cursor at column one, with nothing selected, is on that line
-    assert.equal(press(tool, 'one\n', '', 'two').value, `one\n${mark}two`, `${tool}: a cursor at the start of a line`);
-    // pressed again on the same selection, the mark comes off that line only
-    assert.equal(press(tool, '', `${mark}one\n`, `${mark}two`).value, `one\n${mark}two`, `${tool}: taken off one line`);
-    const kept = press(tool, '', 'one\n', 'two');
-    assert.equal(kept.picked, `${mark}one`, `${tool}: the selection left covers only the changed line`);
+test('no row of bold or italic leaves an asterisk the renderer does not draw', () => {
+  // Asterisks left as text in the drawn result, in code too. A press may not add one.
+  const stray = (text) => (renderMarkdownWith(plain(text), LABELS).match(/\*/g) || []).length;
+  for (const [rows, tools] of [[INLINE, ['bold', 'italic']], [BOLD, ['bold']], [ITALIC, ['italic']]]) {
+    for (const [text] of rows) for (const tool of tools) assert.ok(stray(act(tool, text)) <= stray(text), `${tool} on ${JSON.stringify(text)} gives ${JSON.stringify(act(tool, text))}`);
   }
-  assert.equal(press('tasks', '', '- one\n', '- two').value, '- [ ] one\n- two', 'a swap of prefix stops there too');
 });
 
-test('heading, list and task list mark every selected line, swap one for another and come off', () => {
-  assert.equal(press('list', 'Cambios:\n', 'uno\ndos').value, 'Cambios:\n- uno\n- dos');
-  assert.equal(press('tasks', '', '- uno\n- dos').value, '- [ ] uno\n- [ ] dos', 'a list becomes a task list');
-  assert.equal(press('list', '', '- uno\n- dos').value, 'uno\ndos');
-  assert.equal(press('heading', 'uno\nd', '', 'os\ntres').value, 'uno\n## dos\ntres', 'the line of the cursor, with nothing selected');
+test('a tool never changes the words: only marks, prefixes and the text it adds', () => {
+  // With every mark, prefix, sample and link address taken out, the text is the one it was. (A link
+  // taken off loses its address, which is the point of taking it off.)
+  const words = (text) => plain(text).replace(/\]\([^)]*\)/g, ']').replace(/texto|código|enlace|https:\/\/[^\s()]*|Columna \d|Dato|---/g, '').replace(/[*`[\]()#|\-\s\d.xX]/g, '');
+  for (const [, rows, tools] of TABLE_OF) {
+    for (const [text] of rows) for (const tool of tools) assert.equal(words(act(tool, text)), words(text), `${tool} on ${JSON.stringify(text)}`);
+  }
 });
 
-test('a table and a block of code get lines of their own', () => {
-  const table = press('table', 'Así:');
-  assert.equal(table.value, 'Así:\n\n| Columna 1 | Columna 2 |\n| --- | --- |\n| Dato | Dato |');
-  assert.equal(table.picked, 'Columna 1');
-  assert.equal(press('table', '', '', 'después').value, '| Columna 1 | Columna 2 |\n| --- | --- |\n| Dato | Dato |\n\ndespués');
-  assert.equal(press('table', '', '- uno\n- dos').value, '- uno\n- dos\n\n| Columna 1 | Columna 2 |\n| --- | --- |\n| Dato | Dato |', 'a table goes after the selected text, never over it');
-  assert.equal(press('code', 'a\n', 'x = 1\ny = 2').value, 'a\n\n```\nx = 1\ny = 2\n```');
+test('pressed twice on the same selection, a tool gives back the text', () => {
+  for (const text of ['‹uno›', 'uno ‹dos› tres', '‹uno dos›', 'u‸no']) {
+    for (const tool of ['bold', 'italic', 'code']) assert.equal(plain(act(tool, act(tool, text))), plain(text), `${tool} twice on ${JSON.stringify(text)}`);
+  }
+  // On part of a marked run the source may come back as two spans side by side (**uno** **dos**), which
+  // is drawn as the run was: every word has the marks it had.
+  const drawn = (text) => {
+    const open = [];
+    const words = [];
+    for (const [, close, tag, word] of renderMarkdownWith(plain(text), LABELS).matchAll(/<(\/?)(\w+)>|([^<\s]+)/g)) {
+      if (word) words.push(`${word}:${open.filter((t) => t !== 'p').sort().join('+')}`);
+      else if (close) open.splice(open.lastIndexOf(tag), 1);
+      else open.push(tag);
+    }
+    return words.join(' ');
+  };
+  for (const text of ['**uno ‹dos›**', '**‹uno› dos**', '**uno ‹dos› tres**', '*‹uno› dos*', '*uno ‹dos› tres*', '***uno ‹dos› tres***', '**uno *‹dos›* tres**']) {
+    for (const tool of ['bold', 'italic']) assert.equal(drawn(act(tool, act(tool, text))), drawn(text), `${tool} twice on ${JSON.stringify(text)} gives ${JSON.stringify(act(tool, act(tool, text)))}`);
+  }
+  for (const text of ['‹uno\ndos›', 'cero\n‹uno\n›dos', 'u‸no']) {
+    for (const tool of ['list', 'tasks', 'heading']) assert.equal(plain(act(tool, act(tool, text))), plain(text), `${tool} twice on ${JSON.stringify(text)}`);
+  }
+  assert.equal(act('link', act('link', 'uno ‹dos› tres')), 'uno ‹dos› tres');
 });
 
-test('a link keeps the selected text as its name, or the selected address as its target', () => {
-  const named = press('link', 'mira ', 'el PR');
-  assert.deepEqual([named.value, named.picked], ['mira [el PR](https://)', 'https://']);
-  const url = press('link', '', 'https://example.com/a');
-  assert.deepEqual([url.value, url.picked], ['[enlace](https://example.com/a)', 'enlace']);
+test('on any text and any selection a tool keeps the words, the lines and the marks drawn', () => {
+  // Texts built at random from words, spaces, line breaks and marks, whole or broken, with a selection
+  // anywhere in them. The sequence is fixed, so a failure names a case that can be run again.
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  const ATOMS = ['uno', 'dos', ' ', ' ', '\n', '**', '*', '***', '`', '- ', 'á', '[x](https://e.com)', '## '];
+  const html = (text) => renderMarkdownWith(text, LABELS);
+  const stray = (text) => (html(text).match(/\*/g) || []).length;
+  const links = (text) => (html(text).match(/<a /g) || []).length;
+  const words = (text) => text.replace(/\]\([^)]*\)/g, ']').replace(/texto|código|enlace|https:\/\/[^\s()]*|Columna \d|Dato|---/g, '').replace(/[*`[\]()#|\-\s\d.xX]/g, '');
+  const nests = (text) => {
+    const open = [];
+    for (const [, close, tag] of html(text).matchAll(/<(\/?)(strong|em)>/g)) { if (!close) open.push(tag); else if (open.pop() !== tag) return false; }
+    return !open.length;
+  };
+  for (let i = 0; i < 4000; i += 1) {
+    let text = '';
+    for (let k = rnd(7) + 1; k > 0; k -= 1) text += ATOMS[rnd(ATOMS.length)];
+    const a = rnd(text.length + 1);
+    const b = a + rnd(text.length - a + 1);
+    for (const { id } of TOOLS) {
+      const at = `${id} on ${JSON.stringify([text.slice(0, a), text.slice(a, b), text.slice(b)])}`;
+      const r = applyTool(id, text, a, b);
+      assert.ok(r.start >= 0 && r.start <= r.end && r.end <= r.value.length, `${at}: the selection is inside the text`);
+      assert.equal(words(r.value), words(text), `${at}: the words`);
+      if (id === 'bold' || id === 'italic') assert.ok(stray(r.value) <= stray(text), `${at}: no new asterisk left undrawn, got ${JSON.stringify(r.value)}`);
+      if (id !== 'code') assert.ok(links(r.value) >= links(text) - (id === 'link' ? 1 : 0), `${at}: the links stay links, got ${JSON.stringify(r.value)}`);
+      if (nests(text)) assert.ok(nests(r.value), `${at}: the tags nest, got ${JSON.stringify(r.value)}`);
+      if (['list', 'tasks', 'heading'].includes(id)) assert.equal(r.value.split('\n').length, text.split('\n').length, `${at}: as many lines as before`);
+    }
+  }
+});
+
+test('italic on a word inside a bold run is drawn as italic inside bold', () => {
+  const after = act('italic', '**one ‹two› three**');
+  assert.equal(after, '**one *‹two›* three**');
+  assert.equal(renderMarkdownWith(plain(after), LABELS), '<p><strong>one <em>two</em> three</strong></p>');
+  assert.equal(renderMarkdown(plain(act('italic', '**‹word›**'))), '<p><strong><em>word</em></strong></p>');
+  assert.equal(renderMarkdown(plain(act('bold', '*one ‹two› three*'))), '<p><em>one <strong>two</strong> three</em></p>');
+  assert.equal(renderMarkdown(plain(act('italic', '**‹one› two**'))), '<p><strong><em>one</em> two</strong></p>');
+  assert.equal(renderMarkdown(plain(act('italic', '**one ‹two›**'))), '<p><strong>one <em>two</em></strong></p>');
+});
+
+test('a line tool on a selection that is only the first line break adds no line', () => {
+  for (const tool of ['list', 'tasks', 'heading']) {
+    const r = applyTool(tool, '\ntwo', 0, 1);
+    assert.deepEqual(r, { value: '\ntwo', start: 0, end: 1 }, tool);
+    assert.equal(applyTool(tool, 'one\ntwo', 0, 4).value.split('\n').length, 2, `${tool}: as many lines as before`);
+  }
 });
 
 test('what each tool writes is drawn by the renderer the answer uses', () => {
@@ -133,6 +402,7 @@ test('the renderer the app shares with the server is the same one, with the labe
   const inApp = renderMarkdownWith(source, LABELS);
   assert.match(inApp, />Inicio<.*>Fin<.*>Copiar</s);
   assert.match(inApp, /<pre><code class="language-sh">ls<\/code><\/pre>/, 'the app shows code plain');
+  assert.deepEqual([...read('lib/md-tools.js').matchAll(/^import .* from '(.*)';$/gm)].map((m) => m[1]), ['../../../src/markdown-core.js'], 'the tools check their result with that renderer and import nothing else');
   assert.doesNotMatch(read('../../src/markdown-core.js'), /^import /m, 'the app must not carry the server copy files or the highlighter');
 });
 

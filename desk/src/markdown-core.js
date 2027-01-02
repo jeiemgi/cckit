@@ -25,10 +25,19 @@ const esc = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+// Italic: one asterisk on each side, next to the text it marks and not inside a word, so the asterisks
+// of "2 * 3 * 4" stay as written. The text reaching `emphasis` is escaped, so the only "<" in it starts a
+// tag written by the bold pass: an italic may hold a whole <strong>…</strong> and never one end of it, so
+// the tags always nest.
+const ITALIC = /(^|[^*\w])\*(?!\s)((?:[^*\n<]|<strong>(?:[^<\n]|<\/?em>)*<\/strong>)+)(?<!\s)\*(?!\w)/g;
+const italic = (text) => text.replace(ITALIC, '$1<em>$2</em>');
+
+// Bold may hold italic spans (**one *two* three**, ***word***), which are drawn inside it; then the
+// italics outside, which may hold a bold (*one **two** three*). An asterisk inside a bold is part of it
+// only as such a span, next to its text, or alone between spaces (**2 * 3**), so a bold never reaches
+// over another bold's marks.
 const emphasis = (text) =>
-  text
-    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>')
+  italic(text.replace(/\*\*((?:[^*\n]|(?<=\s)\*(?=\s)|\*(?![\s*])[^*\n]+(?<!\s)\*)+?)\*\*/g, (_, inner) => `<strong>${italic(inner)}</strong>`))
     .replace(/~~(?=\S)([^~\n]*[^~\s])~~/g, '<del>$1</del>');
 
 const anchor = (href, label) => `<a href="${href}" rel="noopener noreferrer">${label}</a>`;
