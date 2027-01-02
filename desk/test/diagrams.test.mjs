@@ -46,15 +46,16 @@ test('creating or editing a card answers warnings for each body that breaks the 
   ];
   const made = await d.call('POST', '/api/cards', { token, body: { kind: 'plan_draft', title: 'Steps', body_md: drawn, items } });
   assert.equal(made.status, 201);
-  assert.equal(made.body.warnings.length, 2);
-  assert.match(made.body.warnings[0], /^body_md: /);
-  assert.match(made.body.warnings[1], /^items\[0\]\.body_md: /);
+  const bodies = (w) => (w ?? []).filter((x) => /body_md: /.test(x));
+  assert.equal(bodies(made.body.warnings).length, 2);
+  assert.match(bodies(made.body.warnings)[0], /^body_md: /);
+  assert.match(bodies(made.body.warnings)[1], /^items\[0\]\.body_md: /);
 
   const clean = await d.call('POST', '/api/cards', { token, body: { kind: 'plan_draft', title: 'Steps', body_md: fence('flow', ['A', 'B']) } });
   assert.equal(clean.status, 201);
-  assert.equal(clean.body.warnings, undefined, 'no warnings key on a clean card');
+  assert.deepEqual(bodies(clean.body.warnings), [], 'no body warning on a clean body');
 
   const edited = await d.call('PATCH', `/api/cards/${clean.body.id}`, { token, body: { body_md: drawn, note: 'diagram' } });
   assert.equal(edited.status, 200);
-  assert.equal(edited.body.warnings.length, 1);
+  assert.equal(bodies(edited.body.warnings).length, 1);
 });

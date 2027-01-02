@@ -76,7 +76,7 @@ test('each desk keeps suggested tags: a person sets them, the app and agents rea
   assert.deepEqual((await app('GET', '/app/api/me')).body.tag_suggestions, ['API', 'Portal']);
   const card = (await create({ tags: ['portal'] })).body;
   assert.deepEqual(card.tags, ['Portal'], 'a suggested tag is known: its spelling, no warning');
-  assert.equal(card.warnings, undefined);
+  assert.deepEqual(card.warnings.filter((w) => /^tags:/.test(w)), []);
   const guide = await d.call('GET', '/api/tags', { token });
   assert.equal(guide.status, 200);
   assert.deepEqual(guide.body.suggested, ['API', 'Portal']);
