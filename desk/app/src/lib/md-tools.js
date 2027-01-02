@@ -28,12 +28,41 @@ function wrap(value, start, end, mark, sample) {
   return { value: value.slice(0, start) + mark + inner + mark + value.slice(end), start: start + n, end: start + n + inner.length };
 }
 
+// Bold and italic share the asterisk, so the marks around a selection are counted, not matched: one
+// asterisk on each side is italic, two bold, three both. A tool takes off only its own marks and leaves
+// the other's: italic on a bold word gives bold italic, and italic again gives back the bold word.
+// The selection may hold the marks themselves («**word**» picked whole): they count the same way.
+function emphasis(value, start, end, n) {
+  let from = start;
+  let to = end;
+  if (from < to) {
+    // Marks inside the selection's edges are moved out of it, as long as text is left between them.
+    const lead = /^\*{0,3}/.exec(value.slice(from, to))[0].length;
+    const trail = /\*{0,3}$/.exec(value.slice(from, to))[0].length;
+    const inside = Math.min(lead, trail);
+    if (to - from > inside * 2) { from += inside; to -= inside; }
+  }
+  const before = /\*{0,3}$/.exec(value.slice(0, from))[0].length;
+  const after = /^\*{0,3}/.exec(value.slice(to))[0].length;
+  const run = Math.min(before, after); // 0 plain, 1 italic, 2 bold, 3 both
+  const picked = value.slice(from, to);
+  if (picked && (n === 1 ? run % 2 === 1 : run >= 2)) {
+    return { value: value.slice(0, from - n) + picked + value.slice(to + n), start: from - n, end: to - n };
+  }
+  const mark = '*'.repeat(n);
+  const inner = picked || 'texto';
+  return { value: value.slice(0, from) + mark + inner + mark + value.slice(to), start: from + n, end: from + n + inner.length };
+}
+
 // A prefix on every line the selection touches. Pressed again when every line has it, it comes off.
 // A line that holds another of these prefixes swaps it, so a list turns into a task list in one press.
+// A selection that ends at the start of a line (a whole line picked with its line break, as a triple
+// click or Shift+Down leaves it) does not touch that line.
 const PREFIX = /^(#{1,4} |- \[[ xX]\] |[-*+] )/;
 function prefix(value, start, end, mark) {
+  const last = end > start && value[end - 1] === '\n' ? end - 1 : end;
   const from = value.lastIndexOf('\n', start - 1) + 1;
-  const stop = value.indexOf('\n', end);
+  const stop = value.indexOf('\n', last);
   const to = stop === -1 ? value.length : stop;
   const lines = value.slice(from, to).split('\n');
   const all = lines.every((l) => l.startsWith(mark));
@@ -55,8 +84,8 @@ function block(value, start, end, text, pick) {
 export function applyTool(tool, value, start, end) {
   const picked = value.slice(start, end);
   switch (tool) {
-    case 'bold': return wrap(value, start, end, '**', 'texto');
-    case 'italic': return wrap(value, start, end, '*', 'texto');
+    case 'bold': return emphasis(value, start, end, 2);
+    case 'italic': return emphasis(value, start, end, 1);
     case 'heading': return prefix(value, start, end, '## ');
     case 'list': return prefix(value, start, end, '- ');
     case 'tasks': return prefix(value, start, end, '- [ ] ');

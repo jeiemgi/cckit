@@ -42,6 +42,52 @@ test('bold, italic and code go around the selection, and come off when pressed a
   assert.deepEqual([empty.value, empty.picked], ['a **texto**', 'texto'], 'with nothing selected a sample word is left selected to type over');
 });
 
+test('bold and italic take off only their own marks and keep the other', () => {
+  const on = (tool, before, picked, after) => { const r = press(tool, before, picked, after); return [r.value, r.picked]; };
+  // italic on a word that is already bold: both, never bold lost
+  assert.deepEqual(on('italic', '**', 'word', '**'), ['***word***', 'word']);
+  assert.deepEqual(on('italic', 'a **', 'word', '** b'), ['a ***word*** b', 'word']);
+  // and back: italic again leaves the bold word, bold again leaves the italic word
+  assert.deepEqual(on('italic', '***', 'word', '***'), ['**word**', 'word']);
+  assert.deepEqual(on('bold', '***', 'word', '***'), ['*word*', 'word']);
+  // bold on a word that is already italic
+  assert.deepEqual(on('bold', '*', 'word', '*'), ['***word***', 'word']);
+  // each tool on its own mark
+  assert.deepEqual(on('italic', '*', 'word', '*'), ['word', 'word']);
+  assert.deepEqual(on('bold', '**', 'word', '**'), ['word', 'word']);
+  // the selection holds the marks themselves
+  assert.deepEqual(on('bold', '', '**word**', ''), ['word', 'word']);
+  assert.deepEqual(on('italic', '', '**word**', ''), ['***word***', 'word']);
+  assert.deepEqual(on('italic', '', '*word*', ''), ['word', 'word']);
+  assert.deepEqual(on('bold', 'a ', '***word***', ' b'), ['a *word* b', 'word']);
+  // part of a bold phrase: the part gets its own marks, the phrase keeps its bold
+  assert.deepEqual(on('italic', '**one ', 'two', ' three**'), ['**one *two* three**', 'two']);
+  // marks on one side only are not a pair
+  assert.deepEqual(on('italic', '**', 'word', ''), ['***word*', 'word']);
+  // a selection of asterisks alone is text like any other
+  assert.deepEqual(on('bold', 'a ', '**', ' b'), ['a ****** b', '**']);
+  // what comes out is drawn as written
+  assert.match(renderMarkdownWith(press('italic', '**', 'word', '**').value, LABELS), /<strong><em>word<\/em><\/strong>|<em><strong>word<\/strong><\/em>/);
+});
+
+test('heading, list and task list stop at the line the selection ends in', () => {
+  for (const [tool, mark] of [['list', '- '], ['tasks', '- [ ] '], ['heading', '## ']]) {
+    // «one» picked with its line break: the selection ends at column one of «two», which is not touched
+    assert.equal(press(tool, '', 'one\n', 'two').value, `${mark}one\ntwo`, `${tool}: one line with its line break`);
+    assert.equal(press(tool, 'zero\n', 'one\ntwo\n', 'three').value, `zero\n${mark}one\n${mark}two\nthree`, `${tool}: two lines with the last line break`);
+    assert.equal(press(tool, '', 'one\n', '').value, `${mark}one\n`, `${tool}: the last line of the text with its line break`);
+    // one character into the next line does take that line
+    assert.equal(press(tool, '', 'one\nt', 'wo').value, `${mark}one\n${mark}two`, `${tool}: a selection that reaches into the next line`);
+    // a cursor at column one, with nothing selected, is on that line
+    assert.equal(press(tool, 'one\n', '', 'two').value, `one\n${mark}two`, `${tool}: a cursor at the start of a line`);
+    // pressed again on the same selection, the mark comes off that line only
+    assert.equal(press(tool, '', `${mark}one\n`, `${mark}two`).value, `one\n${mark}two`, `${tool}: taken off one line`);
+    const kept = press(tool, '', 'one\n', 'two');
+    assert.equal(kept.picked, `${mark}one`, `${tool}: the selection left covers only the changed line`);
+  }
+  assert.equal(press('tasks', '', '- one\n', '- two').value, '- [ ] one\n- two', 'a swap of prefix stops there too');
+});
+
 test('heading, list and task list mark every selected line, swap one for another and come off', () => {
   assert.equal(press('list', 'Cambios:\n', 'uno\ndos').value, 'Cambios:\n- uno\n- dos');
   assert.equal(press('tasks', '', '- uno\n- dos').value, '- [ ] uno\n- [ ] dos', 'a list becomes a task list');
