@@ -4,6 +4,7 @@
 import { themeIcon } from './theme-icon.js';
 import { readBoard } from './board.js';
 import { readEnvironments } from './environments.js';
+import { agentsNow } from './agents-now.js';
 import { PREFIX as AGENT_PREFIX, hasAgent, proxyAgent } from './agent.js';
 import { MissingItemsError, StaleCardError, insertAnswer, loadAnswerableCard } from './answers.js';
 import { HttpError } from './http.js';
@@ -672,6 +673,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
     const q = new URL(request.url).searchParams;
     return json(await readEnvironments(env, { fetcher: deps?.fetch || fetch, branch: q.get('branch') || '', page: q.get('page') || 1 }));
   }
+  if (pathname === '/app/api/agents/now' && method === 'GET') return json(await agentsNow(env, session));
   if (pathname === '/app/api/board' && method === 'GET') {
     const q = new URL(request.url).searchParams;
     return json(await readBoard(env, { fetcher: deps?.fetch || fetch, stage: q.get('stage') || '', page: q.get('page') || 1 }));

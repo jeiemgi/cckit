@@ -2,9 +2,11 @@
   // Agentes: what each agent is building and how far each task has got. A sub-navigation on the left
   // (a dropdown on a phone) opens seven screens: Ahora, Agentes, Cola y backlog, Entregado, Etapas,
   // and each task's Resumen and Traza. States are A2A task states. A trace is summarised here and
-  // opened in Langfuse; the desk does not copy it. The prototype build reads lib/agents-sample.js.
+  // opened in Langfuse; the desk does not copy it. Live today: Ahora's card lists
+  // (/app/api/agents/now), Ambientes (/app/api/environments) and Etapas (the Board). Everything else
+  // still reads lib/agents-sample.js and says so on screen with a «Datos de muestra» notice.
   import { desk } from './lib/store.svelte.js';
-  import { STEPS, STATE, tasks, agents, since, queue, delivered, envs as sampleEnvs, moreSample } from './lib/agents-sample.js';
+  import { STEPS, STATE, tasks, agents, since, queue, delivered, envs as sampleEnvs, now as sampleNow, moreSample } from './lib/agents-sample.js';
   import { ago } from './lib/text.js';
 
   // #/agentes/<screen>[/<task id>]
@@ -24,8 +26,6 @@
     { id: 'etapas', label: 'Etapas', icon: 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v7h-4z' },
   ];
   const label = $derived(task ? `#${task.id} ${task.title}` : screens.find((s) => s.id === where.screen)?.label ?? 'Ahora');
-  const needsYou = tasks.filter((t) => t.state === 'input-required');
-  const broken = tasks.filter((t) => t.state === 'failed');
   const active = tasks.filter((t) => ['working', 'input-required', 'failed'].includes(t.state));
   const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : `${Math.round(n / 1000)} k`);
   const dur = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
@@ -58,6 +58,20 @@
     } catch (e) { envError = e.message; }
   }
   loadEnvs();
+  // Ahora: what the desk itself knows, read from /app/api/agents/now (the prototype reads the sample).
+  let now = $state(null);
+  let nowError = $state('');
+  async function loadNow() {
+    if (desk.proto) { now = structuredClone(sampleNow); return; }
+    try {
+      const res = await fetch('/app/api/agents/now', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(String(res.status));
+      now = await res.json();
+    } catch (e) { nowError = e.message; }
+  }
+  loadNow();
+  const asks = $derived(now ? now.waiting.length + now.unread.length : 0);
+  const lacks = (c) => c.missing.map((m) => (m === 'trace_id' ? 'sin traza' : 'sin origen')).join(' y ');
   async function moreEnv(e) {
     if (!e.has_more || envLoading[e.branch]) return;
     envLoading[e.branch] = true;
@@ -82,7 +96,25 @@
     return on;
   };
   const money = (v) => `$${v.toFixed(2)}`;
+  const envSay = (err) => (err === 'no_access' ? 'GitHub no dejó leer las ramas con la llave de la mesa.' : err === 'not_configured' ? 'La mesa no tiene repositorio configurado.' : 'No se pudieron leer los ambientes.');
 </script>
+
+{#snippet sample(what)}
+  <!-- Anything not read from the desk yet says so: it is never drawn as if it were live. -->
+  <div role="note" class="alert alert-info alert-soft mb-4"><svg class="size-5 act" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8h.01M11 12h1v5h1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></svg><span><strong>Datos de muestra.</strong> {what}</span></div>
+{/snippet}
+
+{#snippet cardRow(c, meta)}
+  <li class="min-w-0">
+    <div class="card card-border bg-base-100">
+      <div class="card-body gap-1 p-4">
+        <a class="link link-hover font-semibold leading-snug line-clamp-2" href="#/c/{encodeURIComponent(c.card_id)}">{c.title}</a>
+        <p class="sec-meta grow-0 line-clamp-2">{[c.agent, c.from].filter(Boolean).join(' · ')}{c.agent || c.from ? ' · ' : ''}{meta}</p>
+        {#if https(c.trace)}<a class="link text-sm" href={c.trace} target="_blank" rel="noopener noreferrer">Abrir traza en Langfuse</a>{/if}
+      </div>
+    </div>
+  </li>
+{/snippet}
 
 {#snippet state(s)}
   <span class="badge badge-sm {STATE[s].badge} whitespace-nowrap">{STATE[s].label}</span>
@@ -158,10 +190,10 @@
       {#each screens as s}
         <li><a href="#/agentes/{s.id}" class:menu-active={!task && where.screen === s.id} aria-current={!task && where.screen === s.id ? 'page' : undefined}>
           <svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon} /></svg>{s.label}
-          {#if s.id === 'ahora' && needsYou.length + broken.length}<span class="status status-warning" aria-label="Hay tareas que te necesitan"></span>{/if}
+          {#if s.id === 'ahora' && asks}<span class="status status-warning" aria-label="Hay tarjetas que te necesitan"></span>{/if}
         </a></li>
       {/each}
-      <li class="menu-title mt-4">En curso</li>
+      <li class="menu-title mt-4">En curso · muestra</li>
       {#each active as t}
         <li><a href="#/agentes/tarea/{t.id}" class:menu-active={task?.id === t.id} aria-current={task?.id === t.id ? 'page' : undefined}>
           <span class="status" class:status-info={t.state === 'working'} class:status-warning={t.state === 'input-required'} class:status-error={t.state === 'failed'} aria-label={STATE[t.state].label}></span>
@@ -175,7 +207,7 @@
     <div tabindex="0" role="button" class="btn w-full justify-between">{label}<svg class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></div>
     <ul tabindex="-1" class="dropdown-content menu popover z-30 w-full">
       {#each screens as s}<li><a href="#/agentes/{s.id}" class:menu-active={!task && where.screen === s.id}>{s.label}</a></li>{/each}
-      <li class="menu-title">En curso</li>
+      <li class="menu-title">En curso · muestra</li>
       {#each active as t}<li><a href="#/agentes/tarea/{t.id}" class:menu-active={task?.id === t.id}>#{t.id} {t.title}</a></li>{/each}
     </ul>
   </div>
@@ -186,6 +218,7 @@
         <nav class="breadcrumbs text-sm" aria-label="Ruta"><ul><li><a href="#/agentes/agentes">Agentes</a></li><li><a href="#/agentes/agentes">{task.agent}</a></li><li>#{task.id}</li></ul></nav>
       </header>
       <div class="pane-body">
+      {@render sample('Esta tarea es un ejemplo: la mesa aún no lee las tareas de los agentes.')}
       <header class="mb-4">
         <button type="button" class="btn btn-ghost btn-sm -ml-3 mb-1" onclick={() => history.back()}><svg class="size-5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Regresar</button>
         <h1 class="text-2xl font-semibold">#{task.id} {task.title}</h1>
@@ -252,6 +285,7 @@
       <header class="pane-head px-4 lg:px-8"><h1 class="head-title">{label}</h1></header>
       <div class="pane-body">
     {#if where.screen === 'agentes'}
+      {@render sample('La mesa aún no lee los agentes ni sus tareas.')}
       <p class="muted mb-4">Un bloque por agente: su estado, lo que construye y lo que tiene en cola.</p>
       <div class="grid gap-4">
         {#each agents as a}
@@ -266,10 +300,12 @@
         {/each}
       </div>
     {:else if where.screen === 'ambientes'}
+      {#if desk.proto}{@render sample('El prototipo no lee GitHub: estas ramas y PRs son ejemplos.')}{/if}
       <p class="muted mb-4">Qué corre en cada ambiente y qué falta por llegar al siguiente.</p>
-      {#if envError}<p role="alert" class="alert alert-warning mb-4">{envError === 'no_access' ? 'GitHub no dejó leer las ramas con la llave de la mesa.' : envError === 'not_configured' ? 'La mesa no tiene repositorio configurado.' : 'No se pudieron leer los ambientes.'}</p>{/if}
+      {#if envError}<p role="alert" class="alert alert-warning mb-4">{envSay(envError)}</p>{/if}
       <div class="grid gap-3 lg:grid-cols-3">{#each envs as e, i}{@render envCard(e, i)}{/each}</div>
     {:else if where.screen === 'cola'}
+      {@render sample('La mesa aún no lee la cola ni el backlog.')}
       <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div><p class="muted">Qué sigue para cada agente, y lo que está listo para asignar.</p></div>
         <button class="btn btn-primary">Hacer triage y planear corridas</button>
@@ -298,6 +334,7 @@
       </section>
       <div role="alert" class="alert"><span><strong>{queue.unsorted} sin clasificar.</strong> Issues sin etapa: elige Listo, Decidir o cerrar.</span><button class="btn btn-sm">Clasificar</button></div>
     {:else if where.screen === 'entregado'}
+      {@render sample('La mesa aún no lee lo entregado por cada agente.')}
       <p class="muted mb-4">Para saber cuánto confiar en cada agente. Últimos 7 días.</p>
       <section class="card card-border bg-base-100 mb-4">
         <div class="card-body"><div class="overflow-x-auto"><table class="table">
@@ -314,21 +351,30 @@
     {:else if where.screen === 'etapas'}
       <div class="fit">{#await import('./Board.svelte')}<p class="empty" role="status">Cargando…</p>{:then m}<m.default />{:catch}<p class="empty" role="alert">No se pudo abrir el tablero.</p>{/await}</div>
     {:else}
-      <p class="muted mb-4">Lo que necesita de ti y lo que cambió desde tu última visita, hace {since.hours} h.</p>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        {#each [['Llegaron a develop', since.develop, ''], ['A producción', since.production, ''], ['Con errores', since.failed, 'text-error'], ['Gastado', money(since.cost), '']] as [l, v, c]}
-          <div class="card card-border bg-base-100"><div class="card-body p-4 gap-0"><span class="sec-meta">{l}</span><strong class="text-xl {c}">{v}</strong></div></div>
+      <p class="muted mb-4">Lo que necesita de ti en la mesa, lo que los agentes aún no leen y dónde está cada cambio.</p>
+      {#if desk.proto}{@render sample('El prototipo no lee la mesa ni GitHub: todo en esta página es un ejemplo.')}{/if}
+      {#if nowError}<p role="alert" class="alert alert-warning mb-4">No se pudo leer la mesa.</p>{/if}
+      <!-- The three lists side by side, each card linking to itself and, with a trace, to Langfuse. -->
+      <div class="grid gap-4 lg:grid-cols-3 items-start mb-6">
+        {#each [['Te esperan', now?.waiting, (c) => `creada ${ago(c.created_at)}`, 'Nada te espera.'], ['Respuestas sin leer', now?.unread, (c) => `respondida ${ago(c.answered_at)}`, 'Los agentes leyeron todo.'], ['Sin traza u origen', now?.untraced, lacks, 'Todas tienen traza y origen.']] as [name, list, meta, none]}
+          <section>
+            <h2 class="sec-title">{name}{list ? ` · ${list.length}` : ''}</h2>
+            <ul class="grid gap-3 list-none p-0 m-0">
+              {#if !list}<li class="sec-meta" role="status">{nowError ? '—' : 'Cargando…'}</li>
+              {:else}{#each list as c}{@render cardRow(c, meta(c))}{:else}<li class="sec-meta">{none}</li>{/each}{/if}
+            </ul>
+          </section>
         {/each}
       </div>
+      {#if now && !now.langfuse && !desk.proto}<p class="sec-meta mb-6">Sin LANGFUSE_BASE_URL la mesa no enlaza las trazas.</p>{/if}
       <div class="flex items-baseline justify-between"><h2 class="sec-title">Dónde está cada cambio</h2><a class="link text-sm" href="#/agentes/ambientes">Ver ambientes</a></div>
+      {#if envError}<p class="sec-meta mb-6">{envSay(envError)}</p>{/if}
       <div class="grid gap-3 md:grid-cols-3 mb-6">{#each envs as e, i}{@render envCard(e, i)}{/each}</div>
-      <!-- The three groups side by side, so every running task is in view at once. -->
-      <div class="grid gap-4 lg:grid-cols-3 items-start">
-        {#each [['Revisión', needsYou], ['Con errores', broken], ['En progreso', tasks.filter((t) => t.state === 'working')]] as [name, list]}
-          <section>
-            <h2 class="sec-title">{name} · {list.length}</h2>
-            <ul class="grid gap-3 list-none p-0 m-0">{#each list as t}{@render taskRow(t)}{:else}<li class="sec-meta">Nada aquí.</li>{/each}</ul>
-          </section>
+      <h2 class="sec-title">Desde tu última visita</h2>
+      {@render sample(`Estos números son un ejemplo (hace ${since.hours} h): la mesa aún no los calcula.`)}
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {#each [['Llegaron a develop', since.develop, ''], ['A producción', since.production, ''], ['Con errores', since.failed, 'text-error'], ['Gastado', money(since.cost), '']] as [l, v, c]}
+          <div class="card card-border bg-base-100"><div class="card-body p-4 gap-0"><span class="sec-meta">{l}</span><strong class="text-xl {c}">{v}</strong></div></div>
         {/each}
       </div>
     {/if}
