@@ -25,7 +25,7 @@ import { publicAnswerImage, readAnswerImages } from './answer-images.js';
 import { parseProtoNotes } from './proto-notes.js';
 import { annotatedRows, imageRows } from './annotated.js';
 import { confirmDraft, discardDraft, loadDraft } from './drafts.js';
-import { cardDesk, deskCookie, deskKey, deskSlug, desksOf, switchDesk } from './desks.js';
+import { ALL, MAIN, allName, cardDesk, deskCookie, deskKey, deskList, deskSlug, desksOf, mayUseAll, mayUseDesk, switchDesk } from './desks.js';
 import { inForce, parseUntil, postpone, today } from './postpone.js';
 
 // A card without rows asks one choice: the app shows it as one question with this id.
@@ -149,6 +149,8 @@ async function cardJson(env, card, answers, reads, pre = null) {
   }));
   return {
     id: card.id,
+    // The card's desk: All (desks.js) lists every desk's cards and names each one's.
+    desk: card.desk_id ?? MAIN,
     kind: card.kind,
     title: card.title,
     author: card.author ?? card.created_by,
@@ -207,13 +209,18 @@ function topics(cards) {
   return cards.map((c) => ({ ...c, ...rootOf(c) }));
 }
 
+// The desks a list reads: every desk on All, else the person's own.
+const listDesks = (env, session) => (session.all ? deskList(env).map((d) => d.id) : [session.desk]);
+const deskMarks = (ids) => ids.map(() => '?').join(', ');
+
 // Every live card the person can answer, newest first, with the earlier rounds of each topic.
 async function inbox(env, session, deps = {}) {
   const kinds = KINDS.filter((k) => canAnswer(session.role, k));
   if (!kinds.length) return { cards: [] };
   const marks = kinds.map(() => '?').join(', ');
-  const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE desk_id = ? AND status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
-    .bind(session.desk, ...kinds)
+  const desks = listDesks(env, session);
+  const { results: live } = await env.DB.prepare(`SELECT * FROM cards WHERE desk_id IN (${deskMarks(desks)}) AND status != 'closed' AND kind IN (${marks}) ORDER BY created_at DESC LIMIT ${MAX_CARDS}`)
+    .bind(...desks, ...kinds)
     .all();
   return { cards: await withRounds(env, live, session, { summary: true, now: deps?.now?.() }), me: session.id };
 }
@@ -307,8 +314,9 @@ const HISTORY_PAGE = 30;
 async function history(env, session, url) {
   const kinds = KINDS.filter((k) => canAnswer(session.role, k));
   if (!kinds.length) return { cards: [], next: null };
-  const where = ['desk_id = ?', `kind IN (${kinds.map(() => '?').join(', ')})`, 'replaced_by IS NULL', "(status = 'closed' OR EXISTS (SELECT 1 FROM answers a WHERE a.card_id = cards.id))"];
-  const args = [session.desk, ...kinds];
+  const desks = listDesks(env, session);
+  const where = [`desk_id IN (${deskMarks(desks)})`, `kind IN (${kinds.map(() => '?').join(', ')})`, 'replaced_by IS NULL', "(status = 'closed' OR EXISTS (SELECT 1 FROM answers a WHERE a.card_id = cards.id))"];
+  const args = [...desks, ...kinds];
   const before = url.searchParams.get('before');
   if (before) where.push('created_at < ?'), args.push(before);
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
@@ -339,6 +347,7 @@ async function cardVersion(env, id, version) {
 async function draftAction(request, env, ctx, session, deps, id, action) {
   sameOrigin(request);
   const draft = await loadDraft(env, deps, id, session, { forUse: true });
+  if (session.all) session = await onCardDesk(env, session, draft.card_id);
   await cardDesk(env.DB, draft.card_id, session.desk);
   if (action === 'confirm') {
     try {
@@ -452,12 +461,23 @@ async function setSuggestions(request, env, session, deps) {
 // The desks a person may use: id, name (its project name), its theme icon (src/theme-icon.js, or null),
 // its logo (the theme icon, else the project logo, else null) and the primary colour of its theme in
 // each mode.
+// All comes last, with `all: true`, for a person who may use every desk.
 async function deskChoices(env, session) {
-  return Promise.all((await desksOf(env, session)).map(async (d) => {
+  const desks = await Promise.all((await desksOf(env, session)).map(async (d) => {
     const [p, t] = await Promise.all([readProject(env, d.id), readTheme(env.DB, d.id)]);
     const [light, dark] = [colours(t, 'light'), colours(t, 'dark')];
     return { id: d.id, slug: deskSlug(env, d.id), name: p.name || d.name || d.id, icon: themeIcon(env, t), logo: themeIcon(env, t) || p.logo || null, color: light.primary, text: light['primary-content'], color_dark: dark.primary, text_dark: dark['primary-content'] };
   }));
+  if (await mayUseAll(env, session)) desks.push({ id: ALL, slug: ALL, name: allName(env), all: true, icon: null, logo: null, color: null, text: null, color_dark: null, text_dark: null });
+  return desks;
+}
+
+// On All a card call acts on the card's own desk: its answers, tags and postponements are stored there,
+// where its agent reads them. An unknown card keeps the session, and the desk check answers 404.
+async function onCardDesk(env, session, cardId) {
+  const row = await env.DB.prepare('SELECT desk_id FROM cards WHERE id = ?').bind(cardId).first();
+  if (!row || !(await mayUseDesk(env, session, row.desk_id))) return session;
+  return { ...session, desk: row.desk_id };
 }
 
 // The person's connected agents (clients approved over MCP): one row per client, its newest grant, so a
@@ -614,12 +634,17 @@ function appPage(env, themeCss, themeHash, project, deskId) {
   );
 }
 
-export async function handleApp(request, env, ctx, deps, session, { themeCss = '', themeHash = '' } = {}) {
+export async function handleApp(request, env, ctx, deps, person, { themeCss = '', themeHash = '' } = {}) {
   const { pathname } = new URL(request.url);
   const method = request.method;
+  // On All (desks.js) the lists read every desk, a card call acts on the card's desk, and what belongs
+  // to a desk (settings, theme, tag colours) is the first desk's.
+  const all = person.desk === ALL;
+  let session = all ? { ...person, desk: MAIN, all: true } : person;
+  const shown = all ? ALL : session.desk;
   if ((pathname === '/app' || pathname === '/app/' || APP_DESK_PATH.test(pathname)) && method === 'GET') {
     const [p, t] = await Promise.all([readProject(env, session.desk), readTheme(env.DB, session.desk)]);
-    return appPage(env, themeCss, themeHash, { ...p, favicon: themeIcon(env, t) || p.favicon }, session.desk);
+    return appPage(env, themeCss, themeHash, { ...p, ...(all ? { name: allName(env) } : {}), favicon: themeIcon(env, t) || p.favicon }, shown);
   }
   // Every card route checks the card's desk first: another desk's card answers 404 (desks.js).
   const anyCard = /^\/app\/api\/cards\/([^/]+)(?:\/|$)/.exec(pathname);
@@ -630,10 +655,11 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
     } catch {
       throw new HttpError(404, 'no such card');
     }
+    if (all) session = await onCardDesk(env, session, id);
     await cardDesk(env.DB, id, session.desk);
   }
   // The desks this person may use, each with its name and colour, for the switcher at the top of the rail.
-  if (pathname === '/app/api/desks' && method === 'GET') return json({ current: session.desk, desks: await deskChoices(env, session) });
+  if (pathname === '/app/api/desks' && method === 'GET') return json({ current: shown, desks: await deskChoices(env, session) });
   if (pathname === '/app/api/desk' && method === 'POST') {
     const data = await readBody(request);
     const id = await switchDesk(env, session, data.id);
@@ -651,7 +677,7 @@ export async function handleApp(request, env, ctx, deps, session, { themeCss = '
   }
   if (pathname === '/app/api/me' && method === 'GET') {
     const p = await readProject(env, session.desk);
-    return json({ id: session.id, project: p.name || '', logo: themeIcon(env, await readTheme(env.DB, session.desk)) || p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), tag_suggestions: await readSuggestions(env, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: session.desk, desks: await deskChoices(env, session) });
+    return json({ id: session.id, project: all ? allName(env) : p.name || '', logo: themeIcon(env, await readTheme(env.DB, session.desk)) || p.logo, role: session.role, logout_csrf: await csrfToken(env, session, 'logout'), tag_colors: await readColors(env.DB, session.desk), tag_suggestions: await readSuggestions(env, session.desk), vault_url: vaultUrl(env), agent: hasAgent(env), desk: shown, home: session.desk, desks: await deskChoices(env, session) });
   }
   const card = /^\/app\/api\/cards\/([^/]+)$/.exec(pathname);
   if (card && method === 'GET') return json(await oneCard(env, decodeURIComponent(card[1]), session));

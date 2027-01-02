@@ -112,7 +112,7 @@ test('the app: the switcher lists the desks, switching sets the cookie, the inbo
   };
   const me = (await get('/app/api/me')).body;
   assert.equal(me.desk, 'main');
-  assert.deepEqual(me.desks.map((x) => [x.id, x.name]), [['main', 'Home'], ['lab', 'Lab']]);
+  assert.deepEqual(me.desks.map((x) => [x.id, x.name]), [['main', 'Home'], ['lab', 'Lab'], ['all', 'All desks']]);
   assert.match(me.desks[1].color, /^#[0-9a-f]{6}$/);
   assert.deepEqual((await get('/app/api/inbox')).body.cards.map((c) => c.id), [mainCard.id]);
   assert.equal((await get(`/app/api/cards/${labCard.id}`)).status, 404);
@@ -177,7 +177,7 @@ test('the app: a person picks a colour per desk in Ajustes; each desk page loads
   assert.ok(labPage.includes(PRESETS.grape.light.primary), 'lab loads grape');
   assert.ok(!labPage.includes(PRESETS.ocean.light.primary), 'lab does not load main\'s colour');
   const me = JSON.parse((await send2('GET', '/app/api/me', at('lab'))).text);
-  assert.deepEqual(me.desks.map((x) => x.color), [PRESETS.ocean.light.primary, PRESETS.grape.light.primary]);
+  assert.deepEqual(me.desks.map((x) => x.color), [PRESETS.ocean.light.primary, PRESETS.grape.light.primary, null]);
 });
 
 test('the app: the current desk theme is served as a stylesheet, so Ajustes recolours the page without a reload', async () => {
@@ -237,7 +237,7 @@ test('the app address names the desk: /app/<slug>, main by its name', async () =
   assert.deepEqual(inbox.cards.map((c) => c.id), [labCard.id]);
   assert.equal((await get('/app/api/inbox', trainer, { 'x-desk': 'lab' })).status, 403);
   const me = JSON.parse((await get('/app/api/me')).text);
-  assert.deepEqual(me.desks.map((x) => x.slug), ['home', 'lab']);
+  assert.deepEqual(me.desks.map((x) => x.slug), ['home', 'lab', 'all']);
   assert.ok(mainCard);
 });
 
@@ -278,4 +278,81 @@ test('a card moved to another desk: a token without that desk no longer finds it
   const { d, mainAgent, mainCard } = await twoDesks();
   await d.db.prepare("UPDATE cards SET desk_id = 'lab' WHERE id = ?").bind(mainCard.id).run();
   assert.equal((await d.call('GET', `/api/cards/${mainCard.id}`, { token: mainAgent })).status, 404);
+});
+
+test('All: a person who may use every desk sees both desks\' cards, and an answer lands on the card\'s own desk', async () => {
+  const { d, labAgent, mainCard, labCard } = await twoDesks();
+  const base = await signIn(d, 'superadmin');
+  const req = async (method, path, { jar = base, headers = {}, body } = {}) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, {
+      method, redirect: 'manual', body: body && JSON.stringify(body),
+      headers: { cookie: cookie(jar), ...(body ? { 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin' } : {}), ...headers },
+    }), d.env, d.ctx);
+    const type = res.headers.get('content-type') ?? '';
+    return { status: res.status, res, body: type.includes('json') ? await res.json() : await res.text() };
+  };
+  const onAll = { 'x-desk': 'all' };
+  // The switcher offers All last; its page names it for the page's calls.
+  const me = (await req('GET', '/app/api/me', { headers: onAll })).body;
+  assert.deepEqual(me.desks.map((x) => [x.id, x.slug, Boolean(x.all)]), [['main', 'home', false], ['lab', 'lab', false], ['all', 'all', true]]);
+  assert.equal(me.desk, 'all');
+  assert.equal(me.home, 'main');
+  const page = await req('GET', '/app/all');
+  assert.equal(page.status, 200);
+  assert.match(page.body, /<meta name="desk" content="all">/);
+  assert.match(page.res.headers.get('set-cookie'), /^desk_current=all;/);
+  // The inbox lists both desks' cards, each naming its desk.
+  const inbox = (await req('GET', '/app/api/inbox', { headers: onAll })).body.cards;
+  assert.deepEqual(inbox.map((c) => [c.id, c.desk]).sort(), [[mainCard.id, 'main'], [labCard.id, 'lab']].sort());
+  // A lab card opens and is answered from All; the answer is the lab card's, and the lab agent reads it.
+  assert.equal((await req('GET', `/app/api/cards/${labCard.id}`, { headers: onAll })).body.desk, 'lab');
+  const sent = await req('POST', `/app/api/cards/${labCard.id}/answer`, { headers: onAll, body: { choices: { _: 'pass' } } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const unread = (await d.call('GET', '/api/answers/unread', { token: labAgent })).body;
+  assert.deepEqual(unread.answers.map((a) => a.card_id), [labCard.id]);
+  const read = (await d.call('GET', `/api/cards/${labCard.id}`, { token: labAgent })).body;
+  assert.equal(read.answers.at(-1).choice, 'pass');
+  // Postponing from All is stored on the card too; history lists both desks.
+  assert.equal((await req('POST', `/app/api/cards/${mainCard.id}/postpone`, { headers: onAll, body: { until: null } })).status, 200);
+  assert.deepEqual((await req('GET', '/app/api/history', { headers: onAll })).body.cards.map((c) => c.id), [labCard.id]);
+  // A card link opened while on All stays on All.
+  const link = await req('GET', `/cards/${labCard.id}`, { jar: { ...base, desk_current: 'all' } });
+  assert.equal(link.status, 303);
+  assert.equal(link.res.headers.get('set-cookie'), null);
+  // Switching to All and back works through the switcher.
+  assert.equal((await req('POST', '/app/api/desk', { body: { id: 'all' } })).status, 200);
+});
+
+test('All: someone who may not use every desk cannot open it; an agent can never act on it', async () => {
+  const { d, mainAgent, labAgent } = await twoDesks();
+  const trainer = await signIn(d, 'trainer');
+  const req = async (method, path, { jar = trainer, headers = {}, body } = {}) => {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}${path}`, {
+      method, redirect: 'manual', body: body && JSON.stringify(body),
+      headers: { cookie: cookie(jar), ...(body ? { 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin' } : {}), ...headers },
+    }), d.env, d.ctx);
+    return { status: res.status, res };
+  };
+  assert.equal((await req('GET', '/app/all')).res.headers.get('location'), '/app/home');
+  assert.equal((await req('GET', '/app/api/inbox', { headers: { 'x-desk': 'all' } })).status, 403);
+  assert.equal((await req('POST', '/app/api/desk', { body: { id: 'all' } })).status, 403);
+  const me = await (await d.handler.fetch(new Request(`${ORIGIN}/app/api/me`, { headers: { cookie: cookie(trainer) } }), d.env, d.ctx)).json();
+  assert.ok(!me.desks.some((x) => x.id === 'all'), 'not offered');
+  // A stale All cookie falls back to main.
+  const fallback = await req('GET', '/app', { jar: { ...trainer, desk_current: 'all' } });
+  assert.equal(fallback.res.headers.get('location'), '/app/home');
+  // Agent tokens: X-Desk all is refused, even for a token with every desk.
+  const id = (await d.db.prepare('SELECT id FROM agent_tokens WHERE name = ?').bind('main-agent').first()).id;
+  await d.db.prepare('INSERT INTO agent_token_desks (token_id, desk_id, added_at) VALUES (?, ?, ?)').bind(id, 'lab', new Date(d.clock.t).toISOString()).run();
+  for (const token of [mainAgent, labAgent]) {
+    const res = await d.handler.fetch(new Request(`${ORIGIN}/api/cards`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'x-desk': 'all' }, body: JSON.stringify({ kind: 'judge_label', title: 'x', options: ['a', 'b'] }) }), d.env, d.ctx);
+    assert.equal(res.status, 403);
+  }
+  // With one desk only there is no All.
+  d.env.DESKS = 'main:Home';
+  const su = await signIn(d, 'superadmin');
+  const one = await (await d.handler.fetch(new Request(`${ORIGIN}/app/api/me`, { headers: { cookie: cookie(su) } }), d.env, d.ctx)).json();
+  assert.deepEqual(one.desks.map((x) => x.id), ['main']);
+  // A desk named "all" in DESKS is skipped.
+  assert.deepEqual((await import('../src/desks.js')).deskList({ DESKS: 'main:Home,all:Bad' }).map((x) => x.id), ['main']);
 });

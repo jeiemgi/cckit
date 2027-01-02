@@ -551,6 +551,10 @@ dialog.proto-wrap::backdrop{background:transparent}
 /* The desk switcher: each desk is a square in its own theme colour with its initial, in the rail and in Más. */
 .desk-mark{display:inline-grid;place-items:center;flex:none;width:2rem;height:2rem;border-radius:var(--r-md);background:var(--desk-c,var(--primary));color:var(--desk-t,var(--color-primary-content));font-weight:700;font-size:1rem;line-height:1}
 .desk-mark-sm{width:1.5rem;height:1.5rem;border-radius:.375rem;font-size:.8125rem}
+/* All: the stacked-desks mark, in the page colours, and the badge that names a card's desk in its colour. */
+.desk-all svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.desk-badge{flex:none;max-width:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:var(--desk-c,var(--primary));color:var(--desk-t,var(--color-primary-content));font-weight:600}
+[data-theme=dark] .desk-badge{background:var(--desk-c-dark,var(--desk-c,var(--primary)));color:var(--desk-t-dark,var(--desk-t,var(--color-primary-content)))}
 img.desk-logo,[data-theme=dark] img.desk-logo{background:transparent;object-fit:cover}
 [data-theme=dark] .desk-mark{background:var(--desk-c-dark,var(--desk-c,var(--primary)));color:var(--desk-t-dark,var(--desk-t,var(--color-primary-content)))}
 .desk-check{width:1.125rem;height:1.125rem;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
