@@ -10,7 +10,6 @@ import { HttpError } from './http.js';
 import { renderMarkdown } from './markdown.js';
 import { readsByCard } from './reads.js';
 import { KINDS, canAnswer, canClose, canSetModels } from './roles.js';
-import { scheduleSync } from './slack.js';
 import { cardTags } from './cards.js';
 import { parseSuggestions, personTags, readSuggestions, writeSuggestions } from './tags.js';
 import { readProject, parseProject, writeProject } from './project.js';
@@ -371,7 +370,6 @@ async function markReplaced(request, env, ctx, session, deps, id) {
   if (newer.created_at < card.created_at || (newer.created_at === card.created_at && newer.seq <= card.seq)) throw new HttpError(400, 'by must be a newer card');
   await db.prepare("UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = ?2, closed_by = ?3 WHERE id = ?4")
     .bind(newer.id, (deps?.now?.() ?? new Date()).toISOString(), session.id, card.id).run();
-  scheduleSync(env, ctx, deps, card.id);
   return json(await oneCard(env, card.id, session));
 }
 

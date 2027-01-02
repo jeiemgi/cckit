@@ -28,7 +28,6 @@ import { handleModels } from './settings.js';
 import { handleTheme } from './theme.js';
 import { createTags, tagsGuide } from './tags.js';
 import { deletePrototype, describePrototype, isProtoRequest, serveProto, uploadFile } from './prototype.js';
-import { handleSlack, isSlackPath, markBlocking, runSlackSync, scheduleSync } from './slack.js';
 import { KINDS, canClose, canCreate, canKeepExample, canRead, canStartLap } from './roles.js';
 
 // Must match the daily entry under triggers.crons in wrangler.jsonc.
@@ -157,9 +156,7 @@ async function createCard(request, env, ctx, who, deps) {
     await env.DB.prepare(
       "UPDATE cards SET replaced_by = ?1, status = 'closed', closed_at = coalesce(closed_at, ?2), closed_by = coalesce(closed_by, ?3) WHERE id = ?4",
     ).bind(id, nowIso(deps), by, replaced.id).run();
-    scheduleSync(env, ctx, deps, replaced.id);
   }
-  if (blocking) scheduleSync(env, ctx, deps, id);
   return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data, tagWarnings), 201);
 }
 
@@ -224,8 +221,8 @@ async function waitForAnswer(id, url, env, ctx, deps, who) {
   if (!/^\d+$/.test(asked)) throw new HttpError(400, 'timeout must be a whole number of seconds');
   let left = Math.min(Number(asked), MAX_WAIT_S);
   await loadCard(env.DB, id);
-  // A waiting agent is blocked by this card: Slack gets it now (see README, Slack).
-  await markBlocking(env, ctx, deps, id);
+  // A waiting agent is blocked by this card.
+  await env.DB.prepare("UPDATE cards SET blocking = 1 WHERE id = ? AND blocking = 0 AND status != 'closed'").bind(id).run();
   // Answers are append-only, so a later answer always has a higher rowid.
   let seen = 0;
   if (after) {
@@ -260,7 +257,6 @@ async function addImage(id, request, env, ctx, who, deps, item) {
     throw new HttpError(403, `role ${who.role} may not add images to ${card.kind} cards`);
   }
   const image = await uploadImage(request, card, env, who, deps, item);
-  scheduleSync(env, ctx, deps, id);
   return json(image, 201);
 }
 
@@ -277,7 +273,6 @@ async function changeImage(method, id, imageId, request, env, ctx, who, deps) {
     await deleteImage(card, imageId, env);
     response = new Response(null, { status: 204 });
   }
-  scheduleSync(env, ctx, deps, id);
   return response;
 }
 
@@ -293,7 +288,6 @@ async function patchCard(id, request, env, ctx, who, deps) {
     await env.DB.prepare('UPDATE cards SET keep_as_example = ? WHERE id = ?').bind(data.keep_as_example ? 1 : 0, id).run();
   } else {
     await editCard(env.DB, await loadCard(env.DB, id), data, who, deps.now());
-    scheduleSync(env, ctx, deps, id);
   }
   return json(withWarnings(serializeCard(await loadCard(env.DB, id)), data));
 }
@@ -319,7 +313,6 @@ async function closeCard(id, env, ctx, who, deps) {
   await env.DB.prepare("UPDATE cards SET status = 'closed', closed_at = ?, closed_by = ? WHERE id = ?")
     .bind(nowIso(deps), who.type === 'agent' ? who.name : who.id, id)
     .run();
-  scheduleSync(env, ctx, deps, id);
   return json(serializeCard(await loadCard(env.DB, id)));
 }
 
@@ -366,7 +359,6 @@ async function route(request, env, ctx, deps) {
     const install = await serveInstall(pathname, env, deps);
     if (install) return install;
   }
-  if (isSlackPath(pathname)) return handleSlack(request, env, ctx, deps);
   if (isPagePath(pathname)) return handlePage(request, env, ctx, deps);
   if (isOauthApiPath(pathname)) return handleOauthApi(request, env, deps);
   if (pathname === '/mcp') {
@@ -418,7 +410,6 @@ async function route(request, env, ctx, deps) {
     const [, id, path] = proto;
     if (path !== undefined && method === 'PUT') {
       const file = await uploadFile(request, id, path, env, who);
-      scheduleSync(env, ctx, deps, id);
       return json(file, 201);
     }
     if (path === undefined && method === 'DELETE') return json(await deletePrototype(id, env, who));
@@ -482,7 +473,7 @@ export function createHandler(overrides = {}) {
     },
     async scheduled(event, env, ctx) {
       useLanguage(env);
-      const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : Promise.all([runDueNotices(env, deps), runSlackSync(env, deps)]);
+      const work = event?.cron === BACKUP_CRON ? runDaily(env, deps) : runDueNotices(env, deps);
       if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(work);
       else await work;
     },
