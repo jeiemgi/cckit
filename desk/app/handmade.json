@@ -48,6 +48,8 @@
   "loading-dots"
  ],
  "handmade": {
+  "desk-all": "Desk switcher: All's mark, a stacked-desks icon in the desk-mark tile; daisyUI has no avatar that holds an icon in a desk's colour.",
+  "desk-badge": "On All, the badge naming a card's desk, coloured with that desk's primary through CSS variables set from the CSSOM (the CSP forbids style attributes); daisyUI badge colours are fixed names.",
   "head-in": "Layout: the inner column of the list head, measured by lib/align.js so neighbouring heads share one height; layout only, no component.",
   "agent-list": "Settings layouts: colour swatches and theme previews (pickers), model rows and the logo preview; daisyUI has no colour picker.",
   "agent-text": "Settings layouts: colour swatches and theme previews (pickers), model rows and the logo preview; daisyUI has no colour picker.",

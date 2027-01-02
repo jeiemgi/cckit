@@ -6,7 +6,7 @@ import { HttpError, redirect } from './http.js';
 import { MANIFEST_PATH, iconPath } from './install.js';
 import { serveImage } from './images.js';
 import { APP_DESK_PATH, handleApp, isAppPath } from './app.js';
-import { MAIN, deskBySlug, deskCookie, deskList, deskSlug, mayUseDesk, personDesk, readDeskCookie } from './desks.js';
+import { ALL, MAIN, deskBySlug, deskCookie, deskList, deskSlug, mayUseAll, mayUseDesk, personDesk, readDeskCookie } from './desks.js';
 import { connectClients, signInClients, tokenSetup } from './guide.js';
 import { copy } from './lang.js';
 import { loadDraft } from './drafts.js';
@@ -241,17 +241,19 @@ async function route(request, env, ctx, deps) {
     // names the desk in X-Desk (the page sends it), so two tabs can show two desks.
     const slugged = APP_DESK_PATH.exec(pathname);
     if (method === 'GET' && (pathname === '/app' || pathname === '/app/' || slugged) && deskList(env).length > 1) {
-      const wanted = slugged ? deskBySlug(env, slugged[1]) : null;
-      if (!wanted || !(await mayUseDesk(env, session, wanted))) {
-        const here = await personDesk(request, env, session);
-        return redirect(`/app/${deskSlug(env, here)}${url.search}`);
+      // /app/all is All (desks.js): every desk's cards, for a person who may use them all.
+      const wanted = slugged ? (slugged[1] === ALL ? ALL : deskBySlug(env, slugged[1])) : null;
+      if (!wanted || !(await (wanted === ALL ? mayUseAll(env, session) : mayUseDesk(env, session, wanted)))) {
+        const here = await personDesk(request, env, session, { all: true });
+        return redirect(`/app/${here === ALL ? ALL : deskSlug(env, here)}${url.search}`);
       }
       session.desk = wanted;
     } else {
-      session.desk = await personDesk(request, env, session);
+      session.desk = await personDesk(request, env, session, { all: true });
     }
+    // All wears the first desk's colours.
     let css = deskThemeCss;
-    if (session.desk !== MAIN) {
+    if (session.desk !== MAIN && session.desk !== ALL) {
       try {
         css = themeCss(await readTheme(env.DB, session.desk));
       } catch {
@@ -294,7 +296,7 @@ async function route(request, env, ctx, deps) {
   if (pathname === '/slack/link' && method === 'POST') return slackLinkDecision(request, env, session, deps);
   // A card's link, or a drafted answer's link, opens the card in the app, on the card's desk when the
   // person may use it (desks.js). An image is served only for the desk the person is on.
-  session.desk = await personDesk(request, env, session);
+  session.desk = await personDesk(request, env, session, { all: true });
   let cardId = card || image || attachment ? idOf(card || image || attachment) : null;
   if (draft && method === 'GET') cardId = (await loadDraft(env, deps, idOf(draft), session)).card_id;
   if (!cardId) throw new HttpError(405, 'method not allowed');
@@ -304,9 +306,12 @@ async function route(request, env, ctx, deps) {
     const to = `/app#/c/${encodeURIComponent(cardId)}`;
     if (row.desk_id === session.desk) return redirect(to, { status: 303 });
     if (!(await mayUseDesk(env, session, row.desk_id))) throw new HttpError(404, 'not found');
+    // On All the card opens there, without leaving it.
+    if (session.desk === ALL) return redirect(to, { status: 303 });
     return redirect(to, { status: 303, cookies: [deskCookie(row.desk_id)] });
   }
-  if (row.desk_id !== session.desk) throw new HttpError(404, 'not found');
+  // All shows every desk's cards, so it serves their images too (the person may use every desk).
+  if (row.desk_id !== session.desk && !(session.desk === ALL && (await mayUseDesk(env, session, row.desk_id)))) throw new HttpError(404, 'not found');
   const download = url.searchParams.get('download') === '1';
   if (image && method === 'GET') return serveImage(env, cardId, idOf(image, 2), { download });
   if (attachment && method === 'GET') return serveAnswerImage(env, cardId, idOf(attachment, 2), idOf(attachment, 3), { download });

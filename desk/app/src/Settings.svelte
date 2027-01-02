@@ -4,6 +4,9 @@
   import { desk, allTags, colorOf, setColor, setSuggestions, tagKey, TAG_COLORS, refreshMe, reloadTheme } from './lib/store.svelte.js';
   import { tagProblem, tidyTag, MAX_TAG, MAX_SUGGESTIONS } from '../../src/tag-rules.js';
   import { ago } from './lib/text.js';
+  import { onAll } from './lib/desks.js';
+  // On All, what belongs to a desk (project, colours, tags) is the first desk's: say which.
+  const homeName = $derived((desk.me.desks ?? []).find((d) => d.id === desk.me.home)?.name ?? '');
 
   let s = $state(null);
   let error = $state('');
@@ -146,6 +149,7 @@
 {/snippet}
 
 <div class="settings">
+  {#if onAll()}<p class="alert alert-soft" role="note">Estás en {desk.me.project}. Estos ajustes son los de la mesa {homeName}; para cambiar los de otra mesa, ábrela desde el selector.</p>{/if}
   {#if error}<p class="alert alert-error alert-soft" role="alert">No se guardó: {error}</p>{/if}
   {#if !s}
     <p class="empty" role="status">{error ? '' : 'Cargando…'}</p>

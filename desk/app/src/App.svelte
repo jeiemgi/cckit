@@ -1,4 +1,6 @@
 <script>
+  import DeskBadge from './DeskBadge.svelte';
+  import { tint } from './lib/desks.js';
   import { notify, desk, inbox, done, drafts, pendingOf, roundsBefore, toSend, go, allCards, loadHistory, likelyReplaced, newerPlan, markReplaced, tagsOf, tagKey, colorOf, ensureFull, switchDesk, postponedCards, postpone, quickOptions, quickGroups, undoQuick, flushAllQuick, notices, quickAnswer, SEEN } from './lib/store.svelte.js';
   import QuickAnswer from './QuickAnswer.svelte';
   import { ago, plural, place, dayName } from './lib/text.js';
@@ -170,10 +172,6 @@
     if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.append(link); }
     if (link.href !== u) link.href = u;
   });
-  // The desk's own colour, set through the CSSOM: the page's CSP refuses style attributes.
-  const tint = (d) => (el) => {
-    for (const [k, v] of [['--desk-c', d.color], ['--desk-t', d.text], ['--desk-c-dark', d.color_dark ?? d.color], ['--desk-t-dark', d.text_dark ?? d.text]]) if (v) el.style.setProperty(k, v);
-  };
   let deskError = $state('');
   async function pickDesk(id) {
     deskError = '';
@@ -189,6 +187,13 @@
   $effect(() => (shellEl ? alignHeads(shellEl) : undefined));
 </script>
 
+<!-- A desk's mark: its logo, else its coloured initial; All shows the stacked-desks icon. -->
+{#snippet mark(d, small = false)}
+  {#if d.all}<span class="desk-mark desk-all" class:desk-mark-sm={small} aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4" /></svg></span>
+  {:else if logoOf(d)}<img class="desk-mark desk-logo" class:desk-mark-sm={small} src={logoOf(d)} alt="" />
+  {:else}<span class="desk-mark" class:desk-mark-sm={small} {@attach tint(d)} aria-hidden="true">{initial(d)}</span>{/if}
+{/snippet}
+
 <div class="shell" bind:this={shellEl} class:reading={!!open} class:wide={!open && (listView === 'board' || listView === 'agentes' || listView === 'ajustes' || listView === 'chat')} class:narrow-page={listView === 'ajustes'}>
   <!-- Desktop: a 48px icon rail. Each icon names itself in a tooltip on hover and focus. -->
   <nav class="side" aria-label="Secciones">
@@ -197,12 +202,12 @@
         <li class="dropdown dropdown-right desk-switch">
           <!-- No tooltip: the coloured initial already names the desk, and the menu lists them. -->
           <div tabindex="0" role="button" class="btn btn-ghost btn-square rail-btn" aria-label={`Mesa: ${here.name}. Cambiar de mesa`} aria-haspopup="menu">
-            {#if logoOf(here)}<img class="desk-mark desk-logo" src={logoOf(here)} alt="" />{:else}<span class="desk-mark" {@attach tint(here)} aria-hidden="true">{initial(here)}</span>{/if}
+            {@render mark(here)}
           </div>
           <ul tabindex="-1" class="dropdown-content menu popover z-40 w-64" role="menu">
             <li class="menu-title">Mesas</li>
             {#each desks as d (d.id)}
-              <li role="none"><button type="button" role="menuitemradio" aria-checked={d.id === here.id} class:menu-active={d.id === here.id} onclick={() => pickDesk(d.id)}>{#if logoOf(d)}<img class="desk-mark desk-mark-sm desk-logo" src={logoOf(d)} alt="" />{:else}<span class="desk-mark desk-mark-sm" {@attach tint(d)} aria-hidden="true">{initial(d)}</span>{/if}<span class="flex-1 truncate">{d.name}</span>{#if d.id === here.id}<svg class="desk-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{/if}</button></li>
+              <li role="none"><button type="button" role="menuitemradio" aria-checked={d.id === here.id} class:menu-active={d.id === here.id} onclick={() => pickDesk(d.id)}>{@render mark(d, true)}<span class="flex-1 truncate">{d.name}</span>{#if d.id === here.id}<svg class="desk-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{/if}</button></li>
             {/each}
             {#if deskError}<li class="text-error text-sm px-3 py-1" role="alert">{deskError}</li>{/if}
           </ul>
@@ -292,7 +297,7 @@
         <h2 class="set-title px-4 mt-2">Mesa</h2>
         <ul class="menu menu-lg w-full more-list" aria-label="Mesas">
           {#each desks as d (d.id)}
-            <li><button type="button" aria-pressed={d.id === here?.id} onclick={() => pickDesk(d.id)}>{#if logoOf(d)}<img class="desk-mark desk-logo" src={logoOf(d)} alt="" />{:else}<span class="desk-mark" {@attach tint(d)} aria-hidden="true">{initial(d)}</span>{/if}<span class="grid flex-1 text-left"><strong>{d.name}</strong>{#if d.id === here?.id}<small class="text-sm opacity-70">Estás aquí</small>{/if}</span></button></li>
+            <li><button type="button" aria-pressed={d.id === here?.id} onclick={() => pickDesk(d.id)}>{@render mark(d)}<span class="grid flex-1 text-left"><strong>{d.name}</strong>{#if d.id === here?.id}<small class="text-sm opacity-70">Estás aquí</small>{/if}</span></button></li>
           {/each}
           {#if deskError}<li class="text-error text-sm px-4" role="alert">{deskError}</li>{/if}
         </ul>
@@ -355,6 +360,7 @@
               <span class="row-top"><span class="who">{place(c)}</span><time datetime={c.created_at}>{ago(c.created_at)}</time></span>
               <strong class="row-title">{c.title}</strong>
               <span class="row-meta">
+                <DeskBadge card={c} />
                 {#if listView === 'historial'}<span class="ok">{stateLabel[c.state] ?? 'Contestada'}</span>{:else if listView === 'avisos'}<span>Aviso</span>{:else if left}<span class="need">{c.items.length === 1 ? 'Te toca' : `Te ${left === 1 ? 'falta' : 'faltan'} ${left} de ${c.items.length}`}</span>{:else}<span class="ok">Contestada</span>{/if}
                 {#if toSend(c)}<span class="unsent">{plural(toSend(c), 'respuesta', 'respuestas')} sin enviar</span>{/if}
                 {#if older}<span class="replaces">reemplaza {plural(older, 'ronda', 'rondas')}</span>{/if}

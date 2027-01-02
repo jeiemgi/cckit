@@ -1,5 +1,6 @@
 <script>
   import Tags from './Tags.svelte';
+  import DeskBadge from './DeskBadge.svelte';
   import Lightbox from './Lightbox.svelte';
   import Prototype from './Prototype.svelte';
   import Sizes from './Sizes.svelte';
@@ -275,7 +276,7 @@
   <header class="card-head">
     <div class="card-bar">
       <a class="btn btn-ghost btn-square back" href={closeHref} aria-label="Volver a la lista" title="Volver a la lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
-      <span class="hero-from">{place(card)} · {ago(card.created_at)}</span>
+      <span class="hero-from"><DeskBadge {card} /> {place(card)} · {ago(card.created_at)}</span>
       {#if at >= 0}
         <span class="hero-nav">
           <button class="btn btn-ghost btn-square" disabled={at <= 0} aria-label="Tarjeta anterior" title="Tarjeta anterior" onclick={() => go('c', queue[at - 1].id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>

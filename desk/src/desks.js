@@ -10,9 +10,14 @@
 //   person               the desk they picked (X-Desk header, or the desk_current cookie in a browser)
 // A person may use `main` with any role, every desk as superadmin, and another desk when desk_members
 // lists them. Every card read or write checks the card's desk against the caller's (cardDesk).
+//
+// All (`all`, at /app/all) is a view for a person who may use every desk: the app lists every desk's
+// cards, and each card call acts on the card's own desk. It is never a desk of its own: no card, token
+// or setting belongs to it, and the /api callers (agent tokens, MCP clients) can never pick it.
 import { HttpError } from './http.js';
 
 export const MAIN = 'main';
+export const ALL = 'all';
 export const DESK_COOKIE = 'desk_current';
 const DESK_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const MAX_NAME = 60;
@@ -24,7 +29,7 @@ export function deskList(env = {}) {
     const i = pair.indexOf(':');
     const id = (i < 0 ? pair : pair.slice(0, i)).trim();
     const name = (i < 0 ? '' : pair.slice(i + 1)).trim().slice(0, MAX_NAME);
-    if (!DESK_ID.test(id) || out.some((d) => d.id === id)) continue;
+    if (!DESK_ID.test(id) || id === ALL || out.some((d) => d.id === id)) continue;
     out.push({ id, name: name || null });
   }
   const main = out.find((d) => d.id === MAIN) ?? { id: MAIN, name: null };
@@ -34,12 +39,12 @@ export function deskList(env = {}) {
 export const deskExists = (env, id) => deskList(env).some((d) => d.id === id);
 
 // A desk's address in the app, /app/<slug>: its id, except main, which takes its name (main:Acme is
-// /app/acme) so no URL reads "main". "main" still opens it. "api" is never a slug.
+// /app/acme) so no URL reads "main". "main" still opens it. "api" and "all" are never a desk's slug.
 const slugOf = (text) => String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
 export function deskSlug(env, id) {
   if (id !== MAIN) return id;
   const name = slugOf(deskList(env)[0].name);
-  return name && name !== 'api' && !deskList(env).some((d) => d.id === name) ? name : MAIN;
+  return name && name !== 'api' && name !== ALL && !deskList(env).some((d) => d.id === name) ? name : MAIN;
 }
 export function deskBySlug(env, slug) {
   if (slug === MAIN) return MAIN;
@@ -52,6 +57,15 @@ export async function mayUseDesk(env, person, deskId) {
   if (deskId === MAIN || person.role === 'superadmin') return true;
   const row = await env.DB.prepare('SELECT 1 AS yes FROM desk_members WHERE desk_id = ? AND person_id = ?').bind(deskId, person.id).first();
   return Boolean(row);
+}
+
+// All's name in the switcher and the page title.
+export const allName = (env) => (env.DESK_LANG === 'es' ? 'Todas las mesas' : 'All desks');
+
+// May this person open All? Only with more than one desk, every one of which they may use.
+export async function mayUseAll(env, person) {
+  const all = deskList(env);
+  return all.length > 1 && (await desksOf(env, person)).length === all.length;
 }
 
 // The desks a person may use, in the order of the list.
@@ -72,15 +86,17 @@ export function readDeskCookie(request) {
 }
 
 // The desk a person acts on. An X-Desk header names it outright and is refused when they may not use
-// it; a cookie is a preference, so a desk they lost falls back to main.
-export async function personDesk(request, env, person) {
+// it; a cookie is a preference, so a desk they lost falls back to main. `all: true` (the app's pages and
+// JSON only) also accepts All for a person who may open it.
+export async function personDesk(request, env, person, { all = false } = {}) {
+  const may = (id) => (id === ALL ? all && mayUseAll(env, person) : mayUseDesk(env, person, id));
   const asked = request.headers.get('x-desk');
   if (asked) {
-    if (!(await mayUseDesk(env, person, asked))) throw new HttpError(403, `you may not use desk ${asked}`);
+    if (!(await may(asked))) throw new HttpError(403, `you may not use desk ${asked}`);
     return asked;
   }
   const kept = readDeskCookie(request);
-  if (kept && kept !== MAIN && (await mayUseDesk(env, person, kept))) return kept;
+  if (kept && kept !== MAIN && (await may(kept))) return kept;
   return MAIN;
 }
 
@@ -145,7 +161,8 @@ export const deskCookie = (desk) => `${DESK_COOKIE}=${desk}; Path=/; Max-Age=315
 
 // POST {id}: a person switches desk. Answers the desk, with the cookie set.
 export async function switchDesk(env, person, id) {
-  if (typeof id !== 'string' || !(await mayUseDesk(env, person, id))) throw new HttpError(403, 'you may not use that desk');
+  const may = id === ALL ? await mayUseAll(env, person) : typeof id === 'string' && (await mayUseDesk(env, person, id));
+  if (!may) throw new HttpError(403, 'you may not use that desk');
   return id;
 }
 
