@@ -316,6 +316,13 @@
     "compose-foot": "Note and images block: the attach button and the drop hint.",
     "compose-attach": "Note and images block: the attach button over its file input.",
     "compose-hint": "Note and images block: the count and the drop hint.",
+    "md-tools": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
+    "md-eye": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
+    "md-glyph": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
+    "md-glyph-bold": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
+    "md-glyph-italic": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
+    "md-preview": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
+    "md-empty": "Markdown toolbar of a comment: a row of tool buttons (daisyUI btn) with letter glyphs, and the formatted view that takes the field's place; daisyUI has no text-editor toolbar.",
     "attached-x": "Note and images block: the button that removes an attached image."
   }
 }

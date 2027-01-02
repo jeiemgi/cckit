@@ -24,7 +24,7 @@ test('the card text offers the comment, and the comment goes to the note that is
 test('the offer keeps the selection, and an empty comment goes to the field instead of a disabled button', () => {
   const part = read('SelectComment.svelte');
   assert.match(part, /onmousedown=\{\(e\) => e\.preventDefault\(\)\}/);
-  assert.match(part, /if \(!comment\) \{ field\?\.focus\(\); return; \}/);
+  assert.match(part, /if \(!comment\) \{ preview = false; tick\(\)\.then\(\(\) => field\?\.focus\(\)\); return; \}/, 'also from the formatted view, which gives the field back first');
   assert.doesNotMatch(part, /disabled=/);
   assert.match(part, /selectionchange/);
 });
