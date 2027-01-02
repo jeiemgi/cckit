@@ -18,7 +18,7 @@
   let preview = $state(false);
 
   const MAX = 300; // a longer selection is quoted up to here
-  const FORM = 336; // the form's width in px (21rem, .sel-form): the nine buttons of the toolbar in one row
+  const FORM = 336; // the form's width in px (21rem, .sel-form): the eight buttons of the toolbar in one row
 
   function read() {
     if (writing) return; // typing the comment moves the selection: the quote is already taken

@@ -27,8 +27,9 @@ const press = (tool, before, picked = '', after = '') => {
   return { ...r, picked: r.value.slice(r.start, r.end) };
 };
 
-test('the bar has the eight tools the maintainer chose, in order', () => {
-  assert.deepEqual(TOOLS.map((t) => t.id), ['bold', 'italic', 'heading', 'list', 'tasks', 'table', 'link', 'code']);
+test('the bar has the seven tools the maintainer chose, in order, and no tool for code', () => {
+  assert.deepEqual(TOOLS.map((t) => t.id), ['bold', 'italic', 'heading', 'list', 'tasks', 'table', 'link']);
+  assert.deepEqual(applyTool('code', 'uno', 0, 3), { value: 'uno', start: 0, end: 3 }, 'a name that is not a tool changes nothing');
   for (const t of TOOLS) assert.ok(t.label, `${t.id} has a name for its button`);
 });
 
@@ -46,58 +47,64 @@ const act = (tool, text) => {
   return r.start === r.end ? `${r.value.slice(0, r.start)}‸${r.value.slice(r.start)}` : `${r.value.slice(0, r.start)}‹${r.value.slice(r.start, r.end)}›${r.value.slice(r.end)}`;
 };
 
-// Every inline tool on the same selections. Columns: the text, then bold, italic, code, link.
+// Every inline tool on the same selections. Columns: the text, then bold, italic, link.
 const INLINE = [
   // empty: no text, between words, at the start and the end of the text
-  ['‸', '**‹texto›**', '*‹texto›*', '`‹código›`', '[enlace](‹https://›)'],
-  ['uno ‸ dos', 'uno **‹texto›** dos', 'uno *‹texto›* dos', 'uno `‹código›` dos', 'uno [enlace](‹https://›) dos'],
-  ['‸ uno', '**‹texto›** uno', '*‹texto›* uno', '`‹código›` uno', '[enlace](‹https://›) uno'],
-  ['uno ‸', 'uno **‹texto›**', 'uno *‹texto›*', 'uno `‹código›`', 'uno [enlace](‹https://›)'],
+  ['‸', '**‹texto›**', '*‹texto›*', '[enlace](‹https://›)'],
+  ['uno ‸ dos', 'uno **‹texto›** dos', 'uno *‹texto›* dos', 'uno [enlace](‹https://›) dos'],
+  ['‸ uno', '**‹texto›** uno', '*‹texto›* uno', '[enlace](‹https://›) uno'],
+  ['uno ‸', 'uno **‹texto›**', 'uno *‹texto›*', 'uno [enlace](‹https://›)'],
   // a cursor that touches a word
-  ['un‸o dos', '**‹uno›** dos', '*‹uno›* dos', '`‹uno›` dos', '[uno](‹https://›) dos'],
-  ['‸uno dos', '**‹uno›** dos', '*‹uno›* dos', '`‹uno›` dos', '[uno](‹https://›) dos'],
-  ['uno dos‸', 'uno **‹dos›**', 'uno *‹dos›*', 'uno `‹dos›`', 'uno [dos](‹https://›)'],
+  ['un‸o dos', '**‹uno›** dos', '*‹uno›* dos', '[uno](‹https://›) dos'],
+  ['‸uno dos', '**‹uno›** dos', '*‹uno›* dos', '[uno](‹https://›) dos'],
+  ['uno dos‸', 'uno **‹dos›**', 'uno *‹dos›*', 'uno [dos](‹https://›)'],
   // a whole word: alone, in the middle, at the start and the end of the text
-  ['‹uno›', '**‹uno›**', '*‹uno›*', '`‹uno›`', '[uno](‹https://›)'],
-  ['uno ‹dos› tres', 'uno **‹dos›** tres', 'uno *‹dos›* tres', 'uno `‹dos›` tres', 'uno [dos](‹https://›) tres'],
-  ['‹uno› dos', '**‹uno›** dos', '*‹uno›* dos', '`‹uno›` dos', '[uno](‹https://›) dos'],
-  ['uno ‹dos›', 'uno **‹dos›**', 'uno *‹dos›*', 'uno `‹dos›`', 'uno [dos](‹https://›)'],
+  ['‹uno›', '**‹uno›**', '*‹uno›*', '[uno](‹https://›)'],
+  ['uno ‹dos› tres', 'uno **‹dos›** tres', 'uno *‹dos›* tres', 'uno [dos](‹https://›) tres'],
+  ['‹uno› dos', '**‹uno›** dos', '*‹uno›* dos', '[uno](‹https://›) dos'],
+  ['uno ‹dos›', 'uno **‹dos›**', 'uno *‹dos›*', 'uno [dos](‹https://›)'],
   // part of a word
-  ['u‹n›o dos', '**‹uno›** dos', '*‹uno›* dos', 'u`‹n›`o dos', 'u[n](‹https://›)o dos'],
-  ['cami‹ón›', '**‹camión›**', '*‹camión›*', 'cami`‹ón›`', 'cami[ón](‹https://›)'],
+  ['u‹n›o dos', '**‹uno›** dos', '*‹uno›* dos', 'u[n](‹https://›)o dos'],
+  ['cami‹ón›', '**‹camión›**', '*‹camión›*', 'cami[ón](‹https://›)'],
   // several words, and spaces picked with them
-  ['‹uno dos›', '**‹uno dos›**', '*‹uno dos›*', '`‹uno dos›`', '[uno dos](‹https://›)'],
-  [' ‹ uno › ', '  **‹uno›**  ', '  *‹uno›*  ', '  `‹uno›`  ', '  [uno](‹https://›)  '],
-  ['año ‹camión›', 'año **‹camión›**', 'año *‹camión›*', 'año `‹camión›`', 'año [camión](‹https://›)'],
+  ['‹uno dos›', '**‹uno dos›**', '*‹uno dos›*', '[uno dos](‹https://›)'],
+  [' ‹ uno › ', '  **‹uno›**  ', '  *‹uno›*  ', '  [uno](‹https://›)  '],
+  ['año ‹camión›', 'año **‹camión›**', 'año *‹camión›*', 'año [camión](‹https://›)'],
   // across lines: two lines, a blank line between, a line with its line break
-  ['‹uno\ndos›', '**‹uno**\n**dos›**', '*‹uno*\n*dos›*', '```\n‹uno\ndos›\n```', '[uno dos](‹https://›)'],
-  ['a ‹uno\n\ndos› b', 'a **‹uno**\n\n**dos›** b', 'a *‹uno*\n\n*dos›* b', '```\n‹a uno\n\ndos b›\n```', 'a [uno dos](‹https://›) b'],
-  ['‹uno\n›dos', '**‹uno›**\ndos', '*‹uno›*\ndos', '`‹uno›`\ndos', '[uno](‹https://›)\ndos'],
-  ['u‹no\ndo›s', '**‹uno**\n**dos›**', '*‹uno*\n*dos›*', '```\n‹uno\ndos›\n```', 'u[no do](‹https://›)s'],
+  ['‹uno\ndos›', '**‹uno**\n**dos›**', '*‹uno*\n*dos›*', '[uno dos](‹https://›)'],
+  ['a ‹uno\n\ndos› b', 'a **‹uno**\n\n**dos›** b', 'a *‹uno*\n\n*dos›* b', 'a [uno dos](‹https://›) b'],
+  ['‹uno\n›dos', '**‹uno›**\ndos', '*‹uno›*\ndos', '[uno](‹https://›)\ndos'],
+  ['u‹no\ndo›s', '**‹uno**\n**dos›**', '*‹uno*\n*dos›*', 'u[no do](‹https://›)s'],
   // only a line break or spaces: at the start, in the middle, at the end, two of them, a space
-  ['‹\n›dos', '‹\n›dos', '‹\n›dos', '‹\n›dos', '‹\n›dos'],
-  ['uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos'],
-  ['uno‹\n›', 'uno‹\n›', 'uno‹\n›', 'uno‹\n›', 'uno‹\n›'],
-  ['‹\n\n›', '‹\n\n›', '‹\n\n›', '‹\n\n›', '‹\n\n›'],
-  ['‹ ›', '‹ ›', '‹ ›', '‹ ›', '‹ ›'],
-  ['uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos'],
+  ['‹\n›dos', '‹\n›dos', '‹\n›dos', '‹\n›dos'],
+  ['uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos', 'uno‹\n›dos'],
+  ['uno‹\n›', 'uno‹\n›', 'uno‹\n›', 'uno‹\n›'],
+  ['‹\n\n›', '‹\n\n›', '‹\n\n›', '‹\n\n›'],
+  ['‹ ›', '‹ ›', '‹ ›', '‹ ›'],
+  ['uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos', 'uno‹ ›dos'],
   // a link: its name, the whole link, part of its address, one end of it, a cursor in its address
-  ['[‹uno›](https://e.com)', '[**‹uno›**](https://e.com)', '[*‹uno›*](https://e.com)', '[`‹uno›`](https://e.com)', '‹uno›'],
-  ['ver ‹[uno](https://e.com)›', 'ver **‹[uno](https://e.com)›**', 'ver *‹[uno](https://e.com)›*', 'ver `‹[uno](https://e.com)›`', 'ver ‹uno›'],
-  ['[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '‹uno›'],
-  ['[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '‹uno›'],
-  ['‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)'],
-  ['[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '‹uno› dos'],
+  ['[‹uno›](https://e.com)', '[**‹uno›**](https://e.com)', '[*‹uno›*](https://e.com)', '‹uno›'],
+  ['ver ‹[uno](https://e.com)›', 'ver **‹[uno](https://e.com)›**', 'ver *‹[uno](https://e.com)›*', 'ver ‹uno›'],
+  ['[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '[uno](https://‹e›.com)', '‹uno›'],
+  ['[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '[u‹no](https://e›.com)', '‹uno›'],
+  ['‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)', '‹ver [uno›](https://e.com)'],
+  ['[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '[uno](https://e.‸com) dos', '‹uno› dos'],
   // a cursor against an asterisk or a backtick: nothing to write that would be drawn
-  ['**‸**', '**‸**', '**‸**', '**`‹código›`**', '**[enlace](‹https://›)**'],
-  ['uno *‸', 'uno *‸', 'uno *‸', 'uno *`‹código›`', 'uno *[enlace](‹https://›)'],
-  ['`‸`', '`‸`', '`‸`', '`‸`', '`‸`'],
-  ['**‸uno', '**‸uno', '**‸uno', '**`‹uno›`', '**[uno](‹https://›)'],
+  ['**‸**', '**‸**', '**‸**', '**[enlace](‹https://›)**'],
+  ['uno *‸', 'uno *‸', 'uno *‸', 'uno *[enlace](‹https://›)'],
+  ['`‸`', '`‸`', '`‸`', '`‸`'],
+  ['**‸uno', '**‸uno', '**‸uno', '**[uno](‹https://›)'],
   // in and around a code span: a cursor in it, a word in it, the whole span, one end of it
-  ['`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`'],
-  ['`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`'],
-  ['ver ‹`uno`› ya', 'ver **‹`uno`›** ya', 'ver *‹`uno`›* ya', 'ver ‹uno› ya', 'ver [`uno`](‹https://›) ya'],
-  ['‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`'],
+  ['`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`', '`uno ‸ dos`'],
+  ['`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`', '`uno ‹dos› tres`'],
+  ['ver ‹`uno`› ya', 'ver **‹`uno`›** ya', 'ver *‹`uno`›* ya', 'ver [`uno`](‹https://›) ya'],
+  ['‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`', '‹ver `uno› dos`'],
+  // a link whose address holds parentheses: its name, inside the parentheses, a cursor there, the whole link, one end of it
+  ['[‹uno›](https://e.com/a(b)c)', '[**‹uno›**](https://e.com/a(b)c)', '[*‹uno›*](https://e.com/a(b)c)', '‹uno›'],
+  ['[uno](https://e.com/a(‹b›)c)', '[uno](https://e.com/a(‹b›)c)', '[uno](https://e.com/a(‹b›)c)', '‹uno›'],
+  ['[uno](https://e.com/a(b‸)c)', '[uno](https://e.com/a(b‸)c)', '[uno](https://e.com/a(b‸)c)', '‹uno›'],
+  ['‹[uno](https://e.com/a(b)c)›', '**‹[uno](https://e.com/a(b)c)›**', '*‹[uno](https://e.com/a(b)c)›*', '‹uno›'],
+  ['‹ver [uno›](https://e.com/a(b)c)', '‹ver [uno›](https://e.com/a(b)c)', '‹ver [uno›](https://e.com/a(b)c)', '‹ver [uno›](https://e.com/a(b)c)'],
 ];
 
 // Bold where the text already has marks.
@@ -184,20 +191,6 @@ const ITALIC = [
   ['2 * ‹3› * 4', '2 * *‹3›* * 4'],
 ];
 
-const CODE = [
-  // on its own mark: the text, the text with its backticks
-  ['`‹uno›`', '‹uno›'],
-  ['‹`uno`›', '‹uno›'],
-  // part of a code span, a cursor in one, a selection that holds one: nothing changes
-  ['`uno ‹dos› tres`', '`uno ‹dos› tres`'],
-  ['`uno ‸ dos`', '`uno ‸ dos`'],
-  ['‹uno `dos`›', '‹uno `dos`›'],
-  // several lines become a block of whole lines, its fence longer than any inside
-  ['a\n‹x = 1\ny = 2›\nb', 'a\n\n```\n‹x = 1\ny = 2›\n```\n\nb'],
-  ['a ‹x\ny› b', '```\n‹a x\ny b›\n```'],
-  ['‹a ``` b\nc›', '````\n‹a ``` b\nc›\n````'],
-];
-
 const LINK = [
   // on a link: its name, the whole link, a cursor in its address
   ['[‹uno›](https://e.com)', '‹uno›'],
@@ -265,14 +258,34 @@ const TABLES = [
   ['uno\n\n‸', 'uno\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |'],
 ];
 
+// Every tool on and around a fenced block. Columns: the text, then the tools in the bar's order.
+const FENCED = [
+  // inside a fenced block: a cursor, part of a line, one line, two lines
+  ['```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```', '```\nuno\nd‸os\n```'],
+  ['```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```', '```\nuno ‹dos›\n```'],
+  ['```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```', '```\n‹uno›\ndos\n```'],
+  ['a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb', 'a\n```\n‹uno\ndos›\ntres\n```\nb'],
+  // the block with its fences, a fence alone, text with a block after it, a block never closed
+  ['‹```\nuno\n```›', '‹```\nuno\n```›', '‹```\nuno\n```›', '‹```\nuno\n```›', '‹```\nuno\n```›', '‹```\nuno\n```›', '```\nuno\n```\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |', '‹```\nuno\n```›'],
+  ['‹```›\nuno\n```', '‹```›\nuno\n```', '‹```›\nuno\n```', '‹```›\nuno\n```', '‹```›\nuno\n```', '‹```›\nuno\n```', '‹```›\nuno\n```', '‹```›\nuno\n```'],
+  ['‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```', '‹a\n```\nuno›\n```'],
+  ['```\n‹uno›', '```\n‹uno›', '```\n‹uno›', '```\n‹uno›', '```\n‹uno›', '```\n‹uno›', '```\n‹uno›', '```\n‹uno›'],
+  // a flow, and a block inside a list item
+  ['```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```', '```flow\n‹uno›\ndos\n```'],
+  ['- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```', '- a\n  ```\n  ‹uno›\n  ```'],
+  // beside a block, which stays as it was
+  ['‹a›\n```\nuno\n```', '**‹a›**\n```\nuno\n```', '*‹a›*\n```\nuno\n```', '‹## a›\n```\nuno\n```', '‹- a›\n```\nuno\n```', '‹- [ ] a›\n```\nuno\n```', 'a\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |\n\n```\nuno\n```', '[a](‹https://›)\n```\nuno\n```'],
+  ['```\nuno\n```\n‹b›', '```\nuno\n```\n**‹b›**', '```\nuno\n```\n*‹b›*', '```\nuno\n```\n‹## b›', '```\nuno\n```\n‹- b›', '```\nuno\n```\n‹- [ ] b›', '```\nuno\n```\nb\n\n| ‹Columna 1› | Columna 2 |\n| --- | --- |\n| Dato | Dato |', '```\nuno\n```\n[b](‹https://›)'],
+];
+
 const TABLE_OF = [
-  ['bold, italic, code and link on every kind of selection', INLINE, ['bold', 'italic', 'code', 'link']],
+  ['bold, italic and link on every kind of selection', INLINE, ['bold', 'italic', 'link']],
   ['bold on text that already has marks', BOLD, ['bold']],
   ['italic on text that already has marks', ITALIC, ['italic']],
-  ['code on text that already has code', CODE, ['code']],
   ['link on text that already has a link', LINK, ['link']],
   ['list, task list and heading on every kind of selection', LINES, ['list', 'tasks', 'heading']],
   ['table on every kind of selection', TABLES, ['table']],
+  ['every tool on and around a fenced block', FENCED, ['bold', 'italic', 'heading', 'list', 'tasks', 'table', 'link']],
 ];
 for (const [name, rows, tools] of TABLE_OF) {
   test(`selection table: ${name}`, () => {
@@ -298,7 +311,7 @@ test('no row of bold or italic leaves an asterisk the renderer does not draw', (
 test('a tool never changes the words: only marks, prefixes and the text it adds', () => {
   // With every mark, prefix, sample and link address taken out, the text is the one it was. (A link
   // taken off loses its address, which is the point of taking it off.)
-  const words = (text) => plain(text).replace(/\]\([^)]*\)/g, ']').replace(/texto|código|enlace|https:\/\/[^\s()]*|Columna \d|Dato|---/g, '').replace(/[*`[\]()#|\-\s\d.xX]/g, '');
+  const words = (text) => plain(text).replace(/\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g, ']').replace(/texto|enlace|https:\/\/[^\s()]*|Columna \d|Dato|---/g, '').replace(/[*`[\]()#|\-\s\d.xX]/g, '');
   for (const [, rows, tools] of TABLE_OF) {
     for (const [text] of rows) for (const tool of tools) assert.equal(words(act(tool, text)), words(text), `${tool} on ${JSON.stringify(text)}`);
   }
@@ -306,7 +319,7 @@ test('a tool never changes the words: only marks, prefixes and the text it adds'
 
 test('pressed twice on the same selection, a tool gives back the text', () => {
   for (const text of ['‹uno›', 'uno ‹dos› tres', '‹uno dos›', 'u‸no']) {
-    for (const tool of ['bold', 'italic', 'code']) assert.equal(plain(act(tool, act(tool, text))), plain(text), `${tool} twice on ${JSON.stringify(text)}`);
+    for (const tool of ['bold', 'italic']) assert.equal(plain(act(tool, act(tool, text))), plain(text), `${tool} twice on ${JSON.stringify(text)}`);
   }
   // On part of a marked run the source may come back as two spans side by side (**uno** **dos**), which
   // is drawn as the run was: every word has the marks it had.
@@ -334,11 +347,12 @@ test('on any text and any selection a tool keeps the words, the lines and the ma
   // anywhere in them. The sequence is fixed, so a failure names a case that can be run again.
   let seed = 7;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
-  const ATOMS = ['uno', 'dos', ' ', ' ', '\n', '**', '*', '***', '`', '- ', 'á', '[x](https://e.com)', '## '];
+  const ATOMS = ['uno', 'dos', ' ', ' ', '\n', '\n', '**', '*', '***', '`', '```', '- ', 'á', '[x](https://e.com)', '[y](https://e.com/a(b)c)', '## '];
   const html = (text) => renderMarkdownWith(text, LABELS);
   const stray = (text) => (html(text).match(/\*/g) || []).length;
   const links = (text) => (html(text).match(/<a /g) || []).length;
-  const words = (text) => text.replace(/\]\([^)]*\)/g, ']').replace(/texto|código|enlace|https:\/\/[^\s()]*|Columna \d|Dato|---/g, '').replace(/[*`[\]()#|\-\s\d.xX]/g, '');
+  const fenced = (text) => (html(text).match(/<pre><code[^>]*>[^]*?<\/code><\/pre>|<figure class="flowblock">[^]*?<\/figure>/g) || []).join('\n');
+  const words = (text) => text.replace(/\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g, ']').replace(/texto|enlace|https:\/\/[^\s()]*|Columna \d|Dato|---/g, '').replace(/[*`[\]()#|\-\s\d.xX]/g, '');
   const nests = (text) => {
     const open = [];
     for (const [, close, tag] of html(text).matchAll(/<(\/?)(strong|em)>/g)) { if (!close) open.push(tag); else if (open.pop() !== tag) return false; }
@@ -355,7 +369,8 @@ test('on any text and any selection a tool keeps the words, the lines and the ma
       assert.ok(r.start >= 0 && r.start <= r.end && r.end <= r.value.length, `${at}: the selection is inside the text`);
       assert.equal(words(r.value), words(text), `${at}: the words`);
       if (id === 'bold' || id === 'italic') assert.ok(stray(r.value) <= stray(text), `${at}: no new asterisk left undrawn, got ${JSON.stringify(r.value)}`);
-      if (id !== 'code') assert.ok(links(r.value) >= links(text) - (id === 'link' ? 1 : 0), `${at}: the links stay links, got ${JSON.stringify(r.value)}`);
+      assert.ok(links(r.value) >= links(text) - (id === 'link' ? 1 : 0), `${at}: the links stay links, got ${JSON.stringify(r.value)}`);
+      assert.equal(fenced(r.value), fenced(text), `${at}: the fenced blocks stay as they were, got ${JSON.stringify(r.value)}`);
       if (nests(text)) assert.ok(nests(r.value), `${at}: the tags nest, got ${JSON.stringify(r.value)}`);
       if (['list', 'tasks', 'heading'].includes(id)) assert.equal(r.value.split('\n').length, text.split('\n').length, `${at}: as many lines as before`);
     }
@@ -389,8 +404,6 @@ test('what each tool writes is drawn by the renderer the answer uses', () => {
   assert.match(html('tasks', 'a'), /<li class="task"><input type="checkbox" disabled> a<\/li>/);
   assert.match(html('table', ''), /<table><thead><tr><th>Columna 1<\/th><th>Columna 2<\/th><\/tr><\/thead><tbody><tr><td>Dato<\/td><td>Dato<\/td><\/tr><\/tbody><\/table>/);
   assert.match(html('link', 'https://example.com/a'), /<a href="https:\/\/example\.com\/a" rel="noopener noreferrer">enlace<\/a>/);
-  assert.match(html('code', 'a'), /<code>a<\/code>/);
-  assert.match(html('code', 'a\nb'), /<pre><code>a\nb<\/code><\/pre>/);
 });
 
 test('the renderer the app shares with the server is the same one, with the labels of each', async () => {
@@ -461,7 +474,8 @@ test('a comment written with the toolbar reaches the agent with the answer', { s
       await page.click('.sel-offer');
       const field = page.locator('.sel-form textarea');
       await field.waitFor();
-      assert.equal(await page.locator('.md-tools button').count(), 9, 'eight tools and the formatted view');
+      assert.equal(await page.locator('.md-tools button').count(), 8, 'seven tools and the formatted view');
+      assert.equal(await page.locator('.md-tools [data-tool="code"]').count(), 0, 'no button for code');
       const row = await page.evaluate(() => {
         const tops = [...document.querySelectorAll('.md-tools button')].map((b) => Math.round(b.getBoundingClientRect().top));
         const form = document.querySelector('.sel-form').getBoundingClientRect();

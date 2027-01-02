@@ -1,5 +1,5 @@
 <script>
-  // The short toolbar of a Markdown field: bold, italic, heading, list, task list, table, link, code, and
+  // The short toolbar of a Markdown field: bold, italic, heading, list, task list, table, link, and
   // a switch that shows the text formatted. The person writes Markdown; a tool writes it for them around
   // the selection (lib/md-tools.js). The preview is drawn by the server's own renderer, so it shows what
   // the answer will look like. No button is ever disabled.
@@ -19,7 +19,6 @@
     tasks: 'M3 6l1.5 1.500L7 5M3 12l1.5 1.500L7 11M3 18l1.5 1.500L7 17M11 6h9M11 12h9M11 18h9',
     table: 'M4 5h16v14H4zM4 10h16M4 15h16M12 5v14',
     link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.700l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.700l1-1',
-    code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
   };
   const GLYPHS = { bold: 'B', italic: 'I', heading: 'H' };
 

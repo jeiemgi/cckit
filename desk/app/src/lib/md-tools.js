@@ -5,11 +5,13 @@
 // Rules every tool follows:
 // - Spaces and line breaks at the edges of a selection are not part of it. A selection of only those
 //   changes nothing (the table, which goes after it, is the exception).
-// - A cursor that touches a word takes the word, for bold, italic, code and link.
+// - A cursor that touches a word takes the word, for bold, italic and link.
 // - A tool writes only Markdown the desk's renderer (src/markdown-core.js) draws. Where a selection
 //   gives it no way to (it cuts through a mark, it is part of a code span), the tool changes nothing.
 //   A new link is drawn once its address is typed over the «https://» left selected.
 // - Pressed again on its own mark, a tool takes the mark off, and only its own.
+// - No tool writes code, and none changes a fenced block: a press that would change what the renderer
+//   draws as one (a selection inside it, or one that holds its fences) changes nothing.
 
 import { renderMarkdownWith } from '../../../src/markdown-core.js';
 
@@ -22,7 +24,6 @@ export const TOOLS = [
   { id: 'tasks', label: 'Lista de tareas' },
   { id: 'table', label: 'Tabla' },
   { id: 'link', label: 'Enlace', key: 'k' },
-  { id: 'code', label: 'Código' },
 ];
 
 const TABLE = '| Columna 1 | Columna 2 |\n| --- | --- |\n| Dato | Dato |';
@@ -80,8 +81,9 @@ function change(value, edits, start, end) {
 }
 
 // Whether [a, b] cuts through a link: it may sit in the link's name or hold whole links, and may not
-// touch an address or take one end of a link, which a mark there would break.
-const LINK = /\[([^[\]\n]*)\]\(([^()\s]*)\)/g;
+// touch an address or take one end of a link, which a mark there would break. An address may hold
+// parentheses one level deep, as the renderer reads it (`inline` in src/markdown-core.js).
+const LINK = /\[([^[\]\n]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)/g;
 function cutsLink(value, a, b) {
   const L = lineStart(value, a);
   for (const m of value.slice(L, lineEnd(value, b)).matchAll(LINK)) {
@@ -239,39 +241,6 @@ function emphasisOn(value, start, end, n) {
   return change(value, edits, plans[0].from, plans.at(-1).to);
 }
 
-// --- Code ------------------------------------------------------------------------------------------
-function code(value, start, end) {
-  let [a, b] = tidy(value, start, end);
-  if (a === b) [a, b] = wordAt(value, a);
-  const picked = value.slice(a, b);
-  if (!picked.includes('\n') && cutsLink(value, a, b)) return same(value, start, end);
-  if (picked.includes('\n')) {
-    // A block of code takes whole lines, between fences longer than any inside it.
-    const from = lineStart(value, a);
-    const to = lineEnd(value, b);
-    const text = value.slice(from, to);
-    const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-    return block(value, from, to, `${fence}\n${text}\n${fence}`, [fence.length + 1, fence.length + 1 + text.length]);
-  }
-  const L = lineStart(value, a);
-  const ticksBefore = (value.slice(L, a).match(/`/g) || []).length;
-  const insideSpan = ticksBefore % 2 === 1 && value.slice(b, lineEnd(value, b)).includes('`');
-  if (a === b) {
-    if (insideSpan || value[a - 1] === '`' || value[a] === '`') return same(value, start, end);
-    return { value: `${value.slice(0, a)}\`código\`${value.slice(a)}`, start: a + 1, end: a + 7 };
-  }
-  // The span picked with its backticks counts as the text between them.
-  const whole = /^`[^`]+`$/.test(picked) && ticksBefore % 2 === 0;
-  if (whole) return { value: value.slice(0, a) + picked.slice(1, -1) + value.slice(b), start: a, end: b - 2 };
-  if (picked.includes('`')) return same(value, start, end);
-  if (insideSpan) {
-    // The whole span takes its backticks off; a part of a span cannot be marked again.
-    if (value[a - 1] === '`' && value[b] === '`') return { value: value.slice(0, a - 1) + picked + value.slice(b + 1), start: a - 1, end: b - 1 };
-    return same(value, start, end);
-  }
-  return { value: `${value.slice(0, a)}\`${picked}\`${value.slice(b)}`, start: a + 1, end: b + 1 };
-}
-
 // --- Link ------------------------------------------------------------------------------------------
 function link(value, start, end) {
   let [a, b] = tidy(value, start, end);
@@ -328,8 +297,16 @@ function block(value, start, end, text, pick) {
   return { value: before + lead + text + tail + after, start: at + pick[0], end: at + pick[1] };
 }
 
+// The fenced blocks of a text as the renderer draws them, code and flows.
+const fenced = (text) => (renderMarkdownWith(text, NO_LABELS).match(/<pre><code[^>]*>[^]*?<\/code><\/pre>|<figure class="flowblock">[^]*?<\/figure>/g) || []).join('\n');
+
 /** The value and selection after pressing `tool` on `value` with `start`..`end` selected. */
 export function applyTool(tool, value, start, end) {
+  const next = press(tool, value, start, end);
+  return next.value !== value && fenced(next.value) !== fenced(value) ? same(value, start, end) : next;
+}
+
+function press(tool, value, start, end) {
   if (end > start && !value.slice(start, end).trim() && tool !== 'table') return same(value, start, end);
   switch (tool) {
     case 'bold': return emphasis(value, start, end, 2);
@@ -344,7 +321,6 @@ export function applyTool(tool, value, start, end) {
       return block(value, at, at, TABLE, [2, 11]);
     }
     case 'link': return link(value, start, end);
-    case 'code': return code(value, start, end);
     default: return same(value, start, end);
   }
 }
