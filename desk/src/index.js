@@ -7,7 +7,7 @@ import { insertAnswer, loadAnswerableCard, loadCard, serializeAnswer, text } fro
 import { listUnread, markRead, readsByCard } from './reads.js';
 import { answerImagesByAnswer, serveAnswerImage } from './answer-images.js';
 import { authenticate } from './auth.js';
-import { answerDesk, callerDesk, cardDesk, deskList, desksOf, setMember } from './desks.js';
+import { answerDesk, callerDesk, cardDesk, deskList, deskOfCard, desksOf, setMember, tokenDesks } from './desks.js';
 import { runBackup } from './backup.js';
 import {
   EDITABLE_FIELDS, MAX_TITLE, cardBody, cardItems, cardItemsRequired, cardShape, cardLinks, cardTags, cardOptionsWithDetails, cardTitle, editCard, httpsUrl, listVersions,
@@ -385,13 +385,16 @@ async function route(request, env, ctx, deps) {
   const who = await authenticate(request, env, deps);
   if (who.type === 'person' && !canRead(who.role)) throw new HttpError(403, `role ${who.role} has no access`);
   // Every call acts on one desk (desks.js); a card or answer of another desk answers 404 below.
+  if (who.type === 'agent' && who.desk) who.tokenDesk = who.desk;
   who.desk = await callerDesk(request, env, who);
   const cardPath = /^\/api\/cards\/([^/]+)(?:\/|$)/.exec(pathname);
+  if (cardPath && !request.headers.get('x-desk')) who.desk = await deskOfCard(env, who, cardPath[1], who.desk);
   if (cardPath) await cardDesk(env.DB, cardPath[1], who.desk);
   const answerPath = /^\/api\/answers\/([^/]+)\/marked\//.exec(pathname);
   if (answerPath) await answerDesk(env.DB, answerPath[1], who.desk);
   if (pathname === '/api/desks' && method === 'GET') {
-    const list = who.type === 'person' ? await desksOf(env, who) : deskList(env).filter((d) => d.id === who.desk);
+    const mine = who.type === 'agent' && who.id && !who.person ? await tokenDesks(env, who) : [who.desk];
+    const list = who.type === 'person' ? await desksOf(env, who) : deskList(env).filter((d) => mine.includes(d.id));
     return json({ current: who.desk, desks: list });
   }
   const members = /^\/api\/desks\/([^/]+)\/members$/.exec(pathname);
