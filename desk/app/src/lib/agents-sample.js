@@ -1,5 +1,8 @@
-// Sample data for the Agentes section in the prototype build (`vite build --mode proto`). Titles,
-// numbers and costs are generic examples; the live section reads the same shape from the desk API.
+// Sample data for the Agentes section. Titles, numbers and costs are generic examples. The live desk
+// still draws tasks, agents, the queue, deliveries and the since-last-visit numbers from here, each
+// under a «Datos de muestra» notice, until their read routes exist (#923). Ahora's card lists,
+// Ambientes and Etapas read the desk; the prototype build (`vite build --mode proto`) reads `now` and
+// `envs` from here as well.
 //
 // A task's `state` is an A2A task state: submitted, working, input-required, completed, failed,
 // canceled. `step` is how far it got on the delivery path (STEPS), counted from 0.
@@ -142,3 +145,11 @@ export function moreSample(e) {
   const low = Math.min(...e.prs.map((p) => p.pr));
   return Array.from({ length: 5 }, (_, i) => ({ pr: low - 1 - i, title: `Cambio anterior ${i + 1}`, author: 'Claude' }));
 }
+
+// Ahora's card lists in the prototype, in the shape of GET /app/api/agents/now.
+export const now = {
+  langfuse: false,
+  waiting: [{ card_id: 'sample-1', title: 'Elige el texto del botón de compra', kind: 'judge_label', agent: 'Claude', from: 'Hilo de checkout', created_at: ago(40), trace: null }],
+  unread: [{ card_id: 'sample-2', title: 'Revisa el plan de migración', kind: 'plan_draft', agent: 'Codex', from: 'Hilo de datos', created_at: ago(300), answered_at: ago(200), answer_id: 'a1', trace: null }],
+  untraced: [{ card_id: 'sample-3', title: 'Confirma la portada del curso', kind: 'judge_label', agent: 'Grok', from: null, created_at: ago(90), trace: null, missing: ['trace_id', 'requested_from'] }],
+};
