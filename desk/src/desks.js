@@ -4,7 +4,8 @@
 // desks existed belongs to it.
 //
 // Who acts on which desk:
-//   agent token (dsk_)   its own desk (agent_tokens.desk_id), whatever it sends
+//   agent token (dsk_)   its own desk (agent_tokens.desk_id); with X-Desk, a desk agent_token_desks
+//                        lists for it (any other X-Desk is refused)
 //   MCP client (dsa_)    the desk in the X-Desk header when the approving person may use it, else main
 //   person               the desk they picked (X-Desk header, or the desk_current cookie in a browser)
 // A person may use `main` with any role, every desk as superadmin, and another desk when desk_members
@@ -83,9 +84,29 @@ export async function personDesk(request, env, person) {
   return MAIN;
 }
 
+// The desks a hand-minted agent token may act on: its own first, then those agent_token_desks adds.
+export async function tokenDesks(env, who) {
+  const own = who.tokenDesk ?? who.desk;
+  const { results } = await env.DB.prepare('SELECT desk_id FROM agent_token_desks WHERE token_id = ? ORDER BY added_at, desk_id').bind(who.id).all();
+  return [...new Set([own, ...results.map((r) => r.desk_id)])].filter((d) => deskExists(env, d));
+}
+
+// May this caller of /api act on this desk?
+export async function callerMayUse(env, who, deskId) {
+  if (who.type === 'agent' && who.tokenDesk) return (await tokenDesks(env, who)).includes(deskId);
+  if (who.type === 'agent' && who.person) return mayUseDesk(env, { id: who.person, role: who.personRole }, deskId);
+  if (who.type === 'agent') return deskId === MAIN;
+  return mayUseDesk(env, who, deskId);
+}
+
 // The desk of an authenticated caller of /api (see the table at the top).
 export async function callerDesk(request, env, who) {
-  if (who.type === 'agent' && who.desk) return who.desk;
+  if (who.type === 'agent' && who.desk) {
+    const asked = request.headers.get('x-desk');
+    if (!asked || asked === who.desk) return who.desk;
+    if (await callerMayUse(env, who, asked)) return asked;
+    throw new HttpError(403, `this token may not use desk ${asked}`);
+  }
   if (who.type === 'agent' && who.person) {
     const asked = request.headers.get('x-desk');
     if (asked && (await mayUseDesk(env, { id: who.person, role: who.personRole }, asked))) return asked;
@@ -94,6 +115,14 @@ export async function callerDesk(request, env, who) {
   }
   if (who.type === 'agent') return MAIN;
   return personDesk(request, env, who);
+}
+
+// The desk a card-id call acts on: the card's own desk when the caller may use it (so a card that
+// moved desk keeps its links and waits), else the caller's desk, where cardDesk then answers 404.
+export async function deskOfCard(env, who, cardId, fallback) {
+  const row = await env.DB.prepare('SELECT desk_id FROM cards WHERE id = ?').bind(cardId).first();
+  if (row && row.desk_id !== fallback && (await callerMayUse(env, who, row.desk_id))) return row.desk_id;
+  return fallback;
 }
 
 // Refuses a card of another desk as if it did not exist, so an id from elsewhere reveals nothing.

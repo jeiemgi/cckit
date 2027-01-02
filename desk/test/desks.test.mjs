@@ -247,3 +247,35 @@ test('signed out, a desk address signs in and comes back to that desk', async ()
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('location'), '/login?next=/app/lab');
 });
+
+test('a token with more desks: X-Desk picks one of them, any other is refused, no header keeps its own', async () => {
+  const { d, mainAgent, labCard } = await twoDesks();
+  d.env.DESKS = 'main:Home,lab:Lab,other:Other';
+  const id = (await d.db.prepare('SELECT id FROM agent_tokens WHERE name = ?').bind('main-agent').first()).id;
+  await d.db.prepare('INSERT INTO agent_token_desks (token_id, desk_id, added_at) VALUES (?, ?, ?)').bind(id, 'lab', new Date(d.clock.t).toISOString()).run();
+  const call = async (method, path, desk, body) => {
+    const headers = { authorization: `Bearer ${mainAgent}`, 'content-type': 'application/json' };
+    if (desk) headers['x-desk'] = desk;
+    const res = await d.handler.fetch(new Request(`https://desk.example.com${path}`, { method, headers, body: body && JSON.stringify(body) }), d.env, d.ctx);
+    return { status: res.status, body: res.status === 204 ? null : await res.json() };
+  };
+  // Creating and listing follow X-Desk.
+  const made = await call('POST', '/api/cards', 'lab', { kind: 'judge_label', title: 'Made on lab', options: ['pass', 'fail'] });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.desk_id, 'lab');
+  assert.deepEqual((await call('GET', '/api/cards', 'lab')).body.cards.map((c) => c.title).sort(), ['Lab card', 'Made on lab']);
+  assert.deepEqual((await call('GET', '/api/cards')).body.cards.map((c) => c.title), ['Main card']);
+  assert.equal((await call('GET', '/api/cards', 'other')).status, 403);
+  assert.deepEqual((await call('GET', '/api/desks')).body.desks.map((x) => x.id), ['main', 'lab']);
+  // A card id of a desk the token may use is found without the header, so old links and waits keep working.
+  assert.equal((await call('GET', `/api/cards/${labCard.id}`)).status, 200);
+  assert.equal((await call('GET', `/api/cards/${labCard.id}/wait?timeout=0`)).status, 204);
+  // Unread answers and the list stay per desk.
+  assert.equal((await call('GET', '/api/answers/unread', 'lab')).status, 200);
+});
+
+test('a card moved to another desk: a token without that desk no longer finds it', async () => {
+  const { d, mainAgent, mainCard } = await twoDesks();
+  await d.db.prepare("UPDATE cards SET desk_id = 'lab' WHERE id = ?").bind(mainCard.id).run();
+  assert.equal((await d.call('GET', `/api/cards/${mainCard.id}`, { token: mainAgent })).status, 404);
+});

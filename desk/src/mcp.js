@@ -433,8 +433,10 @@ export async function handleMcp(request, env, ctx, deps, api) {
 
   // In process, on the desk's own origin, so the links the API returns (a draft's confirm_url) point here.
   const self = new URL(request.url).origin;
+  // The MCP request's X-Desk header names the desk of every call it makes (desks.js).
+  const desk = request.headers.get('x-desk');
   const call = (method, path, init = {}) =>
-    api(new Request(`${self}${path}`, { method, ...init, headers: { authorization: header, ...(init.headers || {}) } }));
+    api(new Request(`${self}${path}`, { method, ...init, headers: { authorization: header, ...(desk ? { 'x-desk': desk } : {}), ...(init.headers || {}) } }));
   const server = await buildServer(call, deps.makeExecutor(env), self);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
